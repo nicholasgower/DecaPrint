@@ -1,0 +1,8 @@
+[cosmic-ray]
+module-path = "src/octoprint/util/gcodeInterpreter.py"
+timeout = 10.0
+excluded-modules = []
+test-command = "python -m pytest -q -p no:cacheprovider tests/util/test_gcode_interpreter.py"
+
+[cosmic-ray.distributor]
+name = "local"
