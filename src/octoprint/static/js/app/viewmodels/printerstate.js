@@ -163,6 +163,7 @@ $(function () {
 
         self.currentHeight = ko.observable(undefined);
         self.currentTool = ko.observable(undefined);
+        self.layersPrinted = ko.observable(undefined);
 
         self.errorInfoAvailable = ko.observable(false);
         self.errorInfo = {};
@@ -493,6 +494,10 @@ $(function () {
             self.printTime(data.printTime);
             self.printTimeLeft(data.printTimeLeft);
             self.printTimeLeftOrigin(data.printTimeLeftOrigin);
+
+            if (data.layersPrinted !== undefined) {
+                self.layersPrinted(data.layersPrinted);
+            }
         };
 
         self._processZData = function (data) {
@@ -618,20 +623,101 @@ $(function () {
             OctoPrint.job.togglePause();
         };
 
-        self.cancel = function () {
-            if (!self.settings.feature_printCancelConfirmation()) {
-                OctoPrint.job.cancel();
-            } else {
-                showConfirmationDialog({
-                    message: gettext("This will cancel your print."),
-                    cancel: gettext("No, continue the print"),
-                    proceed: gettext("Yes, cancel the print"),
-                    onproceed: function () {
-                        OctoPrint.job.cancel();
-                    },
-                    nofade: true
-                });
+        self._getLayersPrinted = () => {
+            const layers = Number(self.layersPrinted());
+            if (Number.isFinite(layers) && layers >= 0) {
+                return layers;
             }
+
+            return undefined;
+        };
+
+        self._cancelConfirmationMessage = (decision, elapsedMinutes, layersPrinted) => {
+            const parts = [gettext("This will cancel your print.")];
+
+            const minutesThreshold = Number(
+                self.settings.feature_printCancelConfirmationAfterMinutes()
+            );
+            const layersThreshold = Number(
+                self.settings.feature_printCancelConfirmationAfterLayers()
+            );
+
+            if (decision.reason === "threshold") {
+                const reached = [];
+
+                if (
+                    minutesThreshold > 0 &&
+                    Number.isFinite(elapsedMinutes) &&
+                    elapsedMinutes >= minutesThreshold
+                ) {
+                    reached.push(
+                        _.sprintf(gettext("been running for %(duration)s"), {
+                            duration: formatFuzzyPrintTime(elapsedMinutes * 60)
+                        })
+                    );
+                }
+
+                if (
+                    layersThreshold > 0 &&
+                    Number.isFinite(layersPrinted) &&
+                    layersPrinted >= layersThreshold
+                ) {
+                    reached.push(
+                        _.sprintf(gettext("printed %(layers)d layers"), {
+                            layers: layersPrinted
+                        })
+                    );
+                }
+
+                if (reached.length > 0) {
+                    parts.push(
+                        _.sprintf(gettext("The print has %(reasons)s."), {
+                            reasons: reached.join(gettext(" and "))
+                        })
+                    );
+                }
+            } else if (decision.reason === "unknown") {
+                parts.push(
+                    gettext(
+                        "The progress of the print is unknown, so it cannot be cancelled without confirmation."
+                    )
+                );
+            }
+
+            return parts.join(" ");
+        };
+
+        self.cancel = function () {
+            const elapsedMinutes = Number.isFinite(self.printTime())
+                ? self.printTime() / 60
+                : undefined;
+
+            const decision = evaluateCancelPrintConfirmation({
+                enabled: self.settings.feature_printCancelConfirmation(),
+                minutes: self.settings.feature_printCancelConfirmationAfterMinutes(),
+                layers: self.settings.feature_printCancelConfirmationAfterLayers(),
+                elapsedMinutes: elapsedMinutes,
+                layersPrinted: self._getLayersPrinted()
+            });
+
+            if (!decision.required) {
+                OctoPrint.job.cancel();
+                return;
+            }
+
+            showConfirmationDialog({
+                message: self._cancelConfirmationMessage(
+                    decision,
+                    elapsedMinutes,
+                    self._getLayersPrinted()
+                ),
+                cancel: gettext("No, continue the print"),
+                proceed: gettext("Yes, cancel the print"),
+                onproceed: function () {
+                    OctoPrint.job.cancel();
+                },
+                nofade: true
+            });
         };
 
         self.showFirmwareErrorModal = (data) => {
@@ -721,12 +807,14 @@ $(function () {
             }
         };
 
-        self.onEventConnecting =
-            self.onEventPrintCancelling =
-            self.onEventPrintStarted =
-                () => {
-                    self.requestErrorInfo();
-                };
+        self.onEventConnecting = self.onEventPrintCancelling = () => {
+            self.requestErrorInfo();
+        };
+
+        self.onEventPrintStarted = () => {
+            self.layersPrinted(undefined);
+            self.requestErrorInfo();
+        };
 
         self.onUserPermissionsChanged =
             self.onUserLoggedIn =
