@@ -310,7 +310,10 @@ class ApiClient:
         ``target`` is the storage the file is uploaded to; the remaining keyword
         arguments become form fields (``path``, ``select``, ``print``, ...).
         """
-        temporary = self.application.upload_dir / f"{uuid.uuid4().hex}-{filename}"
+        # the Tornado upload handler stores the bytes under a random name; keep
+        # the user supplied name out of the path so traversal names are only
+        # rejected by the view, not by the filesystem helper
+        temporary = self.application.upload_dir / uuid.uuid4().hex
         temporary.write_bytes(content)
 
         data = {

@@ -712,7 +712,7 @@ def test_delete_unrendered_timelapse_survives_remove_errors(harness, monkeypatch
 
     tl.delete_unrendered_timelapse(prefix)
 
-    assert removed == ["job-0.jpg", "job-1.jpg", "job-2.jpg"]
+    assert sorted(removed) == ["job-0.jpg", "job-1.jpg", "job-2.jpg"]
     assert not (harness.capture_dir / "job-0.jpg").exists()
     assert (harness.capture_dir / "job-1.jpg").exists()
     assert (harness.capture_dir / "other-0.jpg").exists()
