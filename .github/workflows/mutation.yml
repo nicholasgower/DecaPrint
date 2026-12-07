@@ -6,6 +6,10 @@ name: Mutation baseline
 
 on:
   workflow_dispatch:
+  push:
+    paths:
+      - .github/workflows/mutation.yml
+      - tools/ci/mutation/**
   schedule:
     # quarterly, January/April/July/October, 04:00 UTC
     - cron: "0 4 1 1,4,7,10 *"
