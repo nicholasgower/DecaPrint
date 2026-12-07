@@ -108,44 +108,54 @@
         client.disconnect();
     });
 
-    QUnit.test("a long hidden period resyncs and discards the old backlog", function (assert) {
-        var client = createClient({visibilityResyncThreshold: 1000});
-        client.connect();
-        var oldSocket = instances[0];
+    QUnit.test(
+        "a long hidden period resyncs and discards the old backlog",
+        function (assert) {
+            var client = createClient({visibilityResyncThreshold: 1000});
+            client.connect();
+            var oldSocket = instances[0];
 
-        var received = [];
-        client.onMessage("current", function (event) {
-            received.push(event.data);
-        });
+            var received = [];
+            client.onMessage("current", function (event) {
+                received.push(event.data);
+            });
 
-        var resyncs = [];
-        client.onResync = function (reason) {
-            resyncs.push(reason);
-        };
+            var resyncs = [];
+            client.onResync = function (reason) {
+                resyncs.push(reason);
+            };
 
-        setHidden(true);
-        client.handleVisibilityChange(true);
-        client.hiddenSince = new Date().getTime() - 60000;
-        setHidden(false);
-        client.handleVisibilityChange(false);
+            setHidden(true);
+            client.handleVisibilityChange(true);
+            client.hiddenSince = new Date().getTime() - 60000;
+            setHidden(false);
+            client.handleVisibilityChange(false);
 
-        assert.strictEqual(resyncs.length, 1, "resync triggered once");
-        assert.ok(resyncs[0].indexOf("hidden") !== -1, "reason mentions the hidden tab");
-        assert.strictEqual(instances.length, 2, "a new connection was established");
-        assert.ok(oldSocket.closed, "the old connection was closed");
-        assert.strictEqual(client.generation, 2, "connection generation was incremented");
+            assert.strictEqual(resyncs.length, 1, "resync triggered once");
+            assert.ok(
+                resyncs[0].indexOf("hidden") !== -1,
+                "reason mentions the hidden tab"
+            );
+            assert.strictEqual(instances.length, 2, "a new connection was established");
+            assert.ok(oldSocket.closed, "the old connection was closed");
+            assert.strictEqual(
+                client.generation,
+                2,
+                "connection generation was incremented"
+            );
 
-        // Messages that were still queued for the old connection must not reach
-        // the registered handlers anymore.
-        oldSocket.onmessage({data: {current: {state: "stale"}}});
-        assert.deepEqual(received, [], "stale backlog was discarded");
+            // Messages that were still queued for the old connection must not reach
+            // the registered handlers anymore.
+            oldSocket.onmessage({data: {current: {state: "stale"}}});
+            assert.deepEqual(received, [], "stale backlog was discarded");
 
-        // The new connection delivers fresh data.
-        instances[1].onmessage({data: {current: {state: "fresh"}}});
-        assert.deepEqual(received, [{state: "fresh"}], "fresh data is delivered");
+            // The new connection delivers fresh data.
+            instances[1].onmessage({data: {current: {state: "fresh"}}});
+            assert.deepEqual(received, [{state: "fresh"}], "fresh data is delivered");
 
-        client.disconnect();
-    });
+            client.disconnect();
+        }
+    );
 
     QUnit.test(
         "a message arriving after a hidden period triggers a resync",
@@ -177,57 +187,75 @@
             oldSocket.onmessage({data: {current: {state: "stale"}}});
 
             assert.strictEqual(resyncs.length, 1, "resync triggered by the message");
-            assert.deepEqual(received, [], "the message of the stale backlog was dropped");
+            assert.deepEqual(
+                received,
+                [],
+                "the message of the stale backlog was dropped"
+            );
             assert.strictEqual(instances.length, 2, "a new connection was established");
 
             client.disconnect();
         }
     );
 
-    QUnit.test("a normal reconnect discards frames of the old connection", function (assert) {
-        var client = createClient();
-        client.connect();
-        var oldSocket = instances[0];
+    QUnit.test(
+        "a normal reconnect discards frames of the old connection",
+        function (assert) {
+            var client = createClient();
+            client.connect();
+            var oldSocket = instances[0];
 
-        var received = [];
-        client.onMessage("current", function (event) {
-            received.push(event.data);
-        });
+            var received = [];
+            client.onMessage("current", function (event) {
+                received.push(event.data);
+            });
 
-        client.reconnect();
+            client.reconnect();
 
-        oldSocket.onmessage({data: {current: {state: "stale"}}});
-        assert.deepEqual(received, [], "frames of the replaced connection are ignored");
+            oldSocket.onmessage({data: {current: {state: "stale"}}});
+            assert.deepEqual(
+                received,
+                [],
+                "frames of the replaced connection are ignored"
+            );
 
-        instances[1].onmessage({data: {current: {state: "fresh"}}});
-        assert.deepEqual(received, [{state: "fresh"}], "frames of the new connection work");
+            instances[1].onmessage({data: {current: {state: "fresh"}}});
+            assert.deepEqual(
+                received,
+                [{state: "fresh"}],
+                "frames of the new connection work"
+            );
 
-        client.disconnect();
-    });
+            client.disconnect();
+        }
+    );
 
-    QUnit.test("stale close events do not tear down the new connection", function (assert) {
-        var client = createClient();
-        client.connect();
-        var oldSocket = instances[0];
+    QUnit.test(
+        "stale close events do not tear down the new connection",
+        function (assert) {
+            var client = createClient();
+            client.connect();
+            var oldSocket = instances[0];
 
-        var disconnected = [];
-        client.onDisconnected = function (code) {
-            disconnected.push(code);
-        };
+            var disconnected = [];
+            client.onDisconnected = function (code) {
+                disconnected.push(code);
+            };
 
-        client.reconnect();
+            client.reconnect();
 
-        oldSocket.onclose({code: 1006});
-        assert.deepEqual(disconnected, [], "the replaced connection is ignored");
+            oldSocket.onclose({code: 1006});
+            assert.deepEqual(disconnected, [], "the replaced connection is ignored");
 
-        client.reconnectTrial = client.options.timeouts.length;
-        instances[1].onclose({code: 1006});
-        assert.deepEqual(
-            disconnected,
-            [1006],
-            "the close of the current connection is still handled"
-        );
+            client.reconnectTrial = client.options.timeouts.length;
+            instances[1].onclose({code: 1006});
+            assert.deepEqual(
+                disconnected,
+                [1006],
+                "the close of the current connection is still handled"
+            );
 
-        client.disconnect();
-    });
+            client.disconnect();
+        }
+    );
 })();

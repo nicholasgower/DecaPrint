@@ -128,14 +128,11 @@ $(function () {
             var statistics = self.statistics();
             var layers = self.statisticsLayers();
             if (!statistics || !layers.length) return "";
-            return _.sprintf(
-                gettext("Showing layers %(from)d to %(to)d of %(total)d"),
-                {
-                    from: layers[0].number,
-                    to: layers[layers.length - 1].number,
-                    total: statistics.layerCount
-                }
-            );
+            return _.sprintf(gettext("Showing layers %(from)d to %(to)d of %(total)d"), {
+                from: layers[0].number,
+                to: layers[layers.length - 1].number,
+                total: statistics.layerCount
+            });
         });
 
         self._statisticsFile = undefined;

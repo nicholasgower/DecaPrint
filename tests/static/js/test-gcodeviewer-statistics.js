@@ -144,7 +144,11 @@
         viewModel.currentlyPrinting = true;
 
         viewModel._updateStatisticsProgress({progress: {filepos: 50}});
-        assert.strictEqual(viewModel.statisticsCurrentLayer(), 1, "before the first layer");
+        assert.strictEqual(
+            viewModel.statisticsCurrentLayer(),
+            1,
+            "before the first layer"
+        );
 
         viewModel._updateStatisticsProgress({progress: {filepos: 100}});
         assert.strictEqual(
@@ -154,7 +158,11 @@
         );
 
         viewModel._updateStatisticsProgress({progress: {filepos: 250}});
-        assert.strictEqual(viewModel.statisticsCurrentLayer(), 2, "inside the second layer");
+        assert.strictEqual(
+            viewModel.statisticsCurrentLayer(),
+            2,
+            "inside the second layer"
+        );
 
         viewModel._updateStatisticsProgress({progress: {filepos: 300}});
         assert.strictEqual(viewModel.statisticsCurrentLayer(), 3, "at the third layer");
@@ -235,7 +243,11 @@
         );
 
         viewModel._resetStatistics();
-        assert.strictEqual(viewModel.statisticsError(), undefined, "reset clears the error");
+        assert.strictEqual(
+            viewModel.statisticsError(),
+            undefined,
+            "reset clears the error"
+        );
     });
 
     QUnit.test("failed requests can be retried", function (assert) {
@@ -248,7 +260,11 @@
 
         assert.equal(requests.length, 2, "a new request was triggered");
         assert.ok(viewModel.statisticsBusy(), "busy again");
-        assert.strictEqual(viewModel.statisticsError(), undefined, "the error was cleared");
+        assert.strictEqual(
+            viewModel.statisticsError(),
+            undefined,
+            "the error was cleared"
+        );
 
         requests[1].deferred.resolve(statisticsFor(2));
         assert.strictEqual(viewModel.statisticsLayerCount(), 2, "statistics arrive");
