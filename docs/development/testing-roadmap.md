@@ -464,8 +464,9 @@ Build once in Phase 0/1 and reuse; later phases must not grow their own copies.
 - **Coverage ratchet.** After Phase 0, set a global branch floor just below the
   measured baseline and raise it at the end of every phase. Per-directory floors for
   the areas in the table above. `diff-cover` gates changed lines on every PR.
-- **Mutation testing.** Run `mutmut` over `serial_comm.py` and `gcodeInterpreter.py`
-  once a quarter; a low score means tests execute code without asserting on it.
+- **Mutation testing.** `.github/workflows/mutation.yml` samples 50 mutants per
+  target with cosmic-ray, on demand and quarterly, and records the score below. A
+  low score means tests execute code without asserting on it; it is not a PR gate.
 - **Flaky policy.** New Playwright or socket tests must pass 20 consecutive local
   runs before merge. A flaky test is fixed or quarantined with a `flaky` marker and
   an issue link; it is never silently retried.
@@ -537,12 +538,17 @@ failure until the marker is removed. Grouped by area:
 - QUnit runs through both `node-qunit-puppeteer` and the Playwright E2E job, so the
   viewmodel tests do not depend on a single runner.
 
-### Still open
+### Mutation baselines
 
-- **Mutation testing** is a manual quarterly process, deliberately not in CI: run a
-  mutation tool (mutmut or cosmic-ray) over `serial_comm.py` and
-  `gcodeInterpreter.py`, and record the score below. A low score means the tests
-  execute code without asserting on it.
+A full run is hours long (`serial_comm.py` generates 5,492 mutants,
+`gcodeInterpreter.py` 1,724), so the workflow samples 50 mutants per target with a
+fixed seed and reports a 95% confidence interval. This measures assertion quality
+without blocking any change.
+
+| Target                | Date       | Sample  | Killed | Survived | Timeout | Score             |
+| --------------------- | ---------- | ------- | ------ | -------- | ------- | ----------------- |
+| `gcodeInterpreter.py` | 2026-12-07 | 50/1724 | 29     | 21       | 0       | 58.0% (44.2-70.6) |
+| `serial_comm.py`      | first CI run | 50/5492 | -    | -        | -       | -                 |
 
 ## What we deliberately do not test
 
