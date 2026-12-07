@@ -673,9 +673,7 @@ $(function () {
 
             self.loglines.push({
                 line: _.sprintf(
-                    gettext(
-                        "Installing plugin %(index)d/%(total)d: %(name)s..."
-                    ),
+                    gettext("Installing plugin %(index)d/%(total)d: %(name)s..."),
                     {
                         index: self.multiInstallJob.progress() + 1,
                         total: self.multiInstallJob.size(),
@@ -700,18 +698,15 @@ $(function () {
             if (entry !== null) {
                 if (response.result) {
                     self.loglines.push({
-                        line: _.sprintf(
-                            gettext('Installed plugin "%(name)s".'),
-                            {name: _.escape(entry.title)}
-                        ),
+                        line: _.sprintf(gettext('Installed plugin "%(name)s".'), {
+                            name: _.escape(entry.title)
+                        }),
                         stream: "message"
                     });
                 } else {
                     self.loglines.push({
                         line: _.sprintf(
-                            gettext(
-                                'Installing plugin "%(name)s" failed: %(reason)s'
-                            ),
+                            gettext('Installing plugin "%(name)s" failed: %(reason)s'),
                             {
                                 name: _.escape(entry.title),
                                 reason: _.escape(entry.reason)
@@ -725,12 +720,9 @@ $(function () {
 
             // drop it from the queue of installs waiting for a print to finish
             if (response.source !== undefined) {
-                var queued = ko.utils.arrayFirst(
-                    self.queuedInstalls(),
-                    function (item) {
-                        return item.url === response.source;
-                    }
-                );
+                var queued = ko.utils.arrayFirst(self.queuedInstalls(), function (item) {
+                    return item.url === response.source;
+                });
                 if (queued) {
                     self.queuedInstalls.remove(queued);
                 }
@@ -790,13 +782,10 @@ $(function () {
                 });
                 _.each(summary.failed, function (entry) {
                     self.loglines.push({
-                        line: _.sprintf(
-                            gettext("%(name)s: %(reason)s"),
-                            {
-                                name: _.escape(entry.title),
-                                reason: _.escape(entry.reason)
-                            }
-                        ),
+                        line: _.sprintf(gettext("%(name)s: %(reason)s"), {
+                            name: _.escape(entry.title),
+                            reason: _.escape(entry.reason)
+                        }),
                         stream: "error"
                     });
                 });
@@ -2746,10 +2735,9 @@ $(function () {
                         self.multiInstallRunning(true);
                         self._markWorking(
                             gettext("Installing queued plugins"),
-                            _.sprintf(
-                                gettext("Installing %(count)d plugins..."),
-                                {count: self.multiInstallJob.size()}
-                            )
+                            _.sprintf(gettext("Installing %(count)d plugins..."), {
+                                count: self.multiInstallJob.size()
+                            })
                         );
                         self.queuedInstallsPopup.remove();
                         self.queuedInstallsPopup = undefined;

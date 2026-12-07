@@ -662,20 +662,15 @@ $(function () {
                     self.restoreFailedPlugins(data.plugins);
                     self.loglines.push({line: " ", stream: "message"});
                     self.loglines.push({
-                        line: gettext(
-                            "The following plugins could not be installed:"
-                        ),
+                        line: gettext("The following plugins could not be installed:"),
                         stream: "error"
                     });
                     _.each(data.plugins, function (plugin) {
                         self.loglines.push({
-                            line: _.sprintf(
-                                gettext("%(name)s: %(reason)s"),
-                                {
-                                    name: _.escape(plugin.name),
-                                    reason: _.escape(plugin.reason)
-                                }
-                            ),
+                            line: _.sprintf(gettext("%(name)s: %(reason)s"), {
+                                name: _.escape(plugin.name),
+                                reason: _.escape(plugin.reason)
+                            }),
                             stream: "stderr"
                         });
                     });
