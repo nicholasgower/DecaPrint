@@ -13,6 +13,24 @@ DecaPrint is a server plus web UI for controlling consumer 3D printers. Back end
 Python (Flask for the app, Tornado for HTTP/WebSocket, SockJS for push), front end is
 Knockout.js with jQuery on Bootstrap 2. Everything is driven by a plugin system.
 
+## Never open a pull request against upstream
+
+This repository has an `upstream` remote pointing at `OctoPrint/OctoPrint`. It exists for
+fetching and diffing only. **Do not open, update or comment on pull requests in
+`OctoPrint/OctoPrint`**, and never `git push` to `upstream`. All DecaPrint work lands in
+this fork.
+
+`gh` infers the target repository from the configured remotes and picks `upstream` when
+both are present, so always name the repository explicitly:
+
+```bash
+gh pr create --repo nicholasgower/DecaPrint --base dev --head <branch> ...
+```
+
+Check that the URL `gh` prints points at `github.com/nicholasgower/DecaPrint` before
+doing anything else. If a pull request was opened upstream by mistake, close it
+immediately and reopen it against this fork.
+
 ## Quick start
 
 ```bash
