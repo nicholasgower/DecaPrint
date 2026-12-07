@@ -45,6 +45,8 @@ if (!process.env.NO_SERVER) {
         ? `-b ${process.env.OCTOPRINT_SERVER_BASE}`
         : "";
 
+    // This suite tests the login flow, so it must not start the server with
+    // --disable-login. Servers that don't test login should use that flag.
     config.webServer = {
         command: `octoprint ${octoprintServerOpts} serve --host 127.0.0.1 --port 5000`,
         url: "http://127.0.0.1:5000/online.txt",

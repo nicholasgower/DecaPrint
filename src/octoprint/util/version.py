@@ -77,6 +77,32 @@ def is_stable_octoprint_version(version: str | Version | None = None) -> bool:
     return is_stable(version)
 
 
+def is_development_octoprint_version(version: str | Version | None = None) -> bool:
+    """
+    Returns whether this is a development setup rather than a packaged release.
+
+    Development setups are dev builds (versions containing ``dev``) and source
+    checkouts. Packaged builds - wheels and sdists - carry a
+    ``_static_version.py`` with the version they were built from and are only
+    considered development setups if that version is a dev version.
+    """
+    if version is None:
+        version = get_octoprint_version()
+    if not is_release(version):
+        return True
+
+    from octoprint._version import _get_data_from_static_file
+
+    try:
+        static_data = _get_data_from_static_file()
+    except OSError:
+        static_data = None
+
+    # a packaged build with a fixed version is a release install, while the
+    # placeholder in a source checkout is not
+    return static_data is None
+
+
 def is_octoprint_compatible(
     *compatibility_entries: str,
     octoprint_version: str | Version | None = None,

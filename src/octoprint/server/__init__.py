@@ -92,6 +92,8 @@ permissionManager = None
 groupManager = None
 eventManager = None
 loginManager = None
+login_bypass_user = None
+disable_login = False
 pluginManager = None
 pluginLifecycleManager = None
 preemptiveCache = None
@@ -278,7 +280,17 @@ class Server:
         safe_mode=False,
         allow_root=False,
         octoprint_daemon=None,
+        disable_login=False,
     ):
+        if disable_login:
+            from octoprint.util.version import is_development_octoprint_version
+
+            if not is_development_octoprint_version():
+                raise ValueError(
+                    "Login can only be disabled in development environments, "
+                    "not in release builds."
+                )
+
         self._settings = settings
         self._plugin_manager = plugin_manager
         self._connectivity_checker = connectivity_checker
@@ -291,6 +303,7 @@ class Server:
         self._safe_mode = safe_mode
         self._allow_root = allow_root
         self._octoprint_daemon = octoprint_daemon
+        self._disable_login = disable_login
 
         self._logger = logging.getLogger(__name__)
         self._setup_heartbeat_logging()
@@ -344,10 +357,12 @@ class Server:
         global environmentDetector
         global debug
         global safe_mode
+        global disable_login
 
         pluginManager = self._plugin_manager
         debug = self._debug
         safe_mode = self._safe_mode
+        disable_login = self._disable_login
 
         if safe_mode:
             self._log_safe_mode_start(safe_mode)
@@ -1707,6 +1722,7 @@ class Server:
 
     def _setup_login_manager(self):
         global loginManager
+        global login_bypass_user
 
         loginManager = LoginManager()
 
@@ -1715,10 +1731,31 @@ class Server:
         # at least observed on a Win10 client targeting "localhost", resolved as both "127.0.0.1" and "::1"
         loginManager.session_protection = "basic"
 
-        loginManager.user_loader(load_user)
+        if disable_login:
+            self._logger.warning(
+                "Login restrictions are disabled (--disable-login). Anonymous "
+                "requests are treated as an administrator. This must only be used "
+                "during development, never in a release!"
+            )
+            login_bypass_user = userManager.login_user(
+                userManager.internal_user_factory()
+            )
+
+            def load_bypass_user_from_request(request):
+                # keep explicitly authenticated clients (e.g. API keys) intact
+                # so authorization can still be tested, and treat everything
+                # else as the bypass user
+                return load_user_from_request(request) or login_bypass_user
+
+            loginManager.user_loader(lambda userid: login_bypass_user)
+            loginManager.request_loader(load_bypass_user_from_request)
+        else:
+            login_bypass_user = None
+            loginManager.user_loader(load_user)
+            loginManager.request_loader(load_user_from_request)
+
         loginManager.unauthorized_handler(unauthorized_user)
         loginManager.anonymous_user = userManager.anonymous_user_factory
-        loginManager.request_loader(load_user_from_request)
 
         loginManager.init_app(app, add_context_processor=False)
 

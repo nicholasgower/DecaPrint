@@ -1640,6 +1640,9 @@ def no_firstrun_access(func):
 
     @functools.wraps(func)
     def decorated_view(*args, **kwargs):
+        if octoprint.server.disable_login:
+            return func(*args, **kwargs)
+
         # if OctoPrint hasn't been set up yet, abort
         if settings().getBoolean(["server", "firstRun"]) and (
             octoprint.server.userManager is None
@@ -1680,6 +1683,9 @@ def credentials_recheck_supported(user, login_mechanism: str) -> bool:
 
 
 def credentials_checked_recently():
+    if octoprint.server.disable_login:
+        return True
+
     minutes = settings().getInt(
         ["accessControl", "defaultReauthenticationTimeout"], min=0
     )

@@ -293,7 +293,7 @@ jobs:
       - name: 🐙 Start & test OctoPrint server
         shell: bash
         run: |
-          npx start-server-and-test "octoprint -b ${{ github.workspace }}/e2econfig serve --host 127.0.0.1 --port 5000" http://127.0.0.1:5000 "pytest -v -m http_api"
+          npx start-server-and-test "octoprint -b ${{ github.workspace }}/e2econfig serve --disable-login --host 127.0.0.1 --port 5000" http://127.0.0.1:5000 "pytest -v -m http_api"
         env:
           OCTOPRINT_SERVER_BASE: ${{ github.workspace }}/e2econfig
           TEST_MFA: ${{ env.TEST_MFA }}

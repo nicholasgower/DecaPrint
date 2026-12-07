@@ -102,6 +102,11 @@ octoprint serve                   # http://127.0.0.1:5000
 (`~/.octoprint`, `%APPDATA%\OctoPrint` on Windows, appdirs dir on macOS).
 `octoprint serve --debug` (or `octoprint -v serve`) gives verbose logging.
 
+When starting a test server, add `--disable-login` unless the test exercises login:
+it disables all login and permission checks for anonymous clients (explicitly
+authenticated clients such as API keys keep their permissions), and release builds
+refuse it. The E2E suite is the exception because it tests the login flow.
+
 [go-task](https://taskfile.dev) wraps the common commands (`task --list` for all):
 
 | Command | Does |

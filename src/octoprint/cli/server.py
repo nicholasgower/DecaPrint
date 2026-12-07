@@ -32,6 +32,7 @@ def run_server(
     octoprint_daemon=None,
     overlays=None,
     disable_color=False,
+    disable_login=False,
 ):
     """Initializes the environment and starts up the server."""
 
@@ -150,6 +151,7 @@ def run_server(
             safe_mode=safe_mode,
             allow_root=allow_root,
             octoprint_daemon=octoprint_daemon,
+            disable_login=disable_login,
         )
 
         try:
@@ -161,6 +163,16 @@ def run_server(
             for method in logger, echo:
                 method(str(e))
                 method("There was a fatal error starting up OctoPrint.")
+
+
+def _ensure_development_only(flag):
+    from octoprint.util.version import is_development_octoprint_version
+
+    if not is_development_octoprint_version():
+        raise click.UsageError(
+            f"{flag} is only available in development environments "
+            "and cannot be used in release builds."
+        )
 
 
 # ~~ server options
@@ -215,6 +227,13 @@ server_options = bulk_options(
             help="Enable debug mode.",
         ),
         click.option(
+            "--disable-login",
+            "disable_login",
+            is_flag=True,
+            callback=set_ctx_obj_option,
+            help="Disable all login and permission checks. Development environments only.",
+        ),
+        click.option(
             "--ignore-blocklist",
             "--ignore-blacklist",  # legacy
             "ignore_blocklist",
@@ -225,7 +244,7 @@ server_options = bulk_options(
     ]
 )
 """Decorator to add the options shared among the server commands: ``--host``, ``--port``, ``-4``, ``-6``
-   ``--logging``, ``--iknowwhatimdoing`` and ``--debug``."""
+   ``--logging``, ``--iknowwhatimdoing``, ``--debug`` and ``--disable-login``."""
 
 daemon_options = bulk_options(
     [
@@ -301,6 +320,7 @@ def serve_command(ctx, **kwargs):
     logging = get_value("logging")
     allow_root = get_value("allow_root")
     debug = get_value("debug")
+    disable_login = get_value("disable_login")
 
     basedir = get_value("basedir")
     configfile = get_value("configfile")
@@ -309,6 +329,9 @@ def serve_command(ctx, **kwargs):
     ignore_blocklist = get_value("ignore_blocklist")
     overlays = get_value("overlays")
     no_color = get_value("no_color")
+
+    if disable_login:
+        _ensure_development_only("--disable-login")
 
     if v4 and not host:
         host = "0.0.0.0"
@@ -327,6 +350,7 @@ def serve_command(ctx, **kwargs):
         ignore_blocklist,
         overlays=overlays,
         disable_color=no_color,
+        disable_login=disable_login,
     )
 
 
@@ -360,6 +384,7 @@ if sys.platform != "win32" and sys.platform != "darwin":
         logging = get_value("logging")
         allow_root = get_value("allow_root")
         debug = get_value("debug")
+        disable_login = get_value("disable_login")
         pid = get_value("pid")
 
         basedir = get_value("basedir")
@@ -368,6 +393,9 @@ if sys.platform != "win32" and sys.platform != "darwin":
         verbosity = get_value("verbosity")
         safe_mode = "flag" if get_value("safe_mode") else None
         ignore_blocklist = get_value("ignore_blocklist")
+
+        if disable_login:
+            _ensure_development_only("--disable-login")
 
         if v4 and not host:
             host = "0.0.0.0"
@@ -394,6 +422,7 @@ if sys.platform != "win32" and sys.platform != "darwin":
                 verbosity,
                 safe_mode,
                 ignore_blocklist,
+                disable_login,
             ):
                 Daemon.__init__(self, pidfile)
 
@@ -409,6 +438,7 @@ if sys.platform != "win32" and sys.platform != "darwin":
                 self._verbosity = verbosity
                 self._safe_mode = safe_mode
                 self._ignore_blocklist = ignore_blocklist
+                self._disable_login = disable_login
 
             def run(self):
                 run_server(
@@ -425,6 +455,7 @@ if sys.platform != "win32" and sys.platform != "darwin":
                     self._ignore_blocklist,
                     octoprint_daemon=self,
                     overlays=self._overlays,
+                    disable_login=self._disable_login,
                 )
 
         octoprint_daemon = OctoPrintDaemon(
@@ -441,6 +472,7 @@ if sys.platform != "win32" and sys.platform != "darwin":
             verbosity,
             safe_mode,
             ignore_blocklist,
+            disable_login,
         )
 
         if command == "start":
