@@ -380,7 +380,7 @@ class PluginManagerPlugin(
 
     def get_assets(self):
         return {
-            "js": ["js/pluginmanager.js"],
+            "js": ["js/installqueue.js", "js/pluginmanager.js"],
             "clientjs": ["clientjs/pluginmanager.js"],
             "css": ["css/pluginmanager.css"],
             "less": ["less/pluginmanager.less"],

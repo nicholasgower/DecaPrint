@@ -581,6 +581,8 @@ $(function () {
         self.queuedInstalls = ko.observableArray([]);
         self.multiInstallRunning = ko.observable(false);
         self.multiInstallInitialSize = ko.observable(0);
+        self.multiInstallJob = undefined;
+        self.multiInstallSummaryNotification = undefined;
 
         self.multiInstallValid = function () {
             return (
@@ -598,8 +600,8 @@ $(function () {
 
         self.repoInstallSelectedButtonText = function () {
             return self.multiInstallQueue().some(self.installed)
-                ? "(Re)install selected"
-                : "Install selected";
+                ? gettext("(Re)install selected")
+                : gettext("Install selected");
         };
 
         self.repoInstallSelectedConfirm = function () {
@@ -638,44 +640,221 @@ $(function () {
             });
         };
 
+        self._prepareMultiInstallJob = function (plugins) {
+            self.multiInstallJob = new PluginInstallQueue(plugins);
+            self.multiInstallInitialSize(self.multiInstallJob.size());
+            return self.multiInstallJob;
+        };
+
         self.startMultiInstall = function () {
             if (self.multiInstallRunning() || !self.multiInstallValid()) return;
 
+            self._prepareMultiInstallJob(self.multiInstallQueue());
             self.multiInstallRunning(true);
-            self.multiInstallInitialSize(self.multiInstallQueue().length);
 
             self._markWorking(
                 gettext("Installing multiple plugins"),
-                gettext("Starting installation of multiple plugins...")
+                _.sprintf(gettext("Installing %(count)d plugins..."), {
+                    count: self.multiInstallJob.size()
+                })
             );
             self.performMultiInstallJob();
         };
 
         self.performMultiInstallJob = function () {
-            if (!self.multiInstallRunning() || self.multiInstallQueue().length === 0)
+            if (!self.multiInstallRunning() || self.multiInstallJob === undefined) return;
+
+            var entry = self.multiInstallJob.next();
+            if (entry === null) {
+                self._finishMultiInstall();
                 return;
+            }
 
-            var plugin = self.multiInstallQueue.pop();
+            self.loglines.push({
+                line: _.sprintf(
+                    gettext(
+                        "Installing plugin %(index)d/%(total)d: %(name)s..."
+                    ),
+                    {
+                        index: self.multiInstallJob.progress() + 1,
+                        total: self.multiInstallJob.size(),
+                        name: _.escape(entry.title)
+                    }
+                ),
+                stream: "message"
+            });
+            self._scrollWorkingOutputToEnd();
 
-            self.installFromRepository(plugin);
+            self.installFromRepository(entry.plugin);
         };
 
-        self.alertMultiInstallJobDone = function (response) {
-            if (
-                !self.multiInstallRunning() ||
-                response.action != "install" ||
-                !response.result
-            )
-                return;
+        self._finishMultiInstallJob = function (response) {
+            if (self.multiInstallJob === undefined) return;
 
-            if (self.multiInstallQueue().length === 0) {
-                self.installUrl("");
-                self.multiInstallQueue([]);
-                self.multiInstallRunning(false);
-                self._markDone();
-            } else {
-                self.performMultiInstallJob();
+            var entry = self.multiInstallJob.finish(
+                response.result,
+                response.reason,
+                response.source
+            );
+            if (entry !== null) {
+                if (response.result) {
+                    self.loglines.push({
+                        line: _.sprintf(
+                            gettext('Installed plugin "%(name)s".'),
+                            {name: _.escape(entry.title)}
+                        ),
+                        stream: "message"
+                    });
+                } else {
+                    self.loglines.push({
+                        line: _.sprintf(
+                            gettext(
+                                'Installing plugin "%(name)s" failed: %(reason)s'
+                            ),
+                            {
+                                name: _.escape(entry.title),
+                                reason: _.escape(entry.reason)
+                            }
+                        ),
+                        stream: "error"
+                    });
+                }
+                self._scrollWorkingOutputToEnd();
             }
+
+            // drop it from the queue of installs waiting for a print to finish
+            if (response.source !== undefined) {
+                var queued = ko.utils.arrayFirst(
+                    self.queuedInstalls(),
+                    function (item) {
+                        return item.url === response.source;
+                    }
+                );
+                if (queued) {
+                    self.queuedInstalls.remove(queued);
+                }
+            }
+
+            if (self.multiInstallJob.hasRunning()) {
+                // still queued or installing server side, wait for the next result
+                return;
+            }
+            if (self.multiInstallJob.hasPending()) {
+                self.performMultiInstallJob();
+                return;
+            }
+
+            self._finishMultiInstall();
+        };
+
+        self._finishMultiInstall = function () {
+            var summary =
+                self.multiInstallJob !== undefined
+                    ? self.multiInstallJob.summary()
+                    : {
+                          total: 0,
+                          success: 0,
+                          failure: 0,
+                          succeeded: [],
+                          failed: []
+                      };
+
+            self.multiInstallRunning(false);
+            self.multiInstallJob = undefined;
+            self.multiInstallQueue([]);
+            self.working(false);
+
+            self.loglines.push({line: "", stream: "separator"});
+            if (summary.failure === 0) {
+                self.loglines.push({
+                    line: _.sprintf(
+                        gettext("Installed all %(total)d plugins successfully."),
+                        {total: summary.total}
+                    ),
+                    stream: "message"
+                });
+            } else {
+                self.loglines.push({
+                    line: _.sprintf(
+                        gettext(
+                            "Installed %(success)d of %(total)d plugins successfully, %(failure)d failed:"
+                        ),
+                        {
+                            success: summary.success,
+                            total: summary.total,
+                            failure: summary.failure
+                        }
+                    ),
+                    stream: "error"
+                });
+                _.each(summary.failed, function (entry) {
+                    self.loglines.push({
+                        line: _.sprintf(
+                            gettext("%(name)s: %(reason)s"),
+                            {
+                                name: _.escape(entry.title),
+                                reason: _.escape(entry.reason)
+                            }
+                        ),
+                        stream: "error"
+                    });
+                });
+            }
+            self._scrollWorkingOutputToEnd();
+
+            if (summary.total > 0) {
+                self._displayMultiInstallSummary(summary);
+            }
+        };
+
+        self._displayMultiInstallSummary = function (summary) {
+            var title, text, type;
+            if (summary.failure === 0) {
+                title = gettext("Plugin installation finished");
+                text = _.sprintf(
+                    gettext(
+                        "All %(total)d selected plugins were installed successfully."
+                    ),
+                    {total: summary.total}
+                );
+                type = "success";
+            } else {
+                title = gettext("Plugin installation finished with errors");
+                text =
+                    "<p>" +
+                    _.sprintf(
+                        gettext(
+                            "%(success)d of %(total)d plugins were installed successfully, %(failure)d failed:"
+                        ),
+                        {
+                            success: summary.success,
+                            total: summary.total,
+                            failure: summary.failure
+                        }
+                    ) +
+                    "</p><ul>";
+                _.each(summary.failed, function (entry) {
+                    text +=
+                        "<li><em>" +
+                        _.escape(entry.title) +
+                        "</em>: " +
+                        _.escape(entry.reason) +
+                        "</li>";
+                });
+                text += "</ul>";
+                type = summary.success > 0 ? "warning" : "error";
+            }
+
+            if (self.multiInstallSummaryNotification !== undefined) {
+                self.multiInstallSummaryNotification.remove();
+                self.multiInstallSummaryNotification = undefined;
+            }
+            self.multiInstallSummaryNotification = new PNotify({
+                title: title,
+                text: text,
+                type: type,
+                hide: false
+            });
         };
 
         self.performRepositorySearch = function () {
@@ -1302,17 +1481,15 @@ $(function () {
                     );
                 }
 
-                if (self.multiInstallRunning()) {
+                if (self.multiInstallRunning() && self.multiInstallJob !== undefined) {
                     workTitle =
                         _.sprintf("[%(index)d/%(total)d] ", {
-                            index:
-                                this.multiInstallInitialSize() -
-                                self.multiInstallQueue().length,
-                            total: this.multiInstallInitialSize()
+                            index: self.multiInstallJob.progress() + 1,
+                            total: self.multiInstallJob.size()
                         }) + workTitle;
                 }
 
-                self._markWorking(workTitle, workText);
+                self._markWorking(workTitle, workText, self.multiInstallRunning());
 
                 var onSuccess = function (response) {
                         self.installUrl("");
@@ -1348,25 +1525,39 @@ $(function () {
                                     type: "notice"
                                 });
                             }
-                            if (self.multiInstallQueue().length > 0) {
+                            if (
+                                self.multiInstallRunning() &&
+                                self.multiInstallJob !== undefined &&
+                                self.multiInstallJob.hasPending()
+                            ) {
                                 self.performMultiInstallJob();
-                            } else {
-                                self.multiInstallRunning(false);
+                            } else if (!self.multiInstallRunning()) {
                                 self.workingDialog.modal("hide");
                                 self._markDone();
                             }
                         }
                     },
                     onError = function (jqXHR) {
-                        if (jqXHR.status === 409) {
-                            // there's already a plugin being installed
-                            self._markDone(
-                                "There's already another plugin install in progress."
-                            );
-                        } else {
-                            self._markDone(
-                                "Could not install plugin, unknown error, please consult octoprint.log for details"
-                            );
+                        var reason =
+                            jqXHR.status === 409
+                                ? gettext(
+                                      "There's already another plugin install in progress."
+                                  )
+                                : gettext(
+                                      "Could not install plugin, unknown error, please consult octoprint.log for details"
+                                  );
+
+                        if (self.multiInstallRunning()) {
+                            self._finishMultiInstallJob({
+                                result: false,
+                                reason: reason,
+                                source: url
+                            });
+                            return;
+                        }
+
+                        self._markDone(reason);
+                        if (jqXHR.status !== 409) {
                             new PNotify({
                                 title: gettext("Something went wrong"),
                                 text: gettext("Please consult octoprint.log for details"),
@@ -1729,7 +1920,15 @@ $(function () {
                 });
                 self.loglines.push({line: "", stream: "separator"});
             } else {
-                if (response.result) {
+                if (self.multiInstallRunning() && action === "install") {
+                    // one of the plugins of the current install queue is done
+                    if (self.multiInstallJob !== undefined) {
+                        self._finishMultiInstallJob(response);
+                    } else {
+                        self.multiInstallRunning(false);
+                        self._markDone(response.result ? undefined : response.reason);
+                    }
+                } else if (response.result) {
                     if (self.queuedInstalls().length > 0 && action === "install") {
                         var plugin_dequeue = ko.utils.arrayFirst(
                             self.queuedInstalls(),
@@ -1740,16 +1939,8 @@ $(function () {
                         if (plugin_dequeue) {
                             self.queuedInstalls.remove(plugin_dequeue);
                         }
-                        if (self.queuedInstalls().length === 0) {
-                            self.multiInstallRunning(false);
-                            self._markDone();
-                        }
-                    } else if (self.multiInstallRunning() && action === "install") {
-                        // A MultiInstall job has finished
-                        self.alertMultiInstallJobDone(response);
-                    } else {
-                        self._markDone();
                     }
+                    self._markDone();
                 } else {
                     self._markDone(response.reason, response.faq);
                 }
@@ -1994,11 +2185,13 @@ $(function () {
             }
         };
 
-        self._markWorking = function (title, line) {
+        self._markWorking = function (title, line, keepOutput) {
             self.working(true);
             self.workingTitle(title);
 
-            self.loglines.removeAll();
+            if (!keepOutput) {
+                self.loglines.removeAll();
+            }
             self.loglines.push({line: line, stream: "message"});
             self._scrollWorkingOutputToEnd();
 
@@ -2522,10 +2715,26 @@ $(function () {
                         data.timeout_value === 0 &&
                         data.queued.length > 0
                     ) {
+                        if (self.multiInstallJob === undefined) {
+                            self._prepareMultiInstallJob(
+                                _.map(self.queuedInstalls(), function (info) {
+                                    return (
+                                        self._findRepositoryPlugin(info.url) || {
+                                            title: info.url,
+                                            id: info.url,
+                                            archive: info.url
+                                        }
+                                    );
+                                })
+                            );
+                        }
                         self.multiInstallRunning(true);
                         self._markWorking(
                             gettext("Installing queued plugins"),
-                            gettext("Starting installation of multiple plugins...")
+                            _.sprintf(
+                                gettext("Installing %(count)d plugins..."),
+                                {count: self.multiInstallJob.size()}
+                            )
                         );
                         self.queuedInstallsPopup.remove();
                         self.queuedInstallsPopup = undefined;
@@ -2577,15 +2786,21 @@ $(function () {
             return typeof plugin_queued !== "undefined";
         };
 
+        self._findRepositoryPlugin = function (url) {
+            return _.find(self.repositoryplugins.allItems, function (item) {
+                return item.archive === url;
+            });
+        };
+
         self.performQueuedInstalls = function () {
             self.queuedInstalls().forEach(function (plugin) {
-                var queued_plugin = ko.utils.arrayFirst(
-                    self.repositoryplugins.paginatedItems(),
-                    function (item) {
-                        return plugin.url === item.archive;
+                self.multiInstallQueue.push(
+                    self._findRepositoryPlugin(plugin.url) || {
+                        title: plugin.url,
+                        id: plugin.url,
+                        archive: plugin.url
                     }
                 );
-                self.multiInstallQueue.push(queued_plugin);
             });
             self.startMultiInstall();
         };
