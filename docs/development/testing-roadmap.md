@@ -499,7 +499,7 @@ below are from a local run on Windows with Python 3.15; CI runs the same suite o
 | 6     | done    | `tests/server/util/` (388 tests) |
 | 7     | done    | `tests/timelapse/`, `tests/test_webcams.py` |
 | 8     | done    | `tests/util/test_gcode_interpreter.py`, `tests/filemanager/test_analysis.py` |
-| 9     | done    | E2E print, terminal, accessibility and QUnit viewmodel specs; known a11y issues recorded |
+| 9     | done    | E2E print, terminal and QUnit viewmodel specs; accessibility scan passes with no serious violations |
 | 10    | done    | `tests/cli/`, `tests/settings/test_migrations.py`, `tests/test_systemcommands.py` |
 
 ### Bugs the new tests found
@@ -539,11 +539,6 @@ failure until the marker is removed. Grouped by area:
 
 ### Still open
 
-- **Accessibility fixes**: the suite records the current serious violations per page
-  in `tests/playwright/specs/accessibility.spec.js` and fails when the set changes.
-  Fixing them is UI work (labels, button names, contrast, nested controls) and should
-  delete the corresponding entries. Until then the "no serious violations"
-  acceptance criterion is explicitly deferred, not met.
 - **Mutation testing** is a manual quarterly process, deliberately not in CI: run a
   mutation tool (mutmut or cosmic-ray) over `serial_comm.py` and
   `gcodeInterpreter.py`, and record the score below. A low score means the tests
