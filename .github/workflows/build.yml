@@ -145,6 +145,7 @@ jobs:
         run: |
           node-qunit-puppeteer tests/static/js/test-helpers.html 10000 "--allow-file-access-from-files --no-sandbox"
           node-qunit-puppeteer tests/static/js/test-client-base.html 10000 "--allow-file-access-from-files --no-sandbox"
+          node-qunit-puppeteer tests/static/js/test-printerstate.html 10000 "--allow-file-access-from-files --no-sandbox"
 
   test-install:
     name: 🧪 Installation tests
