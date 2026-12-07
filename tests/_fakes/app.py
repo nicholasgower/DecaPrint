@@ -547,37 +547,76 @@ _SERVER_GLOBALS = (
 )
 
 
-@pytest.fixture(scope="session")
-def api_app(tmp_path_factory):
-    """The in-process application every API test shares.
-
-    The application replaces process wide singletons. They are put back when the
-    session ends so tests in other directories still see the state they expect.
-    """
-    previous = {
+def _snapshot_process_globals():
+    return {
         "settings": octoprint.settings._instance,
         "plugin": octoprint.plugin._instance,
         "events": octoprint.events._instance,
         "server": {name: getattr(octoprint.server, name) for name in _SERVER_GLOBALS},
     }
 
+
+def _restore_process_globals(snapshot):
+    octoprint.settings._instance = snapshot["settings"]
+    octoprint.plugin._instance = snapshot["plugin"]
+    octoprint.events._instance = snapshot["events"]
+    for name, value in snapshot["server"].items():
+        setattr(octoprint.server, name, value)
+
+
+def _install_app_globals(app):
+    octoprint.settings._instance = app.settings
+    octoprint.plugin._instance = app.plugin_manager
+    octoprint.events._instance = app.event_manager
+    for name, value in app.server_globals.items():
+        setattr(octoprint.server, name, value)
+    ConnectedPrinterRegistration.connectors = {"fake": RecordingConnectedPrinter}
+    return _sync_server_globals()
+
+
+@pytest.fixture(scope="session")
+def api_app(tmp_path_factory):
+    """The in-process application every API test shares.
+
+    Building the application requires the process wide singletons, but leaving
+    them installed for the whole session leaks into unrelated tests that happen
+    to share a worker. The app is built once, then put to sleep; ``api_client``
+    installs its globals only for the duration of a test.
+    """
+    previous = _snapshot_process_globals()
+
     basedir = tmp_path_factory.mktemp("octoprint-api-basedir")
     app = build_app(basedir)
+    app.server_globals = {
+        name: getattr(octoprint.server, name) for name in _SERVER_GLOBALS
+    }
+    app.module_globals = app.original_module_globals
+    _deactivate_app(app, previous)
+
     yield app
 
     shutil.rmtree(basedir, ignore_errors=True)
-    _restore_server_globals(app.original_module_globals)
+    _restore_process_globals(previous)
+
+
+def _deactivate_app(app, previous):
+    _restore_server_globals(app.module_globals)
+    _restore_process_globals(previous)
     ConnectedPrinterRegistration.connectors = _PREVIOUS_CONNECTORS
-    octoprint.settings._instance = previous["settings"]
-    octoprint.plugin._instance = previous["plugin"]
-    octoprint.events._instance = previous["events"]
-    for name, value in previous["server"].items():
-        setattr(octoprint.server, name, value)
 
 
 @pytest.fixture
 def api_client(api_app):
     """A test client with the application reset to a clean state."""
+    previous = _snapshot_process_globals()
+    previous_connectors = ConnectedPrinterRegistration.connectors
+    api_app.module_globals = _install_app_globals(api_app)
+
     api_app.reset()
-    yield ApiClient(client=api_app.app.test_client(), application=api_app)
-    api_app.reset()
+    try:
+        yield ApiClient(client=api_app.app.test_client(), application=api_app)
+    finally:
+        api_app.reset()
+        _restore_server_globals(api_app.module_globals)
+        _restore_process_globals(previous)
+        ConnectedPrinterRegistration.connectors = previous_connectors
