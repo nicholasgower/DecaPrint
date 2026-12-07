@@ -499,7 +499,7 @@ below are from a local run on Windows with Python 3.15; CI runs the same suite o
 | 6     | done    | `tests/server/util/` (388 tests) |
 | 7     | done    | `tests/timelapse/`, `tests/test_webcams.py` |
 | 8     | done    | `tests/util/test_gcode_interpreter.py`, `tests/filemanager/test_analysis.py` |
-| 9     | partial | E2E print, terminal and accessibility specs; QUnit viewmodels still open |
+| 9     | done    | E2E print, terminal, accessibility and QUnit viewmodel specs; known a11y issues recorded |
 | 10    | done    | `tests/cli/`, `tests/settings/test_migrations.py`, `tests/test_systemcommands.py` |
 
 ### Bugs the new tests found
@@ -527,15 +527,27 @@ failure until the marker is removed. Grouped by area:
   the bounding box, single-move layers report infinite extents, Cura
   `filament_diameter` is never applied, and `G28 Z` homes every axis.
 
+### Guardrails in place
+
+- Global branch coverage floor: 55% in CI.
+- Per-area floors (Python 3.12 job): printer 60, serial connector 50, server API 45,
+  access 75, file manager 55, settings 70, bundled plugins 50, server util 55,
+  util 70.
+- `diff-cover` fails pull requests whose changed lines are below 80% coverage.
+- QUnit runs through both `node-qunit-puppeteer` and the Playwright E2E job, so the
+  viewmodel tests do not depend on a single runner.
+
 ### Still open
 
-- **QUnit viewmodels**: the harness needs a browser download that is unavailable
-  here; the E2E specs cover the same user-visible flows instead.
-- **Accessibility**: the suite records the current serious violations per page
-  in `tests/playwright/specs/accessibility.spec.js`. Fixing them is UI work and
-  should delete the corresponding entries.
-- **Mutation testing and per-directory coverage floors** are planned guardrails
-  that have not been wired up yet.
+- **Accessibility fixes**: the suite records the current serious violations per page
+  in `tests/playwright/specs/accessibility.spec.js` and fails when the set changes.
+  Fixing them is UI work (labels, button names, contrast, nested controls) and should
+  delete the corresponding entries. Until then the "no serious violations"
+  acceptance criterion is explicitly deferred, not met.
+- **Mutation testing** is a manual quarterly process, deliberately not in CI: run a
+  mutation tool (mutmut or cosmic-ray) over `serial_comm.py` and
+  `gcodeInterpreter.py`, and record the score below. A low score means the tests
+  execute code without asserting on it.
 
 ## What we deliberately do not test
 
