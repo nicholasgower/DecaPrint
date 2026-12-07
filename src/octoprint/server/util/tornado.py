@@ -868,7 +868,9 @@ def _validate_multipart_body(
     path: str | None = None,
 ) -> None:
     if path:
-        path = octoprint.util.to_bytes(os.path.abspath(path) + "/")
+        # os.sep rather than "/": uploaded file paths use the platform separator
+        # and the prefix check below is a plain string comparison
+        path = octoprint.util.to_bytes(os.path.abspath(path) + os.sep)
 
     environ = {
         "wsgi.input": io.BytesIO(body),
