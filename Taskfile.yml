@@ -39,6 +39,11 @@ tasks:
     cmds:
       - prek run --all-files
 
+  hooks-offline:
+    desc: Run the pinned pre-commit hooks without prek
+    cmds:
+      - python tools/ci/run-hooks.py --all-files
+
   test:
     desc: Run test suites
     cmds:
