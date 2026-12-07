@@ -781,6 +781,19 @@
                                data-bind="value: config_pipAdditionalArgs">
                     </div>
                 </div>
+                <div class="control-group"
+                     title="{{ _('Timeout in seconds when downloading plugin archives. Increase this if plugin downloads repeatedly time out on a slow connection.') |edq }}">
+                    <label class="control-label">{{ _("Download timeout") }}</label>
+                    <div class="controls">
+                        <div class="input-append">
+                            <input type="number"
+                                   class="input-mini"
+                                   min="1"
+                                   data-bind="value: config_downloadTimeout">
+                            <span class="add-on">sec</span>
+                        </div>
+                    </div>
+                </div>
                 <div class="control-group">
                     <div class="controls">
                         <label class="checkbox">

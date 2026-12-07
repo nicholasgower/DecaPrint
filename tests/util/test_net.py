@@ -6,8 +6,10 @@ from unittest import mock
 import ifaddr
 import netaddr
 import pytest
+import requests
 
 import octoprint.util.net
+from octoprint.util.net import describe_download_error
 
 
 def patched_interfaces():
@@ -406,3 +408,48 @@ def test_contains_trusted_source(trusted, forwarded_for, trusted_proxies, expect
         )
         == expected
     )
+
+
+@pytest.mark.parametrize(
+    "exc, timeout, expected_fragments",
+    [
+        pytest.param(
+            requests.exceptions.ReadTimeout("read timed out"),
+            60,
+            ["timed out after 60 seconds", "network connection"],
+            id="read_timeout",
+        ),
+        pytest.param(
+            requests.exceptions.ConnectTimeout("connect timed out"),
+            None,
+            ["timed out", "network connection"],
+            id="connect_timeout_no_config",
+        ),
+        pytest.param(
+            requests.exceptions.ConnectionError("connection refused"),
+            None,
+            ["could not connect", "network connection"],
+            id="connection_error",
+        ),
+        pytest.param(
+            requests.exceptions.HTTPError("404 Client Error"),
+            None,
+            ["server reported an error", "404 Client Error"],
+            id="http_error",
+        ),
+        pytest.param(
+            ValueError("something else"),
+            None,
+            ["Download of", "something else"],
+            id="other_error",
+        ),
+    ],
+)
+def test_describe_download_error(exc, timeout, expected_fragments):
+    message = describe_download_error(
+        "https://example.com/plugin.zip", exc, timeout=timeout
+    )
+
+    for fragment in expected_fragments:
+        assert fragment in message
+    assert "Traceback" not in message

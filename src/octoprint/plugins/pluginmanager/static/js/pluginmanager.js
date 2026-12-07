@@ -17,6 +17,7 @@ $(function () {
         self.config_noticesTtl = ko.observable();
         self.config_pipAdditionalArgs = ko.observable();
         self.config_pipForceUser = ko.observable();
+        self.config_downloadTimeout = ko.observable();
         self.config_confirmUninstall = ko.observable();
         self.config_confirmDisable = ko.observable();
 
@@ -1801,6 +1802,16 @@ $(function () {
                 pipArgs = null;
             }
 
+            var downloadTimeout;
+            try {
+                downloadTimeout = parseInt(self.config_downloadTimeout());
+            } catch (ex) {
+                downloadTimeout = null;
+            }
+            if (isNaN(downloadTimeout) || downloadTimeout <= 0) {
+                downloadTimeout = null;
+            }
+
             var data = {
                 plugins: {
                     pluginmanager: {
@@ -1810,6 +1821,7 @@ $(function () {
                         notices_ttl: noticesTtl,
                         pip_args: pipArgs,
                         pip_force_user: self.config_pipForceUser(),
+                        download_timeout: downloadTimeout,
                         confirm_disable: self.config_confirmDisable()
                     }
                 }
@@ -1847,6 +1859,9 @@ $(function () {
             );
             self.config_pipForceUser(
                 self.settingsViewModel.settings.plugins.pluginmanager.pip_force_user()
+            );
+            self.config_downloadTimeout(
+                self.settingsViewModel.settings.plugins.pluginmanager.download_timeout()
             );
             self.config_confirmDisable(
                 self.settingsViewModel.settings.plugins.pluginmanager.confirm_disable()

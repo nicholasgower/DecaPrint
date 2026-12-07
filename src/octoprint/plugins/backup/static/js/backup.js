@@ -51,6 +51,7 @@ $(function () {
 
         self.excludeFromBackup = ko.observableArray([]);
         self.restoreSupported = ko.observable(true);
+        self.restoreFailedPlugins = ko.observableArray([]);
         self.maxUploadSize = ko.observable(0);
         self.freeTempSpace = ko.observable(0);
 
@@ -67,6 +68,7 @@ $(function () {
         self.backupUploadTimelapseIncluded = ko.observable(false);
 
         self.config_path = ko.observable();
+        self.config_restoreContinueOnInstallError = ko.observable(true);
         self.testPathConfigOk = ko.observable(false);
         self.testPathConfigBroken = ko.observable(false);
         self.testPathConfigBusy = ko.observable(false);
@@ -131,7 +133,9 @@ $(function () {
             var data = {
                 plugins: {
                     backup: {
-                        path: path
+                        path: path,
+                        restore_continue_on_install_error:
+                            self.config_restoreContinueOnInstallError()
                     }
                 }
             };
@@ -144,6 +148,9 @@ $(function () {
 
         self._copyConfig = () => {
             self.config_path(self.settings.settings.plugins.backup.path());
+            self.config_restoreContinueOnInstallError(
+                self.settings.settings.plugins.backup.restore_continue_on_install_error()
+            );
         };
 
         self.isAboveUploadSize = function (data) {
@@ -562,6 +569,7 @@ $(function () {
                 self.backupProgress(Math.round(data.progress * 100));
                 self.backupInProgress(true);
             } else if (data.type === "restore_started") {
+                self.restoreFailedPlugins([]);
                 const line = gettext("Restoring from backup...");
                 self.setRestoreProgress(line);
                 self.loglines.push({
@@ -592,6 +600,20 @@ $(function () {
                 });
                 self.restoreInProgress(false);
                 self.setRestoreProgress(gettext("Restore successful!"), 100);
+
+                if (self.restoreFailedPlugins().length > 0) {
+                    new PNotify({
+                        title: gettext("Restore finished with plugin errors"),
+                        text: _.sprintf(
+                            gettext(
+                                "%(count)d plugin(s) could not be installed during the restore and have to be installed manually. See the restore log for details."
+                            ),
+                            {count: self.restoreFailedPlugins().length}
+                        ),
+                        type: "warning",
+                        hide: false
+                    });
+                }
             } else if (data.type === "installing_plugin") {
                 self.loglines.push({line: " ", stream: "message"});
 
@@ -634,6 +656,30 @@ $(function () {
                     });
                     self.loglines.push({line: " ", stream: "message"});
                     self.unknownPlugins(data.plugins);
+                }
+            } else if (data.type === "failed_plugins") {
+                if (data.plugins.length > 0) {
+                    self.restoreFailedPlugins(data.plugins);
+                    self.loglines.push({line: " ", stream: "message"});
+                    self.loglines.push({
+                        line: gettext(
+                            "The following plugins could not be installed:"
+                        ),
+                        stream: "error"
+                    });
+                    _.each(data.plugins, function (plugin) {
+                        self.loglines.push({
+                            line: _.sprintf(
+                                gettext("%(name)s: %(reason)s"),
+                                {
+                                    name: _.escape(plugin.name),
+                                    reason: _.escape(plugin.reason)
+                                }
+                            ),
+                            stream: "stderr"
+                        });
+                    });
+                    self.loglines.push({line: " ", stream: "message"});
                 }
             } else if (data.type === "logline") {
                 self.loglines.push(
