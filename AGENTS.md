@@ -162,6 +162,19 @@ REST endpoints live in `server/api/<area>.py`, are imported at the bottom of
 `octoprint.access.permissions.Permissions`. API versioning uses the
 `X-OctoPrint-Api-Version` header (`api_versioned` helper).
 
+## Core source switching
+
+`src/octoprint/__init__.py` carries `__decaprint__ = True`; upstream has no such
+marker. The bundled software update plugin uses it to tell which source is running.
+`src/octoprint/plugins/softwareupdate/sources.py` holds the `decaprint` and
+`octoprint` profiles, selected by `checks.octoprint.source`.
+
+Switching to OctoPrint also copies the standalone `decaprint_switch` plugin from
+`src/octoprint/plugins/softwareupdate/switch_plugin/` into the basedir `plugins`
+folder, so the way back survives the replacement of the `octoprint` distribution.
+That plugin is not a bundled plugin: do not move it to a top-level module under
+`src/octoprint/plugins/`, where it would be part of the distribution and replaced.
+
 ## Settings
 
 `settings()` is a process-wide singleton. Values are a layered chain map:

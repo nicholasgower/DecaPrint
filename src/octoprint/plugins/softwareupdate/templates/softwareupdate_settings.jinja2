@@ -162,6 +162,15 @@
                             <span data-bind="visible: !compatible" class="muted"><i class="fas fa-power-off" title="{{ _('Not compatible') |edq }}"></i></span>
                         </td>
                         <td class="settings_plugin_softwareupdate_column_information">
+                            <!-- ko if: $data.source && $data.source.switchable -->
+                            <a href="javascript:void(0)"
+                               data-bind="click: function() { $root.switchSource($data) }, visible: $root.enableUpdate()"
+                               class="btn pull-right"
+                               style="margin-right: 5px"
+                               title="{{ _('Switch to the other core source') |edq }}">
+                                {{ _("Switch to") }} <span data-bind="text: $data.source.label"></span>
+                            </a>
+                            <!-- /ko -->
                             <a href="javascript:void(0)"
                                data-bind="click: function() { $root.update(false, [$data]) }, visible: $root.enableUpdate() && updateAvailable && updatePossible && !$root.updateQueued($data)"
                                class="btn btn-primary pull-right">{{ _("Update") }}</a>
@@ -240,10 +249,15 @@
     </div>
     <div class="modal-body">
         <form class="form-horizontal" onsubmit="return false;">
-            {% include "snippets/versionTracking.jinja2" %}
-            {% include "snippets/trackedBranch.jinja2" %}
-            {% include "snippets/checkoutFolder.jinja2" %}
-            {% include "snippets/pipTarget.jinja2" %}
+            <div class="alert" data-bind="visible: config_sourceManaged()">
+                {{ _("The core source is managed by the source switch. Use the \"Switch to\" button in the update list to change it.") }}
+            </div>
+            <div data-bind="visible: !config_sourceManaged()">
+                {% include "snippets/versionTracking.jinja2" %}
+                {% include "snippets/trackedBranch.jinja2" %}
+                {% include "snippets/checkoutFolder.jinja2" %}
+                {% include "snippets/pipTarget.jinja2" %}
+            </div>
             {% include "snippets/pipEnableCheck.jinja2" %}
             {% include "snippets/githubToken.jinja2" %}
             <div class="control-group">
