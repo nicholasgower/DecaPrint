@@ -18,9 +18,8 @@ test.describe("Terminal", {tag: "@isolated"}, () => {
         await page.locator("#terminal-command").fill("M115");
         await page.locator("#terminal-send").click();
 
-        await expect(page.locator("#terminal-output")).toContainText(
-            "FIRMWARE_NAME",
-            {timeout: 15_000}
-        );
+        await expect(page.locator("#terminal-output")).toContainText("FIRMWARE_NAME", {
+            timeout: 15_000
+        });
     });
 });

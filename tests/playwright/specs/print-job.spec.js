@@ -29,41 +29,34 @@ async function printCommand(context, baseURL, command) {
 }
 
 test.describe("Print job lifecycle", {tag: "@isolated"}, () => {
-    test.beforeEach(async ({
-        page,
-        ui,
-        loginApi,
-        connectionApi,
-        context,
-        baseURL,
-        filesApi
-    }) => {
-        await loginApi.loginDefault();
-        await connectionApi.ensureConnected("serial", {port: "VIRTUAL"});
-        await filesApi.ensureFileUnknown("local", gcodeName);
+    test.beforeEach(
+        async ({page, ui, loginApi, connectionApi, context, baseURL, filesApi}) => {
+            await loginApi.loginDefault();
+            await connectionApi.ensureConnected("serial", {port: "VIRTUAL"});
+            await filesApi.ensureFileUnknown("local", gcodeName);
 
-        await ui.gotoLoggedInCore();
-        await expect(page.getByTestId("state-string")).toHaveText("Operational", {
-            timeout: 15_000
-        });
-        await sendCommand(context, baseURL, "sleep_after M117 0");
+            await ui.gotoLoggedInCore();
+            await expect(page.getByTestId("state-string")).toHaveText("Operational", {
+                timeout: 15_000
+            });
+            await sendCommand(context, baseURL, "sleep_after M117 0");
 
-        // upload through the UI so the files list, not just the API, is covered
-        await page.getByTestId("upload").setInputFiles({
-            name: gcodeName,
-            mimeType: "text/plain",
-            buffer: Buffer.from(gcodeContent)
-        });
-        await expect(page.getByTestId("files-list")).toContainText(gcodeName);
-    });
+            // upload through the UI so the files list, not just the API, is covered
+            await page.getByTestId("upload").setInputFiles({
+                name: gcodeName,
+                mimeType: "text/plain",
+                buffer: Buffer.from(gcodeContent)
+            });
+            await expect(page.getByTestId("files-list")).toContainText(gcodeName);
+        }
+    );
 
     test.afterEach(async ({context, baseURL}) => {
         await sendCommand(context, baseURL, "sleep_after M117 0");
         await printCommand(context, baseURL, "cancel");
-        await context.request.delete(
-            baseURL + `/api/files/local/${gcodeName}`,
-            {headers}
-        );
+        await context.request.delete(baseURL + `/api/files/local/${gcodeName}`, {
+            headers
+        });
     });
 
     test("start, pause, resume and cancel", async ({
