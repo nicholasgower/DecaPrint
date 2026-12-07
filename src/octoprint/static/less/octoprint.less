@@ -890,7 +890,7 @@ ul.dropdown-menu li a {
           gap: 0;
 
           font-size: 85%;
-          color: #999;
+          color: #737373;
 
           .uploaded *[title] {
             cursor: help;
@@ -1887,4 +1887,30 @@ textarea.monospace {
       display: block;
     }
   }
+}
+
+// Accessibility: WCAG AA contrast for links and secondary text
+a {
+  color: #0077b3;
+}
+a:hover,
+a:focus {
+  color: #005f8a;
+}
+.muted,
+.nav-header {
+  color: #737373;
+}
+
+// Accessibility: keep active navigation entries readable
+.nav-list > .active > a,
+.nav-list > .active > a:hover,
+.nav-list > .active > a:focus {
+  background-color: #0077b3;
+}
+
+// Keep the health check count out of the DOM text so the accessible name and
+// the visible label cannot diverge, while still rendering the number.
+.fa-layers-text[data-count]::after {
+  content: attr(data-count);
 }
