@@ -358,6 +358,9 @@ gcodeToEvent = {
 class PositionRecord:
     _standard_attrs = {"x", "y", "z", "e", "f", "t"}
 
+    #: whether this record contains a position reported by the firmware
+    valid = False
+
     @classmethod
     def valid_e(cls, attr):
         if not attr.startswith("e"):
@@ -371,6 +374,7 @@ class PositionRecord:
         return True
 
     def __init__(self, *args, **kwargs):
+        self.valid = False
         attrs = self._attrs(*kwargs.keys())
         for attr in attrs:
             setattr(self, attr, kwargs.get(attr))
@@ -380,6 +384,10 @@ class PositionRecord:
         attrs = self._attrs(*dir(other))
         for attr in attrs:
             setattr(self, attr, getattr(other, attr))
+
+        # the validity flag is not part of the position dict, but it should be
+        # carried over when copying a position report
+        self.valid = bool(getattr(other, "valid", False))
 
         # delete attrs other doesn't have
         attrs = {key for key in dir(self) if self.valid_e(key)} - attrs
@@ -396,6 +404,7 @@ class PositionRecord:
     def reset(self):
         for attr in self._attrs(*dir(self)):
             setattr(self, attr, None)
+        self.valid = False
 
 
 class TemperatureRecord:

@@ -93,6 +93,45 @@ class TestPrintingGcodeFileLineTracking(unittest.TestCase):
         self.assertEqual(1, self.file.getLineNumber())
 
 
+class TestPositionRecordValidity(unittest.TestCase):
+    def test_fresh_record_is_invalid(self):
+        record = PositionRecord()
+
+        self.assertFalse(record.valid)
+        self.assertNotIn("valid", record.as_dict())
+
+    def test_reset_clears_validity(self):
+        record = PositionRecord(x=1, y=2, z=3)
+        record.valid = True
+
+        record.reset()
+
+        self.assertFalse(record.valid)
+        self.assertIsNone(record.x)
+
+    def test_copy_from_copies_validity(self):
+        source = PositionRecord(x=1, y=2, z=3)
+        source.valid = True
+        target = PositionRecord()
+
+        target.copy_from(source)
+
+        self.assertTrue(target.valid)
+        self.assertEqual(1, target.x)
+        self.assertNotIn("valid", target.as_dict())
+
+    def test_copy_from_handles_source_without_validity(self):
+        from types import SimpleNamespace
+
+        source = SimpleNamespace(x=1, y=2, z=3, e=None, f=None, t=None)
+
+        target = PositionRecord()
+        target.valid = True
+        target.copy_from(source)
+
+        self.assertFalse(target.valid)
+
+
 class TestMachineComResumeState(unittest.TestCase):
     def setUp(self):
         from types import SimpleNamespace
@@ -147,6 +186,26 @@ class TestMachineComResumeState(unittest.TestCase):
         self.assertEqual(205.0, state["temperatures"]["tool0"])
         self.assertEqual(60.0, state["temperatures"]["bed"])
         self.assertTrue(state["temperaturesIncludeOffsets"])
+
+    def test_resume_state_without_position_report(self):
+        self.comm.last_position = PositionRecord()
+
+        state = MachineCom.get_resume_state(self.comm)
+
+        self.assertFalse(state["positionValid"])
+        self.assertEqual(
+            {"x": None, "y": None, "z": None, "e": None, "f": None, "t": None},
+            state["position"],
+        )
+
+    def test_resume_state_after_position_report(self):
+        self.comm.last_position = PositionRecord(x=5.0, y=6.0, z=7.0)
+        self.comm.last_position.valid = True
+
+        state = MachineCom.get_resume_state(self.comm)
+
+        self.assertTrue(state["positionValid"])
+        self.assertEqual(5.0, state["position"]["x"])
 
     def test_resume_state_without_file(self):
         self.comm._currentFile = None

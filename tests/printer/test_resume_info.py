@@ -123,12 +123,14 @@ class TestResumeInfo(unittest.TestCase):
 
         self.assertFalse(info["available"])
         self.assertTrue(info["blockers"])
+        self.assertFalse(info["positionValid"])
 
     def test_available(self):
         info = self.printer.get_resume_info()
 
         self.assertTrue(info["available"], info["blockers"])
         self.assertEqual(9, info["line"])
+        self.assertTrue(info["positionValid"])
         self.assertEqual(1.0, info["position"]["e"])
         self.assertEqual(10.0, info["position"]["x"])
         self.assertIn("G28", info["preamble"])
