@@ -40,6 +40,11 @@ from octoprint.server import (
     slicingManager,
 )
 from octoprint.server.api import api
+from octoprint.server.upload import (
+    UploadProcessingError,
+    decompress_upload,
+    is_compressed_upload,
+)
 from octoprint.server.util.flask import (
     api_version_matches,
     api_versioned,
@@ -801,6 +806,23 @@ def uploadGcodeFile(target):
             if not fileManager.capabilities(target).write_file:
                 abort(400, description="storage does not support adding new files")
 
+            # Decompress .gz, .xz and .zip uploads (OctoPrint/OctoPrint#969) so
+            # that everything downstream sees a normal gcode file.
+            prepared_upload = None
+            if is_compressed_upload(upload_name):
+                try:
+                    prepared_upload = decompress_upload(
+                        upload_path,
+                        upload_name,
+                        settings().getBaseFolder("uploadtemp"),
+                        settings().getInt(["server", "uploads", "decompressMaxSize"]),
+                    )
+                except UploadProcessingError as e:
+                    abort(e.status_code, description=str(e))
+
+                upload_name = prepared_upload.name
+                upload_path = prepared_upload.path
+
             # Store any additional user data the caller may have passed.
             userdata = None
             if "userdata" in request.values and fileManager.capabilities(target).metadata:
@@ -914,6 +936,9 @@ def uploadGcodeFile(target):
                 )
             except (OSError, StorageError) as e:
                 _abortWithException(e)
+            finally:
+                if prepared_upload is not None:
+                    prepared_upload.cleanup()
 
             if octoprint.filemanager.valid_file_type(added_file, "gcode") and (
                 to_select or to_print or reselect

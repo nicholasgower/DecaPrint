@@ -1036,6 +1036,30 @@ Upload file or create folder
                            is disabled)
          :statuscode 500:  If the upload failed internally
 
+.. _sec-api-fileops-uploadfile-compressed:
+
+Compressed uploads
+------------------
+
+Both API versions accept compressed uploads. If the ``file`` part's filename ends in
+``.gz``, ``.xz`` or ``.zip``, the payload is decompressed while it is being stored and
+everything downstream (file listing, analysis, printing) sees a regular gcode file.
+
+* ``.gz`` and ``.xz`` uploads must decompress to a ``.gcode``, ``.gco`` or ``.g`` file;
+  the compression suffix is stripped from the stored name (``model.gcode.gz`` is stored
+  as ``model.gcode``).
+* ``.zip`` uploads have to contain exactly one gcode file (directory entries are
+  ignored). The stored name is derived from the upload's own name, using the ``.gcode``
+  extension if the name without ``.zip`` has no gcode extension (``model.zip`` is stored
+  as ``model.gcode``).
+* Archive members with absolute paths, path traversal (``..``) or symlinks are rejected,
+  as are archives with more than one file.
+* Decompression is streamed and capped at ``server.uploads.decompressMaxSize``
+  (``2GB`` by default) to protect against decompression bombs.
+
+The response is the same as for an uncompressed upload, with ``name``/``path`` referring
+to the decompressed file.
+
 .. _sec-api-fileops-retrievefileinfo:
 
 Retrieve a specific file's or folder's information

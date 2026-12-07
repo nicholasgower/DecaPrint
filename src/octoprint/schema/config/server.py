@@ -7,6 +7,7 @@ from octoprint.schema import BaseModel
 
 CONST_15MIN = 15 * 60
 CONST_24H = 24 * 60
+CONST_2GB = 2 * 1024 * 1024 * 1024
 CONST_1GB = 1024 * 1024 * 1024
 CONST_500MB = 500 * 1024 * 1024
 CONST_200MB = 200 * 1024 * 1024
@@ -96,6 +97,14 @@ class UploadsConfig(BaseModel):
 
     pathSuffix: str = "path"
     """Suffix used for storing the path to the temporary file in the file upload headers when streaming uploads."""
+
+    decompressMaxSize: int = CONST_2GB
+    """
+    Maximum size in bytes of the decompressed payload of a compressed upload
+    (``.gz``, ``.xz`` or ``.zip``), defaults to 2GB. Compressed uploads that
+    would decompress to more than this are rejected, which protects against
+    decompression bombs. Set to ``0`` to disable compressed uploads entirely.
+    """
 
 
 class CommandsConfig(BaseModel):
