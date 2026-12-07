@@ -3,6 +3,8 @@ __copyright__ = "Copyright (C) 2022 The OctoPrint Project - Released under terms
 
 from enum import Enum
 
+from pydantic import Field
+
 from octoprint.schema import BaseModel
 
 
@@ -35,7 +37,29 @@ class FeatureConfig(BaseModel):
     """Whether to show a confirmation on print start (``true``) or not (``false``)."""
 
     printCancelConfirmation: bool = True
-    """Whether to show a confirmation on print cancelling (``true``) or not (``false``)."""
+    """
+    Whether to show a confirmation on print cancelling (``true``) or not (``false``).
+    If ``true``, ``printCancelConfirmationAfterMinutes`` and
+    ``printCancelConfirmationAfterLayers`` control whether the confirmation can be
+    skipped for prints that have just started.
+    """
+
+    printCancelConfirmationAfterMinutes: float = Field(0.0, ge=0)
+    """
+    Only ask for confirmation before cancelling a print once it has been running for at
+    least this many minutes. ``0`` disables the time based threshold. If
+    ``printCancelConfirmationAfterLayers`` is also ``0``, cancelling always requires
+    confirmation. Only has an effect if ``printCancelConfirmation`` is ``true``.
+    """
+
+    printCancelConfirmationAfterLayers: int = Field(0, ge=0)
+    """
+    Only ask for confirmation before cancelling a print once at least this many layers
+    have been printed. ``0`` disables the layer based threshold. If the number of
+    printed layers is unknown, the time based threshold is used instead, if configured.
+    If no threshold can be evaluated, confirmation is always required. Only has an
+    effect if ``printCancelConfirmation`` is ``true``.
+    """
 
     uploadOverwriteConfirmation: bool = True
     """Whether to show a confirmation when about to overwrite an uploaded file."""

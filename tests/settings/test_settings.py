@@ -229,6 +229,20 @@ class SettingsTest(unittest.TestCase):
 
     ##~~ test getters
 
+    def test_get_print_cancel_confirmation_defaults(self):
+        with self.mocked_basedir():
+            settings = octoprint.settings.Settings()
+
+            # default must keep the previous behaviour: always confirm
+            self.assertTrue(settings.getBoolean(["feature", "printCancelConfirmation"]))
+            self.assertEqual(
+                settings.getFloat(["feature", "printCancelConfirmationAfterMinutes"]),
+                0.0,
+            )
+            self.assertEqual(
+                settings.getInt(["feature", "printCancelConfirmationAfterLayers"]), 0
+            )
+
     def test_get(self):
         with self.settings() as settings:
             expected_server_port = 8080
