@@ -10,7 +10,7 @@ test.describe("Terminal", {tag: "@isolated"}, () => {
             timeout: 15_000
         });
 
-        await page.getByRole("link", {name: "Terminal", exact: true}).click();
+        await page.getByRole("tab", {name: "Terminal", exact: true}).click();
         await expect(page.locator("#terminal-command")).toBeVisible();
     });
 
