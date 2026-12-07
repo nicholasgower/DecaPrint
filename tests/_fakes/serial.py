@@ -49,8 +49,20 @@ class FakeSerial:
         return len(data)
 
     def readline(self) -> bytes:
+        if not self.is_open:
+            return b""
+
+        # The connector rewrites ``timeout`` to its communication timeout (up
+        # to 30s). Poll in short slices so closing the fake wakes a blocked
+        # reader promptly, just like a real closed port does.
+        timeout = self.timeout
+        if timeout is None or timeout > 0.05:
+            timeout = 0.05
+        elif timeout < 0:
+            timeout = 0.0
+
         try:
-            return self._incoming.get(timeout=self.timeout)
+            return self._incoming.get(timeout=timeout)
         except queue.Empty:
             return b""
 
