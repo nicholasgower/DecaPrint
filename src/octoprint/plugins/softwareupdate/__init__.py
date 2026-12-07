@@ -40,7 +40,7 @@ from octoprint.util.version import (
     is_stable,
 )
 
-from . import cli, exceptions, updaters, util, version_checks
+from . import cli, exceptions, sources, updaters, util, version_checks
 
 # OctoPi 1.1.0+
 MINIMUM_PYTHON = "3.10"
@@ -229,7 +229,52 @@ class SoftwareUpdatePlugin(
     def on_after_startup(self):
         self._check_environment()
         self._check_storage()
+
+        if sources.installed_source() == "decaprint":
+            self._reconcile_source()
+            success, message = self._ensure_switch_plugin()
+            if not success:
+                self._logger.warning(
+                    "Could not install the DecaPrint switch plugin: %s", message
+                )
+
         self.get_current_versions()
+
+    def _reconcile_source(self):
+        """
+        Makes the configured source follow the installed one after a switch.
+
+        A switch to OctoPrint leaves ``checks.octoprint.source`` pointing at
+        OctoPrint. When the switch plugin later installs DecaPrint again, this
+        puts the source back and removes the transient ``decaprint`` check.
+        """
+
+        configured = self._settings.get(["checks"], incl_defaults=False) or {}
+        changed = False
+
+        octoprint_check = configured.get("octoprint")
+        if (
+            octoprint_check
+            and sources.selected_source(octoprint_check) is not None
+            and octoprint_check.get("source") != "decaprint"
+        ):
+            self._settings.set(
+                ["checks", "octoprint"], {"source": "decaprint"}, force=True
+            )
+            changed = True
+
+        if "decaprint" in configured:
+            self._settings.remove(["checks", "decaprint"])
+            changed = True
+
+        if changed:
+            self._settings.save()
+            self._refresh_configured_checks = True
+
+    def _ensure_switch_plugin(self):
+        return sources.ensure_switch_plugin(
+            self._settings.global_get_basefolder("plugins")
+        )
 
     def _get_configured_checks(self):
         with self._configured_checks_mutex:
@@ -325,6 +370,12 @@ class SoftwareUpdatePlugin(
                 # finally set all our internal representations to our processed results
                 for key, config in effective_configs.items():
                     self._configured_checks[key] = config
+
+                # expand the core source profile into a complete check
+                if "octoprint" in self._configured_checks:
+                    self._configured_checks["octoprint"] = sources.expand_check(
+                        self._configured_checks["octoprint"]
+                    )
 
                 # we only want to process checks that came from plugins for
                 # which the plugins are still installed and enabled
@@ -427,6 +478,9 @@ class SoftwareUpdatePlugin(
         )
 
     def _get_check_overlay(self, url):
+        if not url:
+            return {}
+
         self._logger.info(f"Fetching check overlays from {url}")
         try:
             r = requests.get(url, timeout=3.05)
@@ -440,20 +494,20 @@ class SoftwareUpdatePlugin(
 
     def _get_check_overlays(self, force=False):
         if self._check_overlays_stale or force:
-            if self._connectivity_checker.online:
-                self._overlay_cache = self._get_check_overlay(
-                    self._settings.get(["check_overlay_url"])
-                )
+            url = self._settings.get(["check_overlay_url"])
+            if url and self._connectivity_checker.online:
+                self._overlay_cache = self._get_check_overlay(url)
                 if is_python_compatible("<3"):
-                    data = self._get_check_overlay(
-                        self._settings.get(["check_overlay_py2_url"])
-                    )
-                    self._overlay_cache = octoprint.util.dict_merge(
-                        self._overlay_cache, data
-                    )
+                    py2_url = self._settings.get(["check_overlay_py2_url"])
+                    if py2_url:
+                        data = self._get_check_overlay(py2_url)
+                        self._overlay_cache = octoprint.util.dict_merge(
+                            self._overlay_cache, data
+                        )
 
             else:
-                self._logger.info("Not fetching check overlays, we are offline")
+                if url:
+                    self._logger.info("Not fetching check overlays, we are offline")
                 self._overlay_cache = {}
 
             self._overlay_cache_timestamp = time.time()
@@ -461,6 +515,11 @@ class SoftwareUpdatePlugin(
             default_overlay = {}
             defaults = self.get_settings_defaults()
             for key in defaults["checks"]:
+                # The core check is governed by the source profiles. Overlays
+                # exist to redirect third-party plugin repositories, not to
+                # pin the core to a specific upstream.
+                if key == "octoprint":
+                    continue
                 if key in self._overlay_cache:
                     default_overlay[key] = self._overlay_cache[key]
 
@@ -665,25 +724,8 @@ class SoftwareUpdatePlugin(
         return {
             "checks": {
                 "octoprint": {
-                    "type": "github_release",
-                    "user": "OctoPrint",
-                    "repo": "OctoPrint",
-                    "method": "pip",
-                    "pip": "https://github.com/OctoPrint/OctoPrint/archive/{target_version}.zip",
+                    "source": sources.DEFAULT_SOURCE,
                     "update_script": default_update_script,
-                    "restart": "octoprint",
-                    "stable_branch": {
-                        "branch": "stable",
-                        "commitish": ["main"],
-                        "name": "Stable",
-                    },
-                    "prerelease_branches": [
-                        {
-                            "branch": "prerelease",
-                            "commitish": ["next"],
-                            "name": "Release Candidates",
-                        }
-                    ],
                 },
             },
             "pip_command": None,
@@ -691,8 +733,11 @@ class SoftwareUpdatePlugin(
             "notify_users": True,
             "ignore_throttled": False,
             "minimum_free_storage": 150,
-            "check_overlay_url": "https://plugins.octoprint.org/update_check_overlay.json",
-            "check_overlay_py2_url": "https://plugins.octoprint.org/update_check_overlay_py2.json",
+            # The upstream overlay pins the core check to OctoPrint, which would
+            # fight the source profiles. It also only carries third-party plugin
+            # repository overrides, so disabling it loses nothing here.
+            "check_overlay_url": None,
+            "check_overlay_py2_url": None,
             "check_overlay_ttl": 6 * 60,  # 6 hours
             "updatelog_cutoff": 30 * 24 * 60,  # 30 days
             "credentials": {
@@ -728,6 +773,10 @@ class SoftwareUpdatePlugin(
             )
             data["octoprint_pip_target"] = self._get_octoprint_pip_target(checks=checks)
             data["octoprint_type"] = checks["octoprint"].get("type", None)
+            data["octoprint_source"] = checks["octoprint"].get("source")
+            data["octoprint_source_managed"] = (
+                sources.selected_source(checks["octoprint"]) is not None
+            )
 
             try:
                 data["octoprint_method"] = self._get_update_method(
@@ -758,6 +807,13 @@ class SoftwareUpdatePlugin(
             data["octoprint_checkout_folder"] = None
             data["octoprint_type"] = None
             data["octoprint_release_channel"] = None
+            data["octoprint_source"] = None
+            data["octoprint_source_managed"] = False
+
+        data["octoprint_installed_source"] = sources.installed_source()
+        data["octoprint_switch_target"] = sources.switch_target(
+            sources.installed_source()
+        )
 
         # ~~ pip check settings
 
@@ -823,6 +879,25 @@ class SoftwareUpdatePlugin(
             self._check_storage()
 
         # ~~ octoprint check settings
+
+        # When a core source profile is active, the check config is managed by
+        # the source and the version tracking controls are read-only in the UI.
+        # Ignore them here so a stale hidden form field cannot override it.
+        source_managed = (
+            sources.selected_source(self._get_configured_checks().get("octoprint", {}))
+            is not None
+        )
+        if source_managed:
+            managed_fields = (
+                "octoprint_checkout_folder",
+                "octoprint_type",
+                "octoprint_tracked_branch",
+                "octoprint_pip_target",
+                "octoprint_release_channel",
+            )
+            data = {
+                key: value for key, value in data.items() if key not in managed_fields
+            }
 
         updated_octoprint_check_config = False
 
@@ -940,9 +1015,21 @@ class SoftwareUpdatePlugin(
                     self._settings.set(["credentials", key], credentials[key])
 
     def get_settings_version(self):
-        return 10
+        return 11
 
     def on_settings_migrate(self, target, current=None):
+        if current is None or current < 11:
+            # Configs written before the source profiles existed carry a fully
+            # manual octoprint check. Keep those working as-is instead of
+            # applying a profile over them.
+            configured_checks = self._settings.get(["checks"], incl_defaults=False)
+            if configured_checks and "octoprint" in configured_checks:
+                octoprint_check = dict(configured_checks["octoprint"] or {})
+                if octoprint_check and "source" not in octoprint_check:
+                    self._settings.set(
+                        ["checks", "octoprint", "source"], "custom", force=True
+                    )
+
         if current is None or current < 6:
             # up until & including config version 5 we didn't set the method parameter for the octoprint check
             # configuration
@@ -1289,6 +1376,7 @@ class SoftwareUpdatePlugin(
             hash_update(",".join(targets))
 
             hash_update(str(self._environment_supported))
+            hash_update(sources.installed_source())
             hash_update(str(self._version_cache_timestamp))
             hash_update(str(self._overlay_cache_timestamp))
             hash_update(str(self._connectivity_checker.online))
@@ -1373,6 +1461,66 @@ class SoftwareUpdatePlugin(
             )
 
         to_be_checked, checks = self.perform_updates(targets=targets, force=force)
+        return flask.jsonify({"order": to_be_checked, "checks": checks})
+
+    @octoprint.plugin.BlueprintPlugin.route("/switch", methods=["POST"])
+    def switch_source(self):
+        if (
+            not Permissions.PLUGIN_SOFTWAREUPDATE_UPDATE.can()
+            and not self._settings.global_get(["server", "firstRun"])
+        ):
+            flask.abort(403)
+
+        if sys.platform == "win32":
+            flask.abort(
+                409,
+                description="Switching the core source is not supported on Windows",
+            )
+
+        if self._update_in_progress:
+            flask.abort(409, description="An update is already in progress")
+
+        if self._printer.is_printing() or self._printer.is_paused():
+            flask.abort(409, description="Cannot switch while a print is running")
+
+        if not self._environment_supported:
+            flask.abort(
+                409,
+                description="Direct updates are not supported in this Python environment",
+            )
+
+        if not self._storage_sufficient:
+            flask.abort(409, description="Not enough free disk space for updating")
+
+        if not self._connectivity_checker.check_immediately():
+            flask.abort(409, description="Cannot switch while offline")
+
+        if "application/json" not in flask.request.headers.get("Content-Type", ""):
+            flask.abort(400, description="Expected content-type JSON")
+
+        json_data = flask.request.get_json(silent=True)
+        if json_data is None:
+            flask.abort(400, description="Invalid JSON")
+
+        source = json_data.get("source")
+        if source not in sources.CORE_SOURCES:
+            flask.abort(400, description="Unknown source")
+        if source == sources.installed_source():
+            flask.abort(409, description="That source is already installed")
+
+        success, message = self._ensure_switch_plugin()
+        if not success:
+            self._logger.error("Cannot switch source: %s", message)
+            flask.abort(
+                409,
+                description=f"Cannot install the DecaPrint switch plugin: {message}",
+            )
+
+        self._settings.set(["checks", "octoprint"], {"source": source}, force=True)
+        self._settings.save()
+        self._invalidate_version_cache("octoprint")
+
+        to_be_checked, checks = self.perform_updates(targets=["octoprint"], force=True)
         return flask.jsonify({"order": to_be_checked, "checks": checks})
 
     @octoprint.plugin.BlueprintPlugin.route("/update/queued", methods=["POST"])
@@ -1711,6 +1859,19 @@ class SoftwareUpdatePlugin(
                             target_information,
                         )
 
+                        if target == "octoprint":
+                            installed = sources.installed_source()
+                            selected = sources.selected_source(populated_check)
+                            if (
+                                selected is not None
+                                and selected != installed
+                                and target_information["remote"]["value"] is not None
+                            ):
+                                # the configured source differs from what is
+                                # running, so a switch is pending even if the
+                                # versions compare equal or newer
+                                target_update_available = True
+
                         target_disabled = populated_check.get("disabled", False)
                         target_compatible = populated_check.get("compatible", True)
                         update_available = update_available or (
@@ -1746,6 +1907,25 @@ class SoftwareUpdatePlugin(
                             "compatible": target_compatible,
                             "releaseChannels": {},
                         }
+
+                        if target == "octoprint":
+                            installed = sources.installed_source()
+                            switch_target = sources.switch_target(installed)
+                            information[target]["source"] = {
+                                "installed": installed,
+                                "selected": sources.selected_source(populated_check),
+                                "target": switch_target,
+                                "label": sources.CORE_SOURCES.get(switch_target, {}).get(
+                                    "displayName"
+                                ),
+                                "switchable": (
+                                    switch_target is not None
+                                    and sys.platform != "win32"
+                                    and target_update_possible
+                                    and not self._printer.is_printing()
+                                    and not self._printer.is_paused()
+                                ),
+                            }
 
                         if (
                             populated_check["type"] in self.RELEASE_TRACKING_TYPES
@@ -1843,6 +2023,9 @@ class SoftwareUpdatePlugin(
         """
 
         current_hash = self._get_check_hash(check)
+        if target == "octoprint":
+            # the running source is part of the identity of the core check
+            current_hash += ":" + sources.installed_source()
         if online is None:
             online = self._connectivity_checker.online
         if target in self._version_cache and not force:
@@ -2153,6 +2336,13 @@ class SoftwareUpdatePlugin(
         )
         populated_check = self._populated_check(target, check)
 
+        if target == "octoprint":
+            selected = sources.selected_source(populated_check)
+            if selected is not None and selected != sources.installed_source():
+                # switching sources must reinstall even when the versions
+                # compare equal or the running one is newer
+                force = True
+
         def add_update_log(success, text):
             self._add_update_log_entry(
                 target,
@@ -2375,7 +2565,11 @@ class SoftwareUpdatePlugin(
             displayName = check.get("displayName")
             if displayName is None:
                 # displayName missing or set to None
-                displayName = gettext("OctoPrint")
+                source = sources.selected_source(check)
+                if source is not None:
+                    displayName = sources.CORE_SOURCES[source]["displayName"]
+                else:
+                    displayName = gettext("OctoPrint")
             result["displayName"] = to_unicode(displayName, errors="replace")
 
             displayVersion = check.get("displayVersion")
