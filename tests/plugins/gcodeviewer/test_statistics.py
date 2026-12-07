@@ -54,6 +54,29 @@ def _wait_for_result(plugin, key, timeout=10.0):
     pytest.fail("statistics computation did not finish in time")
 
 
+@pytest.fixture
+def fake_threads(monkeypatch):
+    """Collects started threads instead of running them, for deterministic tests."""
+    started = []
+
+    class FakeThread:
+        def __init__(self, target=None, args=(), kwargs=None, name=None, daemon=None):
+            self.target = target
+            self.args = args
+            self.kwargs = kwargs or {}
+            self.name = name
+            self.daemon = daemon
+
+        def start(self):
+            started.append(self)
+
+        def run(self):
+            self.target(*self.args, **self.kwargs)
+
+    monkeypatch.setattr("octoprint.plugins.gcodeviewer.threading.Thread", FakeThread)
+    return started
+
+
 def test_compute_layer_statistics(gcode_file):
     result = compute_layer_statistics(str(gcode_file))
 
@@ -138,3 +161,69 @@ def test_statistics_cache_is_pruned(plugin):
         plugin._prune_statistics_cache()
 
         assert list(plugin._statistics_cache) == [(2,), (3,)]
+
+
+def test_concurrent_computations_are_bounded(plugin, gcode_file, fake_threads):
+    keys = [("local", "test.gcode", i, 0) for i in range(6)]
+
+    for key in keys:
+        entry = plugin._get_statistics_entry(key, str(gcode_file))
+        assert entry["status"] == "pending"
+
+    assert plugin._statistics_max_concurrent == 2
+    assert len(fake_threads) == 2, "only the concurrency cap is started"
+    with plugin._statistics_cache_lock:
+        assert plugin._statistics_running == set(keys[:2])
+
+    # finishing a computation frees a slot, but it is only used once a later
+    # request asks for one of the still pending entries
+    fake_threads[0].run()
+    assert len(fake_threads) == 2
+
+    plugin._get_statistics_entry(keys[2], str(gcode_file))
+    assert len(fake_threads) == 3, "the freed slot is used by the next request"
+    with plugin._statistics_cache_lock:
+        assert plugin._statistics_running == {keys[1], keys[2]}
+
+
+def test_pending_key_is_not_scheduled_twice(plugin, gcode_file, fake_threads):
+    key = ("local", "test.gcode", 0, 0)
+
+    for _ in range(3):
+        assert plugin._get_statistics_entry(key, str(gcode_file))["status"] == "pending"
+
+    assert len(fake_threads) == 1, "the key is only scheduled once while pending"
+    with plugin._statistics_cache_lock:
+        assert plugin._statistics_running == {key}
+
+
+def test_cache_stays_bounded_after_late_completions(plugin, gcode_file, fake_threads):
+    plugin._statistics_cache_size = 2
+    keys = [("local", "test.gcode", i, 0) for i in range(4)]
+
+    for key in keys:
+        plugin._get_statistics_entry(key, str(gcode_file))
+
+    assert len(fake_threads) == 2
+    with plugin._statistics_cache_lock:
+        assert plugin._statistics_running == set(keys[:2])
+        assert list(plugin._statistics_cache) == keys[2:]
+        assert len(plugin._statistics_cache) == 2
+
+    # keys[0] has been evicted while its computation was still running, the
+    # late result must not grow the cache past its bound
+    fake_threads[0].run()
+    with plugin._statistics_cache_lock:
+        assert len(plugin._statistics_cache) <= plugin._statistics_cache_size
+        assert plugin._statistics_cache[keys[0]]["status"] == "ready"
+
+    # same for keys[1], which was evicted as well
+    fake_threads[1].run()
+    with plugin._statistics_cache_lock:
+        assert len(plugin._statistics_cache) <= plugin._statistics_cache_size
+        assert plugin._statistics_running == set()
+
+    # and the bound keeps holding for new requests afterwards
+    plugin._get_statistics_entry(("local", "test.gcode", 4, 0), str(gcode_file))
+    with plugin._statistics_cache_lock:
+        assert len(plugin._statistics_cache) <= plugin._statistics_cache_size

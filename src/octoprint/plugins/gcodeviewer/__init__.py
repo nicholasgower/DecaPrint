@@ -23,11 +23,16 @@ class GcodeviewerPlugin(
     # how many (file version, statistics) results to keep around
     _statistics_cache_size = 4
 
+    # how many statistics computations may run at the same time
+    _statistics_max_concurrent = 2
+
     def __init__(self):
         super().__init__()
 
         self._statistics_cache = {}
         self._statistics_cache_lock = threading.Lock()
+        self._statistics_running = set()
+        self._statistics_semaphore = threading.Semaphore(self._statistics_max_concurrent)
 
     def get_assets(self):
         js = [
@@ -127,7 +132,9 @@ class GcodeviewerPlugin(
         layer count, per layer print times and the current layer even for files
         which are too large to be rendered in the browser. The statistics are
         calculated in the background and cached, so polling this endpoint until
-        it stops responding with ``202 Pending`` is safe.
+        it stops responding with ``202 Pending`` is safe. Only a limited number
+        of computations run at the same time; requests above that limit stay
+        pending and are picked up by a later poll.
         """
         origin = flask.request.args.get("origin")
         filename = flask.request.args.get("path")
@@ -168,13 +175,33 @@ class GcodeviewerPlugin(
                 entry = {"status": "pending"}
                 self._statistics_cache[key] = entry
                 self._prune_statistics_cache()
-                threading.Thread(
-                    target=self._compute_statistics,
-                    args=(key, path),
-                    name="gcodeviewer-statistics",
-                    daemon=True,
-                ).start()
+
+            if entry["status"] == "pending" and key not in self._statistics_running:
+                self._schedule_statistics(key, path)
+
             return entry
+
+    def _schedule_statistics(self, key, path):
+        # must be called with the cache lock held
+        if not self._statistics_semaphore.acquire(blocking=False):
+            # all slots are taken, leave the entry pending so a later request
+            # can pick it up once a computation has finished
+            return
+
+        self._statistics_running.add(key)
+        try:
+            threading.Thread(
+                target=self._compute_statistics,
+                args=(key, path),
+                name="gcodeviewer-statistics",
+                daemon=True,
+            ).start()
+        except Exception:
+            self._statistics_running.discard(key)
+            self._statistics_semaphore.release()
+            self._logger.exception(
+                "Error while scheduling statistics calculation for %s", path
+            )
 
     def _prune_statistics_cache(self):
         # must be called with the lock held
@@ -184,43 +211,52 @@ class GcodeviewerPlugin(
 
     def _compute_statistics(self, key, path):
         try:
-            profile = self._printer_profile_manager.get_current() or {}
-            axes = profile.get("axes", {})
-            extruder = profile.get("extruder", {})
-            offsets = extruder.get("offsets") or []
-            if offsets:
-                # tool offsets are relative to the first tool
-                offsets = [(0.0, 0.0), *offsets[1:]]
+            try:
+                profile = self._printer_profile_manager.get_current() or {}
+                axes = profile.get("axes", {})
+                extruder = profile.get("extruder", {})
+                offsets = extruder.get("offsets") or []
+                if offsets:
+                    # tool offsets are relative to the first tool
+                    offsets = [(0.0, 0.0), *offsets[1:]]
 
-            result = compute_layer_statistics(
-                path,
-                speedx=axes.get("x", {}).get("speed") or 6000,
-                speedy=axes.get("y", {}).get("speed") or 6000,
-                offsets=offsets,
-                max_extruders=self._settings.global_get_int(
-                    ["gcodeAnalysis", "maxExtruders"], fallback=10
-                )
-                or 10,
-                g90_extruder=bool(
-                    self._settings.global_get_boolean(
-                        ["feature", "g90InfluencesExtruder"], fallback=False
+                result = compute_layer_statistics(
+                    path,
+                    speedx=axes.get("x", {}).get("speed") or 6000,
+                    speedy=axes.get("y", {}).get("speed") or 6000,
+                    offsets=offsets,
+                    max_extruders=self._settings.global_get_int(
+                        ["gcodeAnalysis", "maxExtruders"], fallback=10
                     )
-                ),
-                bed_z=self._settings.global_get_float(
-                    ["gcodeAnalysis", "bedZ"], fallback=0.0
+                    or 10,
+                    g90_extruder=bool(
+                        self._settings.global_get_boolean(
+                            ["feature", "g90InfluencesExtruder"], fallback=False
+                        )
+                    ),
+                    bed_z=self._settings.global_get_float(
+                        ["gcodeAnalysis", "bedZ"], fallback=0.0
+                    )
+                    or 0.0,
                 )
-                or 0.0,
-            )
-        except Exception as exc:
-            self._logger.exception(
-                "Error while calculating layer statistics for %s", path
-            )
-            entry = {"status": "error", "error": str(exc)}
-        else:
-            entry = {"status": "ready", "data": result}
+            except Exception as exc:
+                self._logger.exception(
+                    "Error while calculating layer statistics for %s", path
+                )
+                entry = {"status": "error", "error": str(exc)}
+            else:
+                entry = {"status": "ready", "data": result}
 
-        with self._statistics_cache_lock:
-            self._statistics_cache[key] = entry
+            with self._statistics_cache_lock:
+                # also re-inserts and re-prunes results whose entry has been
+                # evicted while the computation was running, keeping the
+                # cache strictly bounded
+                self._statistics_cache[key] = entry
+                self._prune_statistics_cache()
+        finally:
+            with self._statistics_cache_lock:
+                self._statistics_running.discard(key)
+            self._statistics_semaphore.release()
 
     def is_blueprint_csrf_protected(self):
         return True
