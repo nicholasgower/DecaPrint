@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import io
 import shutil
+import sys
 import uuid
 from dataclasses import dataclass
 from pathlib import Path
@@ -38,7 +39,11 @@ import octoprint.timelapse
 from octoprint.access.permissions import Permissions
 from octoprint.environment import EnvironmentDetector
 from octoprint.printer import ConnectedPrinterCapabilities, UnknownScript
-from octoprint.printer.connection import ConnectedPrinter, ConnectedPrinterState
+from octoprint.printer.connection import (
+    ConnectedPrinter,
+    ConnectedPrinterRegistration,
+    ConnectedPrinterState,
+)
 from octoprint.printer.profile import PrinterProfileManager
 from octoprint.printer.standard import Printer
 from octoprint.server import Server
@@ -47,6 +52,8 @@ from octoprint.util.connectivity import ConnectivityChecker
 ADMIN_API_KEY = "test-admin-api-key"
 LIMITED_API_KEY = "test-limited-api-key"
 NOBODY_API_KEY = "test-nobody-api-key"
+
+_PREVIOUS_CONNECTORS = None
 
 
 class RecordingConnectedPrinter(ConnectedPrinter):
@@ -344,8 +351,61 @@ def _create_users(app):
     app.user_manager._load()
 
 
+_SYNCED_GLOBALS = (
+    "analysisQueue",
+    "connectivityChecker",
+    "disable_login",
+    "environmentDetector",
+    "eventManager",
+    "fileManager",
+    "groupManager",
+    "pluginLifecycleManager",
+    "pluginManager",
+    "preemptiveCache",
+    "printer",
+    "printerProfileManager",
+    "slicingManager",
+    "userManager",
+)
+
+
+def _sync_server_globals():
+    """Rebind server globals in modules that imported them earlier.
+
+    ``octoprint.server.api.*`` and friends do ``from octoprint.server import
+    userManager`` at import time. When another test imported them before this
+    fixture built the application, they kept the ``None`` they saw back then.
+    Refresh every already imported module so the app sees the real singletons.
+    """
+    originals = {}
+    for module_name, module in list(sys.modules.items()):
+        if module_name != "octoprint.server" and not module_name.startswith(
+            "octoprint.server."
+        ):
+            continue
+        for attribute in _SYNCED_GLOBALS:
+            if not hasattr(module, attribute) or not hasattr(octoprint.server, attribute):
+                continue
+            current = getattr(module, attribute)
+            if attribute == "eventManager" and callable(current):
+                # some modules bind the eventManager() factory, not the instance
+                continue
+            originals[(module_name, attribute)] = current
+            setattr(module, attribute, getattr(octoprint.server, attribute))
+    return originals
+
+
+def _restore_server_globals(originals):
+    for (module_name, attribute), value in originals.items():
+        module = sys.modules.get(module_name)
+        if module is not None:
+            setattr(module, attribute, value)
+
+
 def build_app(basedir):
     """Create the process wide application. Only call this once per process."""
+    global _PREVIOUS_CONNECTORS
+
     basedir = Path(basedir)
     upload_dir = basedir / "upload-tmp"
     upload_dir.mkdir(parents=True, exist_ok=True)
@@ -455,6 +515,14 @@ def build_app(basedir):
         upload_dir=upload_dir,
     )
     _create_users(app)
+
+    # Tests elsewhere import the serial connector, which registers itself
+    # process wide. Keep the application's connector list deterministic so the
+    # connection API only ever sees the fake printer.
+    _PREVIOUS_CONNECTORS = dict(ConnectedPrinterRegistration.connectors)
+    ConnectedPrinterRegistration.connectors = {"fake": RecordingConnectedPrinter}
+
+    app.original_module_globals = _sync_server_globals()
     return app
 
 
@@ -495,6 +563,8 @@ def api_app(tmp_path_factory):
     yield app
 
     shutil.rmtree(basedir, ignore_errors=True)
+    _restore_server_globals(app.original_module_globals)
+    ConnectedPrinterRegistration.connectors = _PREVIOUS_CONNECTORS
     octoprint.settings._instance = previous["settings"]
     octoprint.plugin._instance = previous["plugin"]
     octoprint.events._instance = previous["events"]
