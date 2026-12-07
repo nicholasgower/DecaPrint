@@ -81,6 +81,9 @@ so a UI change is only done once someone has looked at it in a browser.
 - Run the app and inspect the change yourself (`octoprint -b /tmp/basedir serve`), in the
   states it affects: default, empty/loading, error, permission-restricted, and on a narrow
   viewport if the layout is involved.
+- `tools/dev/isolated-server.ps1` (or `.sh`) starts a throwaway instance, and
+  `tools/dev/ui-shot.py` logs in, opens a named scenario and writes the PNG plus a JSON
+  sidecar recording the URL, browser and viewport.
 - Capture a screenshot **before** and **after** the change.
 - Include both screenshots in the pull request description (paste them into the body; do
   not commit image binaries to the repository unless the change is itself an image asset).
@@ -119,6 +122,16 @@ refuse it. The E2E suite is the exception because it tests the login flow.
 | `task docs-build` | Sphinx → `docs/_build` |
 | `task babel-refresh` / `babel-compile` / `babel-bundle` | translations |
 | `task update-assets` | rebuild `.css` from `.less` |
+| `task hooks-offline` | run the pinned hooks without `prek` |
+
+For a throwaway instance that keeps test data out of your real basedir:
+
+```powershell
+.\tools\dev\isolated-server.ps1 -Port 5101          # admin / test
+.\tools\dev\isolated-server.ps1 -Port 5101 -Stop
+```
+
+`tools/dev/isolated-server.sh` is the equivalent on Linux/macOS.
 
 ## Layout
 
@@ -277,6 +290,11 @@ line length 90, double quotes, LF, `E/W/B/F/I/UP` and `TID251`; `pyupgrade` targ
 3.11+; `ty` type-checks. Templates go through `djlint` (Jinja2 profile); JS/JSON/
 CSS/LESS/Markdown/YAML through `prettier`; JS through `eslint`; LESS through `lessc`;
 workflows through `zizmor`. Do not hand-format generated CSS or vendored code.
+
+When `prek` cannot be installed, `python tools/ci/run-hooks.py --all-files` runs the same
+pinned hook set with the pins read from `.pre-commit-config.yaml`. It exits non-zero when
+a hook rewrites a file, mirroring CI, and reports `ty`, `lessc` and `zizmor` as skipped
+when those tools are absent.
 
 Python is supported on 3.11–3.15 (`requires-python = ">=3.11, <3.16"`); CI runs the
 full matrix.

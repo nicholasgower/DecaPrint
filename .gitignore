@@ -42,3 +42,6 @@ build.log
 venv*
 testconf*
 .auth
+
+# local UI captures
+.openchamber/screenshots/
