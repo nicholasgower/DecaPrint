@@ -77,8 +77,7 @@ $(function () {
         self.resumeAvailable = ko.pureComputed(function () {
             const info = self.resumeInfo();
             const hasTarget =
-                info &&
-                ((info.line !== null && info.line !== undefined) || info.job);
+                info && ((info.line !== null && info.line !== undefined) || info.job);
             return !!(
                 hasTarget &&
                 self.isOperational() &&
@@ -102,10 +101,10 @@ $(function () {
                 return gettext("Resume last print from a line");
             }
             if (info.layer !== null && info.layer !== undefined) {
-                return _.sprintf(
-                    gettext("Resume from line %(line)s (layer %(layer)s)"),
-                    {line: info.line, layer: info.layer}
-                );
+                return _.sprintf(gettext("Resume from line %(line)s (layer %(layer)s)"), {
+                    line: info.line,
+                    layer: info.layer
+                });
             }
             return _.sprintf(gettext("Resume from line %(line)s"), {
                 line: info.line
@@ -862,10 +861,12 @@ $(function () {
                     self.requestResumeInfo();
                 };
 
-        self.onEventPrintFailed = self.onEventPrintCancelled = self.onEventPrintDone =
-            () => {
-                self.requestResumeInfo();
-            };
+        self.onEventPrintFailed =
+            self.onEventPrintCancelled =
+            self.onEventPrintDone =
+                () => {
+                    self.requestResumeInfo();
+                };
 
         self.onEventConnected = self.onEventDisconnected = () => {
             self.requestErrorInfo();
