@@ -62,7 +62,7 @@ def test_current_job_without_a_selection(printer):
 
 
 def test_job_data_for_a_selected_job(printer):
-    date = datetime.datetime(2026, 12, 7, 12, 0, tzinfo=datetime.timezone.utc)
+    date = datetime.datetime(2026, 12, 7, 12, 0, tzinfo=datetime.UTC)
     job = make_job(
         path="folder/benchy.gcode",
         display="Benchy",
@@ -166,7 +166,7 @@ def test_temperature_offsets_from_the_connection_are_applied(build_printer):
 
 def test_temperature_history_is_pruned_by_the_cutoff(printer):
     with time_machine.travel(
-        datetime.datetime(2026, 12, 7, 12, 0, tzinfo=datetime.timezone.utc),
+        datetime.datetime(2026, 12, 7, 12, 0, tzinfo=datetime.UTC),
         tick=False,
     ):
         printer.on_printer_temperature_update({"tool0": (200, 200)})
@@ -175,7 +175,7 @@ def test_temperature_history_is_pruned_by_the_cutoff(printer):
     assert len(printer.get_temperature_history()) == 2
 
     with time_machine.travel(
-        datetime.datetime(2026, 12, 7, 13, 0, 1, tzinfo=datetime.timezone.utc),
+        datetime.datetime(2026, 12, 7, 13, 0, 1, tzinfo=datetime.UTC),
         tick=False,
     ):
         printer.on_printer_temperature_update({"tool0": (202, 200)})
@@ -183,7 +183,7 @@ def test_temperature_history_is_pruned_by_the_cutoff(printer):
     history = printer.get_temperature_history()
     assert [entry["tool0"]["actual"] for entry in history] == [202]
     assert history[0]["time"] == int(
-        datetime.datetime(2026, 12, 7, 13, 0, 1, tzinfo=datetime.timezone.utc).timestamp()
+        datetime.datetime(2026, 12, 7, 13, 0, 1, tzinfo=datetime.UTC).timestamp()
     )
 
 

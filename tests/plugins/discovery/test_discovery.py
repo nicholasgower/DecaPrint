@@ -290,7 +290,7 @@ class FakeSocket:
         self.sent.append((data, address))
 
     def recv(self, size):
-        raise socket.timeout()
+        raise TimeoutError()
 
     def close(self):
         self.closed = True

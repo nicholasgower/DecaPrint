@@ -91,9 +91,9 @@ def test_find_sessions_for(user_manager):
     assert user_manager.find_sessions_for(lambda user: user.get_name() == "alice") == [
         alices_session
     ]
-    assert set(
+    assert {
         session.session for session in user_manager.find_sessions_for(lambda user: True)
-    ) == {alices_session.session, bobs_session.session}
+    } == {alices_session.session, bobs_session.session}
 
 
 def test_session_timeout(user_manager, clock):
