@@ -27,8 +27,6 @@ from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import urlparse
 
-from playwright.sync_api import sync_playwright
-
 LOOPBACK = {"127.0.0.1", "localhost", "::1"}
 
 SCENARIOS = {
@@ -47,6 +45,19 @@ SELECTORS = {
     "settings-printerprofiles": "#settings_dialog",
     "gcode-viewer": "#gcode",
 }
+
+
+def load_playwright():
+    """Import Playwright lazily so the rest of the repository does not need it."""
+    try:
+        from playwright.sync_api import (  # ty: ignore[unresolved-import]
+            sync_playwright,
+        )
+    except ImportError as exc:
+        raise SystemExit(
+            "Playwright is required for ui-shot.py: pip install playwright"
+        ) from exc
+    return sync_playwright
 
 
 def open_settings(page):
@@ -86,6 +97,7 @@ def main() -> int:
 
     base = args.url.rstrip("/")
     selector = args.selector or SELECTORS.get(args.scenario)
+    sync_playwright = load_playwright()
 
     with sync_playwright() as p:
         browser = p.chromium.launch(channel=args.browser, headless=True)
