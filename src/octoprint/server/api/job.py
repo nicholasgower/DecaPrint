@@ -5,6 +5,13 @@ __copyright__ = "Copyright (C) 2014 The OctoPrint Project - Released under terms
 from flask import abort, jsonify, request
 
 from octoprint.access.permissions import Permissions
+from octoprint.printer.resume import (
+    ResumeError,
+    ResumeUnsafeError,
+    ResumeValidationError,
+    is_safe_line,
+    validate_request,
+)
 from octoprint.schema.api import job as apischema
 from octoprint.server import NO_CONTENT, current_user, printer
 from octoprint.server.api import api
@@ -76,6 +83,55 @@ def controlJob():
                 )
             printer.cancel_print(tags=tags, user=user, params=params)
     return NO_CONTENT
+
+
+@api.route("/job/resume", methods=["GET"])
+@no_firstrun_access
+@Permissions.STATUS.require(403)
+def jobResumeInfo():
+    line = request.values.get("line")
+    if line is not None:
+        try:
+            line = int(line)
+        except (TypeError, ValueError):
+            abort(400, description="line must be an integer >= 1")
+        if not is_safe_line(line):
+            abort(400, description="line must be an integer >= 1")
+
+    try:
+        info = printer.get_resume_info(line=line)
+    except ResumeError as exc:
+        abort(409, description=str(exc))
+
+    return jsonify(**info)
+
+
+@api.route("/job/resume", methods=["POST"])
+@no_firstrun_access
+@Permissions.PRINT.require(403)
+def jobResumeStart():
+    if not printer.is_operational():
+        abort(409, description="Printer is not operational")
+
+    data = request.get_json(silent=True)
+    try:
+        payload = validate_request(data)
+    except ResumeValidationError as exc:
+        abort(400, description=str(exc))
+
+    try:
+        result = printer.resume_print_from_line(
+            line=payload["line"],
+            preamble=payload["preamble"],
+            user=current_user.get_name(),
+            tags={"source:api", "api:job.resume"},
+        )
+    except ResumeUnsafeError as exc:
+        abort(409, description=str(exc))
+    except ResumeError as exc:
+        abort(400, description=str(exc))
+
+    return jsonify(**result)
 
 
 @api.route("/job", methods=["GET"])
