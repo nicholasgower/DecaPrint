@@ -184,6 +184,14 @@ onServerDisconnect()
 onDataUpdaterReconnect()
    Called when the connection to the server has been reestablished after a disconnect.
 
+onDataUpdaterResync(reason)
+   Called when the connection to the server was discarded and reestablished in order to
+   resynchronize the client's state with the server, e.g. because the browser tab was
+   hidden for a while and would otherwise have to replay a stale backlog of messages.
+   ``reason`` is a human readable explanation. Note that messages sent by the server
+   before the resync may have been skipped, so this callback can be used to re-fetch
+   state that is not part of the regular ``fromCurrentData`` updates.
+
 fromHistoryData(data)
    Called when history data is received from the server. Usually that happens only after initial connect in order to
    transmit the temperature and terminal log history to the connecting client. Called with the ``data`` as single parameter.
