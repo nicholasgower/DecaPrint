@@ -78,3 +78,12 @@
         <i class="fas fa-stop"></i> {{ _("Cancel") }}
     </button>
 </div>
+<div class="row-fluid print-control"
+     data-bind="visible: resumeAvailable">
+    <button class="btn span12"
+            id="job_resume_from_line"
+            data-bind="click: showResumeDialog, enable: resumeAvailable"
+            title="{{ _('Resume the last interrupted print job from a g-code line') |edq }}">
+        <i class="fas fa-forward-step"></i> <span data-bind="text: resumeButtonText"></span>
+    </button>
+</div>

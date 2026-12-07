@@ -54,6 +54,23 @@
         return this.issueCommand("cancel", parameters, opts);
     };
 
+    OctoPrintJobClient.prototype.getResumeInfo = function (opts) {
+        return this.base.get(url + "/resume", opts);
+    };
+
+    OctoPrintJobClient.prototype.previewResume = function (line, opts) {
+        return this.base.getWithQuery(url + "/resume", {line: line}, opts);
+    };
+
+    OctoPrintJobClient.prototype.resumeFromLine = function (parameters, opts) {
+        parameters = _.isPlainObject(parameters) ? parameters : {};
+        return this.base.postJson(
+            url + "/resume",
+            {...parameters, command: "start"},
+            opts
+        );
+    };
+
     OctoPrintClient.registerComponent("job", OctoPrintJobClient);
     return OctoPrintJobClient;
 });

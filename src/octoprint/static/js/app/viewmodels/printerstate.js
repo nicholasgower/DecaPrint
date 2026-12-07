@@ -70,6 +70,51 @@ $(function () {
             );
         });
 
+        self.resumeInfo = ko.observable(undefined);
+        self.resumePreamble = ko.observable("");
+        self.resumeLine = ko.observable(undefined);
+        self.resumeConfirmed = ko.observable(false);
+        self.resumeAvailable = ko.pureComputed(function () {
+            const info = self.resumeInfo();
+            const hasTarget =
+                info &&
+                ((info.line !== null && info.line !== undefined) || info.job);
+            return !!(
+                hasTarget &&
+                self.isOperational() &&
+                !self.isPrinting() &&
+                !self.isPaused() &&
+                self.loginState.hasPermission(self.access.permissions.PRINT)
+            );
+        });
+        self.resumeBlockers = ko.pureComputed(function () {
+            const info = self.resumeInfo();
+            return info ? info.blockers || [] : [];
+        });
+        self.resumeWarnings = ko.pureComputed(function () {
+            const info = self.resumeInfo();
+            return info ? info.warnings || [] : [];
+        });
+        self.resumeButtonText = ko.pureComputed(function () {
+            const info = self.resumeInfo();
+            if (!info || info.line === null || info.line === undefined) {
+                return gettext("Resume last print from a line");
+            }
+            if (info.layer !== null && info.layer !== undefined) {
+                return _.sprintf(
+                    gettext("Resume from line %(line)s (layer %(layer)s)"),
+                    {line: info.line, layer: info.layer}
+                );
+            }
+            return _.sprintf(gettext("Resume from line %(line)s"), {
+                line: info.line
+            });
+        });
+        self.enableResumeStart = ko.pureComputed(function () {
+            const info = self.resumeInfo();
+            return !!(info && info.available) && self.resumeConfirmed();
+        });
+
         self.filedata = ko.observable(undefined);
         self.filepos = ko.observable(undefined);
 
@@ -634,6 +679,93 @@ $(function () {
             }
         };
 
+        self._processResumeInfo = function (data) {
+            self.resumeInfo(data || undefined);
+            const preamble = (data && data.preamble) || [];
+            self.resumePreamble(preamble.join("\n"));
+            if (data) {
+                self.resumeLine(data.line);
+            }
+            self.resumeConfirmed(false);
+        };
+
+        self.requestResumeInfo = function (line) {
+            if (line !== undefined && line !== null) {
+                OctoPrint.job
+                    .previewResume(line)
+                    .done((data) => self._processResumeInfo(data))
+                    .fail(() => self._processResumeInfo(undefined));
+            } else {
+                OctoPrint.job
+                    .getResumeInfo()
+                    .done((data) => self._processResumeInfo(data))
+                    .fail(() => self._processResumeInfo(undefined));
+            }
+        };
+
+        self.showResumeDialog = function () {
+            const info = self.resumeInfo();
+            self.resumeConfirmed(false);
+            self.requestResumeInfo(info ? info.line : undefined);
+            $("#resumePrintDialog").modal("show");
+        };
+
+        self.previewResumeLine = function () {
+            const line = parseInt(self.resumeLine(), 10);
+            if (isNaN(line) || line < 1) {
+                return;
+            }
+            self.requestResumeInfo(line);
+        };
+
+        self.resumeFromLine = function () {
+            const info = self.resumeInfo();
+            if (!info || !info.available) {
+                return;
+            }
+
+            const line = parseInt(self.resumeLine(), 10);
+            if (isNaN(line) || line < 1) {
+                return;
+            }
+
+            const preamble = self.resumePreamble().split("\n");
+
+            showConfirmationDialog({
+                message: gettext(
+                    "This will home the printer, move to the recorded position and then continue the print from the selected g-code line. The model may already be detached from the bed or the nozzle may collide with it. Make sure you have reviewed the preamble and the machine is safe to move."
+                ),
+                question: gettext("Do you want to resume the print job now?"),
+                cancel: gettext("No"),
+                proceed: gettext("Yes, resume the print"),
+                nofade: true,
+                onproceed: function () {
+                    OctoPrint.job
+                        .resumeFromLine({
+                            line: line,
+                            preamble: preamble,
+                            confirm: true
+                        })
+                        .done(() => {
+                            $("#resumePrintDialog").modal("hide");
+                        })
+                        .fail((xhr) => {
+                            const message =
+                                (xhr.responseJSON && xhr.responseJSON.error) ||
+                                gettext(
+                                    "The print job could not be resumed. Please check octoprint.log for details."
+                                );
+                            new PNotify({
+                                title: gettext("Could not resume print job"),
+                                text: _.escape(message),
+                                type: "error",
+                                hide: false
+                            });
+                        });
+                }
+            });
+        };
+
         self.showFirmwareErrorModal = (data) => {
             if (!data) {
                 data = self.errorInfo;
@@ -726,23 +858,40 @@ $(function () {
             self.onEventPrintStarted =
                 () => {
                     self.requestErrorInfo();
+                    self.requestResumeInfo();
                 };
+
+        self.onEventPrintFailed = self.onEventPrintCancelled = self.onEventPrintDone =
+            () => {
+                self.requestResumeInfo();
+            };
+
+        self.onEventConnected = self.onEventDisconnected = () => {
+            self.requestErrorInfo();
+            self.requestResumeInfo();
+        };
+
+        self.onEventFileSelected = self.onEventFileDeselected = () => {
+            self.requestResumeInfo();
+        };
 
         self.onUserPermissionsChanged =
             self.onUserLoggedIn =
             self.onUserLoggedOut =
                 () => {
                     self.requestErrorInfo();
+                    self.requestResumeInfo();
                 };
 
         self.onAllBound = (allViewModels) => {
             self.allViewModels = allViewModels;
+            self.requestResumeInfo();
         };
     }
 
     OCTOPRINT_VIEWMODELS.push({
         construct: PrinterStateViewModel,
         dependencies: ["loginStateViewModel", "settingsViewModel", "accessViewModel"],
-        elements: ["#state_wrapper", "#drop_overlay"]
+        elements: ["#state_wrapper", "#drop_overlay", "#resumePrintDialog"]
     });
 });
