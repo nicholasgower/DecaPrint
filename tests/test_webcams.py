@@ -6,6 +6,7 @@ import pytest
 import requests
 import responses
 
+import octoprint.plugin
 import octoprint.settings
 import octoprint.webcams as webcams_module
 from octoprint.plugins.classicwebcam import ClassicWebcamPlugin
