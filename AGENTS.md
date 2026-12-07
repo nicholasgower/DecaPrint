@@ -174,6 +174,10 @@ Switching to OctoPrint also copies the standalone `decaprint_switch` plugin from
 folder, so the way back survives the replacement of the `octoprint` distribution.
 That plugin is not a bundled plugin: do not move it to a top-level module under
 `src/octoprint/plugins/`, where it would be part of the distribution and replaced.
+It is currently delivered this way because there is no published distribution yet;
+`switch_plugin/README.md` documents the planned extraction into an
+`OctoPrint-DecaPrintSwitch` package. Keep the plugin self-contained and on public
+plugin APIs so that extraction stays mechanical.
 
 ## Settings
 
