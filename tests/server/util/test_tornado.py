@@ -26,6 +26,9 @@ class ParseHeaderTest(unittest.TestCase):
             "form-data",
             {"filename": 'x"; name="file.path"; z="y'},
         ),
+        ("attachment", "attachment", {}),
+        ('form-data; FILENAME="x.gco"', "form-data", {"filename": "x.gco"}),
+        ("form-data; broken", "form-data", {}),
     )
     @unpack
     def test_parse_header_strip_quotes(self, value, expected_key, expected_dict):
@@ -55,6 +58,11 @@ class ParseHeaderTest(unittest.TestCase):
             "form-data",
             {"filename": '"x\\"; name=\\"file.path\\"; z=\\"y"'},
         ),
+        (
+            "form-data; filename*=UTF-8''%C2%A3.gco",
+            "form-data",
+            {"filename*": "UTF-8''%C2%A3.gco"},
+        ),
     )
     @unpack
     def test_parse_header_leave_quotes(self, value, expected_key, expected_dict):
@@ -79,6 +87,8 @@ class QuotesHandlingTest(unittest.TestCase):
         ("test\\\\.gco", "test\\\\.gco"),
         ('"test\\\\.gco"', "test\\.gco"),
         ('"x\\"; name=\\"file.path\\"; z=\\"y"', 'x"; name="file.path"; z="y'),
+        ('"unbalanced', '"unbalanced'),
+        ('"test".gco', '"test".gco'),
     )
     @unpack
     def test_strip_value_quotes(self, value, expected):
@@ -117,6 +127,9 @@ class ExtendedHeaderValueTest(unittest.TestCase):
         ('"qüöted-string"', "qüöted-string"),
         ("iso-8859-1'en'%A3%20rates", "£ rates"),
         ("UTF-8''%c2%a3%20and%20%e2%82%ac%20rates", "£ and € rates"),
+        ("utf-8'en'%c2%a3", "£"),
+        ('"plain value"', "plain value"),
+        ("plain value", "plain value"),
     )
     @unpack
     def test_extended_header_value(self, value, expected):
@@ -125,3 +138,17 @@ class ExtendedHeaderValueTest(unittest.TestCase):
         actual = _extended_header_value(value)
 
         self.assertEqual(expected, actual)
+
+
+##~~ header_line_to_dict
+
+
+def test_header_line_to_dict():
+    from octoprint.server.util.tornado import header_line_to_dict
+
+    headers = header_line_to_dict(
+        "Content-Type: text/plain\r\nX-Test: some value\r\nX-Test: second"
+    )
+
+    assert headers["Content-Type"] == "text/plain"
+    assert headers.get_list("X-Test") == ["some value", "second"]
