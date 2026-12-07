@@ -1,0 +1,96 @@
+name: Unit tests
+
+on:
+  workflow_call:
+    inputs:
+      python:
+        description: Python version to test
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  unit:
+    name: "${{ inputs.python }}: unit tests"
+    env:
+      PYTHON_VERSION: ${{ inputs.python }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: 🏗 Set up Python ${{ inputs.python }}
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ inputs.python }}
+      - name: 🧰 Determine cache key
+        run: |
+          hash=$(cat setup.py | sha256sum | cut -d" " -f1)
+          echo "CACHE_KEY=unit-${{ runner.os }}-python-${PYTHON_VERSION}-setuppy-$hash" >> $GITHUB_ENV
+      - name: 🧰 Cache pip cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: pip-cache
+        with:
+          path: "~/.cache/pip"
+          key: "${{ env.CACHE_KEY }}"
+      - name: 🏗 Set up test dependencies
+        run: |
+          pip install -e .[develop]
+      - name: 🚀 Run test suite
+        run: |
+          pytest -n auto --timeout=300 --cov=octoprint --cov-branch --cov-report=xml --cov-report=term --cov-fail-under=55 | tee report.txt
+          pytest_exit=${PIPESTATUS[0]}
+
+          # generate summary
+          python=$(python -c 'import sys; print(".".join(map(str, sys.version_info[:3])))')
+          today=$(date +'%Y-%m-%d')
+          now=$(date +'%H:%M')
+          summary=$(tail -n1 report.txt | sed 's/^=*\s//g' | sed 's/\s=*$//g')
+
+          cat << EOF >> $GITHUB_STEP_SUMMARY
+          ### Test Report
+
+          *generated on $today at $now under Python $python*
+
+          <details>
+          <summary>$summary</summary>
+
+          \`\`\`
+          $(cat report.txt)
+          \`\`\`
+
+          </details>
+          EOF
+
+          # make sure we fail if pytest fails!
+          exit $pytest_exit
+
+      - name: Check per-area coverage floors
+        if: inputs.python == '3.12'
+        run: |
+          coverage report --include='src/octoprint/printer/*' --fail-under=60
+          coverage report --include='src/octoprint/plugins/serial_connector/*' --fail-under=50
+          coverage report --include='src/octoprint/server/api/*' --fail-under=45
+          coverage report --include='src/octoprint/access/*' --fail-under=75
+          coverage report --include='src/octoprint/filemanager/*' --fail-under=55
+          coverage report --include='src/octoprint/settings/*' --fail-under=70
+          coverage report --include='src/octoprint/plugins/*' --fail-under=50
+          coverage report --include='src/octoprint/server/util/*' --fail-under=55
+          coverage report --include='src/octoprint/util/*' --fail-under=70
+      - name: Upload coverage report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: coverage-py${{ inputs.python }}
+          path: coverage.xml
+          if-no-files-found: warn
+
+      - name: Check coverage of changed lines
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
+        run: |
+          diff-cover coverage.xml --compare-branch "origin/${BASE_REF}" --fail-under=80
