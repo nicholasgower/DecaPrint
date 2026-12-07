@@ -69,7 +69,7 @@ def test_year_change(initialized_plugin, time_machine):
 
     initialized_plugin._current_year_stats.server_starts += 1
 
-    time_machine.move_to(dt.datetime(2026, 1, 1))
+    time_machine.move_to(dt.datetime(2026, 1, 1, 12, 0))
 
     assert initialized_plugin._current_year_stats.server_starts == 0
     assert initialized_plugin._current_year_stats.year == 2026
