@@ -31,6 +31,48 @@ Check that the URL `gh` prints points at `github.com/nicholasgower/DecaPrint` be
 doing anything else. If a pull request was opened upstream by mistake, close it
 immediately and reopen it against this fork.
 
+## Before and after opening a pull request
+
+CI is not a formatter. The `🧹 Pre-commit` job runs `prek run --all-files`, and every
+rewriting hook (`ruff --fix`, `ruff-format`, `pyupgrade`, `prettier`, `djlint-reformat`,
+`trailing-whitespace`, `end-of-file-fixer`) exits non-zero when it changes a file, even
+when the change is purely cosmetic. A PR that was never run through the formatters
+therefore fails on formatting alone.
+
+**Before opening a PR, run the pinned formatters over the changed files:**
+
+```bash
+task pre-commit        # prek run --all-files: the exact hook set CI runs
+```
+
+If `prek` or its hook environments cannot be installed, run the same pinned tools CI
+uses and commit their output before pushing:
+
+| Tool | Version |
+| --- | --- |
+| `ruff check --fix` / `ruff format` | 0.12.0 |
+| `pyupgrade --py311-plus` | 3.21.2 |
+| `prettier` | 3.6.0 |
+| `djlint --reformat` (Jinja) | 1.36.4 |
+| `eslint` | 9.29.0 |
+| `ty` | 0.0.84 |
+| `codespell` | 2.4.1 |
+| `zizmor` | 1.22.0 |
+| `lessc` | 4.3.0 |
+
+Hand-formatting is not a substitute. `djlint` collapses elements that fit on one line and
+`prettier` wraps arguments its own way, so a file that "looks fine" can still be rewritten
+by the hook and red the job.
+
+**After opening a PR, wait for CI to finish:**
+
+```bash
+gh pr checks <number> --repo nicholasgower/DecaPrint --watch
+```
+
+If any check fails — a test, a hook, a build — push the correction as a follow-up commit
+on the same branch and watch again. Do not leave a red PR open for review.
+
 ## Quick start
 
 ```bash
