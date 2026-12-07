@@ -73,6 +73,21 @@ gh pr checks <number> --repo nicholasgower/DecaPrint --watch
 If any check fails — a test, a hook, a build — push the correction as a follow-up commit
 on the same branch and watch again. Do not leave a red PR open for review.
 
+## UI changes must be looked at and shown
+
+A diff does not show whether a template or view-model change actually renders correctly,
+so a UI change is only done once someone has looked at it in a browser.
+
+- Run the app and inspect the change yourself (`octoprint -b /tmp/basedir serve`), in the
+  states it affects: default, empty/loading, error, permission-restricted, and on a narrow
+  viewport if the layout is involved.
+- Capture a screenshot **before** and **after** the change.
+- Include both screenshots in the pull request description (paste them into the body; do
+  not commit image binaries to the repository unless the change is itself an image asset).
+- State the browser and viewport used, and list any state you could not reach.
+- If the UI could not be run at all, say so explicitly in the PR and do not describe the
+  change as visually verified.
+
 ## Quick start
 
 ```bash
