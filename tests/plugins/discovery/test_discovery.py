@@ -317,7 +317,18 @@ def fake_sockets(monkeypatch):
     ),
     strict=False,
 )
-def test_ssdp_browse_non_blocking_requires_callback(plugin):
+def test_ssdp_browse_non_blocking_requires_callback(plugin, fake_sockets, monkeypatch):
+    class NoThread:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        def start(self):
+            pass
+
+    # the missing validation means the call starts a browser thread; keep it
+    # from running after this test so no real socket is created
+    monkeypatch.setattr("threading.Thread", NoThread)
+
     with pytest.raises(ValueError):
         plugin.ssdp_browse("upnp:rootdevice", block=False)
 
