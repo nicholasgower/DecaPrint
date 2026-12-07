@@ -1335,7 +1335,7 @@ class FileManager:
             # if there's no storage configured where to log the print, we'll just not log it
             pass
 
-    def save_recovery_data(self, location, path, pos):
+    def save_recovery_data(self, location, path, pos, resume=None):
         import time
 
         from octoprint.util import atomic_write
@@ -1346,6 +1346,8 @@ class FileManager:
             "pos": pos,
             "date": time.time(),
         }
+        if resume is not None:
+            data["resume"] = resume
         try:
             with atomic_write(self._recovery_file, mode="wt", max_permissions=0o666) as f:
                 yaml.save_to_file(data, file=f, pretty=True)
