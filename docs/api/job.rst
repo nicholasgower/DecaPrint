@@ -318,6 +318,8 @@ Retrieve resume information
    :statuscode 200: No error
    :statuscode 400: The ``line`` parameter is not a positive integer
 
+   Requires the ``STATUS`` permission.
+
    The response contains ``available`` (whether resuming is currently safe),
    ``blockers`` (reasons why resuming is refused), ``warnings``, the ``job`` that was
    interrupted, ``line``, ``pos``, ``layer``, ``position``, temperatures, rates and the
@@ -333,12 +335,14 @@ Resume the job from a g-code line
    Sends a reviewed resume preamble and continues the interrupted job from the given
    line. The job file is selected again if necessary.
 
-   Requires the ``PRINT`` permission and an operational printer that is neither
-   printing nor paused. The printer must be homed and the machine position must be
-   known, otherwise a :http:statuscode:`409` is returned. OctoPrint only knows about
-   homing commands that it sent itself, so after reconnecting the printer must be homed
-   through OctoPrint (or a homing command such as ``G28`` must have been sent through
-   it) before resuming.
+   Requires the ``PRINT`` and ``CONTROL`` permissions and an operational printer that
+   is neither printing nor paused. Resuming sends a user reviewable g-code preamble
+   (homing, moves, temperature and extrusion commands), which is why ``CONTROL`` is
+   required in addition to ``PRINT``. The printer must be homed and the machine position
+   must be known, otherwise a :http:statuscode:`409` is returned. OctoPrint only knows
+   about homing commands that it sent itself, so after reconnecting the printer must be
+   homed through OctoPrint (or a homing command such as ``G28`` must have been sent
+   through it) before resuming.
 
    :json string command: Must be ``start``
    :json boolean confirm: Must be ``true`` to acknowledge the resume limitations

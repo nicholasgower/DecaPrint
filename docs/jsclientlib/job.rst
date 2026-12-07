@@ -107,6 +107,9 @@
    Resumes the last interrupted job from a g-code line. ``parameters`` has to contain
    ``confirm: true`` and may contain ``line`` and a reviewed ``preamble``.
 
+   Resuming sends g-code (homing, moves, temperature and extrusion commands) and
+   therefore requires the ``PRINT`` **and** ``CONTROL`` permissions.
+
    See :ref:`Resume the job from a g-code line <sec-api-job-resume-start>` for details.
 
    :param object parameters: The resume parameters

@@ -109,6 +109,7 @@ def jobResumeInfo():
 @api.route("/job/resume", methods=["POST"])
 @no_firstrun_access
 @Permissions.PRINT.require(403)
+@Permissions.CONTROL.require(403)
 def jobResumeStart():
     if not printer.is_operational():
         abort(409, description="Printer is not operational")

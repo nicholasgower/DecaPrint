@@ -84,7 +84,8 @@ $(function () {
                 self.isOperational() &&
                 !self.isPrinting() &&
                 !self.isPaused() &&
-                self.loginState.hasPermission(self.access.permissions.PRINT)
+                self.loginState.hasPermission(self.access.permissions.PRINT) &&
+                self.loginState.hasPermission(self.access.permissions.CONTROL)
             );
         });
         self.resumeBlockers = ko.pureComputed(function () {
