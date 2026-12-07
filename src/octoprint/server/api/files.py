@@ -1006,11 +1006,12 @@ def uploadGcodeFile(target):
             except (OSError, StorageError) as e:
                 _abortWithException(e)
             finally:
+                # add_file (and thus the storage's save()) has either returned or
+                # raised by now, so the finalized chunk data is no longer needed.
                 if prepared_upload is not None:
                     prepared_upload.cleanup()
-
-            if finalized_upload_id is not None:
-                chunked_upload_store.discard(finalized_upload_id)
+                if finalized_upload_id is not None:
+                    chunked_upload_store.discard(finalized_upload_id)
 
             if octoprint.filemanager.valid_file_type(added_file, "gcode") and (
                 to_select or to_print or reselect

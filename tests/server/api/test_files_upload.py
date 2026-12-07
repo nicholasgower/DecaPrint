@@ -357,6 +357,30 @@ class TestChunkedUpload:
 
         assert error.code == 404
 
+    def test_failed_add_discards_staged_upload(self, env):
+        payload = b"G1 X0 Y0\n" * 10
+        _post(env, self._chunk_form(env, "chunk1", payload, 0))
+        upload_dir = env.tmp_path / "chunked" / self.upload_id
+        assert upload_dir.exists()
+
+        env.file_manager.add_file.side_effect = OSError("disk full")
+
+        error = _post_error(
+            env,
+            self._chunk_form(
+                env,
+                "chunk2",
+                b"",
+                len(payload),
+                upload_finalize="true",
+                upload_size=str(len(payload)),
+            ),
+        )
+
+        assert error.code == 500
+        assert env.added == []
+        assert not upload_dir.exists()
+
     def test_chunked_upload_disabled(self, env):
         env.settings.getBoolean.return_value = False
 
