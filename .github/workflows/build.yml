@@ -88,7 +88,7 @@ jobs:
           pip install -e .[develop]
       - name: 🚀 Run test suite
         run: |
-          pytest | tee report.txt
+          pytest -n auto --timeout=300 --cov=octoprint --cov-branch --cov-report=xml --cov-report=term | tee report.txt
           pytest_exit=${PIPESTATUS[0]}
 
           # generate summary
@@ -114,6 +114,21 @@ jobs:
 
           # make sure we fail if pytest fails!
           exit $pytest_exit
+
+      - name: Upload coverage report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: coverage-py${{ matrix.python }}
+          path: coverage.xml
+          if-no-files-found: warn
+
+      - name: Check coverage of changed lines
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
+        run: |
+          diff-cover coverage.xml --compare-branch "origin/${BASE_REF}" --fail-under=80
 
   test-js-unit:
     name: 🧪 JavaScript unit tests

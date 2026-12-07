@@ -115,8 +115,16 @@ dependencies = [
 develop = [
     # Testing dependencies
     "ddt",
+    "diff-cover",
+    "hypothesis",
+    "pytest-cov",
     "pytest-doctest-custom>=1.0.0,<2",
+    "pytest-subprocess",
+    "pytest-timeout",
+    "pytest-xdist",
     "pytest>=9.0.3,<10",
+    "responses",
+    "syrupy",
     "time-machine",
     # formatting, liniting, etc
     "ruff",
