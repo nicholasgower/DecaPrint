@@ -43,6 +43,104 @@ $(function () {
         self.ui_modelInfo = ko.observable("");
         self.ui_layerInfo = ko.observable("");
 
+        // Statistics for files that are too large to be rendered in the browser.
+        // These are calculated server side so the whole file never has to be
+        // loaded into the browser. See OctoPrint/OctoPrint#5046.
+        self.statistics = ko.observable(undefined);
+        self.statisticsBusy = ko.observable(false);
+        self.statisticsError = ko.observable(undefined);
+        self.statisticsCurrentLayer = ko.observable(undefined);
+
+        self.statisticsTotalPrintTime = ko.pureComputed(function () {
+            var statistics = self.statistics();
+            if (!statistics || statistics.totalPrintTime === undefined) return undefined;
+            return formatFuzzyPrintTime(statistics.totalPrintTime);
+        });
+
+        self.statisticsLayerCount = ko.pureComputed(function () {
+            var statistics = self.statistics();
+            return statistics ? statistics.layerCount : undefined;
+        });
+
+        self._statisticsLayerByNumber = function (number) {
+            var statistics = self.statistics();
+            if (!statistics || number === undefined) return undefined;
+            return statistics.layers[number - 1];
+        };
+
+        self.statisticsCurrentLayerInfo = ko.pureComputed(function () {
+            var layer = self._statisticsLayerByNumber(self.statisticsCurrentLayer());
+            if (layer === undefined) return undefined;
+            return {
+                number: layer.number,
+                z: layer.z,
+                printTime: formatDuration(layer.printTime)
+            };
+        });
+
+        self.statisticsNextLayerInfo = ko.pureComputed(function () {
+            var current = self.statisticsCurrentLayer();
+            if (current === undefined) return undefined;
+            var layer = self._statisticsLayerByNumber(current + 1);
+            if (layer === undefined) return undefined;
+            return {
+                number: layer.number,
+                z: layer.z,
+                printTime: formatDuration(layer.printTime)
+            };
+        });
+
+        self.statisticsLayers = ko.pureComputed(function () {
+            var statistics = self.statistics();
+            if (!statistics || !statistics.layers) return [];
+
+            var layers = statistics.layers;
+            var current = self.statisticsCurrentLayer();
+            var start = 0;
+            var end = Math.min(layers.length, 10);
+            if (current !== undefined) {
+                start = Math.max(0, current - 6);
+                end = Math.min(layers.length, current + 5);
+            }
+
+            var result = [];
+            for (var i = start; i < end; i++) {
+                var layer = layers[i];
+                result.push({
+                    number: layer.number,
+                    z: layer.z,
+                    printTime: formatDuration(layer.printTime),
+                    cumulativePrintTime: formatDuration(layer.cumulativePrintTime),
+                    current: layer.number === current,
+                    next: current !== undefined && layer.number === current + 1
+                });
+            }
+            return result;
+        });
+
+        self.statisticsLayersTruncated = ko.pureComputed(function () {
+            var statistics = self.statistics();
+            if (!statistics || !statistics.layers) return false;
+            return self.statisticsLayers().length < statistics.layers.length;
+        });
+
+        self.statisticsLayersRange = ko.pureComputed(function () {
+            var statistics = self.statistics();
+            var layers = self.statisticsLayers();
+            if (!statistics || !layers.length) return "";
+            return _.sprintf(
+                gettext("Showing layers %(from)d to %(to)d of %(total)d"),
+                {
+                    from: layers[0].number,
+                    to: layers[layers.length - 1].number,
+                    total: statistics.layerCount
+                }
+            );
+        });
+
+        self._statisticsFile = undefined;
+        self._statisticsPollTimer = undefined;
+
         self.tabActive = false;
         self.enableReload = ko.observable(false);
 
@@ -421,6 +519,7 @@ $(function () {
             self.loadedFilePath = undefined;
             self.loadedFileDate = undefined;
             self.loadedFileSize = undefined;
+            self._resetStatistics();
             self.clear();
         };
 
@@ -639,6 +738,7 @@ $(function () {
                 self.selectedFile.date(undefined);
                 self.selectedFile.size(undefined);
 
+                self._resetStatistics();
                 self.clear();
                 return;
             }
@@ -646,6 +746,10 @@ $(function () {
             self.currentlyPrinting =
                 data.state.flags &&
                 (data.state.flags.printing || data.state.flags.paused);
+
+            if (self.waitForApproval()) {
+                self._updateStatisticsProgress(data);
+            }
 
             if (
                 self.loadedFileStorage &&
@@ -693,8 +797,11 @@ $(function () {
                         self.loadedFilePath = undefined;
                         self.loadedFileDate = undefined;
                         self.loadedFileSize = undefined;
+
+                        self._requestStatistics(data.job.file.origin, data.job.file.path);
                     } else {
                         self.waitForApproval(false);
+                        self._resetStatistics();
                         if (self.tabActive) {
                             self.loadFile(
                                 data.job.file.origin,
@@ -724,6 +831,128 @@ $(function () {
                 self.selectedFile.date(),
                 self.selectedFile.size()
             );
+        };
+
+        //~~ Statistics for files too large to be rendered. These are calculated
+        //   server side, see OctoPrint/OctoPrint#5046.
+
+        self._resetStatistics = function () {
+            if (self._statisticsPollTimer !== undefined) {
+                window.clearTimeout(self._statisticsPollTimer);
+                self._statisticsPollTimer = undefined;
+            }
+
+            self._statisticsFile = undefined;
+            self.statistics(undefined);
+            self.statisticsBusy(false);
+            self.statisticsError(undefined);
+            self.statisticsCurrentLayer(undefined);
+        };
+
+        self._requestStatistics = function (storage, path) {
+            if (
+                self._statisticsFile !== undefined &&
+                self._statisticsFile.storage === storage &&
+                self._statisticsFile.path === path &&
+                (self.statisticsBusy() || self.statistics() !== undefined)
+            ) {
+                return;
+            }
+
+            if (self._statisticsPollTimer !== undefined) {
+                window.clearTimeout(self._statisticsPollTimer);
+                self._statisticsPollTimer = undefined;
+            }
+
+            self._statisticsFile = {storage: storage, path: path};
+            self.statistics(undefined);
+            self.statisticsBusy(true);
+            self.statisticsError(undefined);
+            self.statisticsCurrentLayer(undefined);
+
+            self._pollStatistics();
+        };
+
+        self._pollStatistics = function () {
+            var file = self._statisticsFile;
+            if (file === undefined) return;
+
+            OctoPrint.getWithQuery(
+                OctoPrint.getBlueprintUrl("gcodeviewer") + "statistics",
+                {origin: file.storage, path: file.path}
+            )
+                .done(function (data) {
+                    if (self._statisticsFile !== file) return;
+
+                    if (data && data.pending) {
+                        self._statisticsPollTimer = window.setTimeout(
+                            self._pollStatistics,
+                            2000
+                        );
+                        return;
+                    }
+
+                    self._statisticsPollTimer = undefined;
+                    self.statistics(data);
+                    self.statisticsBusy(false);
+                })
+                .fail(function (xhr) {
+                    if (self._statisticsFile !== file) return;
+
+                    self._statisticsPollTimer = undefined;
+                    self.statisticsBusy(false);
+
+                    var message = gettext(
+                        "Could not retrieve the file statistics from the server."
+                    );
+                    if (xhr && xhr.responseJSON && xhr.responseJSON.error) {
+                        message += " (" + xhr.responseJSON.error + ")";
+                    }
+                    self.statisticsError(message);
+                });
+        };
+
+        self._updateStatisticsProgress = function (data) {
+            var statistics = self.statistics();
+            if (
+                !statistics ||
+                !statistics.layers ||
+                !statistics.layers.length ||
+                !self.currentlyPrinting ||
+                !data.progress ||
+                data.progress.filepos === undefined ||
+                data.progress.filepos === null
+            ) {
+                self.statisticsCurrentLayer(undefined);
+                return;
+            }
+
+            // find the last layer which starts at or before the current file
+            // position, the server provides the byte offset of each layer
+            var layers = statistics.layers;
+            var filepos = data.progress.filepos;
+            var lower = 0;
+            var upper = layers.length - 1;
+            var index = 0;
+            while (lower <= upper) {
+                var middle = Math.floor((lower + upper) / 2);
+                if (layers[middle].filepos <= filepos) {
+                    index = middle;
+                    lower = middle + 1;
+                } else {
+                    upper = middle - 1;
+                }
+            }
+
+            self.statisticsCurrentLayer(layers[index].number);
+        };
+
+        self.retryStatistics = function () {
+            var file = self._statisticsFile;
+            if (file === undefined) return;
+
+            self._statisticsFile = undefined;
+            self._requestStatistics(file.storage, file.path);
         };
 
         self._onProgress = function (type, percentage) {

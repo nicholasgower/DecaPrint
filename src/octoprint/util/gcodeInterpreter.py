@@ -241,12 +241,18 @@ class GcodeInterpreter:
         self._layers = []
         self._current_layer = None
 
-    def _track_layer(self, pos, arc=None):
+    def _track_layer(self, pos, arc=None, file_pos=None):
         if not self._incl_layers:
             return
 
         if self._current_layer is None or self._current_layer["z"] != pos.z:
-            self._current_layer = {"z": pos.z, "minmax": MinMax3D(), "commands": 1}
+            self._current_layer = {
+                "z": pos.z,
+                "minmax": MinMax3D(),
+                "commands": 1,
+                "time": 0.0,
+                "filepos": file_pos,
+            }
             self._layers.append(self._current_layer)
 
         self._current_layer["minmax"].record(pos)
@@ -292,6 +298,8 @@ class GcodeInterpreter:
                     "minY": layer["minmax"].min.y,
                     "maxY": layer["minmax"].max.y,
                 },
+                "time": layer["time"],
+                "filepos": layer["filepos"],
             }
             for num, layer in enumerate(self._layers)
         ]
@@ -371,6 +379,12 @@ class GcodeInterpreter:
             pos.y -= old_offset[1]
             pos.x += new_offset[0]
             pos.y += new_offset[1]
+
+        def track_time(minutes: float):
+            nonlocal totalMoveTimeMinute
+            totalMoveTimeMinute += minutes
+            if self._current_layer is not None:
+                self._current_layer["time"] += minutes
 
         for line in gcodeFile:
             if self._abort:
@@ -531,12 +545,13 @@ class GcodeInterpreter:
                 # time needed for extruding, will be 0 if no extrusion happened
                 extrudeTime = abs(e / feedrate)
 
-                # time to add is maximum of both
-                totalMoveTimeMinute += max(moveTimeXYZ, extrudeTime)
-
-                # process layers if there's extrusion
+                # process layers if there's extrusion, before accounting the time so
+                # the move into a new layer is attributed to that layer
                 if e:
-                    self._track_layer(pos)
+                    self._track_layer(pos, file_pos=readBytes)
+
+                # time to add is maximum of both
+                track_time(max(moveTimeXYZ, extrudeTime))
 
             if gcode in ("G2", "G3", "G02", "G03"):  # Arc Move
                 x = getCodeFloat(line, "X")
@@ -647,10 +662,8 @@ class GcodeInterpreter:
                 # time needed for extruding, will be 0 if no extrusion happened
                 extrudeTime = abs(e / feedrate)
 
-                # time to add is maximum of both
-                totalMoveTimeMinute += max(moveTimeXYZ, extrudeTime)
-
-                # process layers if there's extrusion
+                # process layers if there's extrusion, before accounting the time so
+                # the move into a new layer is attributed to that layer
                 if e:
                     self._track_layer(
                         pos,
@@ -660,19 +673,23 @@ class GcodeInterpreter:
                             "center": centerArc,
                             "radius": r,
                         },
+                        file_pos=readBytes,
                     )
+
+                # time to add is maximum of both
+                track_time(max(moveTimeXYZ, extrudeTime))
 
             elif gcode == "G4":  # Delay
                 S = getCodeFloat(line, "S")
                 if S is not None:
-                    totalMoveTimeMinute += S / 60
+                    track_time(S / 60)
                 P = getCodeFloat(line, "P")
                 if P is not None:
-                    totalMoveTimeMinute += P / 60 / 1000
+                    track_time(P / 60 / 1000)
             elif gcode == "G10":  # Firmware retract
-                totalMoveTimeMinute += fwretractTime
+                track_time(fwretractTime)
             elif gcode == "G11":  # Firmware retract recover
-                totalMoveTimeMinute += fwrecoverTime
+                track_time(fwrecoverTime)
             elif gcode == "G20":  # Units are inches
                 scale = 25.4
             elif gcode == "G21":  # Units are mm
