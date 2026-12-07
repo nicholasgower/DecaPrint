@@ -1,0 +1,52 @@
+<!doctype html>
+<html>
+    <head>
+        <meta charset="utf-8" />
+        <title>src/octoprint/static/js/app/viewmodels/printerstate.js Tests</title>
+        <link rel="stylesheet" href="lib/qunit-3.0.0.css" />
+    </head>
+    <body>
+        <div id="qunit"></div>
+        <div id="qunit-fixture"></div>
+        <script src="lib/qunit-3.0.0.js"></script>
+        <script src="../../../src/octoprint/static/js/lib/jquery/jquery.min.js"></script>
+        <script src="../../../src/octoprint/static/js/lib/knockout.js"></script>
+        <script src="../../../src/octoprint/static/js/lib/lodash.min.js"></script>
+        <script src="../../../src/octoprint/static/js/lib/sprintf.min.js"></script>
+        <script src="../../../src/octoprint/static/js/lib/babel.js"></script>
+        <script src="../../../src/octoprint/static/js/app/helpers.js"></script>
+        <script>
+            _.mixin({sprintf: sprintf, vsprintf: vsprintf});
+
+            babel.Translations.load({
+                messages: undefined,
+                plural_expr: undefined,
+                locale: undefined,
+                domain: undefined
+            }).install();
+
+            // minimal globals the viewmodel touches during construction
+            window.OCTOPRINT_VIEWMODELS = [];
+            window.PNotify = function () {
+                this.remove = function () {};
+            };
+            window.OctoPrint = {
+                files: {
+                    get: function () {
+                        const promise = {
+                            then: function () {
+                                return promise;
+                            },
+                            fail: function () {
+                                return promise;
+                            }
+                        };
+                        return promise;
+                    }
+                }
+            };
+        </script>
+        <script src="../../../src/octoprint/static/js/app/viewmodels/printerstate.js"></script>
+        <script src="test-printerstate.js"></script>
+    </body>
+</html>

@@ -1,0 +1,38 @@
+// @ts-check
+const path = require("path");
+const {pathToFileURL} = require("url");
+const {test, expect} = require("@playwright/test");
+
+// QUnit pages run in a real browser. Playwright is the runner so the pages do
+// not depend on a puppeteer download being available.
+const PAGES = ["test-helpers.html", "test-client-base.html", "test-printerstate.html"];
+
+for (const pageName of PAGES) {
+    test(`QUnit: ${pageName}`, async ({page}) => {
+        const url = pathToFileURL(
+            path.resolve(__dirname, "../../static/js", pageName)
+        ).href;
+        await page.goto(url);
+
+        await page.waitForFunction(
+            () =>
+                document
+                    .querySelector("#qunit-testresult")
+                    ?.textContent.includes("completed"),
+            null,
+            {timeout: 30_000}
+        );
+
+        const result = page.locator("#qunit-testresult");
+        const total = (await result.locator(".total").innerText()).trim();
+        const failed = (await result.locator(".failed").innerText()).trim();
+
+        if (failed !== "0") {
+            const details = await page.locator("#qunit-tests .fail").allInnerTexts();
+            expect(failed, details.join("\n\n")).toBe("0");
+        }
+
+        expect(Number(total)).toBeGreaterThan(0);
+        expect(failed).toBe("0");
+    });
+}
