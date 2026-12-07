@@ -102,6 +102,11 @@ octoprint serve                   # http://127.0.0.1:5000
 (`~/.octoprint`, `%APPDATA%\OctoPrint` on Windows, appdirs dir on macOS).
 `octoprint serve --debug` (or `octoprint -v serve`) gives verbose logging.
 
+When starting a test server, add `--disable-login` unless the test exercises login:
+it disables all login and permission checks for anonymous clients (explicitly
+authenticated clients such as API keys keep their permissions), and release builds
+refuse it. The E2E suite is the exception because it tests the login flow.
+
 [go-task](https://taskfile.dev) wraps the common commands (`task --list` for all):
 
 | Command | Does |
@@ -156,6 +161,23 @@ REST endpoints live in `server/api/<area>.py`, are imported at the bottom of
 `server/api/__init__.py`, and use `@api.route(...)` plus permission decorators from
 `octoprint.access.permissions.Permissions`. API versioning uses the
 `X-OctoPrint-Api-Version` header (`api_versioned` helper).
+
+## Core source switching
+
+`src/octoprint/__init__.py` carries `__decaprint__ = True`; upstream has no such
+marker. The bundled software update plugin uses it to tell which source is running.
+`src/octoprint/plugins/softwareupdate/sources.py` holds the `decaprint` and
+`octoprint` profiles, selected by `checks.octoprint.source`.
+
+Switching to OctoPrint also copies the standalone `decaprint_switch` plugin from
+`src/octoprint/plugins/softwareupdate/switch_plugin/` into the basedir `plugins`
+folder, so the way back survives the replacement of the `octoprint` distribution.
+That plugin is not a bundled plugin: do not move it to a top-level module under
+`src/octoprint/plugins/`, where it would be part of the distribution and replaced.
+It is currently delivered this way because there is no published distribution yet;
+`switch_plugin/README.md` documents the planned extraction into an
+`OctoPrint-DecaPrintSwitch` package. Keep the plugin self-contained and on public
+plugin APIs so that extraction stays mechanical.
 
 ## Settings
 

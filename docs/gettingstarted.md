@@ -87,6 +87,11 @@ the `--safe` flag:
 
     octoprint serve --safe
 
+For local development only, `--disable-login` disables all login and permission checks for
+anonymous requests and treats them as an administrator. It is refused by release builds:
+
+    octoprint serve --disable-login
+
 See `octoprint --help` for more information on the available command line parameters.
 
 OctoPrint also ships with a `run` script in its source directory. You can invoke it to start the server. It

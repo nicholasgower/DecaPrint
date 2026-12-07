@@ -444,6 +444,8 @@ def require_fresh_login_with(permissions=None, user_id=None):
 
     Returns: a flask redirect response to return if a login is required, or None
     """
+    if octoprint.server.disable_login:
+        return None
 
     from octoprint.server import current_user, userManager
     from octoprint.server.util.flask import credentials_checked_recently
@@ -477,6 +479,8 @@ def require_login_with(permissions=None, user_id=None):
 
     Returns: a flask redirect response to return if a login is required, or None
     """
+    if octoprint.server.disable_login:
+        return None
 
     from octoprint.server import current_user, userManager
 
@@ -512,6 +516,9 @@ def require_login(*permissions):
     Returns: a flask redirect response to return if a login is required, or None
     """
     from octoprint.server import userManager
+
+    if octoprint.server.disable_login:
+        return None
 
     if not permissions:
         return None

@@ -16,6 +16,11 @@ __branch__ = version_data["branch"]
 __display_version__ = __version__
 __revision__ = version_data["revision"]
 
+# Marks this installation as DecaPrint for the software update plugin's core
+# source switch. Upstream OctoPrint has no such marker, so installing one over
+# the other flips it automatically.
+__decaprint__ = True
+
 del version_data
 del get_version_data
 

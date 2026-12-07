@@ -2,6 +2,7 @@ __license__ = "GNU Affero General Public License http://www.gnu.org/licenses/agp
 __copyright__ = "Copyright (C) 2021 The OctoPrint Project - Released under terms of the AGPLv3 License"
 
 import unittest
+from unittest import mock
 
 import ddt
 from packaging.version import parse as parse_version
@@ -51,3 +52,34 @@ class VersionUtilTest(unittest.TestCase):
         actual = normalize_version(version)
 
         self.assertEqual(actual, expected)
+
+    def test_is_development_octoprint_version_dev_version(self):
+        from octoprint.util.version import is_development_octoprint_version
+
+        self.assertTrue(is_development_octoprint_version("2.1.0.dev1+g1234"))
+
+    def test_is_development_octoprint_version_packaged_release(self):
+        from octoprint.util.version import is_development_octoprint_version
+
+        with mock.patch(
+            "octoprint._version._get_data_from_static_file",
+            return_value={"version": "2.0.3"},
+        ):
+            self.assertFalse(is_development_octoprint_version("2.0.3"))
+
+    def test_is_development_octoprint_version_source_checkout(self):
+        from octoprint.util.version import is_development_octoprint_version
+
+        with mock.patch(
+            "octoprint._version._get_data_from_static_file", return_value=None
+        ):
+            self.assertTrue(is_development_octoprint_version("2.0.3"))
+
+    def test_is_development_octoprint_version_missing_static_file(self):
+        from octoprint.util.version import is_development_octoprint_version
+
+        with mock.patch(
+            "octoprint._version._get_data_from_static_file",
+            side_effect=FileNotFoundError,
+        ):
+            self.assertTrue(is_development_octoprint_version("2.0.3"))

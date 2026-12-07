@@ -21,11 +21,12 @@ updates that might be available for your OctoPrint installation or any plugins
 that registered themselves with it. In order for automatic restarts after updates
 to work, you should configure the restart commands for OctoPrint and the whole server.
 
-Out of the box the plugin should already be ready to update your OctoPrint installation to current
-stable release versions, but you can also switch to one of the available release candidate channels
-or outright git commit tracking via the plugin's configuration dialog. To open this dialog, fire up OctoPrint's
-Settings Dialog, navigate to the Software Update section therein and once you are there click on the little
-wrench icon in the upper right corner.
+Out of the box the plugin tracks the DecaPrint development branch. You can also switch to one of
+the available upstream OctoPrint release channels or outright git commit tracking via the plugin's
+configuration dialog. To open this dialog, fire up OctoPrint's Settings Dialog, navigate to the
+Software Update section therein and once you are there click on the little wrench icon in the upper
+right corner. See :ref:`sec-bundledplugins-softwareupdate-switching` for switching between the two
+core sources.
 
 .. _fig-bundledplugins-softwareupdate-plugin-configuration:
 .. figure:: ../images/bundledplugins-softwareupdate-configuration.png
@@ -57,6 +58,40 @@ There you can adjust the following settings:
 More settings are available by :ref:`editing the corresponding section in config.yaml <sec-bundledplugins-softwareupdate-configuration>`.
 
 Restart commands for OctoPrint and the whole server can be configured under Settings > Server.
+
+.. _sec-bundledplugins-softwareupdate-switching:
+
+Switching between OctoPrint and DecaPrint
+------------------------------------------
+
+DecaPrint and OctoPrint are distributed as the same Python distribution, so
+switching between them replaces the installed application and restarts the
+server. The basedir configuration, installed plugins and printer profiles are
+kept. Both directions use the built-in software update machinery.
+
+A fresh DecaPrint installation tracks the DecaPrint ``dev`` branch. The core
+entry in the Software Update settings has a **Switch to OctoPrint** button.
+After switching, a small **DecaPrint Switch** plugin in the basedir ``plugins``
+folder provides the **Switch to DecaPrint** button while OctoPrint is running.
+That plugin is deliberately installed outside the ``octoprint`` distribution,
+so replacing the distribution does not remove it.
+
+Switching is only supported on Linux and macOS. On Windows the button is hidden
+and the switch endpoint refuses with an error, because a running installation
+cannot replace its own files there.
+
+There is no automatic rollback. If the new installation fails to start, install
+the other source manually in the same environment, for example:
+
+.. code-block:: none
+
+   pip install --force-reinstall "https://github.com/nicholasgower/DecaPrint/archive/refs/heads/dev.zip"
+   pip install --force-reinstall "https://github.com/OctoPrint/OctoPrint/archive/refs/tags/<version>.zip"
+
+The selected source is stored in
+``plugins.softwareupdate.checks.octoprint.source``. Set it to ``custom`` to
+manage the complete check manually as before; the version tracking controls in
+the settings dialog reappear in that case.
 
 .. _sec-bundledplugins-softwareupdate-cli:
 
@@ -129,16 +164,22 @@ Configuring the Plugin
      softwareupdate:
        # configured version check and update methods
        checks:
-         # "octoprint" is reserved for OctoPrint
+         # "octoprint" is reserved for the core installation. It selects one of
+         # the built-in source profiles, "decaprint" (default) or "octoprint".
          octoprint:
-           # this defines a version check that will check against releases
-           # published on OctoPrint's Github repository and pip as update method
-           # against the release archives on Github - this is the default
-           type: github_release
-           user: OctoPrint
-           repo: OctoPrint
-           method: pip
-           pip: 'https://github.com/OctoPrint/OctoPrint/archive/{target_version}.zip'
+           source: decaprint
+           # Any other key here overrides the selected profile, for example a
+           # custom pip target. Set source to "custom" to manage the complete
+           # check manually instead.
+           #
+           # A manual check, as used before the source profiles existed, looks
+           # like this:
+           #
+           # type: github_release
+           # user: OctoPrint
+           # repo: OctoPrint
+           # method: pip
+           # pip: 'https://github.com/OctoPrint/OctoPrint/archive/{target_version}.zip'
 
          # further checks may be defined here
 
@@ -159,8 +200,9 @@ Configuring the Plugin
        # minimum free storage in MB for updates to be enabled
        minimum_free_storage: 150
 
-       # URL from which to fetch check overlays
-       check_overlay_url: https://plugins.octoprint.org/update_check_overlay.json
+       # URL from which to fetch check overlays. The core check is never
+       # overridden by an overlay. Empty by default on DecaPrint.
+       check_overlay_url:
 
        # time to live of the overlay cache, defaults to 6h
        check_overlay_ttl: 360

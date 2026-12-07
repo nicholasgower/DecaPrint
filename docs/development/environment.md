@@ -62,7 +62,12 @@ How to install this depends on your Operative System and will not be explained h
 
 When the virtual environment is activated you can then:
 
-  - run the OctoPrint server via `octoprint serve`
+  - run the OctoPrint server via `octoprint serve`. During development you can start it with
+    `octoprint serve --disable-login` to disable all login and permission checks for
+    anonymous requests. Those are then treated as an administrator. Explicitly
+    authenticated clients (e.g. API keys) keep their permissions. This flag is only
+    available in development environments and is refused by release builds, so never
+    ship a release that relies on it.
 
 and if your current working directory is OctoPrint's checked out source you can also:
 

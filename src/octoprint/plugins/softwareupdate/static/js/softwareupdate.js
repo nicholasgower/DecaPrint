@@ -115,6 +115,7 @@ $(function () {
 
         self.config_availableCheckTypes = ko.observableArray([]);
         self.config_availableReleaseChannels = ko.observableArray([]);
+        self.config_sourceManaged = ko.observable(false);
 
         self.reloadOverlay = $("#reloadui_overlay");
 
@@ -333,6 +334,10 @@ $(function () {
             );
             self.config_notifyUsers(
                 self.settings.settings.plugins.softwareupdate.notify_users()
+            );
+
+            self.config_sourceManaged(
+                self.settings.settings.plugins.softwareupdate.octoprint_source_managed()
             );
 
             self.config_checkType(
@@ -784,6 +789,74 @@ $(function () {
                 result[key] = value.information.remote.value;
             });
             return result;
+        };
+
+        self.switchSource = function (item) {
+            if (!self.updateAccess()) return;
+
+            var source = item.source;
+            if (!source || !source.switchable) return;
+
+            var label = source.label || source.target;
+            var html =
+                "<p>" +
+                _.sprintf(
+                    gettext(
+                        "This will replace the installed application with <strong>%(name)s</strong> and restart the server."
+                    ),
+                    {name: _.escape(label)}
+                ) +
+                "</p>" +
+                "<p>" +
+                gettext(
+                    "Your configuration, plugins and printer profiles stay untouched. There is no automatic rollback."
+                ) +
+                "</p>" +
+                "<p>" +
+                gettext("Are you sure you want to proceed?") +
+                "</p>";
+
+            showConfirmationDialog({
+                title: _.sprintf(gettext("Switch to %(name)s?"), {name: label}),
+                html: html,
+                proceed: gettext("Switch"),
+                onproceed: function () {
+                    self.updateInProgress = true;
+                    OctoPrint.plugins.softwareupdate
+                        .switchSource(source.target)
+                        .done(function (data) {
+                            self.currentlyBeingUpdated = data.checks;
+                            self._markWorking(
+                                gettext("Switching..."),
+                                gettext("Switching, please wait.")
+                            );
+                        })
+                        .fail(function (response) {
+                            self.updateInProgress = false;
+                            var reason =
+                                response.responseJSON && response.responseJSON.error
+                                    ? response.responseJSON.error
+                                    : gettext("unknown");
+                            var message =
+                                "<p>" +
+                                gettext(
+                                    "The switch could not be started. Please consult octoprint.log for details."
+                                ) +
+                                "</p><pre>" +
+                                _.escape(reason) +
+                                "</pre>";
+                            self._showPopup({
+                                title: gettext("Switch not started!"),
+                                text: message,
+                                type: "error",
+                                hide: false,
+                                buttons: {
+                                    sticker: false
+                                }
+                            });
+                        });
+                }
+            });
         };
 
         self.performUpdate = function (force, items) {

@@ -30,6 +30,10 @@ The test suite requires the server to have the following configuration:
 
 A compatible `config.yaml` and `users.yaml` can be found in `.github/ci/e2econfig`.
 
+The login tests in `specs/login.spec.js` require a server started **without**
+`--disable-login`. Servers for tests that don't exercise login can be started with
+that flag to skip authentication and permission checks.
+
 ## Basic usage
 
 ```

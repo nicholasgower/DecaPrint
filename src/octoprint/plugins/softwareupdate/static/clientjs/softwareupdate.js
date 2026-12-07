@@ -11,6 +11,7 @@
         var url = this.base.getBlueprintUrl("softwareupdate");
         this.checkUrl = url + "check";
         this.updateUrl = url + "update";
+        this.switchUrl = url + "switch";
         this.configureUrl = url + "configure";
         this.updatelogUrl = url + "updatelog";
         this.queuedURL = this.updateUrl + "/queued";
@@ -115,6 +116,10 @@
             force: !!force
         };
         return this.base.postJson(this.updateUrl, data, opts);
+    };
+
+    OctoPrintSoftwareUpdateClient.prototype.switchSource = function (source, opts) {
+        return this.base.postJson(this.switchUrl, {source: source}, opts);
     };
 
     OctoPrintSoftwareUpdateClient.prototype.configure = function (data, opts) {

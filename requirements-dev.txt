@@ -1,0 +1,53 @@
+###
+# Complete development environment for DecaPrint.
+#
+#   python -m venv venv
+#   venv\Scripts\activate            (Windows)
+#   source venv/bin/activate         (Linux/macOS)
+#   pip install -r requirements.dev
+#   prek install
+#   octoprint -b /tmp/basedir serve
+#
+# Requires Python >= 3.11, < 3.16 (see pyproject.toml).
+# Equivalent to: pip install -e ".[develop,plugins,docs]" plus the
+# build and pre-commit tooling that is not part of those extras.
+###
+
+# let's force the regular pypi URL, with https, just to be sure
+-i https://pypi.python.org/simple
+
+# ---------------------------------------------------------------------------
+# The project itself, with its runtime deps and the "develop", "plugins" and
+# "docs" extras declared in pyproject.toml (pytest, ddt, time-machine, prek,
+# pyinstrument, go-task-bin, pip-check, tqdm, ruff, cookiecutter, sphinx, ...)
+# ---------------------------------------------------------------------------
+-e .[develop,plugins,docs]
+
+# ---------------------------------------------------------------------------
+# Build tooling (task build / task build-wheel / task build-sdist)
+# ---------------------------------------------------------------------------
+build
+
+# ---------------------------------------------------------------------------
+# pre-commit (prek) hook tooling that is not covered by the extras above.
+# Pinned to the revisions in .pre-commit-config.yaml so a local
+# `task pre-commit` matches CI exactly.
+# ---------------------------------------------------------------------------
+ruff==0.12.0
+pyupgrade==3.21.2
+djlint==1.36.4
+codespell==2.4.1
+ty==0.0.84
+zizmor==1.22.0
+
+# The remaining hooks are JavaScript/Node based and cannot be installed from
+# here; prek provisions them itself. Their pinned versions are:
+#   prettier 3.6.0, eslint 9.29.0 (+ globals 16.2.0),
+#   lessc 4.3.0 (+ less-plugin-clean-css)
+
+# ---------------------------------------------------------------------------
+# End-to-end and QUnit test tooling (Node, installed manually)
+#   (cd tests/playwright && npm install && npx playwright install)
+#   npx puppeteer install chrome
+#   npx node-qunit-puppeteer --help
+# ---------------------------------------------------------------------------
