@@ -7,7 +7,8 @@ import zipfile
 import flask
 import pytest
 
-from octoprint.plugins.backup import UNKNOWN_PLUGINS_FILE, BackupPlugin, InsufficientSpace
+import octoprint.plugins.backup as backup_module
+from octoprint.plugins.backup import UNKNOWN_PLUGINS_FILE, BackupPlugin
 
 
 @pytest.fixture
@@ -158,11 +159,11 @@ def test_create_backup_fails_without_space(plugin, monkeypatch):
 
     monkeypatch.setattr(BackupPlugin, "_free_space", classmethod(lambda cls, p, s: False))
 
-    with pytest.raises(InsufficientSpace):
+    with pytest.raises(backup_module.InsufficientSpace):
         _create_backup(plugin, name="test-backup.zip", on_backup_error=on_error)
 
     assert len(errors) == 1
-    assert isinstance(errors[0], InsufficientSpace)
+    assert isinstance(errors[0], backup_module.InsufficientSpace)
     assert not os.path.exists(os.path.join(plugin.backups_path, "test-backup.zip"))
     # no temporary file may be left behind either
     assert not [name for name in os.listdir(plugin.backups_path) if name.startswith(".")]
