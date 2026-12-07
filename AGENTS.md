@@ -271,11 +271,18 @@ errors (`filterwarnings = error`), and `src/octoprint/vendor` plus `util/comm.py
 ignored.
 
 - Unit tests: `tests/**/test_*.py`, mirroring the package. Fixtures live in
-  `tests/util/_files/`.
+  `tests/util/_files/` and `tests/_fixtures/`; reusable doubles live in `tests/_fakes/`.
+- Coverage: `pytest -n auto --cov=octoprint --cov-branch` locally. CI publishes
+  `coverage.xml`, and `diff-cover` fails pull requests whose changed lines are not
+  covered. The plan for the remaining coverage work is in
+  [`docs/development/testing-roadmap.md`](docs/development/testing-roadmap.md).
 - `http_api` tests are skipped by default (`-m "not http_api"`) and need a running
   server, e.g. `pytest -m http_api` against `http://127.0.0.1:5000` (see
   `tests/http_api/conftest.py` and `.github/ci/e2econfig`).
-- E2E: Playwright in `tests/playwright` (`NO_SERVER` to reuse a server).
+- E2E: Playwright in `tests/playwright` (`NO_SERVER` to reuse a server). The print
+  job lifecycle and terminal specs run against the virtual printer. Set
+  `PLAYWRIGHT_CHANNEL=chrome` to use a system Chrome when Playwright's browsers are
+  not installed.
 - QUnit: `tests/static/js`, run through `node-qunit-puppeteer`.
 - Plugin API compatibility: `tests/plugin/test_api_compatibility.py` checks the frozen
   snapshot in `tests/plugin/_plugin_api_snapshot.json` and loads a legacy plugin from
