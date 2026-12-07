@@ -477,6 +477,66 @@ Build once in Phase 0/1 and reuse; later phases must not grow their own copies.
 - **Docs.** Add a short "Testing" section to `AGENTS.md` pointing at this roadmap and
   at the fixtures under `tests/_fakes/`, so agents and contributors reuse them.
 
+## Status after the first pass
+
+The first pass through this roadmap is complete for the backend. The numbers
+below are from a local run on Windows with Python 3.15; CI runs the same suite on
+3.11-3.15.
+
+- Suite: **3,273 passed, 44 xfailed, 1 skipped** (was 1,409 passed, 1 failed).
+- Branch coverage: **61%** across `src/octoprint` including vendor (was 33%).
+  CI now fails below 55% and `diff-cover` checks changed lines.
+- Every bundled plugin now has a test module, as does every REST endpoint area.
+
+| Phase | Status  | Where |
+| ----- | ------- | ----- |
+| 0     | done    | `tests/conftest.py`, `tests/_fakes/`, `pytest.ini`, `build.yml` |
+| 1     | done    | `tests/printer/` (216 tests) |
+| 2     | done    | `tests/plugins/serial_connector/` (265 tests) |
+| 3     | done    | `tests/server/api/` (169 tests), `tests/_fakes/app.py` |
+| 4     | done    | `tests/access/` (137 tests) |
+| 5     | done    | `tests/plugins/` (every bundled plugin) |
+| 6     | done    | `tests/server/util/` (388 tests) |
+| 7     | done    | `tests/timelapse/`, `tests/test_webcams.py` |
+| 8     | done    | `tests/util/test_gcode_interpreter.py`, `tests/filemanager/test_analysis.py` |
+| 9     | partial | E2E print, terminal and accessibility specs; QUnit viewmodels still open |
+| 10    | done    | `tests/cli/`, `tests/settings/test_migrations.py`, `tests/test_systemcommands.py` |
+
+### Bugs the new tests found
+
+Each is recorded as a strict `xfail`, so fixing the code turns the test into a
+failure until the marker is removed. Grouped by area:
+
+- **Printer**: legacy `jog("z", 5)` binding, and the job's `plate` disappearing
+  when the job owner changes on start.
+- **CLI and settings**: `user add --admin -g` crashes on a tuple, `user remove`
+  of an unknown user raises, duplicate `user add` exits 0, `analysis gcode` of a
+  missing path exits 0, the `invertedAxes` migration never runs, and `None` in
+  blocked commands or temperature profiles prevents settings from loading.
+- **Software update**: empty PyPI release list raises, a first check of
+  commit-tracked targets raises `KeyError`, offline detection calls a dict,
+  a list `pip_command` is unhashable, and several error paths mask the real
+  exception.
+- **API and server**: traversal paths and duplicate printer profiles return 500,
+  `/api/job` checks printer state before permissions, SockJS initial data leaks
+  terminal logs without `MONITOR_TERMINAL`, and `LargeResponseHandler` mishandles
+  `None` ETags and `.gz` suffixes.
+- **Discovery and webcams**: SSDP replies cannot be parsed on Python 3.15, the
+  second NOTIFY target raises, and `ProvidedWebcam` breaks snapshot handling.
+- **G-code analysis**: clockwise arcs at the 270 degree boundary are left out of
+  the bounding box, single-move layers report infinite extents, Cura
+  `filament_diameter` is never applied, and `G28 Z` homes every axis.
+
+### Still open
+
+- **QUnit viewmodels**: the harness needs a browser download that is unavailable
+  here; the E2E specs cover the same user-visible flows instead.
+- **Accessibility**: the suite records the current serious violations per page
+  in `tests/playwright/specs/accessibility.spec.js`. Fixing them is UI work and
+  should delete the corresponding entries.
+- **Mutation testing and per-directory coverage floors** are planned guardrails
+  that have not been wired up yet.
+
 ## What we deliberately do not test
 
 - Vendored code (`src/octoprint/vendor/`) and third-party libraries.
