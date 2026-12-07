@@ -15,11 +15,18 @@ or **[creating pull requests](#pull-requests)**.
   * [How to report a vulnerability?](#how-to-report-a-vulnerability)
   * [Setting up a development environment](#setting-up-a-development-environment)
   * [Pull requests](#pull-requests)
+    * [Before you write code](#before-you-write-code)
+    * [Branch and repository](#branch-and-repository)
+    * [One change, nothing else](#one-change-nothing-else)
+    * [Writing the change](#writing-the-change)
+    * [Testing](#testing)
+    * [Generated files and docs](#generated-files-and-docs)
+    * [The pull request description](#the-pull-request-description)
+    * [After you open it](#after-you-open-it)
   * [How is OctoPrint versioned](#how-is-octoprint-versioned)
   * [What do the branches mean?](#what-do-the-branches-mean)
   * [How should I format my commit messages?](#how-should-i-format-my-commit-messages)
-  * [On AI use when contributing to OctoPrint](#on-ai-use-when-contributing-to-octoprint)
-  * [History](#history)
+  * [On AI use](#on-ai-use)
   * [Footnotes](#footnotes)
 
 ## Issues, Tickets, however you may call them
@@ -79,9 +86,6 @@ into one ticket: One ticket per bug, request, brainstorming thread please.
 > available for the maintainers to directly start tackling that problem.
 
 ## How to file a bug report
-
-> [!IMPORTANT]
-> Please also take note of the section ["AI use in Bug Reports and other issues"](#ai-use-in-bug-reports-and-other-issues) below.
 
 If you encounter an issue with OctoPrint, you are welcome to
 [submit a bug report](https://github.com/OctoPrint/OctoPrint/issues/new?template=01_bug_report.yml).
@@ -182,7 +186,8 @@ See [How to open the Javascript Console in different browsers](https://webmaster
 
 ## How to report a vulnerability?
 
-Please refer to [OctoPrint's Security Policy](https://octoprint.org/security/).
+Please refer to [the security policy](SECURITY.md). Never publish a vulnerability, or a fix
+for one, in a public issue or pull request.
 
 ## Setting up a development environment
 
@@ -193,85 +198,203 @@ and branching strategy, plus the commit message formatting guidelines.
 
 ## Pull requests
 
-> [!IMPORTANT]
-> Please also take note of the section ["AI use for Pull Requests"](#ai-use-for-pull-requests) below.
+The rules below are not bureaucracy. They were derived from the pull requests that were
+closed without being merged in [OctoPrint upstream](https://github.com/OctoPrint/OctoPrint),
+which this project is a fork of. Each rule exists because a real contribution was turned
+down over it, most of them many times over; where a single precedent is instructive it is
+cited as `upstream #1234` so you can go and read the reasoning yourself.
 
-1. If you want to add a new feature to OctoPrint, **please always first
-   consider if it wouldn't be better suited for a plugin.** As a general rule
-   of thumb, any feature that is only of interest to a small sub group should
-   be moved into a plugin. If the current plugin system doesn't allow you to
-   implement your feature as a plugin, please get in touch on the
-   [forums](https://community.octoprint.org/c/development) to get
-   the discussion going on how best to solve *this* in OctoPrint's plugin
-   system - maybe that's the actual PR you have been waiting for to contribute :)
-2. If you plan to make **any large or otherwise disruptive changes to the
-   code or appearance, please get in touch on the
-   [forums](https://community.octoprint.org/c/development)** *first* so
-   that we can determine if it's a good time for your specific pull
-   request. It might be that we're currently in the process of making
-   heavy changes to the code locations you'd target as well, or your
-   approach doesn't fit the general "project vision", and that would
-   just cause unnecessary work and frustration for everyone or
-   possibly get the PR rejected.
-3. Create your pull request **from a custom branch** on your end (e.g.
-   `wip/my-new-feature`)[^1].
-4. Create your pull request **only against the `dev` branch**. In case of big changes,
-   [get in touch](https://community.octoprint.org/c/development) *first*.
-5. Create **one pull request per feature/bug fix**.
-6. Make sure there are **only relevant changes** included in your PR. No
-   changes to unrelated files, no additional files that don't belong (e.g.
-   commits of your full virtual environment). Make sure your PR consists
-   **ideally of only one commit** (use git's rebase and squash functionality).
-7. Make sure you **follow the current coding style**. This means:
-     * Spaces for indenting and alignment, indentation width 4.
-     * English language (code, variables, comments, ...)
-     * Comments where necessary: Tell *why* the code does something like it does
-       it, structure your code
-     * Following the general architecture
-     * If your PR needs to make changes to the Stylesheets, change the
-       ``.less`` files from which the CSS is compiled.
-     * Make sure you do not add dead code (e.g. commented out left-overs
-       from experiments).
-8. Ensure your changes **pass the existing unit tests**. PRs that break
-   those cannot be accepted. You can run the unit tests locally (after
-   [initial development environment setup with "develop" dependencies](https://docs.octoprint.org/en/main/development/environment.html))
-   by running
+Two things worth knowing before you read on:
 
-   ```
-   go-task test-unit
-   ```
+* **"Closed" does not always mean "bad".** About a third of the upstream rejections we
+  looked at were closed because the change was cherry-picked, merged in a reworked form,
+  or reimplemented by the maintainer. A pull request is a proposal, not a contract.
+* **The mechanical rules are checked for you.** [`.github/pr-validation.yml`](.github/pr-validation.yml)
+  flags a forbidden base or source branch automatically. Everything else here is a human
+  reading your diff, which is why it is written down.
 
-   in the OctoPrint checkout folder. An [automatic build workflow](https://github.com/OctoPrint/OctoPrint/actions?query=workflow%3ABuild)
-   is also setup so that if the tests should fail, your PR will be marked
-   accordingly.
-9. Run the **pre-commit check suite** against your changes. You can run that (after
-   [initial development environment setup with "develop" dependencies](https://docs.octoprint.org/en/main/development/environment.html))
-   by running
+### Before you write code
 
-   ```
-   go-task pre-commit
-   ```
+* **Start from a problem, not from a patch.** Describe the user-visible failure and how to
+  reproduce it *before* the fix. `upstream #4697` was closed with "this is a solution to a
+  problem that has not been fully explained yet", `upstream #2258` with "I don't understand
+  the motivation behind this at all".
+* **Decide whether it belongs in core at all.** As a general rule of thumb, anything only
+  interesting to a small subgroup belongs in a plugin. Vendor specific G-code, firmware
+  workarounds, personal layout preferences and "wouldn't it be cool" features are plugin
+  material — `upstream #2999`, `#1283` and `#4758` were all declined on exactly this
+  ground, with an explicit invitation to publish a plugin instead. If the plugin system
+  doesn't let you do it, that gap *is* the pull request you are looking for.
+* **Talk to a human first if the change is large or disruptive.** A refactor of a central
+  module, a redesign of the UI, a new abstraction over settings: all of these need a
+  conversation before the code exists. `upstream #3561`, `#591` and `#1741` died because
+  they were opened unannounced and the approach or the timing didn't fit. A pull request
+  is a bad place to negotiate a design.
+* **Check that nobody is already on it.** Search open *and* recently merged pull requests
+  and the commit log on `dev`, not only the issues. Duplicates and supersedings are the
+  most common reason a good pull request gets closed without a merge.
 
-   in the OctoPrint checkout folder. If you install the pre-commit hooks via
-   `prek install` (**which you really should!**) this will even be taken care of for you prior to committing.
+### Branch and repository
 
-   An [automatic build workflow](https://github.com/OctoPrint/OctoPrint/actions?query=workflow%3ABuild)
-   is in place that will run these checks - if they fail your PR will be marked accordingly.
-10. **Test your changes thoroughly**. That also means testing with usage
-    scenarios you don't normally use. If you only test with your printer, test with the
-    virtual printer and vice versa. State in your pull request how you tested
-    your changes. Ideally **add unit tests** -- OctoPrint severely lacks in that
-    department, but we are trying to change that, so any new code already covered
-    with a test suite helps a lot!
-11. In your pull request's description, **state what your pull request does**,
-    as in, what feature does it implement, what bug does it fix. The more
-    thoroughly you explain your intent behind the PR here, the higher the
-    chances it will get merged fast. There is a template provided below
-    that can help you here.
-12. Don't forget to **add yourself to the [AUTHORS](./AUTHORS.md)
-    file** :)
+* **Branch off `upstream/dev`, not off your own `dev`.** From your fork's `dev`, every
+  unrelated commit you have ever made rides along —
+  `upstream #830`, `#840`, `#1244` and `#383` were all closed over that, one of them after
+  dragging a whole Python virtual environment into the diff.
 
-The template to use for Pull Request descriptions should get pre-filled automatically, but can also be found [here](.github/PULL_REQUEST_TEMPLATE.md).
+  ```bash
+  git fetch origin
+  git switch -c feat/my-new-feature origin/dev
+  ```
+
+* **Open the pull request from that dedicated branch**, never from `main`, `bugfix`, `next`
+  or `dev` — those are tracked branches and nothing but their own content belongs in them[^1].
+* **Target `dev`.** [`.github/pr-validation.yml`](.github/pr-validation.yml) allows `dev`,
+  `bugfix` and `next`; changes that are purely documentation, repository metadata or CI may
+  also target `main`. If you are unsure, `dev` is the answer.
+* **Leave "Allow edits by maintainers" enabled.** `pr-validation.yml` checks for it, and it
+  is the difference between a maintainer fixing a typo in your branch and closing the PR.
+* **Open it against this fork with the repository named explicitly.** This repository has
+  an `upstream` remote that exists for fetching and diffing only; `gh` picks it when both
+  remotes are present:
+
+  ```bash
+  gh pr create --repo nicholasgower/DecaPrint --base dev --head feat/my-new-feature
+  ```
+
+### One change, nothing else
+
+* **One logical change per pull request, and complete.** Not "the smallest possible diff":
+  `upstream #5276` shipped half a feature because the companion change was in a second PR.
+  If a change needs JavaScript, a template and an API together, that is one pull request.
+* **No unrelated files.** Stray `package-lock.json`s, editor and OS droppings, backups such
+  as `BACKUP_ORIGINAL`, a committed virtualenv, or "while I was in there" refactorings all
+  get the whole pull request rejected, because a merge is all-or-nothing.
+* **No whitespace or reformatting churn inside a functional change.** `upstream #1396` and
+  `#3561` were both refused because they destroyed `git blame`. Run the formatters, but let
+  them touch only the lines your change actually touches.
+* **No dead code.** No commented-out experiments, no unused imports, no debug prints.
+* **Every commit must stand on its own.** This is where we differ from upstream: upstream
+  squashes on merge, we merge branches with merge commits, so your commit history is
+  permanent. Write one commit per coherent step, make each of them green, and squash
+  fixups into the commit they belong to before you push. Messages follow
+  [the conventional commit format](https://docs.octoprint.org/en/dev/development/commits.html)
+  (`fix(files): …`, `feat: …`, with a body and a `Closes #1234` reference where it applies).
+
+### Writing the change
+
+* **Fix the root cause, not the symptom.** `upstream #4029` made an ETag comparison "work"
+  around a malformed header; the maintainer fixed the header instead and closed the PR.
+  `upstream #5294` worked around a wrong upload path and lost subfolders doing so. If your
+  fix needs a workaround to hold, you have probably found the wrong layer.
+* **No vendor special-casing in core.** A single printer vendor breaking a standard is not
+  a reason to add `if`/`else` branches for that vendor — rewrite the firmware response in a
+  plugin through the existing hooks instead.
+* **Wire the change through completely.** A new option that only the backend honours, a
+  renamed logger that settings still reference, a new endpoint no client calls: all of
+  these came up in review. `upstream #4229` was told it "would then also need a switch to
+  `io.open`" everywhere else too.
+* **Ship the migration.** Anything that changes settings, profiles or stored UI state needs
+  a migration for existing installations, plus a test for it. `upstream #5492` was replaced
+  by a version that added the missing migration step and kept the old behaviour
+  backwards compatible.
+* **Never break the plugin API, the REST API or the event names.** The OctoPrint plugin API
+  is a hard compatibility contract here — a plugin written against OctoPrint has to run
+  unmodified on this fork, so additions are welcome and removals, renames and tightened
+  signatures are not. Touching `src/octoprint/plugin/`, hooks, events, permissions or the
+  JS client means running the compatibility suite and extending
+  `tests/plugin/_plugin_api_snapshot.json` additively:
+
+  ```bash
+  pytest tests/plugin/test_api_compatibility.py
+  python tests/plugin/test_api_compatibility.py --update   # additive only
+  ```
+
+  The same goes for API payload shapes: `upstream #4079` and `#3246` were declined because
+  they would have changed what existing clients and plugins already rely on.
+* **Reuse what the core already provides.** Import core constants rather than repeating
+  their values, and put shared logic in one place instead of in two modified copies —
+  both were explicit review comments on `upstream #4372` and `#4478`.
+* **Prefer the simpler design, and say why.** `upstream #4513` proposed a list of filters;
+  the review asked for one regex instead, because it is cheaper to compile and match and
+  easier to reason about. Fewer moving parts wins.
+* **Justify new dependencies.** A new runtime or build dependency needs a reason and a
+  stable target — `upstream #4870` was closed because the relevant spec was still a draft,
+  `upstream #494` because the dependency wasn't cross-platform.
+
+### Testing
+
+* **Run the gate and keep it green:**
+
+  ```bash
+  task test-unit                      # pytest, includes doctests
+  task pre-commit                     # prek over all files: ruff, prettier, djlint, ...
+  task test-qunit                     # JS unit tests, when you touched the frontend
+  task test-e2e                       # Playwright, for UI behaviour
+  ```
+
+  Note that every rewriting hook (`ruff --fix`, `ruff-format`, `prettier`, `djlint`,
+  `pyupgrade`, `trailing-whitespace`, `end-of-file-fixer`) exits non-zero when it changes a
+  file, even when the change is purely cosmetic. A green run therefore means the formatting
+  is already committed, not that it looked fine before. `upstream #4148` and `#4425` were
+  both told to run it before asking for a review.
+* **Test the path you don't normally use.** If you only tested against your printer, test
+  against the virtual printer, and vice versa. Your development setup is not the only setup.
+* **Add tests for new logic, and specifically for migrations and edge cases.** A pull
+  request with tests gets reviewed faster and survives refactorings; a bug fix without a
+  regression test tends to come back.
+* **State how you tested it,** including what you could not test and why. "Works for me" is
+  not a test report.
+* **Green CI is a precondition, not a step.** Watch the checks, fix them, then ask for a
+  review.
+
+### Generated files and docs
+
+* **Edit the sources, never the generated output.** Stylesheets are authored in `.less`
+  (`task update-assets` compiles them), translations are authored in `translations/` and
+  bundled into `src/octoprint/translations/` (`task babel-refresh`, `babel-compile`,
+  `babel-bundle`), and vendored code is not to be touched by hand. `upstream #5244` changed
+  only the generated `.po` template and therefore changed nothing the user would see;
+  `upstream #4600` ran `pyupgrade` over files whose headers explicitly exclude it.
+* **Change the string, not the catalogue.** New or reworded UI text goes into the
+  template or JavaScript as `_("…")` / `gettext`, then through the babel tasks. Translation
+  source files are regenerated on release.
+* **Document behaviour changes where the documentation lives:** `docs/`, the field
+  docstrings in `src/octoprint/schema/config/` for new configuration options, and
+  `docs/plugins/hooks.rst` for anything a plugin author can hook into.
+* **Don't send typo-only pull requests.** `codespell`, `prettier` and `djlint` already run
+  over the repository, and `upstream #4603` and `#4608` were closed because of exactly that.
+  If a tool is missing a case, improve the tool's configuration instead.
+* **Add yourself to [AUTHORS](./AUTHORS.md).**
+
+### The pull request description
+
+* **Fill in the [template](.github/PULL_REQUEST_TEMPLATE.md), every section.** What it does
+  and why it is necessary, how it was tested and how a reviewer can test it, background,
+  the tickets it closes, screenshots for anything visible. `upstream #5391` was closed
+  partly for leaving it empty.
+* **Say what you deliberately left out.** Known limitations and out-of-scope follow-ups read
+  as confidence. Silence about a gap reads as an oversight, and reviewers will assume the
+  worst.
+* **Screenshots for anything a user can see,** including the empty, error and long-content
+  cases. `upstream #1741` was a layout change whose alignment problems were visible in the
+  first screenshot.
+* **Security fixes do not go into a public pull request.** Report them privately per
+  [SECURITY.md](SECURITY.md); `upstream #5169` was closed for publishing one.
+
+### After you open it
+
+* **Answer the review.** Every one of `upstream #3561`, `#2258`, `#2257`, `#1868` and
+  `#4517` was closed on silence, not on technical merit. If you need time, say so; if you
+  need help, ask for it — `upstream #4383` explicitly asked "do you need assistance?" and
+  got no answer. Don't let a pull request go quiet.
+* **Take scope changes to an issue.** A pull request thread is for the change that is in
+  it. When the design starts moving, open an issue and discuss it there, then come back
+  with the agreed change.
+* **Expect the change to be rewritten, and don't take it personally.** Several upstream
+  ideas were accepted while the patch was not, and the author was credited for the idea.
+  That is a success for the project.
+* **Keep the branch current** by rebasing on `dev`. Stale branches accumulate conflicts and
+  eventually get closed along with the rest.
 
 ## How is OctoPrint versioned?
 
@@ -285,40 +408,36 @@ See [the corresponding chapter in the documentation](https://docs.octoprint.org/
 
 See [the corresponding chapter in the documentation](https://docs.octoprint.org/en/dev/development/commits.html)
 
-## On AI use when contributing to OctoPrint
+## On AI use
 
-What follows here are the guidelines for AI use when contributing to OctoPrint.
+**This fork has no restrictions on AI use.** OctoPrint upstream does not accept pull
+requests that are predominantly AI-generated; that is their policy and it does not apply
+here. Much of this code base is written together with AI agents, and contributions produced
+the same way are welcome — including generated code, generated documentation, and a
+generated pull request description.
 
-When we say "AI use", we mean *all kinds* of Generative AI based chatbots (including GitHub's Copilot!), coding and other such tools.
+What we ask instead is that you stay accountable for what you submit:
 
-### AI use in bug reports and other issues
-
-If you use an AI tool to create a bug report or other issue for OctoPrint (even GitHub's Copilot!) you **must** reveal this fact in your report.
-
-If you find a problem, write the issue yourself using the provided issue form. If you struggle with language or phrasing, you can of course use any help with that that you want, but please make sure to write most of it yourself and don't just copy and paste an AI generated issue to the project. Those generated reports typically are too wordy and rarely to the point (in addition to the common fabricated details), and will in all likelihood nevertheless lack the information we actually need to be able to debug and fix your issue.
-
-### AI use for pull requests
-
-> [!IMPORTANT]
-> This project does **not** accept pull requests that are fully or predominantly AI-generated. AI tools may be utilized solely in an assistive capacity.
->
-> Detailed information regarding permissible and restricted uses of AI can be found in the [AGENTS.md](AGENTS.md) file.
-
-Code or documentation that is initially generated by AI and subsequently edited will still be considered AI-generated. AI assistance is permissible only when the majority of the pull request is authored by a human, with AI employed exclusively for corrections or to expand on verbose modifications that the contributor has already conceptualized (e.g., generating repeated lines with minor variations).
-
-If AI is used to generate any portion of the pull request, contributors must adhere to the following requirements:
-
-1. Explicitly disclose the manner in which AI was employed.
-2. Perform a comprehensive manual review *prior* to submitting the pull request.
-3. Be prepared to explain every line of code they submitted when asked about it by a maintainer.
-4. Be prepared to share the used prompts.
-5. AI-generated documentation will **not** be accepted.
-6. Using AI to write pull request descriptions or to respond to human reviewers is *strictly* prohibited and will lead to a ban.
-
-For more info, please refer to the [AGENTS.md](AGENTS.md) file.
+* **Be able to explain it.** However it was produced, you are the author of the pull
+  request. If a reviewer asks why a line looks the way it does, "the model wrote it" is not
+  an answer — read the file, understand it, then reply.
+* **Review the output before you submit it.** Everything the models are good at is also
+  what review punishes: unrequested scope, invented APIs, vendor special-casing for one
+  user's printer, dead code and an over-long diff. Those are the failure modes in
+  ["Writing the change"](#writing-the-change) above, and they are the reason a generated
+  diff gets closed. Read it as if someone else had written it.
+* **Test it yourself.** CI and the unit tests tell you whether the code runs; they don't
+  tell you whether the change is right. Exercise the feature the way a user would.
+* **Tell us what you used, if you feel like it.** Naming the tool and what it did — "agent
+  wrote the serializer and the tests, I reviewed them and fixed the migration" — helps a
+  reviewer calibrate and usually speeds the review up. It is a courtesy, not a
+  requirement, and using AI will never be a reason to close a pull request here.
+* **Keep a human in the thread.** Pasted model output in a review discussion tends to cost
+  more time than it saves. Answer where you can, in your own words, and hand over to the
+  assistant only for things it does better, like summarising a long diff.
 
 ---
 
-*Last changed on June 24th 2026.*
+*Last changed on December 7th 2026.*
 
 [^1]: If you are wondering why, the problem is that anything that you add to your PR's branch will also become part of your PR, so if you create a PR from your version of `dev` chances are high you'll add changes to the PR that do not belong to the PR.
