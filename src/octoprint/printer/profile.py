@@ -1044,7 +1044,7 @@ class PrinterProfileManager:
             port = port.strip() or None
         elif port is not None:
             self._logger.warning(
-                "Profile has invalid value connection.parameters.port: {!r}".format(port)
+                f"Profile has invalid value connection.parameters.port: {port!r}"
             )
             port = None
 

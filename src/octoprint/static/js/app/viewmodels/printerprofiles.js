@@ -275,9 +275,7 @@ $(function () {
                         extruder: ko.observable(
                             profile.extruder !== undefined ? profile.extruder : 0
                         ),
-                        bed: ko.observable(
-                            profile.bed !== undefined ? profile.bed : 0
-                        ),
+                        bed: ko.observable(profile.bed !== undefined ? profile.bed : 0),
                         chamber: ko.observable(
                             profile.chamber !== undefined ? profile.chamber : 0
                         )

@@ -80,10 +80,7 @@ $(function () {
         const isKnownPort = (port) =>
             port !== undefined &&
             port !== null &&
-            _.some(
-                self.portOptions(),
-                (item) => item.id === resolvePortValue(port)
-            );
+            _.some(self.portOptions(), (item) => item.id === resolvePortValue(port));
 
         self.onConnectionDataReceived = (parameters, current, last, preferred) => {
             const ports = parameters.serial.port;
