@@ -1,11 +1,13 @@
 import gzip
 import lzma
 import os
+import time
 import zipfile
 
 import pytest
 
 from octoprint.server.upload import (
+    ChunkedUploadStore,
     UploadProcessingError,
     decompress_upload,
     decompressed_upload_name,
@@ -212,3 +214,271 @@ class TestDecompression:
         with pytest.raises(UploadProcessingError) as exc:
             decompress_upload(str(source), "model.stl.gz", str(tmp_path), 1024 * 1024)
         assert exc.value.status_code == 400
+
+
+class TestChunkedUploadStore:
+    upload_id = "upload-01234567"
+
+    def _store(self, tmp_path, **kwargs):
+        return ChunkedUploadStore(str(tmp_path), **kwargs)
+
+    def _chunk(self, tmp_path, name, payload):
+        path = tmp_path / name
+        path.write_bytes(payload)
+        return str(path)
+
+    def test_assembly_and_finalize(self, tmp_path):
+        store = self._store(tmp_path)
+        first = b"G1 X0 Y0\n" * 10
+        second = b"G1 X1 Y1\n" * 10
+
+        state = store.add_chunk(
+            self.upload_id,
+            0,
+            self._chunk(tmp_path, "chunk1", first),
+            user="alice",
+            target="local",
+            filename="model.gcode",
+        )
+        assert state.offset == len(first)
+        assert state.upload_size is None
+
+        state = store.add_chunk(
+            self.upload_id,
+            len(first),
+            self._chunk(tmp_path, "chunk2", second),
+            user="alice",
+            target="local",
+            filename="model.gcode",
+            upload_size=len(first) + len(second),
+        )
+        assert state.offset == len(first) + len(second)
+        assert state.upload_size == len(first) + len(second)
+
+        result = store.finalize(
+            self.upload_id,
+            user="alice",
+            expected_size=len(first) + len(second),
+        )
+        assert result.size == len(first) + len(second)
+        assert result.filename == "model.gcode"
+        assert _read(result.path) == first + second
+
+        store.discard(self.upload_id)
+        assert not (tmp_path / "chunked" / self.upload_id).exists()
+
+    def test_duplicate_chunk_rejected(self, tmp_path):
+        store = self._store(tmp_path)
+        payload = b"G1 X0 Y0\n"
+        store.add_chunk(
+            self.upload_id,
+            0,
+            self._chunk(tmp_path, "chunk1", payload),
+            user="alice",
+            filename="model.gcode",
+        )
+
+        with pytest.raises(UploadProcessingError) as exc:
+            store.add_chunk(
+                self.upload_id,
+                0,
+                self._chunk(tmp_path, "chunk2", payload),
+                user="alice",
+                filename="model.gcode",
+            )
+        assert exc.value.status_code == 409
+        assert "expected 9" in str(exc.value)
+
+    def test_out_of_order_chunk_rejected(self, tmp_path):
+        store = self._store(tmp_path)
+
+        with pytest.raises(UploadProcessingError) as exc:
+            store.add_chunk(
+                self.upload_id,
+                100,
+                self._chunk(tmp_path, "chunk1", b"G1 X0 Y0\n"),
+                user="alice",
+                filename="model.gcode",
+            )
+        assert exc.value.status_code == 409
+
+    def test_chunk_size_mismatch_rejected(self, tmp_path):
+        store = self._store(tmp_path)
+
+        with pytest.raises(UploadProcessingError) as exc:
+            store.add_chunk(
+                self.upload_id,
+                0,
+                self._chunk(tmp_path, "chunk1", b"G1 X0 Y0\n"),
+                user="alice",
+                filename="model.gcode",
+                chunk_size=1,
+            )
+        assert exc.value.status_code == 400
+
+    def test_declared_size_overrun_rejected(self, tmp_path):
+        store = self._store(tmp_path)
+
+        with pytest.raises(UploadProcessingError) as exc:
+            store.add_chunk(
+                self.upload_id,
+                0,
+                self._chunk(tmp_path, "chunk1", b"G1 X0 Y0\n"),
+                user="alice",
+                filename="model.gcode",
+                upload_size=5,
+            )
+        assert exc.value.status_code == 413
+
+    def test_max_size_overrun_rejected(self, tmp_path):
+        store = self._store(tmp_path, max_size=5)
+
+        with pytest.raises(UploadProcessingError) as exc:
+            store.add_chunk(
+                self.upload_id,
+                0,
+                self._chunk(tmp_path, "chunk1", b"G1 X0 Y0\n"),
+                user="alice",
+                filename="model.gcode",
+            )
+        assert exc.value.status_code == 413
+
+    def test_finalize_size_mismatch_rejected(self, tmp_path):
+        store = self._store(tmp_path)
+        store.add_chunk(
+            self.upload_id,
+            0,
+            self._chunk(tmp_path, "chunk1", b"G1 X0 Y0\n"),
+            user="alice",
+            filename="model.gcode",
+            upload_size=100,
+        )
+
+        with pytest.raises(UploadProcessingError) as exc:
+            store.finalize(self.upload_id, user="alice")
+        assert exc.value.status_code == 409
+
+        with pytest.raises(UploadProcessingError) as exc:
+            store.finalize(self.upload_id, user="alice", expected_size=100)
+        assert exc.value.status_code == 409
+
+    def test_user_mismatch_rejected(self, tmp_path):
+        store = self._store(tmp_path)
+        store.add_chunk(
+            self.upload_id,
+            0,
+            self._chunk(tmp_path, "chunk1", b"G1 X0 Y0\n"),
+            user="alice",
+            filename="model.gcode",
+        )
+
+        with pytest.raises(UploadProcessingError) as exc:
+            store.add_chunk(
+                self.upload_id,
+                10,
+                self._chunk(tmp_path, "chunk2", b"G1 X0 Y0\n"),
+                user="bob",
+                filename="model.gcode",
+            )
+        assert exc.value.status_code == 403
+
+    def test_metadata_mismatch_rejected(self, tmp_path):
+        store = self._store(tmp_path)
+        store.add_chunk(
+            self.upload_id,
+            0,
+            self._chunk(tmp_path, "chunk1", b"G1 X0 Y0\n"),
+            user="alice",
+            target="local",
+            filename="model.gcode",
+        )
+
+        with pytest.raises(UploadProcessingError) as exc:
+            store.add_chunk(
+                self.upload_id,
+                10,
+                self._chunk(tmp_path, "chunk2", b"G1 X0 Y0\n"),
+                user="alice",
+                target="printer",
+                filename="model.gcode",
+            )
+        assert exc.value.status_code == 409
+
+        with pytest.raises(UploadProcessingError) as exc:
+            store.add_chunk(
+                self.upload_id,
+                10,
+                self._chunk(tmp_path, "chunk3", b"G1 X0 Y0\n"),
+                user="alice",
+                target="local",
+                filename="other.gcode",
+            )
+        assert exc.value.status_code == 409
+
+    def test_unknown_upload_rejected(self, tmp_path):
+        store = self._store(tmp_path)
+
+        with pytest.raises(UploadProcessingError) as exc:
+            store.finalize(self.upload_id, user="alice")
+        assert exc.value.status_code == 404
+
+    @pytest.mark.parametrize("upload_id", ["short", "../evil-upload", "x" * 65, ""])
+    def test_invalid_upload_id_rejected(self, tmp_path, upload_id):
+        store = self._store(tmp_path)
+
+        with pytest.raises(UploadProcessingError) as exc:
+            store.add_chunk(
+                upload_id,
+                0,
+                self._chunk(tmp_path, "chunk1", b"G1 X0 Y0\n"),
+                user="alice",
+                filename="model.gcode",
+            )
+        assert exc.value.status_code == 400
+
+    def test_cleanup_removes_expired_uploads(self, tmp_path):
+        store = self._store(tmp_path, ttl=60)
+        store.add_chunk(
+            self.upload_id,
+            0,
+            self._chunk(tmp_path, "chunk1", b"G1 X0 Y0\n"),
+            user="alice",
+            filename="model.gcode",
+        )
+
+        store.cleanup()
+        assert (tmp_path / "chunked" / self.upload_id).exists()
+
+        store.cleanup(now=time.time() + 120)
+        assert not (tmp_path / "chunked" / self.upload_id).exists()
+
+    def test_corrupt_metadata_rejected(self, tmp_path):
+        store = self._store(tmp_path)
+        upload_dir = tmp_path / "chunked" / self.upload_id
+        upload_dir.mkdir(parents=True)
+        (upload_dir / "meta.json").write_text("not json")
+
+        with pytest.raises(UploadProcessingError) as exc:
+            store.add_chunk(
+                self.upload_id,
+                0,
+                self._chunk(tmp_path, "chunk1", b"G1 X0 Y0\n"),
+                user="alice",
+                filename="model.gcode",
+            )
+        assert exc.value.status_code == 409
+
+    def test_streams_large_chunks(self, tmp_path):
+        store = self._store(tmp_path)
+        payload = b"0" * (1024 * 1024)
+
+        store.add_chunk(
+            self.upload_id,
+            0,
+            self._chunk(tmp_path, "chunk1", payload),
+            user="alice",
+            filename="model.gcode",
+        )
+        result = store.finalize(self.upload_id, user="alice")
+
+        assert os.path.getsize(result.path) == len(payload)

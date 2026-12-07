@@ -41,6 +41,7 @@ from octoprint.server import (
 )
 from octoprint.server.api import api
 from octoprint.server.upload import (
+    ChunkedUploadStore,
     UploadProcessingError,
     decompress_upload,
     is_compressed_upload,
@@ -784,6 +785,24 @@ def _isBusy(target, path):
     )
 
 
+def _parse_upload_int(name, required=False):
+    """Parse a non-negative integer upload form parameter, aborting on bad input."""
+    value = request.values.get(name)
+    if value is None or value == "":
+        if required:
+            abort(400, description=f"{name} is missing")
+        return None
+
+    try:
+        result = int(value)
+    except (TypeError, ValueError):
+        abort(400, description=f"{name} must be an integer")
+
+    if result < 0:
+        abort(400, description=f"{name} must not be negative")
+    return result
+
+
 @api.route("/files/<string:target>", methods=["POST"])
 @no_firstrun_access
 @Permissions.FILES_UPLOAD.require(403)
@@ -805,6 +824,56 @@ def uploadGcodeFile(target):
 
             if not fileManager.capabilities(target).write_file:
                 abort(400, description="storage does not support adding new files")
+
+            # Chunked/resumable uploads (OctoPrint/OctoPrint#3145). Clients stage
+            # individual chunks under an upload id and finalize the upload once
+            # all chunks have been received. Without an upload_id this is a
+            # regular single request upload and nothing below changes.
+            upload_id = request.values.get("upload_id")
+            chunked_upload_store = None
+            finalized_upload_id = None
+            if upload_id:
+                if not settings().getBoolean(
+                    ["server", "uploads", "chunkedUploads", "enabled"]
+                ):
+                    abort(400, description="Chunked uploads are disabled")
+
+                chunked_upload_store = ChunkedUploadStore(
+                    settings().getBaseFolder("uploadtemp"),
+                    ttl=settings().getInt(["server", "uploads", "chunkedUploads", "ttl"]),
+                    max_size=settings().getInt(["server", "uploads", "maxSize"]),
+                )
+
+                try:
+                    if request.values.get("upload_finalize") in valid_boolean_trues:
+                        finalized = chunked_upload_store.finalize(
+                            upload_id,
+                            user=user,
+                            expected_size=_parse_upload_int("upload_size"),
+                        )
+                        upload_path = finalized.path
+                        finalized_upload_id = upload_id
+                    else:
+                        state = chunked_upload_store.add_chunk(
+                            upload_id,
+                            _parse_upload_int("chunk_offset", required=True),
+                            upload_path,
+                            user=user,
+                            target=target,
+                            filename=upload_name,
+                            chunk_size=_parse_upload_int("chunk_size"),
+                            upload_size=_parse_upload_int("upload_size"),
+                        )
+                        chunk_response = apischema.ChunkedUploadResponse(
+                            uploadId=state.upload_id,
+                            offset=state.offset,
+                            done=False,
+                        )
+                        return make_response(
+                            jsonify(**chunk_response.model_dump(by_alias=True)), 202
+                        )
+                except UploadProcessingError as e:
+                    abort(e.status_code, description=str(e))
 
             # Decompress .gz, .xz and .zip uploads (OctoPrint/OctoPrint#969) so
             # that everything downstream sees a normal gcode file.
@@ -939,6 +1008,9 @@ def uploadGcodeFile(target):
             finally:
                 if prepared_upload is not None:
                     prepared_upload.cleanup()
+
+            if finalized_upload_id is not None:
+                chunked_upload_store.discard(finalized_upload_id)
 
             if octoprint.filemanager.valid_file_type(added_file, "gcode") and (
                 to_select or to_print or reselect

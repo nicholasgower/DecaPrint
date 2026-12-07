@@ -88,6 +88,19 @@ class ReverseProxyConfig(BaseModel):
     """
 
 
+class ChunkedUploadsConfig(BaseModel):
+    enabled: bool = True
+    """Whether to accept chunked, resumable uploads on the file upload API."""
+
+    ttl: int = 24 * 60 * 60
+    """
+    Time in seconds after which an incomplete chunked upload is discarded by
+    the cleanup that runs while other chunks are being uploaded, defaults to
+    24 hours. Abandoned chunked uploads are also removed when the server
+    starts, as they are staged in the temporary upload folder.
+    """
+
+
 class UploadsConfig(BaseModel):
     maxSize: int = CONST_1GB
     """Maximum size of uploaded files in bytes, defaults to 1GB."""
@@ -105,6 +118,9 @@ class UploadsConfig(BaseModel):
     would decompress to more than this are rejected, which protects against
     decompression bombs. Set to ``0`` to disable compressed uploads entirely.
     """
+
+    chunkedUploads: ChunkedUploadsConfig = ChunkedUploadsConfig()
+    """Settings for chunked, resumable uploads to the file upload API."""
 
 
 class CommandsConfig(BaseModel):

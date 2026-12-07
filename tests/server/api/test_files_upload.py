@@ -74,12 +74,19 @@ def env(tmp_path, monkeypatch):
         added=added,
         settings=settings,
         max_decompress=10 * 1024 * 1024,
+        max_upload=10 * 1024 * 1024,
+        chunked_enabled=True,
+        chunked_ttl=24 * 60 * 60,
     )
 
     def get_int(path):
         path = tuple(path)
         if path == ("server", "uploads", "decompressMaxSize"):
             return environment.max_decompress
+        if path == ("server", "uploads", "maxSize"):
+            return environment.max_upload
+        if path == ("server", "uploads", "chunkedUploads", "ttl"):
+            return environment.chunked_ttl
         raise AssertionError(f"unexpected settings path {path}")
 
     settings.getInt.side_effect = get_int
@@ -233,3 +240,156 @@ class TestCompressedUpload:
 
         assert error.code == 400
         assert env.added == []
+
+
+class TestChunkedUpload:
+    upload_id = "0123456789abcdef"
+
+    def _chunk_form(self, env, name, content, offset, filename="model.gcode", **extra):
+        form = {
+            "file.name": filename,
+            "file.path": _upload_file(env.tmp_path, name, content),
+            "upload_id": self.upload_id,
+            "chunk_offset": str(offset),
+            "chunk_size": str(len(content)),
+        }
+        form.update(extra)
+        return form
+
+    def test_two_chunks_then_finalize(self, env):
+        first = b"G1 X0 Y0\n" * 10
+        second = b"G1 X1 Y1\n" * 10
+
+        status, body = _post(env, self._chunk_form(env, "chunk1", first, 0))
+        assert status == 202
+        assert body == {
+            "uploadId": self.upload_id,
+            "offset": len(first),
+            "done": False,
+        }
+        assert env.added == []
+
+        status, body = _post(env, self._chunk_form(env, "chunk2", second, len(first)))
+        assert status == 202
+        assert body["offset"] == len(first) + len(second)
+
+        status, body = _post(
+            env,
+            self._chunk_form(
+                env,
+                "chunk3",
+                b"",
+                len(first) + len(second),
+                upload_finalize="true",
+                upload_size=str(len(first) + len(second)),
+            ),
+            api_version="2.0.0",
+        )
+
+        assert status == 201
+        assert body["file"]["name"] == "model.gcode"
+        assert len(env.added) == 1
+        assert env.added[0].content == first + second
+        assert not (env.tmp_path / "chunked" / self.upload_id).exists()
+
+    def test_duplicate_chunk_rejected(self, env):
+        payload = b"G1 X0 Y0\n"
+        _post(env, self._chunk_form(env, "chunk1", payload, 0))
+
+        error = _post_error(env, self._chunk_form(env, "chunk2", payload, 0))
+
+        assert error.code == 409
+        assert "expected 9" in error.description
+
+    def test_out_of_order_chunk_rejected(self, env):
+        error = _post_error(env, self._chunk_form(env, "chunk1", b"G1 X0 Y0\n", 100))
+
+        assert error.code == 409
+        assert "expected 0" in error.description
+
+    def test_chunk_size_mismatch_rejected(self, env):
+        form = self._chunk_form(env, "chunk1", b"G1 X0 Y0\n", 0)
+        form["chunk_size"] = "1"
+
+        error = _post_error(env, form)
+
+        assert error.code == 400
+
+    def test_declared_size_overrun_rejected(self, env):
+        error = _post_error(
+            env,
+            self._chunk_form(env, "chunk1", b"G1 X0 Y0\n", 0, upload_size="5"),
+        )
+
+        assert error.code == 413
+        assert env.added == []
+
+    def test_max_upload_size_overrun_rejected(self, env):
+        env.max_upload = 5
+
+        error = _post_error(env, self._chunk_form(env, "chunk1", b"G1 X0 Y0\n", 0))
+
+        assert error.code == 413
+
+    def test_finalize_size_mismatch_rejected(self, env):
+        _post(env, self._chunk_form(env, "chunk1", b"G1 X0 Y0\n", 0))
+
+        error = _post_error(
+            env,
+            self._chunk_form(
+                env,
+                "chunk2",
+                b"",
+                10,
+                upload_finalize="true",
+                upload_size="100",
+            ),
+        )
+
+        assert error.code == 409
+        assert env.added == []
+
+    def test_unknown_upload_rejected(self, env):
+        form = self._chunk_form(env, "chunk1", b"G1 X0 Y0\n", 0)
+        form["upload_finalize"] = "true"
+
+        error = _post_error(env, form)
+
+        assert error.code == 404
+
+    def test_chunked_upload_disabled(self, env):
+        env.settings.getBoolean.return_value = False
+
+        error = _post_error(env, self._chunk_form(env, "chunk1", b"G1 X0 Y0\n", 0))
+
+        assert error.code == 400
+
+    def test_chunked_gz_upload_is_decompressed_on_finalize(self, env):
+        compressed = env.tmp_path / "model.gcode.gz"
+        with gzip.open(compressed, "wb") as f:
+            f.write(b"G1 X0 Y0\n" * 10)
+        content = compressed.read_bytes()
+
+        _post(
+            env,
+            self._chunk_form(env, "chunk1", content, 0, filename="model.gcode.gz"),
+        )
+
+        status, body = _post(
+            env,
+            self._chunk_form(
+                env,
+                "chunk2",
+                b"",
+                len(content),
+                filename="model.gcode.gz",
+                upload_finalize="true",
+                upload_size=str(len(content)),
+            ),
+            api_version="2.0.0",
+        )
+
+        assert status == 201
+        assert body["file"]["name"] == "model.gcode"
+        assert env.added[0].filename == "model.gcode"
+        assert env.added[0].content == b"G1 X0 Y0\n" * 10

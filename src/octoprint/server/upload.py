@@ -4,24 +4,33 @@ __copyright__ = "Copyright (C) 2024 The OctoPrint Project - Released under terms
 """
 Helpers for post-processing incoming file uploads.
 
-This module implements the server side of decompression of ``.gz``, ``.xz`` and
-``.zip`` uploads, so that analysis, the file list and printing always see a plain
-gcode file.
+This module implements the server side of two upload features that both work on
+the payload of an upload request before it is handed over to the file manager:
 
-The feature is purely additive: a regular single request upload without a compressed
-filename behaves exactly like it always did.
+* decompression of ``.gz``, ``.xz`` and ``.zip`` uploads, so that analysis, the
+  file list and printing always see a plain gcode file, and
+* a chunked/resumable upload protocol which stages individual chunks on disk
+  until a finalize request assembles them into the normal upload.
+
+Both features are purely additive: a regular single request upload without any
+of the new form fields behaves exactly like it always did.
 """
 
 import gzip
+import json
 import lzma
+import os
 import re
+import shutil
 import tempfile
+import threading
+import time
 import zipfile
 import zlib
 from dataclasses import dataclass
 from pathlib import PurePosixPath
 
-from octoprint.util import silent_remove
+from octoprint.util import atomic_write, silent_remove
 
 COMPRESSED_SUFFIXES = (".gz", ".xz", ".zip")
 """Filename suffixes that are treated as compressed uploads."""
@@ -273,3 +282,307 @@ def decompress_upload(source_path, filename, destination_dir, max_size):
         raise UploadProcessingError(500, "upload could not be decompressed") from exc
 
     return PreparedUpload(destination_path, name)
+
+
+@dataclass
+class ChunkedUploadState:
+    """Current state of a chunked upload after a chunk was accepted."""
+
+    upload_id: str
+    offset: int
+    upload_size: int | None = None
+
+
+@dataclass
+class ChunkedUploadResult:
+    """A finalized chunked upload, ready to be handed to the file manager."""
+
+    path: str
+    size: int
+    filename: str
+
+
+_locks_guard = threading.Lock()
+_locks: dict[str, threading.RLock] = {}
+_last_cleanup = 0.0
+_cleanup_interval = 5 * 60
+
+
+def _lock_for(upload_id):
+    with _locks_guard:
+        lock = _locks.get(upload_id)
+        if lock is None:
+            lock = threading.RLock()
+            _locks[upload_id] = lock
+        return lock
+
+
+class ChunkedUploadStore:
+    """
+    On-disk staging area for chunked uploads.
+
+    Every upload lives in its own folder below ``base_folder/chunked`` and
+    consists of a ``meta.json`` describing the upload and a ``data`` file that
+    chunks are appended to. Chunks are only accepted at the exact offset that
+    matches the current size of ``data``, which makes duplicates and gaps easy
+    to detect and report.
+
+    ``base_folder`` is expected to be a temporary folder that is cleaned on
+    server startup, but abandoned uploads are also removed by the configurable
+    TTL.
+    """
+
+    SUBFOLDER = "chunked"
+    META_FILENAME = "meta.json"
+    DATA_FILENAME = "data"
+
+    def __init__(self, base_folder, ttl=24 * 60 * 60, max_size=None):
+        self.base_folder = os.path.join(base_folder, self.SUBFOLDER)
+        self.ttl = ttl
+        self.max_size = max_size
+
+    # ~~ public API
+
+    def add_chunk(
+        self,
+        upload_id,
+        offset,
+        source_path,
+        user=None,
+        target=None,
+        filename=None,
+        chunk_size=None,
+        upload_size=None,
+    ):
+        """
+        Append the chunk stored at ``source_path`` to the upload ``upload_id``.
+
+        ``offset`` has to match the current size of the staged data exactly,
+        anything else is reported as a conflict. Returns the new state of the
+        upload.
+        """
+        self._validate_id(upload_id)
+        if offset is None or offset < 0:
+            raise UploadProcessingError(400, "chunk_offset must not be negative")
+
+        actual_size = os.path.getsize(source_path)
+        if chunk_size is not None and chunk_size != actual_size:
+            raise UploadProcessingError(
+                400,
+                f"chunk_size does not match the uploaded chunk ({chunk_size} != {actual_size})",
+            )
+        self._check_size_cap(offset + actual_size)
+
+        with _lock_for(upload_id):
+            meta = self._load_meta(upload_id)
+            current_size = self._current_size(upload_id) if meta else 0
+
+            if meta is None:
+                if offset != 0:
+                    raise UploadProcessingError(
+                        409,
+                        f"unexpected chunk offset, expected 0 but got {offset}",
+                    )
+                meta = {
+                    "upload_id": upload_id,
+                    "user": user,
+                    "target": target,
+                    "filename": filename,
+                    "upload_size": upload_size,
+                    "created": time.time(),
+                }
+                os.makedirs(self._upload_dir(upload_id), exist_ok=True)
+            else:
+                self._check_owner(meta, user)
+                if target is not None and meta.get("target") != target:
+                    raise UploadProcessingError(
+                        409,
+                        "chunked upload is bound to a different target storage",
+                    )
+                if filename is not None and meta.get("filename") != filename:
+                    raise UploadProcessingError(
+                        409,
+                        "chunked upload is bound to a different file name",
+                    )
+
+                if offset != current_size:
+                    raise UploadProcessingError(
+                        409,
+                        f"unexpected chunk offset, expected {current_size} but got {offset}",
+                    )
+
+                stored_size = meta.get("upload_size")
+                if upload_size is not None and stored_size not in (None, upload_size):
+                    raise UploadProcessingError(
+                        409,
+                        "chunked upload was declared with a different total size",
+                    )
+                if upload_size is not None:
+                    meta["upload_size"] = upload_size
+
+            if upload_size is not None and offset + actual_size > upload_size:
+                raise UploadProcessingError(
+                    413,
+                    f"chunk exceeds the declared total upload size of {upload_size} bytes",
+                )
+
+            meta["updated"] = time.time()
+            self._update_meta(upload_id, meta)
+
+            with (
+                open(source_path, "rb") as source,
+                open(self._data_path(upload_id), "ab") as destination,
+            ):
+                shutil.copyfileobj(source, destination, COPY_BUFFER_SIZE)
+
+            new_size = offset + actual_size
+            self._maybe_cleanup()
+
+        return ChunkedUploadState(
+            upload_id=upload_id,
+            offset=new_size,
+            upload_size=meta.get("upload_size"),
+        )
+
+    def finalize(self, upload_id, user=None, expected_size=None):
+        """
+        Validate a complete chunked upload and return its staged data.
+
+        The caller is responsible for handing the returned file to the file
+        manager and calling :meth:`discard` afterwards.
+        """
+        self._validate_id(upload_id)
+
+        with _lock_for(upload_id):
+            meta = self._load_meta(upload_id)
+            if meta is None:
+                raise UploadProcessingError(404, "unknown chunked upload id")
+            self._check_owner(meta, user)
+
+            size = self._current_size(upload_id)
+            if size <= 0:
+                raise UploadProcessingError(400, "chunked upload is empty")
+
+            if expected_size is not None and size != expected_size:
+                raise UploadProcessingError(
+                    409,
+                    f"chunked upload size mismatch, expected {expected_size} but got {size}",
+                )
+
+            declared_size = meta.get("upload_size")
+            if declared_size is not None and size != declared_size:
+                raise UploadProcessingError(
+                    409,
+                    f"chunked upload size mismatch, expected {declared_size} but got {size}",
+                )
+
+            self._check_size_cap(size)
+
+            return ChunkedUploadResult(
+                path=self._data_path(upload_id),
+                size=size,
+                filename=meta.get("filename"),
+            )
+
+    def discard(self, upload_id):
+        """Remove all data and metadata of an upload, if it exists."""
+        try:
+            self._validate_id(upload_id)
+        except UploadProcessingError:
+            return
+
+        with _lock_for(upload_id):
+            shutil.rmtree(self._upload_dir(upload_id), ignore_errors=True)
+        with _locks_guard:
+            _locks.pop(upload_id, None)
+
+    def cleanup(self, now=None):
+        """Remove all uploads that have not been touched for longer than the TTL."""
+        if now is None:
+            now = time.time()
+
+        if not os.path.isdir(self.base_folder):
+            return
+
+        for entry in os.listdir(self.base_folder):
+            path = os.path.join(self.base_folder, entry)
+            if not os.path.isdir(path):
+                continue
+
+            last_activity = None
+            try:
+                with open(os.path.join(path, self.META_FILENAME), "rb") as f:
+                    last_activity = json.load(f).get("updated")
+            except (OSError, ValueError):
+                last_activity = None
+
+            if last_activity is None:
+                try:
+                    last_activity = os.path.getmtime(path)
+                except OSError:
+                    continue
+
+            if now - last_activity > self.ttl:
+                shutil.rmtree(path, ignore_errors=True)
+
+    # ~~ internals
+
+    def _maybe_cleanup(self):
+        global _last_cleanup
+
+        now = time.monotonic()
+        if now - _last_cleanup < _cleanup_interval:
+            return
+        _last_cleanup = now
+        self.cleanup()
+
+    def _validate_id(self, upload_id):
+        if not isinstance(upload_id, str) or not UPLOAD_ID_PATTERN.match(upload_id):
+            raise UploadProcessingError(
+                400,
+                "upload_id must be 8 to 64 characters of a-z, A-Z, 0-9, _ or -",
+            )
+
+    def _check_size_cap(self, size):
+        if self.max_size is not None and size > self.max_size:
+            raise UploadProcessingError(
+                413,
+                f"chunked upload exceeds the maximum upload size of {self.max_size} bytes",
+            )
+
+    def _check_owner(self, meta, user):
+        if meta.get("user") != user:
+            raise UploadProcessingError(403, "chunked upload belongs to a different user")
+
+    def _upload_dir(self, upload_id):
+        return os.path.join(self.base_folder, upload_id)
+
+    def _meta_path(self, upload_id):
+        return os.path.join(self._upload_dir(upload_id), self.META_FILENAME)
+
+    def _data_path(self, upload_id):
+        return os.path.join(self._upload_dir(upload_id), self.DATA_FILENAME)
+
+    def _current_size(self, upload_id):
+        try:
+            return os.path.getsize(self._data_path(upload_id))
+        except OSError:
+            return 0
+
+    def _load_meta(self, upload_id):
+        try:
+            with open(self._meta_path(upload_id), "rb") as f:
+                return json.load(f)
+        except FileNotFoundError:
+            return None
+        except (OSError, ValueError) as exc:
+            self.discard(upload_id)
+            raise UploadProcessingError(
+                409, "chunked upload state is corrupt, please restart the upload"
+            ) from exc
+
+    def _update_meta(self, upload_id, meta):
+        with atomic_write(
+            self._meta_path(upload_id), mode="w", encoding="utf-8"
+        ) as handle:
+            json.dump(meta, handle)
