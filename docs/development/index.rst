@@ -14,6 +14,7 @@ Developing OctoPrint
    testing-roadmap.md
    testing-roadmap-2.md
    performance.rst
+   performance-audit.md
    virtual_printer.rst
    request-profiling.rst
    security-roadmap.md

@@ -31,7 +31,9 @@ Layout
     the threshold policy.
 
 ``tools/perf/audit.py``
-    Profiles the workloads with ``pyinstrument`` and can write HTML reports.
+    Profiles the workloads with ``pyinstrument`` and ``cProfile`` and can write
+    HTML reports. The first audit is published as
+    :doc:`Performance audit: 2026-12-08 <performance-audit>`.
 
 Markers
 -------
