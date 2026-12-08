@@ -6,7 +6,6 @@ turns those into events, state pushes and scripts. These tests call the callback
 directly, exactly like the connector does.
 """
 
-import pytest
 from _fakes.printer import make_job
 
 from octoprint.events import Events
@@ -70,11 +69,6 @@ def test_job_started_fires_events_and_script(printer, connection, events):
     }
 
 
-@pytest.mark.xfail(
-    reason="_update_job_user replaces the job data without the plate field, so "
-    "the plate disappears from the push data when the job owner changes",
-    strict=True,
-)
 def test_job_start_keeps_the_plate(printer, connection, events):
     select_job(printer, events, connection, owner="alice", plate=3)
 

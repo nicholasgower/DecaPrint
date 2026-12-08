@@ -652,6 +652,15 @@ class Printer(PrinterMixin, ConnectedPrinterListenerMixin):
             # legacy parameter format, there should be an amount as first anonymous positional arguments too
             axis = axes
 
+            if (
+                not args
+                and isinstance(relative, (int, float))
+                and not isinstance(relative, bool)
+            ):
+                # legacy jog(axis, amount), amount got bound to ``relative``
+                args = (relative,)
+                relative = True
+
             if not len(args) >= 1:
                 raise ValueError("amount not set")
             amount = args[0]
@@ -1975,6 +1984,7 @@ class Printer(PrinterMixin, ConnectedPrinterListenerMixin):
                         estimatedPrintTime=job_data["estimatedPrintTime"],
                         filament=job_data["filament"],
                         user=user,
+                        plate=job_data["plate"],
                     )
                 )
 
