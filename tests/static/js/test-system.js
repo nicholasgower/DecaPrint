@@ -159,6 +159,31 @@ QUnit.test("a command with confirmation stops for the dialog", function (assert)
     assert.deepEqual(systemCalls, [["core", "shutdown"]]);
 });
 
+QUnit.test(
+    "a command with fresh credentials is denied when reauthentication fails",
+    function (assert) {
+        const vm = this.vm;
+        let result;
+        let reauthenticated = 0;
+
+        this.loginState.reauthenticateIfNecessary = () => {
+            reauthenticated++;
+            return $.Deferred().reject().promise();
+        };
+
+        vm.triggerCommand({
+            actionSource: "core",
+            action: "restart",
+            name: "Restart",
+            fresh_credentials: true
+        }).fail((value) => (result = value));
+
+        assert.strictEqual(reauthenticated, 1);
+        assert.strictEqual(result[0], "denied");
+        assert.strictEqual(systemCalls.length, 0);
+    }
+);
+
 QUnit.test("flagged startup folders produce a warning", function (assert) {
     const vm = this.vm;
 
