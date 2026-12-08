@@ -82,6 +82,23 @@ def _urlopen(path, port, timeout=1.0):
     return opener.open(f"http://127.0.0.1:{port}{path}", timeout=timeout)
 
 
+#: The limiters of every server this process started.
+#:
+#: ``flask_limiter`` decorators keep a ``weakref.proxy`` to the limiter that
+#: was current when the API blueprint was imported. A later ``Server.run``
+#: replaces the ``octoprint.server.limiter`` global, which would collect the
+#: previous limiter and make every decorated API view raise ``ReferenceError``
+#: - the second server in a process could not log in. Holding a reference for
+#: the lifetime of the process keeps the proxies valid.
+_LIMITERS = []
+
+
+def _keep_limiter_alive():
+    limiter = getattr(octoprint.server, "limiter", None)
+    if limiter is not None and not any(known is limiter for known in _LIMITERS):
+        _LIMITERS.append(limiter)
+
+
 class _HarnessServer(Server):
     def _setup_heartbeat_logging(self):
         # the real timer is local to the method and can never be cancelled
@@ -131,6 +148,7 @@ class ServerHarness:
             )
             self._thread.start()
             self.wait_for_online(timeout=timeout)
+            _keep_limiter_alive()
         except BaseException:
             self.close()
             raise
@@ -149,6 +167,21 @@ class ServerHarness:
                 except Exception:
                     pass
             self._thread_done.set()
+
+    def _plugin_manager_kwargs(self):
+        """Keyword arguments for the plugin manager.
+
+        Subclasses that need plugin discovery (the HTML views do, because the
+        template registry is built from the loaded ``TemplatePlugin``
+        implementations) override this instead of building a second harness.
+        """
+        return {
+            "init": True,
+            "plugin_folders": [],
+            "plugin_bases": [],
+            "plugin_entry_points": [],
+            "plugin_disabled_list": [],
+        }
 
     def _build(self):
         self.basedir.mkdir(parents=True, exist_ok=True)
@@ -169,13 +202,7 @@ class ServerHarness:
         settings.setBoolean(["printerConnection", "autorefresh"], False)
         settings.set(["gcodeAnalysis", "runAt"], "never")
 
-        plugin_manager = octoprint.plugin.plugin_manager(
-            init=True,
-            plugin_folders=[],
-            plugin_bases=[],
-            plugin_entry_points=[],
-            plugin_disabled_list=[],
-        )
+        plugin_manager = octoprint.plugin.plugin_manager(**self._plugin_manager_kwargs())
 
         event_manager = EventManager()
         octoprint.events._instance = event_manager
