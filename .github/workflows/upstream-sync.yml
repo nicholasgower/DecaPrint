@@ -1,6 +1,6 @@
 name: "Upstream sync"
 
-# Daily merge of upstream OctoPrint's dev branch into this fork's dev branch.
+# Weekly merge of upstream OctoPrint's dev branch into this fork's dev branch.
 # The result is proposed through a single pull request whose branch is rebuilt
 # on every run, so an open sync pull request is updated instead of duplicated.
 #
@@ -16,7 +16,7 @@ name: "Upstream sync"
 
 on:
   schedule:
-    - cron: "17 3 * * *"
+    - cron: "0 9 * * 6"
   workflow_dispatch:
 
 permissions: {}
