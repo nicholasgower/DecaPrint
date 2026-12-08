@@ -292,6 +292,12 @@ class ServerHarness:
                     body = response.read()
                 finally:
                     response.close()
+            except urllib.error.HTTPError as exc:
+                # HTTPError is also a file-like response; it has to be closed
+                # or garbling its body triggers a ResourceWarning at GC time
+                exc.close()
+                time.sleep(0.02)
+                continue
             except (
                 urllib.error.URLError,
                 ConnectionError,
