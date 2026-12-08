@@ -1,6 +1,6 @@
 # Security audit policy and log
 
-Status: in progress · Last reviewed: 2026-12-08
+Status: complete; the cadence continues · Last reviewed: 2026-12-08
 
 This document plans a standing security practice for DecaPrint: every feature is
 probed for the failure modes that apply to it, the probe is recorded, and the
@@ -17,24 +17,32 @@ are specific to this fork.
 
 It is a plan, not a schedule. Each phase is a shippable series of pull requests.
 
-Phase 0 landed with the first branch: the record in [`docs/security.md`](../security.md),
-the generated surface inventory in
-[`docs/security-inventory.md`](../security-inventory.md), and `task security-audit`.
-Phase 1 is partly landed: Dependabot now covers `pip` and `npm`, and
-`tools/security/vendored.json` records the shipped front-end libraries. The first
-Phase 2 pass landed next: four findings fixed with regressions, every unguarded route
-reviewed, and a verdict for every register row except physical safety. The CI security
-job and the remaining deep reviews (physical safety, the live command path) are next.
+All four phases landed on 2026-12-08:
+
+- **Phase 0:** the record in [`docs/security.md`](../security.md), the generated
+  surface inventory, and `task security-audit`.
+- **Phase 1:** a blocking `pip-audit` and high-severity bandit gate in
+  [`.github/workflows/security.yml`](../../.github/workflows/security.yml), a weekly
+  schedule, Dependabot for pip/npm/actions, and the vendored front-end manifest. The
+  scan found 14 advisories in tornado 6.5.10 and zeroconf 0.148.0; the pins moved to
+  6.6.1 and 0.149.16 and the scan is clean.
+- **Phase 2:** the first pass fixed V1-V4 and reviewed the unguarded routes; the
+  completion pass added V6 (dependency advisories) and V7 (physical safety), so every
+  register row has a verdict.
+- **Phase 3:** the standing rule is in `AGENTS.md`, the PR template and
+  `CONTRIBUTING.md`, with the record as the authority.
+- **Phase 4:** the weekly scan and the cadence in `docs/security.md` §5 are the
+  ongoing work.
 
 ## Why this exists
 
-The project has no security document and no security step in the workflow. There is
-no record of which failure modes were considered for a feature, no register of
-accepted risk, and no CI job that runs a dependency or static-analysis scan. The
-`🧹 Pre-commit` job runs formatters, linters and `zizmor`; nothing looks for a known
+Before this roadmap, the project had no security document and no security step in the
+workflow: no record of which failure modes were considered for a feature, no register
+of accepted risk, and no CI job that ran a dependency or static-analysis scan. The
+`🧹 Pre-commit` job ran formatters, linters and `zizmor`; nothing looked for a known
 vulnerable dependency or a new `subprocess(..., shell=True)`.
 
-That is a gap because this application is not a brochure site:
+That was a gap because this application is not a brochure site:
 
 - It actuates heaters, motors and a tool head. Integrity of the command path is a
   physical-safety property, not only a data property.
@@ -243,10 +251,10 @@ inventory. They are counts, not coverage.
 | REST API route declarations (`@api.route`) | 84 |
 | Bundled plugins | 21 |
 | `subprocess` / `sarge` call sites under `src/octoprint` | ~30 |
-| Security jobs in CI | 0 |
+| Security jobs in CI | 1 (security, high-severity and dependency audit) |
 | Security documents | 1 (`docs/security.md`) plus the generated inventory |
-| Dependency scan (pip) | none; Dependabot opens weekly update PRs |
-| Dependency scan (npm, dev only) | none; Dependabot opens weekly update PRs |
+| Dependency scan (pip) | pip-audit in CI and weekly; Dependabot opens update PRs |
+| Dependency scan (npm, dev only) | Dependabot opens weekly update PRs |
 | Static-analysis security rules (ruff `S`, bandit) | not enabled |
 | Vendored front-end libraries | 25 top-level entries in `tools/security/vendored.json` |
 | Scheduled re-audit | none |
@@ -402,11 +410,13 @@ Work:
 
 ## Open questions
 
-- **Lock file or ranges?** `pyproject.toml` pins ranges, not hashes. A lock file
-  makes the audited bytes the shipped bytes, but changes the release workflow and the
-  plugin-install story. Decide before Phase 1's `pip-audit` job is called reliable.
-- **Bandit or ruff `S`?** Ruff already runs and is pinned; `S` may cover the same
-  ground with no second dependency. Measure noise on this tree before choosing.
+- **Lock file or ranges?** Decided: keep ranges for now. The Security workflow runs
+  `pip-audit` against the environment CI resolves, so the audit covers what actually
+  installs there. Revisit if reproducibility across resolutions becomes a problem.
+- **Bandit or ruff `S`?** Decided: bandit, high severity blocking. `ruff --select S`
+  reported 127 findings across rules that include non-security `assert` usage; the
+  bandit high-severity gate is narrow and meaningful, and medium findings are advisory
+  (`docs/security.md` §4.9 and §5).
 - **CSP for the SPA.** Upstream sends `X-Frame-Options` and no `Content-Security-Policy`.
   A CSP across Knockout, inline templates and plugin assets is a large change; it
   belongs in the record as an accepted risk or a later phase, not in Phase 2.
@@ -416,9 +426,9 @@ Work:
 - **How much plugin API to harden.** Autoescape enforcement and SimpleApiPlugin
   protection are opt-in today. Making them default is a compatibility break; the
   record should state the trade-off explicitly rather than leave it implicit.
-- **One file or per-feature records?** The reference keeps one growing file. If the
+- **One file or per-feature records?** Decided: one file for the first cycle. If the
   log grows past a comfortable read, split the findings log by year and keep the
-  register in one place — but decide before the first hundred rows.
+  register in one place.
 - **Where do DecaPrint security reports go?** `SECURITY.md` is upstream's policy
   copied into the fork, and it explicitly does not accept reports against forks.
   Decide the disclosure contact and the advisory process before the first public

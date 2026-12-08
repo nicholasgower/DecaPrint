@@ -189,6 +189,19 @@ See [How to open the Javascript Console in different browsers](https://webmaster
 Please refer to [the security policy](SECURITY.md). Never publish a vulnerability, or a fix
 for one, in a public issue or pull request.
 
+## Security audits for changes
+
+Every change gets a security audit, the same way it gets tests. The rule, the risk register
+and the findings log are in [`docs/security.md`](docs/security.md): read §1.1 before you
+write the change, and add a row to §6 in the same pull request — a finding with its CWE,
+fix and regression test, or a `no findings` row naming the surfaces and the sources you
+consulted. `task security` runs the dependency and static-analysis scans, and
+`task security-audit` regenerates the surface inventory. Neither replaces the audit.
+
+A security fix may not break the plugin API: additions are welcome, removals, renames and
+tightened signatures are not, and a fix that changes plugin-visible behaviour keeps a
+compatibility shim instead.
+
 ## Setting up a development environment
 
 See [the corresponding chapter in the documentation](https://docs.octoprint.org/en/dev/development/environment.html).

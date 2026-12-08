@@ -1,10 +1,9 @@
 # Security
 
-**Status:** first pass recorded, in progress. The policy in §1 is in force. The risk
-register in §3 has a verdict for every row except physical safety, and §6 records
-four fixed findings and one no-findings row. The pass was a code review of the
-request path and the guards around it, not a penetration test; each verdict says what
-it rests on.
+**Status:** complete for the first cycle, in force. The policy in §1 is in force. Every
+risk-register row has a verdict, §6 records the findings and the no-findings surfaces,
+and the automated floor runs in CI and weekly. A feature is still finished only when
+its audit row is written; the record is the authority, not the scan.
 
 **Companions:** [AGENTS.md](https://github.com/nicholasgower/DecaPrint/blob/dev/AGENTS.md)
 for the non-negotiables an agent must not break,
@@ -16,10 +15,10 @@ record, [API authentication](api/authentication.rst) for API keys and app keys,
 `tests/security/` for the executable regressions, and the generated
 [surface inventory](security-inventory.md) for the list of things there are to probe.
 
-**Reviewed:** 2026-12-08 (first pass). This pass covered register rows 1-16 and 18-20;
-row 17, physical safety, is still open because it needs the printer back end and a
-live command path. Sources are dated with the row that uses them; §8 is the annotated
-reading list.
+**Reviewed:** 2026-12-08 (first pass and completion). The first pass covered register
+rows 1-16 and 18-20; the completion pass covered physical safety (row 17), the
+dependency advisories, and the CI floor. Sources are dated with the row that uses them;
+§8 is the annotated reading list.
 
 ---
 
@@ -103,8 +102,10 @@ The method:
 No real printer, cloud account, or third-party service is touched. Tests never need
 the network.
 
-This pass ran on 2026-12-08 on top of `dev`; its results are in §6. It did not start a
-server or drive a printer, so row 17 and the live command path remain for a follow-up.
+This pass ran on 2026-12-08 on top of `dev`, and the completion pass added physical
+safety, the dependency advisories and the CI floor; all results are in §6. No server was
+started and no printer was driven, so the physical-safety verdict is a code review, not
+a live test.
 
 ### 1.3 Security documents and where each lives
 
@@ -118,6 +119,7 @@ in the same change.
 | `docs/development/security-roadmap.md` | the plan that fills this record, phase by phase |
 | `docs/security-inventory.md` | the generated list of routes, sockets, shell calls, uploads, outbound requests and unescaped output |
 | `AGENTS.md` | the non-negotiable rules; points at this record |
+| `.github/workflows/security.yml` | the dependency audit and the high-severity static analysis, on pull requests and weekly |
 | `SECURITY.md` | the incoming vulnerability-report policy; currently upstream's copy, so a fork-specific report has no declared home yet (see §4) |
 | `.github/PULL_REQUEST_TEMPLATE.md` | the checklist item that makes an audit visible in review |
 | `docs/api/authentication.rst` | API keys, app keys, and the bearer rule |
@@ -176,9 +178,8 @@ means the risk is real but deliberate, with the reason and the owner action; **N
 applicable** means the pattern does not exist here; **Under review** means the sweep
 has not reached it yet.
 
-This pass covered rows 1-16 and 18-20 at the depth the evidence below records. Row 17
-(physical safety) remains under review: it needs the printer back end and a live
-command path, which this pass did not exercise.
+Every row has a verdict at the depth the evidence records. The physical-safety row is a
+code review of the command path, not a live printer test.
 
 | # | Risk | Verdict | DecaPrint-specific pattern and evidence | Enforced by | Residual / owner action |
 | --- | --- | --- | --- | --- | --- |
@@ -193,12 +194,12 @@ command path, which this pass did not exercise.
 | 9 | Path traversal and file serving | Found, fixed (V3) | `FileManager.sanitize_path` resolves and checks containment; `sanitize_name` rejects `/` and `\`; timelapse delete checks `is_sub_path_of`; the backup upload used `startswith` and now uses `is_sub_path_of` (V3). | `tests/security/test_boundaries.py`; `tests/timelapse/test_timelapse.py` | `DiskFileWrapper` and stored `path_on_disk` values are trusted after storage; plugin storage back ends own their containment. |
 | 10 | Command execution | Mitigated | System commands come from admin configuration; `events.py` passes `shell=self.shell` only for those; pip, ffmpeg, analysis and update commands use argument lists; ffmpeg filter strings are `sarge.shell_quote`d; destructive plugin endpoints require recent credentials in addition to their permissions. | `tests/test_systemcommands.py`; `tests/util/test_commandline.py`; `tests/util/test_pip_parsing.py` | An admin-configured command is code execution by design. |
 | 11 | SSRF and outbound requests | Accepted | Plugin install and update URLs are checked against allowed schemes; downloads use `requests`; update checks target configured hosts. Every one is admin-triggered. | `tests/plugins/pluginmanager/test_pluginmanager_install.py`; `tests/plugins/softwareupdate/` | `download_file` follows redirects and has an explicit size-cap FIXME; a malicious repository chosen by an admin can redirect inward or stream unbounded data. Owner action: refuse cross-host redirects and cap the download if this ever becomes user-triggered. |
-| 12 | Supply chain | Accepted | Plugin installs are admin-triggered and pip-installed; the repository is unsigned; dependencies are ranged in `pyproject.toml`; the vendored front-end manifest exists; Dependabot covers pip, npm and actions. | `tests/security/test_vendored.py`; `tests/plugins/pluginmanager/` | No signature verification for plugin archives or repository entries; no hash-pinned lock file. Owner action: decide the lock-file and signature policy (roadmap open questions). |
+| 12 | Supply chain | Mitigated (dependencies), Accepted (plugin sources) | The Security workflow runs `pip-audit` on the resolved environment; the 14 advisories it found on 2026-12-08 (tornado 6.5.10, zeroconf 0.148.0) were fixed by the 6.6.1 / 0.149.16 bump (V6). Dependabot covers pip, npm and actions, and the vendored front-end manifest is enforced by a test. | `.github/workflows/security.yml`; `tests/security/test_vendored.py`; `tests/plugins/pluginmanager/` | Plugin archives and repository entries are unsigned, and there is no hash-pinned lock file: the scan audits the environment CI resolves. Owner action: decide the signature policy (roadmap open questions). |
 | 13 | Secrets at rest and in logs | Found, fixed (V1, V2) | The API key is no longer logged when a plugin validator raises (V1); SockJS no longer logs the auth token on an invalid or unknown session (V2); `/api/settings` returns an explicit allowlist, not `server.secretKey`; the boot secret is generated with `secrets.token_hex()`. | `tests/security/test_boundaries.py`; `tests/server/util/test_sockjs.py` | `config.yaml` is plaintext; a key can still arrive in the `apikey` query parameter; plugin authors must mark secret settings restricted. |
 | 14 | Transport assumptions | Accepted | There is no TLS by default; `server.cookies.secure` and `samesite` are configurable; proxy-header support is opt-in; the intended deployment terminates TLS in a proxy or tunnel. | Settings documentation | Plain HTTP on a LAN is the default; a proxy must overwrite forwarding headers and the app must not be reachable directly. |
 | 15 | Denial of service | Mitigated (partial) | Body caps (100KB default, 1GB uploads, 5MB languages, plugin hooks), the 500KB non-file part cap, a login rate limit, and upload temp-file tracking and cleanup. | `tests/server/util/test_tornado.py`; `tests/plugins/pluginmanager/test_pluginmanager_install.py` | The limiter is per-process (`memory://`); a 1GB upload is buffered before authorization; no global connection cap. |
 | 16 | Error disclosure | Mitigated | `server.debug` is off unless the server is started with `--debug`; production renders no traceback; `HTTPException`s on API paths become JSON. | `server/__init__.py::_handle_api_error` | An unexpected non-HTTP exception on an API path returns Flask's generic HTML 500 (no traceback): a contract issue, not a leak. |
-| 17 | Physical safety | Under review | Not probed in this pass; it needs the printer back end, the serial connector and a live command path. | — | Follow-up review. |
+| 17 | Physical safety | Mitigated (application), Accepted (firmware) | Job control requires `Permissions.PRINT` before the printer state is read; tool, bed, chamber and G-code commands require `CONTROL`; system commands require `SYSTEM` and are admin-configured. Heater names are regex-validated and targets must be >= 0; cancel goes through the cancelling state machine; the serial connector can send `M112` and does so on error when `sendM112OnError` is set. | `tests/server/api/test_job_api.py`; `tests/printer/test_jobs.py`; `tests/plugins/serial_connector/test_serial_comm_protocol.py` | The app enforces no upper temperature bound, thermal runaway or motion limits; the firmware does. `CONTROL` is physical authority by design, and the app cannot replace a thermal fuse or watchdog (§4.5). |
 | 18 | Inherited drift | Accepted | This pass started from the fork's `dev`; new surfaces are triaged by the sync process. | Roadmap Phase 4 | Upstream code is not independently re-audited. |
 | 19 | Security fix vs plugin API | Mitigated | The fixes are internal to `server/util`, `server/util/sockjs.py`, `plugins/backup` and `plugins/pluginmanager`; no plugin-visible name or signature changed. | `tests/plugin/test_api_compatibility.py` | A later fix that changes behaviour needs a shim; the policy requires it. |
 | 20 | Deserialization and parser trust | Mitigated | YAML uses `SafeLoader`; API and SockJS input is JSON; `pickle` is used only for an in-memory `fast_deepcopy`; archive extraction is guarded. | `tests/security/test_boundaries.py`; `tests/plugins/backup/test_restore.py` | Plugin code can deserialize its own input; that stays the plugin's responsibility. |
@@ -255,10 +256,14 @@ check.
 4. **There is no Content-Security-Policy.** `X-Frame-Options` is the only enforced
    framing control. A CSP across Knockout, inline templates and plugin assets is a
    larger change; it is a candidate for a later phase, not a hidden guarantee.
-5. **Physical safety ultimately depends on the firmware.** The application can bound
-   what it sends and refuse obvious nonsense; it cannot replace a thermal fuse or a
-   firmware watchdog. The command-path audit is about integrity, not a safety
-   certification.
+5. **Physical safety ultimately depends on the firmware.** The application checks
+   permissions (`PRINT` for job control, `CONTROL` for heaters and G-code, `SYSTEM` for
+   commands), validates heater names and non-negative targets, and offers both a normal
+   cancel and an `M112` emergency stop (`sendM112OnError` sends it on a serial error). It
+   does not enforce an upper temperature bound, thermal-runaway detection or motion
+   limits; the firmware does. `CONTROL` is physical authority by design, so grant it as
+   deliberately as `ADMIN`, and the app cannot replace a thermal fuse or a watchdog. The
+   command-path audit is about integrity, not a safety certification.
 6. **Inherited code is triaged, not re-audited.** Most of the tree came from upstream
    and has had upstream review. The fork audits what it changes and triages what a
    sync brings; it does not claim to have independently verified the whole history.
@@ -272,6 +277,12 @@ check.
    DecaPrint-specific report therefore has no declared route. Owner action: decide the
    fork's disclosure contact and advisory process, then rewrite `SECURITY.md` to point
    at it while keeping the upstream credit.
+9. **Medium-severity static analysis is advisory.** The blocking bandit gate is high
+   severity (`-lll`). Medium findings are reported by an advisory CI job and reviewed,
+   but do not block a merge: the SQL string checks (B608), calls without an explicit
+   timeout (B113), `pickle` in the in-memory `fast_deepcopy` (B301), and `Markup` in the
+   unused Markdown filter (B704). Owner action: add the missing request timeouts and
+   re-review the SQL findings before suppressing any of them.
 
 ---
 
@@ -281,6 +292,14 @@ check.
   `python tools/security/inventory.py`). The generated
   [inventory](security-inventory.md) is reviewed into §3; it is not a substitute for
   reading the code.
+- **Run the automated floor:** `task security` (or the `security` job) runs `pip-audit`
+  against the resolved environment and bandit's high-severity rules over
+  `src/octoprint`, excluding vendored code. Bandit was chosen over ruff's `S` rules
+  because `S` reported 127 findings across rules that include non-security `assert`
+  usage, while the high-severity bandit gate is narrow and meaningful. The 26 SHA1/MD5
+  uses are marked `usedforsecurity=False`; the one `shell=True` is the administrator's
+  system-command opt-in and carries `# nosec B602` with the reason. Medium findings are
+  reported by an advisory job (§4.9).
 - **Add a finding:** append a row to §6 with the ID, date, kind, area, what was found,
   the CWE, the fix, and the test. Never delete or renumber an earlier row.
 - **Add a `no findings` row:** name the surfaces, the sources consulted, and the tests
@@ -310,7 +329,7 @@ risk's list in §3.1; a `no findings` row names its own sources in the finding c
 Copy this shape for a new audit:
 
 ```
-| V6 | YYYY-MM-DD | No findings | <feature> | Checked <surfaces>; no hole found. Sources: <pages>. | — | — | <tests that pin the behavior> |
+| V8 | YYYY-MM-DD | No findings | <feature> | Checked <surfaces>; no hole found. Sources: <pages>. | — | — | <tests that pin the behavior> |
 ```
 
 | ID | Date | Kind | Area | Finding or hardening | CWE | Fix | Regression test |
@@ -320,6 +339,8 @@ Copy this shape for a new audit:
 | V3 | 2026-12-08 | Found, fixed | Backup restore upload (`plugins/backup/__init__.py`) | The uploaded backup name was checked with `target.startswith(backup_folder)`, so a sibling such as `../backups-evil/x.zip` passed and `shutil.move` wrote outside the backup folder. The JSON-path branch already used `is_sub_path_of`. | [CWE-22](https://cwe.mitre.org/data/definitions/22.html) | Resolve the target and require `is_sub_path_of`, matching the other branch. | `tests/security/test_boundaries.py::test_backup_upload_name_cannot_escape_the_backup_folder` |
 | V4 | 2026-12-08 | Found, fixed | Plugin manager upload (`plugins/pluginmanager/__init__.py`) | The client-supplied filename was joined into the temporary folder, so `../../evil.zip` put the archive path outside it before `shutil.copy` and the pip install. The temporary folder was also cleaned with `shutil.rmtree(tmp_folder)`, which always raised because a `TemporaryDirectory` is not a path, leaving cleanup to the garbage collector. | [CWE-22](https://cwe.mitre.org/data/definitions/22.html) | Reduce the name to its last path component before joining, and clean the temporary folder through `TemporaryDirectory.cleanup()`. | `tests/security/test_boundaries.py::test_plugin_archive_name_is_reduced_to_a_basename`; `tests/plugins/pluginmanager/test_pluginmanager_install.py::test_upload_file_keeps_only_the_archive_basename` |
 | V5 | 2026-12-08 | No findings | Sessions, CSRF, headers, API keys, secrets, YAML, uploads, extraction, timelapse, file manager, XSS sinks | Checked the session and remember-me flags, `/api/login` limits, recovery fresh-login, CSRF default and double-submit, framing and nosniff headers, `hmac.compare_digest`, `secrets.token_hex` / `token_urlsafe`, YAML `SafeLoader`, body-size caps, backup and language-pack zip containment, timelapse delete containment, file-manager `sanitize_path`, and the `\|safe` / `html:` / `innerHTML` rows the inventory reports; no hole found. Sources: OWASP Session Management, CSRF Prevention, Clickjacking Defense, XSS Prevention, File Upload, SSRF Prevention, Logging and Secrets Management cheat sheets; CWE-22, CWE-79, CWE-352, CWE-532, CWE-1021; Python `subprocess` and PyYAML documentation. | — | — | `tests/security/`; the suites cited in §3 |
+| V6 | 2026-12-08 | Found, fixed | Dependencies (`pyproject.toml`) | `pip-audit` reported 14 advisories in the resolved environment: tornado 6.5.10 (CVE-2026-116577, -115927, -116578, -126347) and zeroconf 0.148.0 (PYSEC-2026-3435 to -3439). | [CWE-1104](https://cwe.mitre.org/data/definitions/1104.html), [CWE-937](https://cwe.mitre.org/data/definitions/937.html) | tornado `>=6.6.1,<6.7` and zeroconf `==0.149.16`; the full suite passes on the new pins, `header_line_to_dict` still parses as before, and `pip-audit` reports no known vulnerabilities. | `tests/server/util/test_tornado.py::test_header_line_to_dict`; `task security`; `.github/workflows/security.yml` |
+| V7 | 2026-12-08 | No findings | Physical safety (`server/api/printer.py`, `server/api/job.py`, `printer/standard.py`, `plugins/serial_connector/`) | Checked job control and its permission-before-state ordering, the tool/bed/chamber and G-code endpoints, heater-name and non-negative target validation, the cancel path, the `M112` emergency stop and `sendM112OnError`, and the serial write path; no application-side hole found. The missing upper temperature bound, thermal runaway and motion limits are the firmware's responsibility (§4.5). Sources: OWASP A01:2025 Broken Access Control, CWE-20, CWE-862, Marlin thermal protection documentation. | — | — | `tests/server/api/test_job_api.py`; `tests/printer/test_jobs.py`; `tests/plugins/serial_connector/test_serial_comm_protocol.py` |
 
 ---
 
@@ -329,6 +350,9 @@ These are the commands the audit uses, and the ones a reviewer can repeat. They 
 as the checks land.
 
 ```bash
+# Dependency audit and high-severity static analysis (the same commands CI runs)
+task security
+
 # Surface inventory: routes, sockets, shell calls, uploads, outbound requests, unsafe output
 task security-audit
 
@@ -337,9 +361,10 @@ pytest tests/server/api/test_permissions.py tests/server/util/test_csrf.py \
   tests/access/test_sessions.py tests/access/test_login_failures.py \
   tests/plugins/appkeys/test_appkeys.py -q
 
-# The findings in section 6, and the reviewed public-route exceptions
+# The findings in section 6, the reviewed public-route exceptions, and the physical path
 pytest tests/security/test_boundaries.py tests/security/test_route_coverage.py \
-  tests/server/util/test_sockjs.py -q
+  tests/server/util/test_sockjs.py tests/server/api/test_job_api.py \
+  tests/printer/test_jobs.py -q
 
 # Routes without a permission decorator (the inventory marks them NONE)
 python tools/security/inventory.py --stdout | grep "| NONE |"

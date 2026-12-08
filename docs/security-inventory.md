@@ -206,7 +206,7 @@ signals are reported too.
 | Call | shell=True | Location |
 | --- | --- | --- |
 | `subprocess.Popen` | — | `src/octoprint/_version.py:148` |
-| `subprocess.check_call` | ? | `src/octoprint/events.py:550` |
+| `subprocess.check_call` | ? | `src/octoprint/events.py:552` |
 | `sarge.run` | — | `src/octoprint/filemanager/analysis.py:486` |
 | `sarge.Capture` | — | `src/octoprint/filemanager/analysis.py:487` |
 | `sarge.shell_quote` | — | `src/octoprint/plugins/backup/__init__.py:1006` |
