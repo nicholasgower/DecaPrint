@@ -249,12 +249,6 @@ def test_blocked_plugin_is_reported_and_not_loaded(tmp_path, caplog):
     assert "is blocklisted" in caplog.text
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="_command_install_pythonfile copies the file before checking that it "
-    "imports, so a plugin with a missing dependency is reported as installed and "
-    "left behind in the plugins folder despite find_plugins not finding it",
-)
 def test_single_file_install_with_import_error_leaves_no_artifact(env):
     source = env.tmp_path / "missing_dependency.py"
     source.write_text(

@@ -79,12 +79,6 @@ def test_check_timeout_leaves_plugin_idle(make_update_plugin):
 
 
 @responses.activate
-@pytest.mark.xfail(
-    strict=True,
-    reason="the HTTP version checks catch requests.ConnectionError but not its "
-    "sibling requests.Timeout, so a timeout is reported as 'unknown' instead of "
-    "the 'network' error a connection failure produces",
-)
 def test_check_timeout_is_classified_as_network_error(make_update_plugin):
     plugin = make_update_plugin()
     check = {

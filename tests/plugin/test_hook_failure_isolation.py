@@ -349,12 +349,6 @@ __plugin_hooks__ = {"octoprint.ui.web.templatetypes": get_types}
     assert "Error while retrieving custom template type definitions" in caplog.text
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="fetch_template_data fills plugin_aliases only inside the loop over "
-    "TemplatePlugin implementations, so a templatetypes hook is a KeyError when no "
-    "TemplatePlugin is loaded at all",
-)
 def test_template_types_without_template_plugins_does_not_crash(
     plugin_folder, monkeypatch, app_context, settings_manager
 ):

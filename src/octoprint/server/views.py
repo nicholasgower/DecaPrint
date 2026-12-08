@@ -1396,7 +1396,7 @@ def fetch_template_data(refresh=False):
 
     plugin_vars = {}
     plugin_names = set()
-    plugin_aliases = {}
+    plugin_aliases = {template_type: {} for template_type in template_types}
     seen_wizards = settings().get(["server", "seenWizards"]) if not first_run else {}
     for implementation in template_plugins:
         name = implementation._identifier

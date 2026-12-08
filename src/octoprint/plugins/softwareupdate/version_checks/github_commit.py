@@ -27,7 +27,7 @@ def _get_latest_commit(user, repo, branch, apikey=None):
             timeout=(3.05, 30),
             headers=headers,
         )
-    except requests.ConnectionError as exc:
+    except (requests.ConnectionError, requests.Timeout) as exc:
         raise NetworkError(cause=exc) from exc
 
     from . import check_github_apiresponse, check_github_ratelimit

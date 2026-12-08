@@ -42,7 +42,7 @@ def _fetch_files(package: str) -> Iterable[ReleaseFile]:
             timeout=(3.05, 7),
         )
         r.raise_for_status()
-    except requests.ConnectionError as exc:
+    except (requests.ConnectionError, requests.Timeout) as exc:
         raise NetworkError(cause=exc) from exc
 
     data = r.json()
