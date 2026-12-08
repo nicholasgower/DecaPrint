@@ -1,10 +1,10 @@
 # Security
 
-**Status:** skeleton, in progress. The policy in §1 is in force. The risk register
-in §3 has no verdicts yet: every row is marked **under review** until the first full
-sweep in [the roadmap](development/security-roadmap.md) probes it. No finding has been
-recorded, because none has been searched for yet. This file becomes the definitive
-record when that sweep lands, and from then on it is appended to, never rewritten.
+**Status:** first pass recorded, in progress. The policy in §1 is in force. The risk
+register in §3 has a verdict for every row except physical safety, and §6 records
+four fixed findings and one no-findings row. The pass was a code review of the
+request path and the guards around it, not a penetration test; each verdict says what
+it rests on.
 
 **Companions:** [AGENTS.md](https://github.com/nicholasgower/DecaPrint/blob/dev/AGENTS.md)
 for the non-negotiables an agent must not break,
@@ -16,9 +16,10 @@ record, [API authentication](api/authentication.rst) for API keys and app keys,
 `tests/security/` for the executable regressions, and the generated
 [surface inventory](security-inventory.md) for the list of things there are to probe.
 
-**Reviewed:** 2026-12-08, when the record was created. The first full review is
-planned in the roadmap and is not yet recorded here. Sources are dated with the row
-that uses them; §8 is the annotated reading list.
+**Reviewed:** 2026-12-08 (first pass). This pass covered register rows 1-16 and 18-20;
+row 17, physical safety, is still open because it needs the printer back end and a
+live command path. Sources are dated with the row that uses them; §8 is the annotated
+reading list.
 
 ---
 
@@ -102,6 +103,9 @@ The method:
 No real printer, cloud account, or third-party service is touched. Tests never need
 the network.
 
+This pass ran on 2026-12-08 on top of `dev`; its results are in §6. It did not start a
+server or drive a printer, so row 17 and the live command path remain for a follow-up.
+
 ### 1.3 Security documents and where each lives
 
 This file is the index and the log. Each companion is authoritative for its own
@@ -169,34 +173,35 @@ unauthenticated to authenticated transition (login, recovery, app-key approval).
 Verdicts: **Mitigated** means the project handles it and a test or a deploy check
 enforces it; **Found, fixed** means a real hole was found and closed; **Accepted**
 means the risk is real but deliberate, with the reason and the owner action; **Not
-applicable** means the pattern does not exist here; **Under review** means the first
-sweep has not reached it yet.
+applicable** means the pattern does not exist here; **Under review** means the sweep
+has not reached it yet.
 
-Every row starts as **Under review**. The pattern column says what the sweep must
-probe and where; it is a plan, not evidence.
+This pass covered rows 1-16 and 18-20 at the depth the evidence below records. Row 17
+(physical safety) remains under review: it needs the printer back end and a live
+command path, which this pass did not exercise.
 
-| # | Risk | Verdict | DecaPrint-specific pattern and what the sweep checks | Enforced by | Residual / owner action |
+| # | Risk | Verdict | DecaPrint-specific pattern and evidence | Enforced by | Residual / owner action |
 | --- | --- | --- | --- | --- | --- |
-| 1 | Session and login | Under review | The session and remember-me cookies and their flags (`server.cookies.secure`, `server.cookies.samesite`), session lifetime, login rate limiting, the recovery mode entry point, session fixation and logout. Files: `server/__init__.py`, `server/util/flask.py`, `access/`. | To be recorded | To be recorded |
-| 2 | API authentication | Under review | `X-Api-Key` comparison, app-key minting and approval, and whether a bearer route can borrow a cookie session. Files: `server/api/__init__.py`, `server/util/flask.py`, `plugins/appkeys/`. | To be recorded | To be recorded |
-| 3 | Authorization coverage | Under review | Every `@api.route` and blueprint route has a permission check or a documented public reason; role boundaries hold on each route. Files: `server/api/`, `server/views.py`, `access/permissions.py`, bundled plugins. | To be recorded | To be recorded |
-| 4 | CSRF and CORS | Under review | Every mutation is a POST with a token or an explicit bearer exemption; `api.allowCrossOrigin` and the Tornado CORS handler; no state change on GET. Files: `server/__init__.py`, `server/util/tornado.py`, templates. | To be recorded | To be recorded |
-| 5 | Clickjacking and headers | Under review | `X-Frame-Options` and the rest of the response headers; there is no Content-Security-Policy today, so framing is the only enforced control. File: `server/__init__.py`. | To be recorded | To be recorded |
-| 6 | Template and DOM XSS | Under review | Jinja autoescape in core and plugin templates, `\|safe`, Knockout `html:` bindings, `innerHTML` in first-party JS, the Markdown/HTML sanitizer. | To be recorded | To be recorded |
-| 7 | Plugin API boundary | Under review | Blueprint auth defaults, `SimpleApiPlugin` protection (opt-in today), template escape mode (opt-in today), hook argument trust, plugin-supplied URLs and static assets. Files: `plugin/`, `server/views.py`, `docs/plugins/`. | To be recorded | To be recorded |
-| 8 | Upload handling | Under review | G-code upload, timelapse upload, plugin archive install, backup restore; size and type checks, temp files, archive extraction. Files: `server/api/files.py`, `plugins/pluginmanager/`, `plugins/backup/`, `plugins/softwareupdate/`. | To be recorded | To be recorded |
-| 9 | Path traversal and file serving | Under review | Uploaded names, download paths, thumbnails, timelapse output, storage-backend differences, range requests. Files: `filemanager/`, `server/api/files.py`, `timelapse.py`. | To be recorded | To be recorded |
-| 10 | Command execution | Under review | System command subscriptions and `shell=True`, `sarge` calls, software-update commands, plugin-manager `pip` arguments, argument quoting and working directory. Files: `events.py`, `util/`, `plugins/softwareupdate/`, `plugins/pluginmanager/`. | To be recorded | To be recorded |
-| 11 | SSRF and outbound requests | Under review | Update checks, plugin repository, webcam proxy, slicer profiles, connectivity checks; fixed hosts, redirects, timeouts, size caps, and whether a user value can become a URL. Files: `plugins/softwareupdate/`, `plugins/pluginmanager/`, `slicing/`, `util/`. | To be recorded | To be recorded |
-| 12 | Supply chain | Under review | Plugin installs from repository, zip and URL; PyPI resolution; vendored front-end libraries; GitHub Actions pinning; advisory response. Files: `pyproject.toml`, `plugins/pluginmanager/`, `static/js/lib/`, `.github/`. | To be recorded | To be recorded |
-| 13 | Secrets at rest and in logs | Under review | `config.yaml` permissions and contents, `server.secretKey` generation, masking in `/api/settings` and logs, what a backup archive contains. Files: `settings/`, `server/`, `plugins/backup/`. | To be recorded | To be recorded |
-| 14 | Transport assumptions | Under review | There is no TLS by default; the app trusts a proxy when configured. Proxy-header handling, mixed content, HSTS absence, and what is exposed on a LAN. Files: `server/__init__.py`, deployment docs. | To be recorded | To be recorded |
-| 15 | Denial of service and resource exhaustion | Under review | Upload size, G-code analysis, SockJS message flood, websocket connections, timelapse rendering, zip extraction; request and message caps and rate limits. | To be recorded | To be recorded |
-| 16 | Error disclosure | Under review | Debug mode, 500 pages, API error bodies, exception text in logs, the error-tracking plugin's payload. Files: `server/views.py`, `server/api/`, `plugins/errortracking/`. | To be recorded | To be recorded |
-| 17 | Physical safety | Under review | The command path from a request to the serial line: who can send G-code, whether temperatures and motion are bounded, what a cancel does, and how a firmware error is surfaced. Files: `printer/`, `plugins/serial_connector/`. | To be recorded | To be recorded |
-| 18 | Inherited drift | Under review | Each `upstream` sync is a change to this fork; new routes, plugin boundaries and dependencies are triaged and recorded. File: `.github/workflows/upstream-sync.yml`. | To be recorded | To be recorded |
-| 19 | Security fix vs plugin API | Under review | A fix may not break a plugin: additions are appended with optional parameters, aliases and shims stay indefinitely, and the frozen snapshot only grows. Files: `plugin/`, `tests/plugin/_plugin_api_snapshot.json`. | To be recorded | To be recorded |
-| 20 | Deserialization and parser trust | Under review | YAML loading of configuration and events, JSON parsing of API and SockJS payloads, pickle or similar in migrations, plugin data, and archive/manifest parsing. Files: `settings/`, `events.py`, `server/api/`, `plugins/`. | To be recorded | To be recorded |
+| 1 | Session and login | Mitigated | `REMEMBER_COOKIE_HTTPONLY=True`; the custom response class applies `server.cookies.secure` (or an HTTPS request) and `server.cookies.samesite` (default `Lax`) to every cookie; `/api/login` is limited to 3/minute, 5/10 minutes and 10/hour; `/recovery/` requires a fresh admin login; `server_side_logout` clears the identity; the secret is `secrets.token_hex()`. | `tests/access/test_login_failures.py`; `tests/server/util/test_flask_access.py`; `tests/server/api/test_access_api.py` | `Secure` and `SameSite` depend on configuration (plain HTTP on a LAN is the default); the limiter is per-process (`memory://`). |
+| 2 | API authentication | Found, fixed (V1) | Keys are compared with `hmac.compare_digest`; an API-key request does not persist a session (`OctoPrintSessionInterface.save_session` returns for `APIKEY`); app keys use `secrets.token_urlsafe()`; `apikey` is accepted from the query, `X-Api-Key` and `Authorization: Bearer`; a failing plugin validator no longer logs the key (V1). | `tests/security/test_boundaries.py`; `tests/plugins/appkeys/test_appkeys.py` | A key in the query string can reach logs and history by design; there is no per-key rate limit. |
+| 3 | Authorization coverage | Mitigated (first pass) | Every route the inventory reports without a recognised decorator, `Permissions.*.can()` or `has_permission(...)` is reviewed in `tests/security/route_exceptions.json` with a reason; the test fails when a new unguarded route appears or a listed route changes. | `tests/security/test_route_coverage.py`; `docs/security-inventory.md` | The inventory is a heuristic; `SimpleApiPlugin` and plugin blueprint protection stay opt-in (row 7). |
+| 4 | CSRF and CORS | Mitigated | `devel.enableCsrfProtection` defaults to true; the double-submit cookie is compared with `X-CSRF-Token`; the API-key bypass cannot be reached because such sessions are not written; CORS is off (`api.allowCrossOrigin=False`), and the response never sends `Access-Control-Allow-Credentials`. | `tests/server/util/test_csrf.py`; `tests/server/api/test_permissions.py` | The CSRF cookie is readable by design (`httponly=False`); `SameSite` depends on `server.cookies.samesite`. |
+| 5 | Clickjacking and headers | Mitigated | `server.allowFraming` defaults to false, so `X-Frame-Options: sameorigin` is sent; `X-Content-Type-Options: nosniff` and `X-Robots-Tag` are always sent; the `Server` header is removed. | `server/__init__.py::_get_header_transforms` | `sameorigin` permits same-origin framing; there is no Content-Security-Policy. |
+| 6 | Template and DOM XSS | Mitigated (first pass) | Core templates autoescape (`app.jinja_options = {"autoescape": True}`); the `\|safe` rows in the inventory are translated, server-built fragments, not request data; announcements are sanitized with `html-sanitizer`; `getAdditionalData` escapes the uploader name; the gcode-viewer `innerHTML` strings are static. | `tests/plugins/gcodeviewer/test_gcodeviewer.py`; `src/octoprint/plugins/announcements/__init__.py` | Plugin templates keep autoescape opt-in (row 7); there is no CSP. |
+| 7 | Plugin API boundary | Accepted | `SimpleApiPlugin.is_api_protected()` and template autoescape are opt-in until 2.1; the plugin API is frozen, so the default cannot change without breaking plugins. | `docs/plugins/deprecations.md`; `tests/plugin/test_api_compatibility.py` | A plugin that does not opt in exposes its SimpleApi commands and unescaped templates; plugin code is trusted in-process. |
+| 8 | Upload handling | Found, fixed (V4) | Body caps: `server.uploads.maxSize` (1GB) for `/api/files`, `server.maxSize` (100KB) for other requests, 5MB for `/api/languages`, plus plugin `bodysize` hooks; non-file parts are capped at 500KB; the plugin archive name is reduced to its last path component (V4); backup restore and language-pack extraction check every member with `is_sub_path_of`. | `tests/security/test_boundaries.py`; `tests/plugins/pluginmanager/test_pluginmanager_install.py`; `tests/plugins/backup/test_restore.py` | An upload up to 1GB is written to a temp file before the permission check; plugins set their own body limits. |
+| 9 | Path traversal and file serving | Found, fixed (V3) | `FileManager.sanitize_path` resolves and checks containment; `sanitize_name` rejects `/` and `\`; timelapse delete checks `is_sub_path_of`; the backup upload used `startswith` and now uses `is_sub_path_of` (V3). | `tests/security/test_boundaries.py`; `tests/timelapse/test_timelapse.py` | `DiskFileWrapper` and stored `path_on_disk` values are trusted after storage; plugin storage back ends own their containment. |
+| 10 | Command execution | Mitigated | System commands come from admin configuration; `events.py` passes `shell=self.shell` only for those; pip, ffmpeg, analysis and update commands use argument lists; ffmpeg filter strings are `sarge.shell_quote`d; destructive plugin endpoints require recent credentials in addition to their permissions. | `tests/test_systemcommands.py`; `tests/util/test_commandline.py`; `tests/util/test_pip_parsing.py` | An admin-configured command is code execution by design. |
+| 11 | SSRF and outbound requests | Accepted | Plugin install and update URLs are checked against allowed schemes; downloads use `requests`; update checks target configured hosts. Every one is admin-triggered. | `tests/plugins/pluginmanager/test_pluginmanager_install.py`; `tests/plugins/softwareupdate/` | `download_file` follows redirects and has an explicit size-cap FIXME; a malicious repository chosen by an admin can redirect inward or stream unbounded data. Owner action: refuse cross-host redirects and cap the download if this ever becomes user-triggered. |
+| 12 | Supply chain | Accepted | Plugin installs are admin-triggered and pip-installed; the repository is unsigned; dependencies are ranged in `pyproject.toml`; the vendored front-end manifest exists; Dependabot covers pip, npm and actions. | `tests/security/test_vendored.py`; `tests/plugins/pluginmanager/` | No signature verification for plugin archives or repository entries; no hash-pinned lock file. Owner action: decide the lock-file and signature policy (roadmap open questions). |
+| 13 | Secrets at rest and in logs | Found, fixed (V1, V2) | The API key is no longer logged when a plugin validator raises (V1); SockJS no longer logs the auth token on an invalid or unknown session (V2); `/api/settings` returns an explicit allowlist, not `server.secretKey`; the boot secret is generated with `secrets.token_hex()`. | `tests/security/test_boundaries.py`; `tests/server/util/test_sockjs.py` | `config.yaml` is plaintext; a key can still arrive in the `apikey` query parameter; plugin authors must mark secret settings restricted. |
+| 14 | Transport assumptions | Accepted | There is no TLS by default; `server.cookies.secure` and `samesite` are configurable; proxy-header support is opt-in; the intended deployment terminates TLS in a proxy or tunnel. | Settings documentation | Plain HTTP on a LAN is the default; a proxy must overwrite forwarding headers and the app must not be reachable directly. |
+| 15 | Denial of service | Mitigated (partial) | Body caps (100KB default, 1GB uploads, 5MB languages, plugin hooks), the 500KB non-file part cap, a login rate limit, and upload temp-file tracking and cleanup. | `tests/server/util/test_tornado.py`; `tests/plugins/pluginmanager/test_pluginmanager_install.py` | The limiter is per-process (`memory://`); a 1GB upload is buffered before authorization; no global connection cap. |
+| 16 | Error disclosure | Mitigated | `server.debug` is off unless the server is started with `--debug`; production renders no traceback; `HTTPException`s on API paths become JSON. | `server/__init__.py::_handle_api_error` | An unexpected non-HTTP exception on an API path returns Flask's generic HTML 500 (no traceback): a contract issue, not a leak. |
+| 17 | Physical safety | Under review | Not probed in this pass; it needs the printer back end, the serial connector and a live command path. | — | Follow-up review. |
+| 18 | Inherited drift | Accepted | This pass started from the fork's `dev`; new surfaces are triaged by the sync process. | Roadmap Phase 4 | Upstream code is not independently re-audited. |
+| 19 | Security fix vs plugin API | Mitigated | The fixes are internal to `server/util`, `server/util/sockjs.py`, `plugins/backup` and `plugins/pluginmanager`; no plugin-visible name or signature changed. | `tests/plugin/test_api_compatibility.py` | A later fix that changes behaviour needs a shim; the policy requires it. |
+| 20 | Deserialization and parser trust | Mitigated | YAML uses `SafeLoader`; API and SockJS input is JSON; `pickle` is used only for an in-memory `fast_deepcopy`; archive extraction is guarded. | `tests/security/test_boundaries.py`; `tests/plugins/backup/test_restore.py` | Plugin code can deserialize its own input; that stays the plugin's responsibility. |
 
 ### 3.1 Sources for each risk
 
@@ -305,12 +310,16 @@ risk's list in §3.1; a `no findings` row names its own sources in the finding c
 Copy this shape for a new audit:
 
 ```
-| V1 | YYYY-MM-DD | No findings | <feature> | Checked <surfaces>; no hole found. Sources: <pages>. | — | — | <tests that pin the behavior> |
+| V6 | YYYY-MM-DD | No findings | <feature> | Checked <surfaces>; no hole found. Sources: <pages>. | — | — | <tests that pin the behavior> |
 ```
 
 | ID | Date | Kind | Area | Finding or hardening | CWE | Fix | Regression test |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| — | — | — | — | The log starts with the first full sweep. It must not be opened with a placeholder row: an empty log means "no feature has been audited yet", which is the truth today. | — | — | — |
+| V1 | 2026-12-08 | Found, fixed | API key handling (`server/util/__init__.py`) | When a plugin's `octoprint.accesscontrol.keyvalidator` hook raised, the exception log included the full API key. | [CWE-532](https://cwe.mitre.org/data/definitions/532.html) | The message names the plugin only; the key is never interpolated. | `tests/security/test_boundaries.py::test_api_key_validator_error_does_not_log_the_key` |
+| V2 | 2026-12-08 | Found, fixed | SockJS authentication (`server/util/sockjs.py`) | An invalid or unknown `auth` message logged `user_id:user_session`, i.e. the session token, at WARNING. A stale browser session is enough to trigger it. | [CWE-532](https://cwe.mitre.org/data/definitions/532.html) | The unknown-combo message logs the user id only; a malformed message is logged without its value. | `tests/server/util/test_sockjs.py::test_on_message_auth_invalid_session`; `::test_on_message_auth_malformed` |
+| V3 | 2026-12-08 | Found, fixed | Backup restore upload (`plugins/backup/__init__.py`) | The uploaded backup name was checked with `target.startswith(backup_folder)`, so a sibling such as `../backups-evil/x.zip` passed and `shutil.move` wrote outside the backup folder. The JSON-path branch already used `is_sub_path_of`. | [CWE-22](https://cwe.mitre.org/data/definitions/22.html) | Resolve the target and require `is_sub_path_of`, matching the other branch. | `tests/security/test_boundaries.py::test_backup_upload_name_cannot_escape_the_backup_folder` |
+| V4 | 2026-12-08 | Found, fixed | Plugin manager upload (`plugins/pluginmanager/__init__.py`) | The client-supplied filename was joined into the temporary folder, so `../../evil.zip` put the archive path outside it before `shutil.copy` and the pip install. The temporary folder was also cleaned with `shutil.rmtree(tmp_folder)`, which always raised because a `TemporaryDirectory` is not a path, leaving cleanup to the garbage collector. | [CWE-22](https://cwe.mitre.org/data/definitions/22.html) | Reduce the name to its last path component before joining, and clean the temporary folder through `TemporaryDirectory.cleanup()`. | `tests/security/test_boundaries.py::test_plugin_archive_name_is_reduced_to_a_basename`; `tests/plugins/pluginmanager/test_pluginmanager_install.py::test_upload_file_keeps_only_the_archive_basename` |
+| V5 | 2026-12-08 | No findings | Sessions, CSRF, headers, API keys, secrets, YAML, uploads, extraction, timelapse, file manager, XSS sinks | Checked the session and remember-me flags, `/api/login` limits, recovery fresh-login, CSRF default and double-submit, framing and nosniff headers, `hmac.compare_digest`, `secrets.token_hex` / `token_urlsafe`, YAML `SafeLoader`, body-size caps, backup and language-pack zip containment, timelapse delete containment, file-manager `sanitize_path`, and the `\|safe` / `html:` / `innerHTML` rows the inventory reports; no hole found. Sources: OWASP Session Management, CSRF Prevention, Clickjacking Defense, XSS Prevention, File Upload, SSRF Prevention, Logging and Secrets Management cheat sheets; CWE-22, CWE-79, CWE-352, CWE-532, CWE-1021; Python `subprocess` and PyYAML documentation. | — | — | `tests/security/`; the suites cited in §3 |
 
 ---
 
@@ -327,6 +336,10 @@ task security-audit
 pytest tests/server/api/test_permissions.py tests/server/util/test_csrf.py \
   tests/access/test_sessions.py tests/access/test_login_failures.py \
   tests/plugins/appkeys/test_appkeys.py -q
+
+# The findings in section 6, and the reviewed public-route exceptions
+pytest tests/security/test_boundaries.py tests/security/test_route_coverage.py \
+  tests/server/util/test_sockjs.py -q
 
 # Routes without a permission decorator (the inventory marks them NONE)
 python tools/security/inventory.py --stdout | grep "| NONE |"

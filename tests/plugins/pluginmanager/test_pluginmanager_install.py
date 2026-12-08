@@ -1,6 +1,7 @@
 """Install/uninstall bookkeeping of the Plugin Manager plugin."""
 
 import json
+import os
 import zipfile
 
 import flask
@@ -461,3 +462,37 @@ def test_repository_mapping_marks_compatibility(plugin):
     assert entry["is_compatible"]["python"] is True
     assert "abandoned" in entry["attributes"]
     assert entry["follow_dependency_links"] is False
+
+
+def _undecorated(view):
+    while hasattr(view, "__wrapped__"):
+        view = view.__wrapped__
+    return view
+
+
+def test_upload_file_keeps_only_the_archive_basename(
+    plugin, app_context, tmp_path, monkeypatch
+):
+    source = tmp_path / "plugin.zip"
+    with zipfile.ZipFile(source, "w") as archive:
+        archive.writestr("setup.py", "")
+
+    recorded = {}
+
+    def fake_install(path=None, name=None, force=False):
+        recorded["path"] = path
+        recorded["name"] = name
+
+    monkeypatch.setattr(plugin, "command_install", fake_install)
+
+    with app_context.test_request_context(
+        method="POST",
+        data={"file.path": str(source), "file.name": "../../plugin.zip"},
+    ):
+        response = _undecorated(plugin.upload_file)(plugin)
+
+    assert response.json["in_progress"] is True
+    plugin._install_task.join(timeout=5)
+    assert recorded["name"] == "plugin.zip"
+    assert os.path.basename(recorded["path"]) == "plugin.zip"
+    assert os.path.dirname(os.path.abspath(recorded["path"])) != str(tmp_path)
