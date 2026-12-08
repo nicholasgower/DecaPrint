@@ -6659,7 +6659,7 @@ def canonicalize_temperatures(parsed, current):
         dict: the canonicalized version of ``parsed``
     """
 
-    reported_extruders = list(filter(lambda x: x.startswith("T"), parsed.keys()))
+    reported_extruders = [x for x in parsed if x.startswith("T")]
     if "T" not in reported_extruders:
         # Our reported_extruders are either empty or consist purely
         # of Tn keys, no need for any action
@@ -6802,7 +6802,7 @@ def parse_temperature_line(line, current):
 
     result = {}
     max_tool_num = 0
-    for match in re.finditer(regex_temp, line):
+    for match in regex_temp.finditer(line):
         values = match.groupdict()
         sensor = values["sensor"]
         if sensor in result:
