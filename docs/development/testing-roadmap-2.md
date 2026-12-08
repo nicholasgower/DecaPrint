@@ -1,6 +1,6 @@
 # Test coverage roadmap, second pass
 
-Status: proposal · Owner: TBD · Last reviewed: 2026-12-08
+Status: in progress · Owner: TBD · Last reviewed: 2026-12-08
 
 This is the follow-up to [testing-roadmap.md](testing-roadmap.md). That pass built the
 measurement, the fixtures and a first set of tests for every area; this pass is about
@@ -430,6 +430,62 @@ Mutation targets replace coverage targets for the two targets that exist and add
 
 The global floor stays at 55% and `diff-cover` stays at 80%; this pass does not raise
 the global number as a goal, because the areas above move it anyway.
+
+## Status after the first wave
+
+Measured 2026-12-08 on the wave-1 branch (`test/p2-wave1`): Windows, Python 3.15,
+`--cov=octoprint --cov-branch`, 2m23s single process.
+
+| Measure                  | After the first pass     | After wave 1             |
+| ------------------------ | ------------------------ | ------------------------ |
+| Python suite             | 3,273 passed, 44 xfailed | 3,543 passed, 7 xfailed  |
+| Branch coverage (total)  | 61%                      | 68%                      |
+| Original `xfail` markers | 43                       | 0                        |
+| New markers              | -                        | 3 (7 cases, settings API) |
+
+| Phase | Status | Where |
+| ----- | ------ | ----- |
+| 11 | done, except shutdown | `tests/server/test_safe_mode.py`, `test_startup_failures.py`, `test_setup.py`, `test_server_harness.py`; `server/__init__.py` 27% -> 59% |
+| 12 | done | `tests/server/test_views.py` (29 routes, permission table + guard, sessions, rendering, 304s); `server/views.py` 12% -> 72% |
+| 13 | partly | `tests/server/api/test_settings_api.py` (66 pass, guard, atomicity, broadcast); `server/api/settings.py` 18% -> 68%; three defects remain xfailed (see below) |
+| 14 | done | `tests/server/api/test_files_edge_cases.py`, `tests/server/util/test_upload_handlers_extra.py`; upload cleanup on a truncated body fixed |
+| 15 | done | `tests/plugins/serial_connector/test_debug_commands.py` (43-row matrix + `DEBUG_USAGE` guard); serial tests 265 -> 309 |
+| 16 | done | hook isolation, pluginmanager/backup/softwareupdate/achievements failure tests; three defects fixed |
+| 17 | partly | QUnit pages for temperature, connection, files, settings, printerprofiles, access (465 assertions across 10 pages) and the toggle/togglecontent/progressbar/slimscrolledforeach bindings; Playwright flows for file operations, temperature, user/group management and settings persistence |
+| 18 | done | `tests/server/test_sockjs_e2e.py` (real websocket), installed-package smoke in `install-tests.yml` |
+| xfails | done | all 43 original markers fixed, each with the regression test |
+
+The wave also fixed about ten defects that the new tests found along the way: a
+`templatetypes` hook crashing without a `TemplatePlugin`, a single-file plugin left
+behind after a failed import, update checks reporting a timeout as `unknown`, a
+non-object temperature profile answering 500, folder collisions crashing the sanity
+check, an occupied port leaking `OSError` past the CLI, an unknown plugin asset and a
+log download answering 500, a truncated upload leaving its temp file, and a JS offset
+validation that accepted anything.
+
+### What is left
+
+- **Settings API validation (3 markers, 7 cases).** Schema-invalid values are persisted
+  with a 200, and a rejected multi-section write leaves the earlier section applied in
+  memory until the next save. Both need a validation pass before `_saveSettings`
+  mutates the live settings tree.
+- **Coverage targets not yet met.** `printer/` 70% (target 80), `serial_connector/`
+  63% (75), `server/api/` 65% (75), `plugins/` 61% (65), `filemanager/` 61% (75),
+  `server/api/settings.py` 68% (70), pluginmanager 50% (60), softwareupdate 62% (70),
+  backup 57% (70).
+- **Mutation scores** were not re-measured after the serial work; the next quarterly
+  run should show whether the debug matrix moved `serial_comm.py` past 42.6%.
+- **Phase 17** covers 6 of the 21 viewmodels and the four logic bindings; the remaining
+  viewmodels and the timelapse, plugin-manager, wizard and upload-manager flows are
+  open.
+- **Shutdown** stays out of reach until `Server` grows a stop path; the harness
+  disables the uncancellable heartbeat timer and skips the daemon workers.
+- **The 20-run flake rule** was sampled at 5 runs for the socket test.
+
+The floors were raised to match the measurements: printer 62, serial 55, server API
+57, access 78, plugins 54, server util 70, settings 78, util 73, the new views floor
+60, `server/__init__.py` 50 and `server/api/settings.py` 60. Each sits roughly eight
+points below the Windows measurement to leave room for the Linux CI number.
 
 ## Sequencing
 

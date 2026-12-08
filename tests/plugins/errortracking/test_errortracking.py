@@ -298,12 +298,6 @@ def test_before_send_drops_keyboard_interrupt(init_callback):
     assert init_callback(_event(), hint) is None
 
 
-@pytest.mark.xfail(
-    reason="IGNORED_EXCEPTIONS matcher calls exc.errorgetattr instead of builtin "
-    "getattr for IOErrors, raising AttributeError before the serial logger check",
-    raises=AttributeError,
-    strict=True,
-)
 def test_before_send_drops_serial_exceptions_from_comm(init_callback):
     exc = serial.SerialException("gone")
     hint = {"exc_info": (type(exc), exc, None)}
@@ -313,12 +307,6 @@ def test_before_send_drops_serial_exceptions_from_comm(init_callback):
     assert init_callback(_event(logger="octoprint.other"), hint) is not None
 
 
-@pytest.mark.xfail(
-    reason="RequestException is an IOError, so the broken IOError matcher raises "
-    "AttributeError before the RequestException entry is reached",
-    raises=AttributeError,
-    strict=True,
-)
 def test_before_send_drops_request_exceptions(init_callback):
     exc = requests.ConnectionError("offline")
     hint = {"exc_info": (type(exc), exc, None)}
@@ -326,12 +314,6 @@ def test_before_send_drops_request_exceptions(init_callback):
     assert init_callback(_event(), hint) is None
 
 
-@pytest.mark.xfail(
-    reason="IGNORED_EXCEPTIONS matcher calls exc.errorgetattr instead of builtin "
-    "getattr, so checking ENOSPC IOErrors raises AttributeError",
-    raises=AttributeError,
-    strict=True,
-)
 def test_before_send_drops_enospc_io_errors(init_callback):
     exc = OSError(28, "No space left on device")
     hint = {"exc_info": (type(exc), exc, None)}

@@ -21,8 +21,6 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 
-import pytest
-
 from octoprint.vendor.flask_principal import IdentityContext
 
 
@@ -202,9 +200,8 @@ def _is_denied(response):
 def _connect_printer(api_client):
     """Connect the fake connector without going through the API.
 
-    ``POST /api/job`` checks ``printer.is_operational()`` before the ``PRINT``
-    permission, so the printer has to be operational for that route to reach its
-    permission check at all.
+    This keeps the state-dependent routes (``POST /api/job`` and friends) from
+    answering 409 before the permission is evaluated for the administrator case.
     """
     printer = api_client.application.printer
     if not printer.is_operational():
@@ -276,9 +273,8 @@ def test_status_user_passes_only_status_routes(api_client):
     """
     The limited account holds ``STATUS`` and nothing else.
 
-    ``POST /api/job`` needs an operational printer before it reaches the
-    ``PRINT`` check, so connect the fake connector first; otherwise the route
-    answers 409 and the permission is never evaluated.
+    Connect the fake connector so an operational-state 409 on ``POST /api/job``
+    cannot mask the permission refusal being checked here.
     """
     _connect_printer(api_client)
 
@@ -324,12 +320,6 @@ def test_admin_is_never_refused(api_client):
     assert not refused, f"admin was refused for {refused}"
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="POST /api/job checks printer.is_operational() before the PRINT "
-    "permission, so an anonymous request against an offline printer answers 409 "
-    "and reveals printer state instead of 403 (source ordering issue, see report)",
-)
 def test_anonymous_job_command_is_refused_before_the_state_check(api_client):
     response = api_client.post_json("/api/job", {"command": "start"}, user=None)
 

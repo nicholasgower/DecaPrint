@@ -340,6 +340,9 @@ def runFilesTest():
 
     except octoprint.filemanager.NoSuchStorage:
         abort(400)
+    except ValueError:
+        # a path-like name or a traversing path is a bad request, not a server error
+        abort(400)
 
 
 @api.route("/files/<string:origin>", methods=["GET"])
@@ -432,6 +435,9 @@ def readGcodeFile(target, filename):
         return jsonify(file.model_dump(by_alias=True, exclude_none=True))
 
     except octoprint.filemanager.NoSuchStorage:
+        abort(404)
+    except ValueError:
+        # a traversing path is not a file we can serve (and must not leak the target)
         abort(404)
 
 
@@ -1054,7 +1060,10 @@ def uploadGcodeFile(target):
 @no_firstrun_access
 def gcodeFileCommand(storage, path=""):
     try:
-        _validate_filename(storage, path)
+        try:
+            _validate_filename(storage, path)
+        except ValueError:
+            abort(404)
 
         # valid file commands, dict mapping command name to mandatory parameters
         valid_commands = {
@@ -1636,7 +1645,10 @@ def gcodeFileCommand(storage, path=""):
 @no_firstrun_access
 @Permissions.FILES_DELETE.require(403)
 def deleteGcodeFile(filename, target):
-    if not _validate_filename(target, filename):
+    try:
+        if not _validate_filename(target, filename):
+            abort(404)
+    except ValueError:
         abort(404)
 
     if not _verifyFileExists(target, filename) and not _verifyFolderExists(

@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html>
+    <head>
+        <meta charset="utf-8" />
+        <title>src/octoprint/static/js/app/bindings Tests</title>
+        <link rel="stylesheet" href="lib/qunit-3.0.0.css" />
+    </head>
+    <body>
+        <div id="qunit"></div>
+        <div id="qunit-fixture"></div>
+        <script src="lib/qunit-3.0.0.js"></script>
+        <script src="../../../src/octoprint/static/js/lib/jquery/jquery.min.js"></script>
+        <script src="../../../src/octoprint/static/js/lib/knockout.js"></script>
+        <script src="../../../src/octoprint/static/js/lib/lodash.min.js"></script>
+        <script>
+            // the real plugin comes from the app's vendor bundle; record calls
+            // so the binding's effect on the list can be asserted
+            window.slimScrollCalls = [];
+            $.fn.slimScroll = function (options) {
+                window.slimScrollCalls.push({element: this[0], options: options});
+                return this;
+            };
+        </script>
+        <script src="../../../src/octoprint/static/js/app/bindings/toggle.js"></script>
+        <script src="../../../src/octoprint/static/js/app/bindings/togglecontent.js"></script>
+        <script src="../../../src/octoprint/static/js/app/bindings/progressbar.js"></script>
+        <script src="../../../src/octoprint/static/js/app/bindings/slimscrolledforeach.js"></script>
+        <script src="test-bindings.js"></script>
+    </body>
+</html>

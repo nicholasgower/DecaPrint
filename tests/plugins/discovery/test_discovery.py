@@ -310,13 +310,6 @@ def fake_sockets(monkeypatch):
     return created
 
 
-@pytest.mark.xfail(
-    reason=(
-        "ssdp_browse accepts block=False without a callback although its "
-        "docstring promises a ValueError"
-    ),
-    strict=False,
-)
 def test_ssdp_browse_non_blocking_requires_callback(plugin, fake_sockets, monkeypatch):
     class NoThread:
         def __init__(self, *args, **kwargs):
@@ -367,14 +360,6 @@ def test_ssdp_browse_survives_bind_errors(plugin, fake_sockets, monkeypatch):
     )
 
 
-@pytest.mark.xfail(
-    reason=(
-        "ssdp_browse cannot parse replies on Python 3.15: its HTTPResponse "
-        "subclass never initializes the headers attribute, and the resulting "
-        "AttributeError is swallowed by the broad except in the browse loop"
-    ),
-    strict=False,
-)
 def test_ssdp_browse_parses_location(plugin, fake_sockets, monkeypatch):
     plugin.get_interface_addresses = lambda: ["192.0.2.1"]
     response = (
@@ -407,8 +392,8 @@ def test_ssdp_notify_sends_alive_and_byebye(plugin, fake_sockets, monkeypatch):
 
     assert len(fake_sockets) == 1
     alive_messages = [data for data, _ in fake_sockets[0].sent]
-    # Only the first NOTIFY target currently makes it out, see the xfail below.
-    assert len(alive_messages) == 2
+    # three NOTIFY targets, each sent twice
+    assert len(alive_messages) == 6
     assert all(b"NTS: ssdp:alive" in message for message in alive_messages)
     assert all(
         b"Location: http://192.0.2.1:5000/" in message for message in alive_messages
@@ -426,18 +411,10 @@ def test_ssdp_notify_sends_alive_and_byebye(plugin, fake_sockets, monkeypatch):
 
     assert len(fake_sockets) == 2
     byebye_messages = [data for data, _ in fake_sockets[1].sent]
-    assert len(byebye_messages) == 2
+    assert len(byebye_messages) == 6
     assert all(b"NTS: ssdp:byebye" in message for message in byebye_messages)
 
 
-@pytest.mark.xfail(
-    reason=(
-        "_ssdp_notify formats 'uuid:{}' with keyword arguments only, raising "
-        "IndexError; the broad except swallows it, so the uuid and "
-        "basic:1 NOTIFY targets are never sent"
-    ),
-    strict=False,
-)
 def test_ssdp_notify_sends_all_notify_targets(plugin, fake_sockets, monkeypatch):
     plugin.host = "192.0.2.1"
     plugin.port = 5000

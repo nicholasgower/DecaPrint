@@ -80,11 +80,6 @@ def test_printer_parameters_migrated_to_default_profile(settings_factory):
     assert settings.config["printerParameters"] == {"unknownKey": 5}
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="the guard checks 'invertAxes' but the migration reads 'invertedAxes', "
-    "so invertedAxes alone is never migrated",
-)
 def test_printer_parameters_inverted_axes_migrated(settings_factory):
     settings = settings_factory({"printerParameters": {"invertedAxes": {"x": True}}})
 
@@ -168,11 +163,6 @@ def test_blocked_commands_migrated(settings_factory, block_m0m1, blocked, expect
     assert "blockM0M1" not in settings.config["serial"]
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="_migrate_blocked_commands iterates blockedCommands, which raises "
-    "TypeError when the stored value is null",
-)
 def test_blocked_commands_with_null_list_does_not_crash(settings_factory):
     settings = settings_factory({"serial": {"blockM0M1": True, "blockedCommands": None}})
 
@@ -350,11 +340,6 @@ def test_invalid_yaml_raises_invalid_yaml(settings_factory):
         settings_factory()
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="_migrate_string_temperature_profile_values calls int(None), which raises "
-    "TypeError and prevents Settings from loading",
-)
 def test_temperature_profile_with_null_values_does_not_crash(settings_factory):
     settings = settings_factory(
         {"temperature": {"profiles": [{"name": "PLA", "extruder": None, "bed": 60}]}}

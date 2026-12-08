@@ -490,11 +490,6 @@ def test_force_checksum_rejects_unnumbered_commands(make_printer):
     assert lines == ["Error: Missing checksum"]
 
 
-@pytest.mark.xfail(
-    reason="a checksum mismatch calls _triggerResend() without checksum=True, so the "
-    "error reads 'Missing checksum' instead of 'Checksum mismatch'",
-    strict=True,
-)
 def test_bad_checksum_triggers_resend(make_printer):
     printer = make_printer()
 

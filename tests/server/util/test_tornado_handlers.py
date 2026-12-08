@@ -415,12 +415,6 @@ class LargeResponseHandlerTest(AsyncHTTPTestCase):
         assert "ETag" not in response.headers
         assert response.headers["X-Original-Content-Length"] == "10"
 
-    @pytest.mark.xfail(
-        strict=True,
-        reason="LargeResponseHandler.compute_etag documents that the generator "
-        "may return None to suppress the header, but calls etag.endswith() on "
-        "None and the request fails with a 500",
-    )
     def test_etag_generator_may_return_none(self):
         response = self.fetch("/none/test.txt")
 
@@ -428,12 +422,6 @@ class LargeResponseHandlerTest(AsyncHTTPTestCase):
         assert "ETag" not in response.headers
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="LargeResponseHandler.original_absolute_path uses "
-    "absolute_path.rstrip('.gz'), which strips any trailing '.', 'g' or 'z' "
-    "characters instead of the '.gz' suffix",
-)
 def test_large_response_original_path_strips_only_suffix():
     handler = object.__new__(LargeResponseHandler)
     handler._is_pre_compressed = True

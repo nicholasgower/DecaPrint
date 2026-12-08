@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html>
+    <head>
+        <meta charset="utf-8" />
+        <title>src/octoprint/static/js/app/viewmodels/settings.js Tests</title>
+        <link rel="stylesheet" href="lib/qunit-3.0.0.css" />
+    </head>
+    <body>
+        <div id="qunit"></div>
+        <div id="qunit-fixture"></div>
+        <script src="lib/qunit-3.0.0.js"></script>
+        <script src="../../../src/octoprint/static/js/lib/jquery/jquery.min.js"></script>
+        <script src="../../../src/octoprint/static/js/lib/knockout.js"></script>
+        <script src="../../../src/octoprint/static/js/lib/knockout.mapping-latest.js"></script>
+        <script src="../../../src/octoprint/static/js/lib/lodash.min.js"></script>
+        <script src="../../../src/octoprint/static/js/lib/sprintf.min.js"></script>
+        <script src="../../../src/octoprint/static/js/lib/babel.js"></script>
+        <script src="../../../src/octoprint/static/js/app/helpers.js"></script>
+        <script>
+            _.mixin({sprintf: sprintf, vsprintf: vsprintf});
+
+            babel.Translations.load({
+                messages: undefined,
+                plural_expr: undefined,
+                locale: undefined,
+                domain: undefined
+            }).install();
+
+            // globals the settings viewmodel reads while it is constructed
+            window.AVAILABLE_LOCALES = {
+                de: {language: "de", display: "Deutsch", english: "German"},
+                en: {language: "en", display: "English", english: "English"}
+            };
+            window.DEFAULT_TERMINAL_FILTERS = [{name: "Trigger ok", regex: "^ok$"}];
+            window.log = {
+                getLevel: () => 0,
+                levels: {DEBUG: 0},
+                debug: () => {},
+                info: () => {},
+                warn: () => {},
+                error: () => {}
+            };
+            window.Modernizr = {localstorage: false};
+            window.OCTOPRINT_VIEWMODELS = [];
+            window.OctoPrint = {};
+        </script>
+        <script src="../../../src/octoprint/static/js/app/viewmodels/settings.js"></script>
+        <script src="test-settings.js"></script>
+    </body>
+</html>

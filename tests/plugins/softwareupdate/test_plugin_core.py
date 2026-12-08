@@ -599,12 +599,6 @@ def test_get_current_version_windows_core_is_not_updatable(
     assert error == "windows"
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="_get_current_version persists the current commit and then does "
-    "`del self._version_cache[target]` before the entry exists, so the first "
-    "check of a commit target with current=None is reported as an unknown error",
-)
 def test_get_current_version_persists_initial_commit(make_update_plugin, monkeypatch):
     settings = FakeSettings()
     plugin = make_update_plugin(settings=settings)

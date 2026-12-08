@@ -93,12 +93,6 @@ def test_add_profile_validation(api_client):
     assert response.get_json()["error"] == "profile.name is missing"
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="PrinterProfileManager raises SaveError for an existing profile but "
-    "the API only catches CouldNotOverwriteError, so a duplicate returns 500 "
-    "instead of 400 (source bug, see report)",
-)
 def test_add_duplicate_profile(api_client, temp_profile):
     temp_profile("duplicate")
 

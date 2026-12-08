@@ -29,6 +29,7 @@ from cachelib import BaseCache
 from flask import current_app
 from flask_login import COOKIE_NAME as REMEMBER_COOKIE_NAME
 from flask_login.utils import decode_cookie, encode_cookie
+from packaging.version import InvalidVersion
 from werkzeug.local import LocalProxy
 from werkzeug.utils import cached_property
 
@@ -1309,7 +1310,7 @@ def conditional(condition, met):
                 if callable(condition) and condition():
                     # condition has been met, return met-response
                     rv = met
-                    if callable(met):
+                    if callable(met) and not isinstance(met, flask.Response):
                         rv = met()
                     return rv
             except Exception:
@@ -2100,7 +2101,10 @@ class ApiVersioned:
         request_version = get_api_version_from_request()
 
         if request_version:
-            request_version = parse_version(request_version)
+            try:
+                request_version = parse_version(request_version)
+            except InvalidVersion:
+                return self.default_handler
             for specifier, handler in self.version_handlers.items():
                 if is_version_compatible(request_version.base_version, specifier):
                     return handler

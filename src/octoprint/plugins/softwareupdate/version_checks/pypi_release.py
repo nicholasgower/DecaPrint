@@ -42,7 +42,7 @@ def _fetch_files(package: str) -> Iterable[ReleaseFile]:
             timeout=(3.05, 7),
         )
         r.raise_for_status()
-    except requests.ConnectionError as exc:
+    except (requests.ConnectionError, requests.Timeout) as exc:
         raise NetworkError(cause=exc) from exc
 
     data = r.json()
@@ -123,10 +123,12 @@ def _get_latest_release(package: str, include_prerelease: bool = False) -> str |
     python_version = platform.python_version()
 
     files = _fetch_files(package)
-    releases = filter(
-        lambda x: (not x.python_requires or python_version in x.python_requires)
-        and (not x.version.is_prerelease or include_prerelease),
-        _releases_from_files(files),
+    releases = list(
+        filter(
+            lambda x: (not x.python_requires or python_version in x.python_requires)
+            and (not x.version.is_prerelease or include_prerelease),
+            _releases_from_files(files),
+        )
     )
 
     if not releases:

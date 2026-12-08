@@ -27,7 +27,7 @@ class WebcamCompatibility(BaseModel):
     stream: str
     """The URL to get an MJPEG stream from"""
 
-    snapshot: str = None
+    snapshot: str | None = None
     """The URL to get the snapshot from"""
 
     snapshotTimeout: int = 5
@@ -47,7 +47,7 @@ class Webcam(BaseModel):
     canSnapshot: bool = False
     """Whether this webcam can take a snapshot."""
 
-    snapshotDisplay: str = None
+    snapshotDisplay: str | None = None
     """Human readable information about how a snapshot is captured or a HTTP URL from which the snapshot is loaded (optional, only for user reference)"""
 
     flipH: bool = False

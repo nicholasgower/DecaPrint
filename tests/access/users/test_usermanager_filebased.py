@@ -431,12 +431,6 @@ def test_signature_key_depends_on_password(user_manager):
     assert user_manager.signature_key_for_user("_internal", "secret-key")
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=AttributeError,
-    reason="FilebasedUserManager.remove_permissions_from_users iterates the dict "
-    "keys instead of the User objects, see src/octoprint/access/users.py:649",
-)
 def test_remove_permissions_from_users(user_manager):
     """Removing a permission from all users should update every user."""
     user_manager.add_user("alice", "secret", True, [Permissions.STATUS])

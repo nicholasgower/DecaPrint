@@ -604,7 +604,7 @@ class Timelapse:
         if self._webcam is None:
             raise Exception("Invalid webcam configuration, missing defaultWebcam")
         elif self._webcam.config.canSnapshot is False:
-            raise WebcamNotAbleToTakeSnapshotException(self._webcam.webcam.name)
+            raise WebcamNotAbleToTakeSnapshotException(self._webcam.config.name)
 
         self._capture_dir = settings().getBaseFolder("timelapse_tmp")
         self._movie_dir = settings().getBaseFolder("timelapse")

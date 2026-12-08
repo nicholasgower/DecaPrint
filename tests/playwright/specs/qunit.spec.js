@@ -5,7 +5,18 @@ const {test, expect} = require("@playwright/test");
 
 // QUnit pages run in a real browser. Playwright is the runner so the pages do
 // not depend on a puppeteer download being available.
-const PAGES = ["test-helpers.html", "test-client-base.html", "test-printerstate.html"];
+const PAGES = [
+    "test-helpers.html",
+    "test-client-base.html",
+    "test-printerstate.html",
+    "test-temperature.html",
+    "test-connection.html",
+    "test-files.html",
+    "test-settings.html",
+    "test-printerprofiles.html",
+    "test-access.html",
+    "test-bindings.html"
+];
 
 for (const pageName of PAGES) {
     test(`QUnit: ${pageName}`, async ({page}) => {

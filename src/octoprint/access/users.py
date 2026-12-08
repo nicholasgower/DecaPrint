@@ -646,7 +646,7 @@ class FilebasedUserManager(UserManager):
 
     def remove_permissions_from_users(self, permissions):
         modified = []
-        for user in self._users:
+        for user in self._users.values():
             dirty = user.remove_permissions_from_user(self._to_permissions(*permissions))
             if dirty:
                 self._dirty = True

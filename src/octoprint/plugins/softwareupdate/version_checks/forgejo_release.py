@@ -95,7 +95,7 @@ def _get_latest_release(
             timeout=(3.05, 30),
             headers=headers,
         )
-    except requests.ConnectionError as exc:
+    except (requests.ConnectionError, requests.Timeout) as exc:
         raise NetworkError(cause=exc) from exc
 
     from . import check_forgejo_apiresponse
@@ -285,7 +285,7 @@ def get_latest(
         check.get("release_compare", "python"), custom=custom_compare
     )
 
-    forgejo_credentials = credentials.get("forgejo", {})
+    forgejo_credentials = (credentials or {}).get("forgejo", {})
     apikey = None
 
     if forge in FORGEJO_DEFAULT_BASEURLS:

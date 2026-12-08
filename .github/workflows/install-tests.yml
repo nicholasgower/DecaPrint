@@ -59,3 +59,65 @@ jobs:
       - name: 🚀 Install OctoPrint
         run: |
           pip install ${INSTALLABLE}
+      - name: 🧪 Smoke-test the installed package
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          octoprint --version
+
+          BASEDIR="$(mktemp -d)"
+          PORT=$(python -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1]); s.close()')
+          SERVER_PID=""
+
+          cleanup() {
+            if [ -n "$SERVER_PID" ]; then
+              kill "$SERVER_PID" 2>/dev/null || true
+              wait "$SERVER_PID" 2>/dev/null || true
+            fi
+            rm -rf "$BASEDIR"
+          }
+          trap cleanup EXIT
+
+          # The bundled plugins must be importable from the installed artifact,
+          # not just from the source tree. Both commands come from bundled plugins.
+          if ! octoprint -b "$BASEDIR" plugins --help > "$BASEDIR/plugins.log" 2>&1; then
+            cat "$BASEDIR/plugins.log"
+            exit 1
+          fi
+          grep -q "softwareupdate:check" "$BASEDIR/plugins.log"
+          grep -q "backup:backup" "$BASEDIR/plugins.log"
+
+          octoprint -b "$BASEDIR" serve --host 127.0.0.1 --port "$PORT" \
+            > "$BASEDIR/server.log" 2>&1 &
+          SERVER_PID=$!
+
+          ready=""
+          for _ in $(seq 1 60); do
+            if curl -fsS --max-time 1 "http://127.0.0.1:${PORT}/online.txt" > /dev/null 2>&1; then
+              ready=1
+              break
+            fi
+            if ! kill -0 "$SERVER_PID" 2>/dev/null; then
+              echo "OctoPrint exited before becoming online"
+              cat "$BASEDIR/server.log"
+              exit 1
+            fi
+            sleep 1
+          done
+          if [ -z "$ready" ]; then
+            echo "OctoPrint did not become online within 60 seconds"
+            cat "$BASEDIR/server.log"
+            exit 1
+          fi
+
+          online="$(curl -fsS "http://127.0.0.1:${PORT}/online.txt")"
+          grep -q '^online$' <<< "$online"
+
+          index="$(curl -fsS --retry 3 --retry-delay 1 --max-time 60 "http://127.0.0.1:${PORT}/")"
+          grep -q 'id="page-container-loading"' <<< "$index"
+          grep -q 'OctoPrint' <<< "$index"
+
+          login="$(curl -fsS --retry 3 --retry-delay 1 --max-time 60 "http://127.0.0.1:${PORT}/login/")"
+          grep -q 'data-test-id="login-form"' <<< "$login"
+          grep -q 'OctoPrint Login' <<< "$login"

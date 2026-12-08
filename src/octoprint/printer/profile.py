@@ -536,7 +536,7 @@ class PrinterProfileManager:
             raise InvalidProfileError()
 
         if os.path.exists(path) and not allow_overwrite:
-            raise SaveError(
+            raise CouldNotOverwriteError(
                 "Profile %s already exists and not allowed to overwrite" % profile["id"]
             )
 

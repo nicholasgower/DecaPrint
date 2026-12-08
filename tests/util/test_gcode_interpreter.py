@@ -116,7 +116,7 @@ def test_relative_arcs_fixture():
     assert result["printing_area"]["minX"] == -10.0
     assert result["printing_area"]["maxX"] == 10.0
     assert result["printing_area"]["maxY"] == 10.0
-    assert result["travel_dimensions"] == {"width": 20.0, "depth": 10.0, "height": 0.0}
+    assert result["travel_dimensions"] == {"width": 20.0, "depth": 20.0, "height": 0.0}
     assert len(interpreter.layers) == 1
     assert interpreter.layers[0]["z"] == 0.0
 
@@ -267,11 +267,6 @@ def test_g28_homes_selected_axes_only():
     assert g.travel_area["maxZ"] == 60.0
 
 
-@pytest.mark.xfail(
-    reason="a bare axis flag such as 'G28 Z' has no numeric value, so getCode "
-    "returns None and all axes are homed instead of only the given ones",
-    strict=True,
-)
 def test_g28_homes_bare_axis_flag_only():
     g = GcodeInterpreter()
     g._load(["G90", "G92 X50 Y50 Z50", "G1 X60 Y60 Z60 F6000", "G28 Z", "G1 X55 Y55"])
@@ -374,11 +369,6 @@ def test_filament_diameter_invalid_value_falls_back_to_zero():
     assert g.extrusionVolume == [0.0]
 
 
-@pytest.mark.xfail(
-    reason="the Cura profile string is parsed into byte keys but looked up with "
-    "str keys, so the filament diameter is never applied",
-    strict=True,
-)
 def test_filament_diameter_from_cura_profile_string():
     profile = zlib.compress(b"filament_diameter=1.75\bother=value")
     comment = "; CURA_PROFILE_STRING:" + base64.b64encode(profile).decode("ascii")
@@ -400,11 +390,6 @@ def test_g3_semicircle_records_the_upper_half():
     assert g.travel_area["minX"] == -10.0
 
 
-@pytest.mark.xfail(
-    reason="G2 arcs whose wrapped angle interval ends at 270 degrees are not "
-    "included in the bounding box (see _intersectsAngle/_addArcMinMax)",
-    strict=True,
-)
 def test_g2_semicircle_records_the_lower_half():
     g = GcodeInterpreter()
     g._load(["G90", "G1 X10 Y0 F3000", "G2 X-10 Y0 I-10 J0 E1 F1200"])
@@ -463,11 +448,6 @@ def test_progress_starts_below_one_and_ends_at_100():
     assert seen == pytest.approx([0.4, 0.8, 100.0])
 
 
-@pytest.mark.xfail(
-    reason="the final progress callback that reports 100% is not wrapped in the "
-    "same exception guard as the periodic callbacks",
-    strict=True,
-)
 def test_progress_callback_errors_do_not_abort_the_load():
     def callback(percentage):
         raise RuntimeError("boom")
@@ -497,11 +477,6 @@ def test_layer_bounds_include_all_moves_of_the_layer():
         assert layer["bounds"]["maxX"] >= 10.0
 
 
-@pytest.mark.xfail(
-    reason="the move that creates a layer is not recorded in the layer bounds, "
-    "so a single-move layer reports infinite bounds",
-    strict=True,
-)
 def test_single_move_layer_has_finite_bounds():
     g = GcodeInterpreter(incl_layers=True)
     g._load(["G1 Z1 F3000", "M83", "G1 X5 Y5 E1"])

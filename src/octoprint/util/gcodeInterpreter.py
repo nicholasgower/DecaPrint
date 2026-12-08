@@ -249,16 +249,15 @@ class GcodeInterpreter:
             self._current_layer = {"z": pos.z, "minmax": MinMax3D(), "commands": 1}
             self._layers.append(self._current_layer)
 
-        elif self._current_layer:
-            self._current_layer["minmax"].record(pos)
-            if arc is not None:
-                self._addArcMinMax(
-                    self._current_layer["minmax"],
-                    arc["startAngle"],
-                    arc["endAngle"],
-                    arc["center"],
-                    arc["radius"],
-                )
+        self._current_layer["minmax"].record(pos)
+        if arc is not None:
+            self._addArcMinMax(
+                self._current_layer["minmax"],
+                arc["startAngle"],
+                arc["endAngle"],
+                arc["center"],
+                arc["radius"],
+            )
 
     def _track_command(self):
         if self._current_layer:
@@ -434,10 +433,10 @@ class GcodeInterpreter:
                         prefix = "CURA_OCTO_PROFILE_STRING:"
 
                     curaOptions = self._parseCuraProfileString(comment, prefix)
-                    if "filament_diameter" in curaOptions:
+                    if b"filament_diameter" in curaOptions:
                         try:
                             self._filamentDiameter = float(
-                                curaOptions["filament_diameter"]
+                                curaOptions[b"filament_diameter"]
                             )
                         except ValueError:
                             self._filamentDiameter = 0.0
@@ -679,19 +678,21 @@ class GcodeInterpreter:
             elif gcode == "G21":  # Units are mm
                 scale = 1.0
             elif gcode == "G28":  # Home
-                x = getCodeFloat(line, "X")
-                y = getCodeFloat(line, "Y")
-                z = getCodeFloat(line, "Z")
+                # A bare axis flag ("G28 Z") has no numeric value, so also check
+                # whether the axis letter is present on its own.
+                home_x = getCodeFloat(line, "X") is not None or _hasAxisFlag(line, "X")
+                home_y = getCodeFloat(line, "Y") is not None or _hasAxisFlag(line, "Y")
+                home_z = getCodeFloat(line, "Z") is not None or _hasAxisFlag(line, "Z")
                 origin = Vector3D(0.0, 0.0, 0.0)
-                if x is None and y is None and z is None:
+                if not home_x and not home_y and not home_z:
                     pos = origin
                 else:
                     pos = Vector3D(pos)
-                    if x is not None:
+                    if home_x:
                         pos.x = origin.x
-                    if y is not None:
+                    if home_y:
                         pos.y = origin.y
-                    if z is not None:
+                    if home_z:
                         pos.z = origin.z
             elif gcode == "G90":  # Absolute position
                 relativeMode = False
@@ -813,8 +814,13 @@ class GcodeInterpreter:
 
             if throttle is not None:
                 throttle(lineNo, readBytes)
-        if self._progress_callback is not None:
-            self._progress_callback(100.0)
+        try:
+            if self._progress_callback is not None:
+                self._progress_callback(100.0)
+        except Exception as exc:
+            self._logger.debug(
+                "Progress callback %r error: %s", self._progress_callback, exc
+            )
 
         self.extrusionAmount = maxExtrusion
         self.extrusionVolume = [0] * len(maxExtrusion)
@@ -834,9 +840,9 @@ class GcodeInterpreter:
         )
 
     def _intersectsAngle(self, start, end, angle):
-        if end < start and angle == 0:
+        if end < start:
             # angle crosses 0 degrees
-            return True
+            return angle >= start or angle <= end
         else:
             return start <= angle <= end
 
@@ -874,6 +880,10 @@ class GcodeInterpreter:
 
 
 gcode = GcodeInterpreter  # backwards compatibility
+
+
+def _hasAxisFlag(line, axis):
+    return any(token == axis for token in line.upper().split())
 
 
 def getCodeInt(line, code):

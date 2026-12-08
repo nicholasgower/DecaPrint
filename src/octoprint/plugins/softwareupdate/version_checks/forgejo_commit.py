@@ -32,7 +32,7 @@ def _get_latest_commit(baseurl, user, repo, branch, apikey=None):
             timeout=(3.05, 30),
             headers=headers,
         )
-    except requests.ConnectionError as exc:
+    except (requests.ConnectionError, requests.Timeout) as exc:
         raise NetworkError(cause=exc) from exc
 
     from . import check_forgejo_apiresponse
@@ -87,7 +87,7 @@ def get_latest(target, check, online=True, credentials=None, *args, **kwargs):
     if not online and information["needs_online"]:
         return information, True
 
-    forgejo_credentials = credentials.get("forgejo", {})
+    forgejo_credentials = (credentials or {}).get("forgejo", {})
     apikey = None
 
     if forge in FORGEJO_DEFAULT_BASEURLS:

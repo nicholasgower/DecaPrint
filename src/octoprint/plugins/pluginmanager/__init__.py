@@ -1396,16 +1396,23 @@ class PluginManagerPlugin(
         new_plugin = plugins.get(plugin_id)
         if new_plugin is None:
             self._logger.warning(
-                "The plugin was installed successfully, but couldn't be found afterwards to "
-                "initialize properly during runtime. Please restart OctoPrint."
+                "The plugin was installed, but couldn't be found afterwards to "
+                "initialize properly during runtime. Removing it again."
             )
+            try:
+                os.remove(destination)
+            except OSError:
+                self._logger.exception(
+                    f"Could not remove {destination} after a failed install"
+                )
             result = {
-                "result": True,
+                "result": False,
                 "source": source,
                 "source_type": source_type,
-                "needs_restart": True,
-                "needs_refresh": True,
-                "needs_reconnect": True,
+                "reason": "Plugin could not be loaded, check the log for details",
+                "needs_restart": False,
+                "needs_refresh": False,
+                "needs_reconnect": False,
                 "was_reinstalled": False,
                 "plugin": "unknown",
             }

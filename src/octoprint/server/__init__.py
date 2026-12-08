@@ -1996,11 +1996,17 @@ class Server:
                 permissions.Permissions.FILES_DOWNLOAD,
             ),
         ] + access_validators_from_plugins
+        # the logging plugin defines its permission; without the plugin loaded
+        # the attribute is an unregistered decorator and every log download
+        # would fail with AttributeError instead of being refused
+        log_permission = permissions.Permissions.PLUGIN_LOGGING_MANAGE
+        if isinstance(log_permission, permissions.PluginPermissionDecorator):
+            log_permission = permissions.Permissions.SYSTEM
         log_validators = [
             util.tornado.access_validation_factory(
                 app,
                 util.flask.permission_validator,
-                permissions.Permissions.PLUGIN_LOGGING_MANAGE,
+                log_permission,
             ),
         ] + access_validators_from_plugins
         camera_validators = [
@@ -2370,7 +2376,12 @@ class Server:
         if self._host == "::" and not self._v6_only:
             # special case - tornado only listens on v4 _and_ v6 if we use None as address
             address = None
-        server.listen(self._port, address=address)
+        try:
+            server.listen(self._port, address=address)
+        except OSError as exc:
+            raise CannotStartServerException(
+                f"Could not bind to {address or 'all interfaces'} port {self._port}: {exc}"
+            ) from exc
 
         return server
 
@@ -2667,6 +2678,7 @@ class Server:
                         break
                 else:
                     self.send_response(404)
+                    self.end_headers()
                     self.wfile.write(b"Not found")
 
         base_path = os.path.realpath(
@@ -2802,6 +2814,10 @@ class Server:
                     "contain only ASCII characters, or take a look at "
                     "https://github.com/OctoPrint/OctoPrint/issues/3963 for "
                     "other options."
+                ) from exc
+            elif isinstance(exc, OSError):
+                raise CannotStartServerException(
+                    f"Could not bind to port {self._port}: {exc}"
                 ) from exc
             else:
                 raise

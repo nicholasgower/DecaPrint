@@ -763,7 +763,7 @@ class Settings:
 
         # validate uniqueness of folder paths
         if len(folder_map.values()) != len(set(folder_map.values())):
-            raise DuplicateFolderPaths(folders)
+            raise DuplicateFolderPaths(folder_map)
 
     def clean_temps(self, folders=None):
         if folders is None:
@@ -1305,7 +1305,7 @@ class Settings:
 
             if (
                 "movementSpeed" in printer_parameters
-                or "invertAxes" in printer_parameters
+                or "invertedAxes" in printer_parameters
             ):
                 dirty = True
                 default_profile["axes"] = {"x": {}, "y": {}, "z": {}, "e": {}}
@@ -1692,11 +1692,12 @@ class Settings:
             ):
                 result = []
                 for profile in profiles:
-                    try:
-                        profile["extruder"] = int(profile["extruder"])
-                        profile["bed"] = int(profile["bed"])
-                    except ValueError:
-                        pass
+                    for key in ("extruder", "bed"):
+                        if key in profile and profile[key] is not None:
+                            try:
+                                profile[key] = int(profile[key])
+                            except (TypeError, ValueError):
+                                pass
                     result.append(profile)
                 config["temperature"]["profiles"] = result
                 return True
@@ -1705,7 +1706,7 @@ class Settings:
     def _migrate_blocked_commands(self, config):
         if "serial" in config and "blockM0M1" in config["serial"]:
             blockM0M1 = config["serial"]["blockM0M1"]
-            blockedCommands = config["serial"].get("blockedCommands", [])
+            blockedCommands = config["serial"].get("blockedCommands") or []
             if blockM0M1:
                 blockedCommands = set(blockedCommands)
                 blockedCommands.add("M0")

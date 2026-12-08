@@ -18,6 +18,11 @@ from octoprint.server.util.flask import (
 @api.route("/job", methods=["POST"])
 @no_firstrun_access
 def controlJob():
+    # check the permission before the printer state so an unauthorized caller
+    # cannot learn whether the printer is operational from a 409
+    if not current_user.has_permission(Permissions.PRINT):
+        abort(403)
+
     if not printer.is_operational():
         abort(409, description="Printer is not operational")
 

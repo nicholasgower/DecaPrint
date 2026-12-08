@@ -1396,7 +1396,7 @@ def fetch_template_data(refresh=False):
 
     plugin_vars = {}
     plugin_names = set()
-    plugin_aliases = {}
+    plugin_aliases = {template_type: {} for template_type in template_types}
     seen_wizards = settings().get(["server", "seenWizards"]) if not first_run else {}
     for implementation in template_plugins:
         name = implementation._identifier
@@ -1792,7 +1792,12 @@ def localeJs(locale, domain):
 
 @app.route("/plugin_assets/<string:name>/<path:filename>")
 def plugin_assets(name, filename):
-    return redirect(url_for("plugin." + name + ".static", filename=filename))
+    try:
+        target = url_for("plugin." + name + ".static", filename=filename)
+    except BuildError:
+        # no such plugin (or it ships no static files)
+        abort(404)
+    return redirect(target)
 
 
 def _compute_etag_for_i18n(locale, domain, files=None, lastmodified=None):

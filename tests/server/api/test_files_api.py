@@ -10,8 +10,6 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import pytest
-
 GCODE = b"G28\nM104 S200\n"
 
 
@@ -307,11 +305,6 @@ def test_files_test_endpoint_sanitizes(api_client):
     assert payload["sanitized"] == "myfile.gcode"
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="GET of a traversing path raises ValueError in the storage layer and "
-    "returns 500 instead of 404 (source bug, see report)",
-)
 def test_get_path_traversal_is_rejected(api_client):
     response = api_client.get("/api/files/local/..%2f..%2fsecret.txt")
 
@@ -319,11 +312,6 @@ def test_get_path_traversal_is_rejected(api_client):
     assert "secret" not in response.get_data(as_text=True)
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="/api/files/test passes a path-like filename to sanitize_name, which "
-    "raises ValueError and returns 500 instead of 400 (source bug, see report)",
-)
 def test_files_test_rejects_filename_with_separator(api_client):
     response = api_client.post_json(
         "/api/files/test",

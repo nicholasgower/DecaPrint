@@ -36,7 +36,7 @@ class ThreadSafeSession(octoprint.vendor.sockjs.tornado.session.Session):
         )
 
     def set_handler(self, handler, start_heartbeat=True):
-        if getattr(handler, "__orig_send_pack", None) is None:
+        if getattr(handler, "_ThreadSafeSession__orig_send_pack", None) is None:
             orig_send_pack = handler.send_pack
             mutex = threading.RLock()
 
@@ -56,9 +56,9 @@ class ThreadSafeSession(octoprint.vendor.sockjs.tornado.session.Session):
             self, handler
         )
 
-        if getattr(handler, "__orig_send_pack", None) is not None:
-            handler.send_pack = handler.__orig_send_pack
-            delattr(handler, "__orig_send_pack")
+        if getattr(handler, "_ThreadSafeSession__orig_send_pack", None) is not None:
+            handler.send_pack = handler._ThreadSafeSession__orig_send_pack
+            delattr(handler, "_ThreadSafeSession__orig_send_pack")
 
         return result
 
@@ -480,6 +480,11 @@ class PrinterStateConnection(
             data_to_send["messages"] = self._filter_messages(
                 data_to_send.get("messages", [])
             )
+        else:
+            # never leak terminal logs or firmware messages to clients without
+            # MONITOR_TERMINAL, not even unfiltered in the initial state
+            data_to_send.pop("logs", None)
+            data_to_send.pop("messages", None)
         self._emit("history", payload=data_to_send)
 
     def _filter_state_subscription(self, sub, lines):
