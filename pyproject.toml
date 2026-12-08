@@ -138,6 +138,9 @@ develop = [
     "tomli-w",
     "tqdm",
 ]
+performance = [
+    "pytest-benchmark>=5.3.1,<6",
+]
 plugins = [
     "cookiecutter>=2.7.1,<3",
 ]

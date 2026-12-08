@@ -81,6 +81,54 @@ jobs:
           node-qunit-puppeteer tests/static/js/test-access.html 10000 "--allow-file-access-from-files --no-sandbox"
           node-qunit-puppeteer tests/static/js/test-bindings.html 10000 "--allow-file-access-from-files --no-sandbox"
 
+  performance-smoke:
+    name: ⚡ Performance smoke
+    needs: build
+    runs-on: ubuntu-latest
+    # Advisory until the nightly baseline has been collected for a week.
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: 🏗 Set up Python ${{ env.DEFAULT_PYTHON }}
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ env.DEFAULT_PYTHON }}
+      - name: 🧰 Cache pip cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: "~/.cache/pip"
+          key: "performance-${{ runner.os }}-python-${{ env.DEFAULT_PYTHON }}-${{ hashFiles('pyproject.toml') }}"
+      - name: 🏗 Set up test dependencies
+        run: |
+          pip install -e .[develop,performance]
+      - name: ⚡ Run performance smoke benchmarks
+        run: |
+          pytest tests/performance \
+            -o addopts="" \
+            -m "perf_smoke" \
+            -p no:cacheprovider \
+            --benchmark-only \
+            --benchmark-warmup=on \
+            --benchmark-warmup-iterations=5 \
+            --benchmark-min-rounds=5 \
+            --benchmark-max-time=1.0 \
+            --benchmark-disable-gc \
+            --benchmark-sort=mean \
+            --benchmark-json="$RUNNER_TEMP/benchmark.json"
+      - name: 📊 Append benchmark summary
+        if: always()
+        run: |
+          python tools/ci/perf_summary.py "$RUNNER_TEMP/benchmark.json" >> "$GITHUB_STEP_SUMMARY"
+      - name: ⬆ Upload benchmark JSON
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: performance-smoke
+          path: ${{ runner.temp }}/benchmark.json
+          if-no-files-found: warn
+
   # Python 3.15: one of each test category, listed together so a
   # constrained runner pool picks a diverse set before older versions.
   test-315-unit:
