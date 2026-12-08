@@ -39,6 +39,12 @@ tasks:
     cmds:
       - prek run --all-files
 
+  security-audit:
+    desc: Regenerate the security surface inventory and show the audit checklist
+    cmds:
+      - python tools/security/inventory.py
+      - python tools/security/inventory.py --check
+
   hooks-offline:
     desc: Run the pinned pre-commit hooks without prek
     cmds:
