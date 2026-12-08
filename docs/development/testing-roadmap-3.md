@@ -1,6 +1,6 @@
 # Test coverage roadmap, third pass
 
-Status: proposal · Owner: TBD · Last reviewed: 2026-12-08
+Status: in progress · Owner: TBD · Last reviewed: 2026-12-08
 
 This follows [testing-roadmap-2.md](testing-roadmap-2.md). The second pass closed the
 breadth gap: every original `xfail` is fixed, the HTML views, settings API, upload
@@ -315,6 +315,66 @@ Mutation targets:
 | `plugins/serial_connector/serial_comm.py` | 42.6% | 60% |
 | `plugins/serial_connector/connector.py` | - | 55% |
 | `filemanager/storage/local.py` | - | 50% |
+
+## Status after the first wave
+
+Measured on the wave-2 branch: Windows, Python 3.15, 2m47s single process.
+
+| Measure | Before | After |
+| ------- | ------ | ----- |
+| Python suite | 3,543 passed, 7 xfailed | **4,023 passed, 0 xfailed** |
+| Branch coverage | 68% | **73%** |
+| Settings-integrity markers | 3 (7 cases) | 0 |
+
+| Area | Before | After | Target |
+| ---- | ------ | ----- | ------ |
+| `printer/` | 70.1% | **82.3%** | 80% |
+| `plugins/serial_connector/` | 63.3% | **78.2%** | 75% |
+| `server/api/` | 65.1% | **79.4%** | 75% |
+| `access/` | 84.5% | 84.5% | 88% |
+| `plugins/` | 60.8% | **65.6%** | 65% |
+| `server/util/` | 76.1% | 76.3% | 75% |
+| `filemanager/` | 61.4% | **82.6%** | 75% |
+| `settings/` | 82.7% | 82.7% | 82% |
+| `util/` | 81.3% | 81.8% | 82% |
+| `server/views.py` | 72.2% | 72.2% | 60% |
+| `server/__init__.py` | 59.1% | 59.1% | 55% |
+| `server/api/settings.py` | 67.9% | **77.3%** | 70% |
+| `plugins/pluginmanager/` | 49.9% | 49.9% | 60% |
+| `plugins/softwareupdate/` | 61.9% | 61.9% | 70% |
+| `plugins/backup/` | 56.7% | 56.7% | 70% |
+
+Phases 19, 20, 21, 22 and 24 are done; 23 is in progress; 25 is not started. The
+coverage floors were raised to measured minus eight: printer 74, serial 70, server API
+71, file manager 74, plugins 57, views 64, `server/__init__.py` 51 and
+`server/api/settings.py` 69 (the other areas keep their floor).
+
+### Defects fixed in this wave
+
+- Settings writes validate before mutating, a rejected write changes nothing, an
+  unexpected apply failure rolls back, and a plugin raising in
+  `get_settings_reauth_requirements()` is skipped instead of answering 500.
+- `printer/standard.py` crashed with `UnboundLocalError` on a non-numeric progress
+  value.
+- `serial_comm.py` dropped the M33 long name when the firmware listed relative names.
+- An unparsable `X-OctoPrint-Api-Version` answered 500 after storing the upload; it is
+  now a 400.
+- Copy and move to a missing destination answered 500 instead of 400.
+- HEAD on `/downloads/files` answered 405; it now answers like GET without a body.
+- `FileManager.current_capabilities()` raised `AttributeError`.
+- `system.js` called `.failed()` on a jQuery promise, so a command needing fresh
+  credentials could never be denied cleanly.
+
+### What is left
+
+- **Phase 23** (plugin install/update/backup) is the only phase with sub-targets still
+  open: pluginmanager 49.9%, softwareupdate 61.9%, backup 56.7%.
+- **Phase 25** (shutdown, flake rule, suite budget) is untouched: `Server` still has no
+  stop path and the socket test has 5 of the 20 required runs.
+- **`access/` (84.5% vs 88%) and `util/` (81.8% vs 82%)** are close but not at target.
+- **The `/downloads/files` FIXME** is confirmed, not fixed: no ETag, Last-Modified, 304
+  or Range on the storage download handler.
+- **Mutation scores were not re-measured** after the serial work.
 
 ## Sequencing
 

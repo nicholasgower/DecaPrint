@@ -386,7 +386,7 @@ def test_path_helpers():
     with pytest.raises(StorageError):
         storage.path_on_disk("foo.gcode")
 
-    storage.sanitize_name("te/st")
+    storage.sanitize_name("t/e/s/t")
     connection.sanitize_file_name.assert_called_with("test")
     storage.available_name("test", "foo/gcode")
     connection.available_file_name.assert_called_with("test", "foogcode", keep_case=False)

@@ -19,7 +19,6 @@ from email.utils import format_datetime
 from types import SimpleNamespace
 from unittest import mock
 
-import pytest
 from tornado.testing import AsyncHTTPTestCase
 from tornado.web import Application, HTTPError
 
