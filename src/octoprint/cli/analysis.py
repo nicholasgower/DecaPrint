@@ -78,7 +78,7 @@ def cli():
 @click.option("--bed-z", "bedz", type=float, default=0)
 @click.option("--progress", "progress", is_flag=True)
 @click.option("--layers", "layers", is_flag=True)
-@click.argument("path", type=click.Path())
+@click.argument("path", type=click.Path(exists=True, dir_okay=False, readable=True))
 def gcode_command(
     path,
     speedx,

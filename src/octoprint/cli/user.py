@@ -110,8 +110,7 @@ def list_users_command(ctx):
 @click.pass_context
 def add_user_command(ctx, username, password, groups, permissions, is_admin):
     """Add a new user."""
-    if not groups:
-        groups = []
+    groups = list(groups)
 
     if is_admin:
         groups.append(ctx.obj.group_manager.admin_group)
@@ -127,6 +126,7 @@ def add_user_command(ctx, username, password, groups, permissions, is_admin):
             click.echo(f"\t{_user_to_line(user.as_dict())}")
     except UserAlreadyExists:
         click.echo(f"A user with the name {username} does already exist!", err=True)
+        ctx.exit(1)
     except InvalidUsername:
         click.echo(f"The username '{username}' is invalid!", err=True)
 
@@ -136,6 +136,10 @@ def add_user_command(ctx, username, password, groups, permissions, is_admin):
 @click.pass_context
 def remove_user_command(ctx, username):
     """Remove an existing user."""
+    if ctx.obj.user_manager.find_user(username) is None:
+        click.echo(f"User {username} does not exist!", err=True)
+        return
+
     confirm = click.prompt(
         "This will irreversibly destroy the user account! Enter 'yes' to confirm",
         type=click.STRING,
