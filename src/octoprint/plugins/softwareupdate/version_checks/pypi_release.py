@@ -123,10 +123,12 @@ def _get_latest_release(package: str, include_prerelease: bool = False) -> str |
     python_version = platform.python_version()
 
     files = _fetch_files(package)
-    releases = filter(
-        lambda x: (not x.python_requires or python_version in x.python_requires)
-        and (not x.version.is_prerelease or include_prerelease),
-        _releases_from_files(files),
+    releases = list(
+        filter(
+            lambda x: (not x.python_requires or python_version in x.python_requires)
+            and (not x.version.is_prerelease or include_prerelease),
+            _releases_from_files(files),
+        )
     )
 
     if not releases:

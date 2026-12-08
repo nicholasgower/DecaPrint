@@ -2067,7 +2067,7 @@ class SoftwareUpdatePlugin(
                     self._persist_check_current(
                         target, check, information["remote"]["value"]
                     )
-                    del self._version_cache[target]
+                    self._version_cache.pop(target, None)
                     self._version_cache_dirty = True
                 elif not is_current and compatible:
                     update_available = True

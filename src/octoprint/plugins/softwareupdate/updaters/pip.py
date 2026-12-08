@@ -46,9 +46,12 @@ def _get_pip_caller(command=None):
     global _pip_callers
     global _pip_caller_mutex
 
-    key = command
     if command is None:
         key = "__default"
+    elif isinstance(command, list):
+        key = tuple(command)
+    else:
+        key = command
 
     with _pip_caller_mutex[key]:
         if key not in _pip_callers:

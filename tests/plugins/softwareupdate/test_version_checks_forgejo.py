@@ -193,11 +193,6 @@ def test_forgejo_release_network_error():
         forgejo_release.get_latest("target", release_check(), credentials={"forgejo": {}})
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="forgejo_release.get_latest dereferences credentials without a default; "
-    "the documented credentials=None default raises AttributeError",
-)
 def test_forgejo_release_default_credentials_should_work():
     with responses.RequestsMock() as mocked:
         mocked.add(responses.GET, RELEASES_URL, json=[release("1.0.0")])
@@ -329,11 +324,6 @@ def test_forgejo_commit_network_error():
         forgejo_commit.get_latest("target", commit_check(), credentials={"forgejo": {}})
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="forgejo_commit.get_latest dereferences credentials without a default; "
-    "the documented credentials=None default raises AttributeError",
-)
 def test_forgejo_commit_default_credentials_should_work():
     with responses.RequestsMock() as mocked:
         mocked.add(
