@@ -277,11 +277,12 @@ ignored.
   covered. The plan for the remaining coverage work is in
   [`docs/development/testing-roadmap.md`](docs/development/testing-roadmap.md).
 - What CI runs is deliberately asymmetric. A pull request gets unit tests on
-  3.11/3.12/3.15, one E2E job and one HTTP/API job on 3.12, and sdist installs at
-  both ends of the range; `push` only covers `dev`, `main`, `next`, `bugfix` and
-  `release`, so a commit is tested once rather than once per event. The full
-  five-version matrix runs on a merge to mainline, and docs-only changes skip CI
-  entirely. Do not reintroduce the full matrix on pull requests.
+  3.11, 3.13, 3.14 and 3.15, one E2E job, one HTTP/API job and the coverage gates
+  on 3.11 (the interpreter OctoPi ships), and a sdist install at the newest end
+  of the range; `push` only covers `dev`, `main`, `next`, `bugfix` and `release`,
+  so a commit is tested once rather than once per event. The full five-version
+  matrix runs on a merge to mainline, and docs-only changes skip CI entirely. Do
+  not reintroduce the full matrix on pull requests.
 - `http_api` tests are skipped by default (`-m "not http_api"`) and need a running
   server, e.g. `pytest -m http_api` against `http://127.0.0.1:5000` (see
   `tests/http_api/conftest.py` and `.github/ci/e2econfig`).

@@ -118,11 +118,12 @@ jobs:
 
   # Test matrix
   #
-  # A pull request gets the signal that matters once: unit tests on the oldest,
-  # default and newest supported interpreter, E2E and HTTP/API on the default
-  # one, and both ends of the range installed from sdist. Everything else runs
-  # when the change reaches a mainline branch, so 3.13 and 3.14 stay covered
-  # before a release without being paid for on every push.
+  # A pull request gets the signal that matters once: unit tests on 3.11, 3.13,
+  # 3.14 and 3.15, E2E, HTTP/API and coverage on 3.11, the interpreter OctoPi
+  # ships, and the newest end of the range installed from sdist. Everything
+  # else runs when the change reaches a mainline branch, so 3.12 and the rest of
+  # the installer matrix stay covered before a release without being paid for on
+  # every push.
   #
   # Versions are listed newest first so a constrained runner pool picks a
   # diverse set before older ones.
@@ -147,15 +148,14 @@ jobs:
     uses: ./.github/workflows/install-tests.yml
     with:
       python: "3.15"
-      # The universal wheel is installed once on the default interpreter; at
-      # either end of the range the sdist build is what needs a real one.
+      # The universal wheel is installed on 3.11; the newest end of the range is
+      # there to build the sdist.
       installables: '["sdist"]'
     needs: build
 
-  # Python 3.14: supported, covered on mainline branches only.
+  # Python 3.14: unit tests on pull requests, the rest of the matrix on mainline.
   test-314-unit:
     uses: ./.github/workflows/unit-tests.yml
-    if: github.event_name != 'pull_request'
     with:
       python: "3.14"
   test-314-e2e:
@@ -176,10 +176,9 @@ jobs:
       python: "3.14"
     needs: build
 
-  # Python 3.13: supported, covered on mainline branches only.
+  # Python 3.13: unit tests on pull requests, the rest of the matrix on mainline.
   test-313-unit:
     uses: ./.github/workflows/unit-tests.yml
-    if: github.event_name != 'pull_request'
     with:
       python: "3.13"
   test-313-e2e:
@@ -200,48 +199,49 @@ jobs:
       python: "3.13"
     needs: build
 
-  # Python 3.12: default interpreter, and the only one that runs the browser
-  # and HTTP/API suites and the coverage gates on a pull request.
+  # Python 3.12: covered on mainline branches only.
   test-312-unit:
     uses: ./.github/workflows/unit-tests.yml
+    if: github.event_name != 'pull_request'
     with:
       python: "3.12"
   test-312-e2e:
     uses: ./.github/workflows/e2e-tests.yml
+    if: github.event_name != 'pull_request'
     with:
       python: "3.12"
     needs: build
   test-312-http:
     uses: ./.github/workflows/http-tests.yml
+    if: github.event_name != 'pull_request'
     with:
       python: "3.12"
   test-312-install:
     uses: ./.github/workflows/install-tests.yml
+    if: github.event_name != 'pull_request'
     with:
       python: "3.12"
     needs: build
 
-  # Python 3.11: oldest supported interpreter.
+  # Python 3.11: the interpreter OctoPi ships, and the anchor for E2E, HTTP/API
+  # and the coverage gates on a pull request.
   test-311-unit:
     uses: ./.github/workflows/unit-tests.yml
     with:
       python: "3.11"
   test-311-e2e:
     uses: ./.github/workflows/e2e-tests.yml
-    if: github.event_name != 'pull_request'
     with:
       python: "3.11"
     needs: build
   test-311-http:
     uses: ./.github/workflows/http-tests.yml
-    if: github.event_name != 'pull_request'
     with:
       python: "3.11"
   test-311-install:
     uses: ./.github/workflows/install-tests.yml
     with:
       python: "3.11"
-      installables: '["sdist"]'
     needs: build
 
   publish-on-release:

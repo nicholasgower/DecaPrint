@@ -40,9 +40,9 @@ jobs:
           pip install -e .[develop]
       - name: 🚀 Run test suite
         run: |
-          # Coverage instrumentation costs time and is only read on the default
-          # interpreter, so the other versions run with it switched off.
-          if [ "$PYTHON_VERSION" = "3.12" ]; then
+          # Coverage instrumentation costs time and is only read on 3.11, the
+          # interpreter OctoPi ships, so the other versions run without it.
+          if [ "$PYTHON_VERSION" = "3.11" ]; then
             coverage="--cov=octoprint --cov-branch --cov-report=xml --cov-report=term --cov-fail-under=55"
           else
             coverage=""
@@ -76,7 +76,7 @@ jobs:
           exit $pytest_exit
 
       - name: Check per-area coverage floors
-        if: inputs.python == '3.12'
+        if: inputs.python == '3.11'
         run: |
           coverage report --include='src/octoprint/printer/*' --fail-under=62
           coverage report --include='src/octoprint/plugins/serial_connector/*' --fail-under=55
@@ -91,7 +91,7 @@ jobs:
           coverage report --include='src/octoprint/server/__init__.py' --fail-under=50
           coverage report --include='src/octoprint/server/api/settings.py' --fail-under=60
       - name: Upload coverage report
-        if: always() && inputs.python == '3.12'
+        if: always() && inputs.python == '3.11'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: coverage-py${{ inputs.python }}
@@ -99,7 +99,7 @@ jobs:
           if-no-files-found: warn
 
       - name: Check coverage of changed lines
-        if: github.event_name == 'pull_request' && inputs.python == '3.12'
+        if: github.event_name == 'pull_request' && inputs.python == '3.11'
         env:
           BASE_REF: ${{ github.event.pull_request.base.ref }}
         run: |
