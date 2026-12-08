@@ -1,6 +1,6 @@
 # Test coverage roadmap
 
-Status: proposal · Owner: TBD · Last reviewed: 2026-12-07
+Status: in progress · Owner: TBD · Last reviewed: 2026-12-08
 
 This document plans the work needed to make the automated test suite trustworthy:
 measure what it covers, build the harnesses it is missing, and fill the gaps where a
@@ -487,17 +487,18 @@ below are from a local run on Windows with Python 3.15; CI runs the same suite o
 - Suite: **3,273 passed, 44 xfailed, 1 skipped** (was 1,409 passed, 1 failed).
 - Branch coverage: **61%** across `src/octoprint` including vendor (was 33%).
   CI now fails below 55% and `diff-cover` checks changed lines.
-- Every bundled plugin now has a test module, as does every REST endpoint area.
+- Every bundled plugin except `plugins/logging` now has a test module, as does every
+  REST endpoint area.
 
 | Phase | Status  | Where |
 | ----- | ------- | ----- |
 | 0     | done    | `tests/conftest.py`, `tests/_fakes/`, `pytest.ini`, `build.yml` |
-| 1     | done    | `tests/printer/` (216 tests) |
+| 1     | done    | `tests/printer/` (218 tests) |
 | 2     | done    | `tests/plugins/serial_connector/` (265 tests) |
-| 3     | done    | `tests/server/api/` (169 tests), `tests/_fakes/app.py` |
-| 4     | done    | `tests/access/` (137 tests) |
+| 3     | done    | `tests/server/api/` (173 tests), `tests/_fakes/app.py` |
+| 4     | done    | `tests/access/` (138 tests) |
 | 5     | done    | `tests/plugins/` (every bundled plugin) |
-| 6     | done    | `tests/server/util/` (388 tests) |
+| 6     | done    | `tests/server/util/` (394 tests) |
 | 7     | done    | `tests/timelapse/`, `tests/test_webcams.py` |
 | 8     | done    | `tests/util/test_gcode_interpreter.py`, `tests/filemanager/test_analysis.py` |
 | 9     | done    | E2E print, terminal and QUnit viewmodel specs; accessibility scan passes with no serious violations |
@@ -506,7 +507,9 @@ below are from a local run on Windows with Python 3.15; CI runs the same suite o
 ### Bugs the new tests found
 
 Each is recorded as a strict `xfail`, so fixing the code turns the test into a
-failure until the marker is removed. Grouped by area:
+failure until the marker is removed. The three discovery tests are the exception: they
+stay non-strict because the defect only appears on Python 3.15, so on 3.11-3.14 the
+test passes and must not fail the build. Grouped by area:
 
 - **Printer**: legacy `jog("z", 5)` binding, and the job's `plate` disappearing
   when the job owner changes on start.
