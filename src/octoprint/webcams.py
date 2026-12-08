@@ -64,14 +64,18 @@ def get_default_webcam(settings=None, plugin_manager=None):
     def fallbackFilter(webcam: Webcam):
         return webcam.config.compat
 
-    return __get_webcam_by_setting("defaultWebcam", fallbackFilter)
+    return __get_webcam_by_setting(
+        "defaultWebcam", fallbackFilter, settings=settings, plugin_manager=plugin_manager
+    )
 
 
 def get_snapshot_webcam(settings=None, plugin_manager=None):
     def fallbackFilter(webcam: Webcam):
         return webcam.config.canSnapshot
 
-    return __get_webcam_by_setting("snapshotWebcam", fallbackFilter)
+    return __get_webcam_by_setting(
+        "snapshotWebcam", fallbackFilter, settings=settings, plugin_manager=plugin_manager
+    )
 
 
 def __get_webcam_by_setting(setting, fallbackFilter, settings=None, plugin_manager=None):

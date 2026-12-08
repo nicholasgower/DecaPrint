@@ -658,11 +658,6 @@ def test_configure_timelapse_without_webcam_is_disabled(harness):
     assert tl.current is None
 
 
-@pytest.mark.xfail(
-    reason="Timelapse.__init__ reads self._webcam.webcam.name, but ProvidedWebcam "
-    "has no webcam attribute, so the wrong exception type is raised",
-    strict=True,
-)
 def test_timelapse_rejects_a_webcam_without_snapshot_support(harness):
     from octoprint.schema.webcam import Webcam, WebcamCompatibility
     from octoprint.webcams import ProvidedWebcam
