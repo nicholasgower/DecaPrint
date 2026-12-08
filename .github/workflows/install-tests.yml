@@ -111,12 +111,13 @@ jobs:
             exit 1
           fi
 
-          curl -fsS "http://127.0.0.1:${PORT}/online.txt" | grep -q '^online$'
+          online="$(curl -fsS "http://127.0.0.1:${PORT}/online.txt")"
+          grep -q '^online$' <<< "$online"
 
           index="$(curl -fsS --retry 3 --retry-delay 1 --max-time 60 "http://127.0.0.1:${PORT}/")"
-          printf '%s' "$index" | grep -q 'id="page-container-loading"'
-          printf '%s' "$index" | grep -q 'OctoPrint'
+          grep -q 'id="page-container-loading"' <<< "$index"
+          grep -q 'OctoPrint' <<< "$index"
 
           login="$(curl -fsS --retry 3 --retry-delay 1 --max-time 60 "http://127.0.0.1:${PORT}/login/")"
-          printf '%s' "$login" | grep -q 'data-test-id="login-form"'
-          printf '%s' "$login" | grep -q 'OctoPrint Login'
+          grep -q 'data-test-id="login-form"' <<< "$login"
+          grep -q 'OctoPrint Login' <<< "$login"
