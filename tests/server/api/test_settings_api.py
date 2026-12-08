@@ -1107,12 +1107,6 @@ def test_unknown_config_keys_survive_an_api_write(api_client, config_file):
     assert saved["server"]["diskspace"]["warning"] == 222222222
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="the temperature.profiles loop (src/octoprint/server/api/settings.py:817) "
-    "only catches ValueError; a None entry raises TypeError and the endpoint "
-    "answers 500 instead of 400",
-)
 def test_none_in_temperature_profiles_is_rejected(api_client, config_file):
     response = _post(api_client, {"temperature": {"profiles": [None]}})
 

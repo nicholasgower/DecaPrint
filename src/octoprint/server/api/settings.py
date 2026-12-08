@@ -818,10 +818,15 @@ def _saveSettings(data):
         if "profiles" in data["temperature"]:
             result = []
             for profile in data["temperature"]["profiles"]:
+                if not isinstance(profile, dict):
+                    abort(
+                        400,
+                        description="temperature.profiles entries must be objects",
+                    )
                 try:
                     profile["bed"] = int(profile["bed"])
                     profile["extruder"] = int(profile["extruder"])
-                except ValueError:
+                except (KeyError, TypeError, ValueError):
                     pass
                 result.append(profile)
             s.set(["temperature", "profiles"], result)
