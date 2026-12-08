@@ -17,12 +17,14 @@ are specific to this fork.
 
 It is a plan, not a schedule. Each phase is a shippable series of pull requests.
 
-Phase 0 landed with this branch: the record in [`docs/security.md`](../security.md),
+Phase 0 landed with the first branch: the record in [`docs/security.md`](../security.md),
 the generated surface inventory in
 [`docs/security-inventory.md`](../security-inventory.md), and `task security-audit`.
 Phase 1 is partly landed: Dependabot now covers `pip` and `npm`, and
-`tools/security/vendored.json` records the shipped front-end libraries. The CI
-security job and the Phase 2 sweep are next.
+`tools/security/vendored.json` records the shipped front-end libraries. The first
+Phase 2 pass landed next: four findings fixed with regressions, every unguarded route
+reviewed, and a verdict for every register row except physical safety. The CI security
+job and the remaining deep reviews (physical safety, the live command path) are next.
 
 ## Why this exists
 
