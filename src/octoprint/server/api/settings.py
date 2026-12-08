@@ -706,6 +706,20 @@ def _saveSettings(data):
 
     s = settings()
 
+    try:
+        _apply_settings(s, data)
+        s.save(trigger_event=True)
+    except Exception:
+        # Validation passed, so this is an unexpected failure. Discard every
+        # partial write so a later save cannot persist a rejected body.
+        logger.exception("Something went wrong while saving settings, rolling back")
+        s.load()
+        abort(500, description="Error while saving settings")
+
+
+def _apply_settings(s, data):
+    logger = logging.getLogger(__name__)
+
     # NOTE: Remember to adjust the docs of the data model on the Settings API if anything
     # is changed, added or removed here
     #

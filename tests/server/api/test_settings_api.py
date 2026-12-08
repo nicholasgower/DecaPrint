@@ -1260,6 +1260,38 @@ def test_concurrent_writes_leave_a_parseable_file(api_client, config_file):
     assert stored["temperature"]["cutoff"] == 45
 
 
+def test_apply_failure_rolls_back_the_whole_write(api_client, config_file, monkeypatch):
+    """A fault in the last apply handler cannot leave an earlier section applied."""
+
+    original = settings_api._apply_slicing_settings
+
+    def fail(s, data):
+        if "slicing" in data:
+            raise RuntimeError("injected apply failure")
+        return original(s, data)
+
+    monkeypatch.setattr(settings_api, "_apply_slicing_settings", fail)
+
+    response = _post(
+        api_client,
+        {
+            "api": {"allowCrossOrigin": True},
+            "slicing": {"defaultSlicer": "cura"},
+        },
+    )
+    assert response.status_code == 500
+
+    assert _dig(_settings(api_client), ["api", "allowCrossOrigin"]) is False
+
+    # A later save writes the rolled back tree, not the rejected body.
+    response = _post(api_client, {"server": {"diskspace": {"warning": 111111111}}})
+    assert response.status_code == 200
+
+    stored = yaml.safe_load(config_file.read_text(encoding="utf-8"))
+    assert stored["server"]["diskspace"]["warning"] == 111111111
+    assert stored.get("api", {}).get("allowCrossOrigin", False) is False
+
+
 def test_rejected_write_leaves_the_file_byte_identical(api_client, config_file):
     before = _config_bytes(config_file)
 
@@ -1271,13 +1303,6 @@ def test_rejected_write_leaves_the_file_byte_identical(api_client, config_file):
     assert isinstance(yaml.safe_load(config_file.read_text(encoding="utf-8")), dict)
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="a rejected multi-section write is not atomic: _saveSettings mutates "
-    "the settings singleton section by section (src/octoprint/server/api/settings.py"
-    ":506) and only saves at the end, so api.allowCrossOrigin from the rejected body "
-    "is persisted by the next successful save",
-)
 def test_rejected_multi_section_write_does_not_corrupt_a_later_save(
     api_client, config_file
 ):
@@ -1294,7 +1319,7 @@ def test_rejected_multi_section_write_does_not_corrupt_a_later_save(
     stored = yaml.safe_load(config_file.read_text(encoding="utf-8"))
     assert stored.get("api", {}).get("allowCrossOrigin", False) is False
 
-    # ... but a later, unrelated write saves the whole tree and persists it.
+    # ... and the rejected body was never applied, so a later write cannot persist it.
     response = _post(api_client, {"server": {"diskspace": {"warning": 111111111}}})
     assert response.status_code == 200
 
