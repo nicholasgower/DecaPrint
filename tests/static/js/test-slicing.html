@@ -1,0 +1,71 @@
+<!doctype html>
+<html>
+    <head>
+        <meta charset="utf-8" />
+        <title>src/octoprint/static/js/app/viewmodels/slicing.js Tests</title>
+        <link rel="stylesheet" href="lib/qunit-3.0.0.css" />
+    </head>
+    <body>
+        <div id="qunit"></div>
+        <div id="qunit-fixture"></div>
+        <script src="lib/qunit-3.0.0.js"></script>
+        <script src="../../../src/octoprint/static/js/lib/jquery/jquery.min.js"></script>
+        <script src="../../../src/octoprint/static/js/lib/knockout.js"></script>
+        <script src="../../../src/octoprint/static/js/lib/lodash.min.js"></script>
+        <script src="../../../src/octoprint/static/js/lib/sprintf.min.js"></script>
+        <script src="../../../src/octoprint/static/js/lib/babel.js"></script>
+        <script src="../../../src/octoprint/static/js/app/helpers.js"></script>
+        <script>
+            _.mixin({sprintf: sprintf, vsprintf: vsprintf});
+
+            babel.Translations.load({
+                messages: undefined,
+                plural_expr: undefined,
+                locale: undefined,
+                domain: undefined
+            }).install();
+
+            window.Modernizr = {localstorage: false};
+            window.log = {
+                getLevel: () => 0,
+                levels: {DEBUG: 0},
+                trace: () => {},
+                debug: () => {},
+                info: () => {},
+                warn: () => {},
+                error: () => {}
+            };
+            // bootstrap's modal plugin is not loaded on this page
+            $.fn.modal = function () {
+                return this;
+            };
+
+            window.sliceCalls = [];
+            window.listCalls = 0;
+            const resolved = (value) => $.Deferred().resolve(value).promise();
+            window.slicingData = {};
+            window.OctoPrint = {
+                slicing: {
+                    listAllSlicersAndProfiles: () => {
+                        listCalls++;
+                        return resolved(window.slicingData);
+                    }
+                },
+                files: {
+                    slice: (target, file, data) => {
+                        sliceCalls.push([target, file, data]);
+                        return resolved();
+                    }
+                }
+            };
+            window.OctoPrintClient = {
+                deprecated: (deprecated, replacement, value) => value,
+                createRejectedDeferred: () => $.Deferred().reject().promise()
+            };
+
+            window.OCTOPRINT_VIEWMODELS = [];
+        </script>
+        <script src="../../../src/octoprint/static/js/app/viewmodels/slicing.js"></script>
+        <script src="test-slicing.js"></script>
+    </body>
+</html>

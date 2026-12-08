@@ -1,0 +1,84 @@
+<!doctype html>
+<html>
+    <head>
+        <meta charset="utf-8" />
+        <title>src/octoprint/static/js/app/viewmodels/system.js Tests</title>
+        <link rel="stylesheet" href="lib/qunit-3.0.0.css" />
+    </head>
+    <body>
+        <div id="qunit"></div>
+        <div id="qunit-fixture"></div>
+        <script src="lib/qunit-3.0.0.js"></script>
+        <script src="../../../src/octoprint/static/js/lib/jquery/jquery.min.js"></script>
+        <script src="../../../src/octoprint/static/js/lib/knockout.js"></script>
+        <script src="../../../src/octoprint/static/js/lib/lodash.min.js"></script>
+        <script src="../../../src/octoprint/static/js/lib/sprintf.min.js"></script>
+        <script src="../../../src/octoprint/static/js/lib/babel.js"></script>
+        <script src="../../../src/octoprint/static/js/app/helpers.js"></script>
+        <script>
+            _.mixin({sprintf: sprintf, vsprintf: vsprintf});
+
+            babel.Translations.load({
+                messages: undefined,
+                plural_expr: undefined,
+                locale: undefined,
+                domain: undefined
+            }).install();
+
+            window.Modernizr = {localstorage: false};
+            window.log = {
+                getLevel: () => 0,
+                levels: {DEBUG: 0},
+                trace: () => {},
+                debug: () => {},
+                info: () => {},
+                warn: () => {},
+                error: () => {}
+            };
+            window.notices = [];
+            window.PNotify = function (options) {
+                this.options = options;
+                this.removed = false;
+                this.remove = function () {
+                    this.removed = true;
+                };
+                notices.push(this);
+            };
+
+            // confirmation dialogs are auto-accepted and recorded
+            window.confirmations = [];
+            window.showConfirmationDialog = function (options) {
+                confirmations.push(options);
+                if (options.onproceed) options.onproceed();
+            };
+
+            window.systemCalls = [];
+            window.executeDeferred = undefined;
+            const resolved = (value) => $.Deferred().resolve(value).promise();
+            window.OctoPrint = {
+                system: {
+                    getCommands: () => {
+                        systemCalls.push(["getCommands"]);
+                        return resolved(window.commandResponse || {});
+                    },
+                    getStartupData: () => {
+                        systemCalls.push(["getStartupData"]);
+                        return resolved({startup: window.startupResponse || {}});
+                    },
+                    executeCommand: (source, action) => {
+                        systemCalls.push([source, action]);
+                        window.executeDeferred = $.Deferred();
+                        return window.executeDeferred.promise();
+                    }
+                }
+            };
+            window.OctoPrintClient = {
+                createRejectedDeferred: () => $.Deferred().reject().promise()
+            };
+
+            window.OCTOPRINT_VIEWMODELS = [];
+        </script>
+        <script src="../../../src/octoprint/static/js/app/viewmodels/system.js"></script>
+        <script src="test-system.js"></script>
+    </body>
+</html>

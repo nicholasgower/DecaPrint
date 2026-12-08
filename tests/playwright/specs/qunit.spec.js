@@ -18,7 +18,10 @@ const PAGES = [
     "test-bindings.html",
     "test-control.html",
     "test-terminal.html",
-    "test-timelapse.html"
+    "test-timelapse.html",
+    "test-slicing.html",
+    "test-system.html",
+    "test-loginstate.html"
 ];
 
 for (const pageName of PAGES) {
