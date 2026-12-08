@@ -242,11 +242,11 @@ inventory. They are counts, not coverage.
 | Bundled plugins | 21 |
 | `subprocess` / `sarge` call sites under `src/octoprint` | ~30 |
 | Security jobs in CI | 0 |
-| Security documents | 0 |
-| Dependency scan (pip) | none |
-| Dependency scan (npm, dev only) | none |
+| Security documents | 1 (`docs/security.md`) plus the generated inventory |
+| Dependency scan (pip) | none; Dependabot opens weekly update PRs |
+| Dependency scan (npm, dev only) | none; Dependabot opens weekly update PRs |
 | Static-analysis security rules (ruff `S`, bandit) | not enabled |
-| Vendored front-end libraries | tracked by hand, no version manifest |
+| Vendored front-end libraries | 25 top-level entries in `tools/security/vendored.json` |
 | Scheduled re-audit | none |
 
 The target is not "zero findings"; it is that every one of these has a named owner,

@@ -26,10 +26,10 @@ that uses them; §8 is the annotated reading list.
 
 ### 1.1 The standing rule: every new feature gets a security audit
 
-Performance has a roadmap and a regression gate; security has this record and the same
-kind of gate. A feature is not finished when the tests pass. It is finished when the
-code written for it has been probed against the failure modes that apply to it, the
-result is written in §6, and every finding has a fix and a regression test.
+Performance has a roadmap and a planned regression gate; security has this record and
+the same kind of gate. A feature is not finished when the tests pass. It is finished
+when the code written for it has been probed against the failure modes that apply to
+it, the result is written in §6, and every finding has a fix and a regression test.
 
 The audit belongs to the person or agent who wrote the feature, and it runs before the
 change lands:
