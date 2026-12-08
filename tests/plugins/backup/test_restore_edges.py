@@ -115,13 +115,6 @@ def test_copy_fallback_failure_restores_the_original_tree(restore_env, monkeypat
     assert after == before
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason=(
-        "BackupPlugin._restore_backup removes the archive in its finally block even "
-        "when the restore failed (delete_on_success deletes the only copy)"
-    ),
-)
 def test_failed_restore_with_delete_on_success_keeps_the_archive(restore_env):
     plugin = restore_env.plugin
     path = restore_env.root / "corrupt.zip"
@@ -217,18 +210,13 @@ def test_restore_reports_unknown_plugin_persistence_failure(restore_env):
     assert os.path.isdir(datafolder / UNKNOWN_PLUGINS_FILE)
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason=(
-        "BackupPlugin._restore_backup compares tmpfolder with basedir + '/' but Windows "
-        "paths use a backslash, so a temporary folder inside the basedir is not rejected"
-    ),
-)
 def test_restore_rejects_temp_folder_inside_basedir(plugin, tmp_path, monkeypatch):
     monkeypatch.setattr(
         BackupPlugin, "_restore_supported", classmethod(lambda cls, settings: True)
     )
     basedir = plugin._settings._basedir
+    inside = os.path.join(basedir, "tmp")
+    os.makedirs(inside, exist_ok=True)
     errors = []
     failed = []
 
@@ -237,7 +225,7 @@ def test_restore_rejects_temp_folder_inside_basedir(plugin, tmp_path, monkeypatc
         settings=plugin._settings,
         plugin_manager=plugin._plugin_manager,
         datafolder=str(plugin.backups_path),
-        tmpfolder=os.path.join(basedir, "tmp"),
+        tmpfolder=inside,
         on_log_error=lambda line, exc_info=None: errors.append(line),
         on_restore_failed=failed.append,
     )

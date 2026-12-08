@@ -250,14 +250,6 @@ def test_repository_data_maps_entries():
     assert data["foo"]["name"] == "Foo"
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason=(
-        "BackupPlugin._get_plugin_repository_data does not filter non-dict entries like "
-        "PluginManager._refresh_repository does, so a repository list containing one "
-        "raises TypeError during restore"
-    ),
-)
 def test_repository_data_skips_non_dict_entries():
     with responses.RequestsMock() as mocked:
         mocked.add(

@@ -960,7 +960,11 @@ class BackupPlugin(
 
         from octoprint.plugins.pluginmanager import map_repository_entry
 
-        return {plugin["id"]: plugin for plugin in map(map_repository_entry, r.json())}
+        return {
+            plugin["id"]: plugin
+            for plugin in map(map_repository_entry, r.json())
+            if plugin is not None
+        }
 
     @classmethod
     def _install_plugin(
@@ -1286,7 +1290,8 @@ class BackupPlugin(
                     on_restore_failed(path)
                 return False
 
-            if tmpfolder.startswith(os.path.abspath(basedir) + "/"):
+            basedir_abs = os.path.abspath(basedir)
+            if tmpfolder == basedir_abs or tmpfolder.startswith(basedir_abs + os.sep):
                 log_error(
                     f"Restore not possible, temporary folder {tmpfolder} is on a sub path of basedir {basedir}"
                 )
@@ -1327,6 +1332,7 @@ class BackupPlugin(
                 if callable(on_restore_start):
                     on_restore_start(path)
 
+                restore_succeeded = False
                 try:
                     with zipfile.ZipFile(path, "r") as zip:
                         # read metadata
@@ -1627,6 +1633,7 @@ class BackupPlugin(
                                             exc_info=sys.exc_info(),
                                         )
 
+                            restore_succeeded = True
                             log_progress("Removing temporary unpacked folder")
 
                         finally:
@@ -1653,7 +1660,7 @@ class BackupPlugin(
                     return False
 
                 finally:
-                    if delete_on_success:
+                    if delete_on_success and restore_succeeded:
                         # remove zip
                         log_progress("Removing temporary zip")
                         os.remove(path)
