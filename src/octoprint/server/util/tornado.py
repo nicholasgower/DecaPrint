@@ -602,10 +602,15 @@ class UploadStorageFallbackHandler(RequestlessExceptionLoggingMixin, CorsSupport
                 dir=self._path,
                 delete=False,
             )
+            path = tornado.escape.utf8(handle.name)
+            # track the file at creation, not at part completion: a truncated
+            # request body never completes the part, and its temp file must be
+            # removed too (see _cleanup_files)
+            self._files.append(path)
             return {
                 "name": tornado.escape.utf8(name),
                 "filename": tornado.escape.utf8(filename),
-                "path": tornado.escape.utf8(handle.name),
+                "path": path,
                 "content_type": tornado.escape.utf8(content_type),
                 "file": handle,
             }
@@ -651,7 +656,6 @@ class UploadStorageFallbackHandler(RequestlessExceptionLoggingMixin, CorsSupport
         name = part["name"]
         self._parts.add(name, part)
         if "file" in part:
-            self._files.append(part["path"])
             finish_file()
 
     def _on_request_body_finish(self):
@@ -770,6 +774,16 @@ class UploadStorageFallbackHandler(RequestlessExceptionLoggingMixin, CorsSupport
         """
         Removes all temporary files created by this handler.
         """
+        # a part that never finished (truncated body) still holds an open file
+        # handle, which has to be closed before the file can be removed - on
+        # Windows removing an open file fails
+        part = self._current_part
+        if part is not None and "file" in part:
+            try:
+                part["file"].close()
+            finally:
+                del part["file"]
+
         for f in self._files:
             octoprint.util.silent_remove(f)
 

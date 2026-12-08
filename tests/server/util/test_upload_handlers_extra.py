@@ -12,7 +12,6 @@ import os
 import shutil
 import tempfile
 
-import pytest
 from tornado.httputil import HTTPHeaders, ResponseStartLine
 from tornado.testing import AsyncHTTPTestCase
 from tornado.web import Application
@@ -155,12 +154,6 @@ class UploadFailureTest(AsyncHTTPTestCase):
         assert self.fallback.requests == []
         assert self.upload_temp_entries() == []
 
-    @pytest.mark.xfail(
-        strict=True,
-        reason="UploadStorageFallbackHandler only removes temp files of parts "
-        "that finished (_files); a truncated body never finishes the open file "
-        "part, so its temp file stays in the configured upload folder",
-    )
     def test_truncated_multipart_is_rejected_and_cleans_up(self):
         body = make_multipart([("file", "truncated.gcode", "text/plain", "G28")])
         body = body[: -len(f"--{BOUNDARY}--{CRLF}")]
