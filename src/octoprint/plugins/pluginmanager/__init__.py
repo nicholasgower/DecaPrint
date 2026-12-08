@@ -554,7 +554,7 @@ class PluginManagerPlugin(
         def etag():
             import hashlib
 
-            hash = hashlib.sha1()
+            hash = hashlib.sha1(usedforsecurity=False)
 
             def hash_update(value):
                 value = value.encode("utf-8")
@@ -615,7 +615,7 @@ class PluginManagerPlugin(
         def etag():
             import hashlib
 
-            hash = hashlib.sha1()
+            hash = hashlib.sha1(usedforsecurity=False)
 
             def hash_update(value):
                 value = value.encode("utf-8")
@@ -658,7 +658,7 @@ class PluginManagerPlugin(
         def etag():
             import hashlib
 
-            hash = hashlib.sha1()
+            hash = hashlib.sha1(usedforsecurity=False)
 
             def hash_update(value):
                 value = value.encode("utf-8")

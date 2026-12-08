@@ -1215,7 +1215,7 @@ class SoftwareUpdatePlugin(
             return flask.jsonify(updatelog=list(reversed(self._update_log)))
 
         def etag(lm=None):
-            hash = hashlib.sha1()
+            hash = hashlib.sha1(usedforsecurity=False)
 
             def hash_update(value):
                 value = value.encode("utf-8")
@@ -1349,7 +1349,7 @@ class SoftwareUpdatePlugin(
             if targets is None:
                 targets = checks.keys()
 
-            hash = hashlib.sha1()
+            hash = hashlib.sha1(usedforsecurity=False)
 
             def hash_update(value):
                 value = value.encode("utf-8")
@@ -2006,7 +2006,7 @@ class SoftwareUpdatePlugin(
 
             return "{" + ", ".join(lines) + "}"
 
-        hash = hashlib.md5()
+        hash = hashlib.md5(usedforsecurity=False)
 
         def hash_update(value):
             value = value.encode("utf-8")

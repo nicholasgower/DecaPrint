@@ -24,7 +24,7 @@ class CheckResult(BaseModel):
 
     @computed_field
     def hash(self) -> str:
-        hash = hashlib.sha1()
+        hash = hashlib.sha1(usedforsecurity=False)
         hash.update(self.model_dump_json(exclude="hash").encode())
         return hash.hexdigest()
 

@@ -258,7 +258,7 @@ class AnnouncementPlugin(
         def etag():
             import hashlib
 
-            hash = hashlib.sha1()
+            hash = hashlib.sha1(usedforsecurity=False)
 
             def hash_update(value):
                 hash.update(value.encode("utf-8"))

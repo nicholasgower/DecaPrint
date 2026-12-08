@@ -975,11 +975,11 @@ class Settings:
                 # if it's a template matcher, we need to add a key to associate with the matcher output
                 import hashlib
 
-                key_hash = hashlib.md5()
+                key_hash = hashlib.md5(usedforsecurity=False)
                 key_hash.update(result["regex"].encode("utf-8"))
                 result["key"] = key_hash.hexdigest()
 
-                template_key_hash = hashlib.md5()
+                template_key_hash = hashlib.md5(usedforsecurity=False)
                 template_key_hash.update(result["template"].encode("utf-8"))
                 result["template_key"] = template_key_hash.hexdigest()
 
@@ -1021,7 +1021,7 @@ class Settings:
 
         import hashlib
 
-        hash = hashlib.md5()
+        hash = hashlib.md5(usedforsecurity=False)
         hash.update(self.effective_yaml.encode("utf-8"))
         self._last_effective_hash = hash.hexdigest()
         return self._last_effective_hash
@@ -1037,7 +1037,7 @@ class Settings:
 
         import hashlib
 
-        hash = hashlib.md5()
+        hash = hashlib.md5(usedforsecurity=False)
         hash.update(self.config_yaml.encode("utf-8"))
         self._last_config_hash = hash.hexdigest()
         return self._last_config_hash
@@ -1167,7 +1167,7 @@ class Settings:
             overlay_yaml = yaml.dump(overlay)
             import hashlib
 
-            hash = hashlib.md5()
+            hash = hashlib.md5(usedforsecurity=False)
             hash.update(overlay_yaml.encode("utf-8"))
             key = hash.hexdigest()
 

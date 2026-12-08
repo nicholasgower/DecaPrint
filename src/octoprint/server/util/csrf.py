@@ -36,7 +36,7 @@ def generate_csrf_token():
 
     from itsdangerous import URLSafeTimedSerializer
 
-    value = hashlib.sha1(os.urandom(64)).hexdigest()
+    value = hashlib.sha1(os.urandom(64), usedforsecurity=False).hexdigest()
 
     secret = flask.current_app.config["SECRET_KEY"]
     s = URLSafeTimedSerializer(secret, salt="octoprint-csrf-token")

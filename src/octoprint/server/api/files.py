@@ -172,7 +172,7 @@ def _create_etag(path, filter=None, recursive=False, lm=None, subpath=None):
                 f"There was an error retrieving the hash from storage {storage} and path {path}"
             )
 
-    hash = hashlib.sha1()
+    hash = hashlib.sha1(usedforsecurity=False)
 
     def hash_update(value):
         value = value.encode("utf-8")

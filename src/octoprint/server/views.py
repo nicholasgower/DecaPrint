@@ -654,7 +654,7 @@ def index():
 
             import hashlib
 
-            hash = hashlib.sha1()
+            hash = hashlib.sha1(usedforsecurity=False)
 
             def hash_update(value):
                 hash.update(to_bytes(value, encoding="utf-8", errors="replace"))
@@ -1812,7 +1812,7 @@ def _compute_etag_for_i18n(locale, domain, files=None, lastmodified=None):
 
     import hashlib
 
-    hash = hashlib.sha1()
+    hash = hashlib.sha1(usedforsecurity=False)
 
     def hash_update(value):
         hash.update(value.encode("utf-8"))

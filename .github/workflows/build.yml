@@ -116,6 +116,11 @@ jobs:
           path: ${{ runner.temp }}/benchmark.json
           if-no-files-found: warn
 
+  security:
+    name: 🔐 Security audit
+    needs: build
+    uses: ./.github/workflows/security.yml
+
   # Test matrix
   #
   # A pull request gets the signal that matters once: unit tests on 3.11, 3.13,

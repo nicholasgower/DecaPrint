@@ -439,7 +439,7 @@ class TrackingPlugin(
         if not unique_id:
             return
 
-        sha = hashlib.sha1()
+        sha = hashlib.sha1(usedforsecurity=False)
         sha.update(payload.get("path", "n/a").encode("utf-8"))
         sha.update(unique_id.encode("utf-8"))
 
