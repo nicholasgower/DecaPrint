@@ -16,6 +16,7 @@ import threading
 import time
 
 import pytest
+import serial as pyserial
 from _fakes.events import RecordingEventManager
 from _fakes.plugins import RecordingPluginManager
 from _fakes.serial import FakeSerial
@@ -1689,3 +1690,198 @@ def test_pause_trigger_pauses_a_running_print(machine_factory, tmp_path):
     assert machine.wait_for_current_state(STATE.STATE_PAUSED)
 
 
+# ---------------------------------------------------------------------------
+# 13. transport errors, connection setup and firmware hooks
+# ---------------------------------------------------------------------------
+
+
+def test_serial_factory_hook_can_open_the_port(machine_factory):
+    machine = machine_factory()
+    opened = FakeSerial()
+
+    def factory(comm_instance, port, baudrate, read_timeout):
+        opened.port = port
+        opened.baudrate = baudrate
+        opened.timeout = read_timeout
+        return opened
+
+    machine.comm._serial_factory_hooks = {"fake": factory}
+
+    assert comm.MachineCom._open_serial(machine.comm, "HOOKED", 250000) is True
+    assert machine.comm._serial is opened
+    assert opened.port == "HOOKED"
+    assert opened.baudrate == 250000
+
+
+def test_serial_factory_hook_error_reports_a_connection_error(machine_factory):
+    machine = machine_factory()
+    machine.events.clear()
+
+    def broken(comm_instance, port, baudrate, read_timeout):
+        raise RuntimeError("boom")
+
+    machine.comm._serial_factory_hooks = {"broken": broken}
+
+    assert comm.MachineCom._open_serial(machine.comm, "BROKEN", 115200) is False
+    assert machine.comm._serial is None
+    assert machine.callback.errors[-1]["reason"] == "connection"
+    assert machine.comm.getState() == STATE.STATE_CLOSED_WITH_ERROR
+
+
+def test_open_serial_reports_a_missing_default_port(machine_factory):
+    machine = machine_factory()
+
+    assert (
+        comm.MachineCom._open_serial(machine.comm, "definitely-not-a-port", 115200)
+        is False
+    )
+    assert machine.comm._serial is None
+
+
+def test_readline_error_closes_with_error(machine_factory):
+    machine = machine_factory()
+    connect(machine)
+
+    class ExplodingSerial(FakeSerial):
+        def readline(self):
+            raise pyserial.SerialException("read failed")
+
+    machine.comm._serial = ExplodingSerial()
+
+    assert machine.callback.wait_for_state(STATE.STATE_CLOSED_WITH_ERROR, timeout=5)
+    assert "read failed" in machine.comm.getErrorString()
+
+
+def test_external_reset_while_idle_resets_line_numbers(machine_factory):
+    machine = machine_factory()
+    connect(machine)
+    hellos = sum(1 for line in machine.written if "M110" in line)
+
+    machine.serial.feed_lines("start")
+
+    assert machine.callback._wait(
+        lambda: comm.Events.PRINTER_RESET in machine.events.names(),
+        machine.callback.state_event,
+        5,
+    )
+    assert machine.events.payloads(comm.Events.PRINTER_RESET)[-1]["idle"] is True
+    assert machine.callback._wait(
+        lambda: sum(1 for line in machine.written if "M110" in line) > hellos,
+        machine.responder.write_event,
+        2,
+    )
+    assert machine.comm.getState() == STATE.STATE_OPERATIONAL
+
+
+def test_connection_timeout_retries_the_hello_and_gives_up(machine_factory):
+    machine = machine_factory(
+        config={"timeout": {"communication": 0.1, "connection": 0.1}}
+    )
+    machine.responder.auto_ok = False
+
+    machine.start()
+
+    assert machine.callback.wait_for_state(STATE.STATE_CLOSED, timeout=15)
+    # the queued hello commands cannot go out without any ok, but the monitor
+    # attempts the hello three times before it gives up
+    assert machine.comm._hello_sent == 3
+    assert any(
+        "timeout while trying to connect" in message.lower()
+        for message in machine.comm._terminal_log
+    )
+
+
+def test_sd_longname_is_assigned_after_m33(machine_factory):
+    machine = machine_factory(
+        globals_=SD_GLOBALS,
+        config={"sdAlwaysAvailable": True, "waitToLoadSdFileList": False},
+        sd_files=["/TEST.GCO 1024"],
+    )
+    connect(machine)
+    assert machine.callback._wait(
+        lambda: bool(machine.callback.sd_files),
+        machine.callback.sd_files_event,
+        5,
+    )
+
+    machine.responder.hold("M33")
+    machine.comm.sendCommand("M33 TEST.GCO")
+    assert machine.callback._wait(
+        lambda: machine.comm._sdFileLongName == "/TEST.GCO",
+        machine.responder.write_event,
+        2,
+    )
+    # the long name arrives before the firmware acknowledges the M33
+    machine.serial.feed_lines("A really long name.gcode")
+    machine.responder.release()
+    machine.serial.feed("ok")
+
+    assert machine.callback._wait(
+        lambda: machine.comm.getSdFiles()
+        and machine.comm.getSdFiles()[0][2] == "A really long name.gcode",
+        machine.callback.sd_files_event,
+        2,
+    )
+    files = {entry[0]: entry for entry in machine.comm.getSdFiles()}
+    assert files["/TEST.GCO"][2] == "A really long name.gcode"
+
+
+def test_sd_init_failure_clears_the_file_list(machine_factory):
+    machine = machine_factory(
+        globals_=SD_GLOBALS,
+        config={"sdAlwaysAvailable": True, "waitToLoadSdFileList": False},
+        sd_files=["TEST.GCO 1024"],
+    )
+    connect(machine)
+    assert machine.callback._wait(
+        lambda: bool(machine.callback.sd_files),
+        machine.callback.sd_files_event,
+        5,
+    )
+
+    machine.serial.feed_lines("SD init fail")
+
+    assert machine.callback._wait(
+        lambda: machine.callback.sd_state[-1] is False,
+        machine.callback.sd_state_event,
+        2,
+    )
+    assert machine.comm.getSdFiles() == []
+    assert machine.comm.getState() == STATE.STATE_OPERATIONAL
+
+
+def test_firmware_hook_errors_do_not_stop_the_report(machine_factory):
+    machine = machine_factory()
+
+    def broken(*args, **kwargs):
+        raise RuntimeError("hook exploded")
+
+    machine.comm._firmware_info_hooks = {
+        "info": {"broken": broken},
+        "capability_report": {"broken": broken},
+        "capabilities": {"broken": broken},
+    }
+
+    machine.start()
+
+    assert machine.callback.wait_for_state(STATE.STATE_OPERATIONAL)
+    assert machine.wait_for_firmware()
+    name, data = machine.callback.firmware_info[0]
+    assert data["Cap:AUTOREPORT_TEMP"] == "1"
+
+
+def test_buggy_marlin_file_deleted_line_acknowledges(machine_factory):
+    machine = machine_factory(
+        globals_=SD_GLOBALS,
+        config={"sdAlwaysAvailable": True, "waitToLoadSdFileList": False},
+    )
+    connect(machine)
+    machine.comm._clear_to_send.clear()
+
+    machine.serial.feed_lines("File deleted: TEST.GCO ok")
+
+    assert machine.callback._wait(
+        lambda: not machine.comm._clear_to_send.blocked(),
+        machine.callback.state_event,
+        2,
+    )
