@@ -1,3 +1,4 @@
+import logging
 import re
 import time
 from unittest import mock
@@ -547,31 +548,35 @@ def test_on_message_auth_success():
     assert connection._unauthed_backlog == []
 
 
-def test_on_message_auth_invalid_session():
+def test_on_message_auth_invalid_session(caplog):
     connection = make_connection()
     connection._userManager.validate_user_session.return_value = False
 
-    connection.on_message('{"auth": "admin:stale"}')
+    with caplog.at_level(logging.WARNING):
+        connection.on_message('{"auth": "admin:secret-session-token"}')
 
     assert connection._authed is False
     assert connection._user.is_anonymous
     assert connection.session.messages == [{"reauthRequired": {"reason": "stale"}}]
+    assert "secret-session-token" not in caplog.text
 
 
 @pytest.mark.parametrize(
     "message",
     [
-        pytest.param('{"auth": "noseparator"}', id="no separator"),
-        pytest.param('{"auth": "a:b:c"}', id="too many parts"),
+        pytest.param('{"auth": "secret-session-token"}', id="no separator"),
+        pytest.param('{"auth": "admin:secret:session"}', id="too many parts"),
     ],
 )
-def test_on_message_auth_malformed(message):
+def test_on_message_auth_malformed(message, caplog):
     connection = make_connection()
 
-    connection.on_message(message)
+    with caplog.at_level(logging.WARNING):
+        connection.on_message(message)
 
     assert connection._userManager.validate_user_session.call_count == 0
     assert connection._authed is False
+    assert "secret" not in caplog.text
 
 
 def test_on_login_flushes_backlog():
