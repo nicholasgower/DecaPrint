@@ -2678,6 +2678,7 @@ class Server:
                         break
                 else:
                     self.send_response(404)
+                    self.end_headers()
                     self.wfile.write(b"Not found")
 
         base_path = os.path.realpath(
