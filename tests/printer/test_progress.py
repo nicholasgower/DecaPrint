@@ -199,11 +199,6 @@ def test_progress_plugin_errors_do_not_break_reporting(
     assert plugin.progress == [("local", "folder/benchy.gcode", 50)]
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="invalid progress reaches an unbound progress_int: the warning is "
-    "logged but the following comparison raises UnboundLocalError",
-)
 def test_invalid_progress_value_is_ignored_for_plugin_reporting(
     printer, connection, fake_threads
 ):
