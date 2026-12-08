@@ -10,6 +10,10 @@ It is a living plan, not a schedule. Each phase is a shippable series of pull re
 Phases are ordered by risk: what can destroy a print or brick an install comes first.
 Estimates are rough engineer-days for the codebase as it stands.
 
+The depth work that follows this pass - lifecycle, views, settings, protocol failure
+modes and the remaining xfails - is planned in
+[testing-roadmap-2.md](testing-roadmap-2.md).
+
 ## Why this exists
 
 The suite is dense where the code is pure - settings merging, storage back ends, line
