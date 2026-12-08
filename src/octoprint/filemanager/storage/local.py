@@ -988,7 +988,7 @@ class LocalFileStorage(StorageInterface):
         name = None
         if isinstance(path, str):
             path = to_unicode(path)
-            if is_sub_path_of(path, self.basefolder):
+            if os.path.isabs(path) and is_sub_path_of(path, self.basefolder):
                 path = path[len(self.basefolder) :]
             path = path.replace(os.path.sep, "/")
             path = path.split("/")
@@ -1034,9 +1034,16 @@ class LocalFileStorage(StorageInterface):
             else:
                 joined_path = os.path.join(joined_path, self.sanitize_name(path_element))
         path = os.path.realpath(joined_path)
-        if not is_sub_path_of(path, self.basefolder):
+        if not self._is_contained(path):
             raise ValueError(f"path not contained in base folder: {path}")
         return path
+
+    def _is_contained(self, path):
+        """Checks an already resolved path against the resolved base folder."""
+        base = os.path.normcase(self.basefolder)
+        candidate = os.path.normcase(path)
+        prefix = os.path.normcase(os.path.join(self.basefolder, ""))
+        return candidate == base or candidate.startswith(prefix)
 
     def _sanitize_entry(self, entry, path, entry_path):
         entry = to_unicode(entry)
@@ -1074,7 +1081,7 @@ class LocalFileStorage(StorageInterface):
             path = self.join_path(*path)
         if isinstance(path, str):
             path = to_unicode(path)
-            if is_sub_path_of(path, self.basefolder):
+            if os.path.isabs(path) and is_sub_path_of(path, self.basefolder):
                 path = path[len(self.basefolder) :]
             path = path.replace(os.path.sep, "/")
         while path.startswith("/"):

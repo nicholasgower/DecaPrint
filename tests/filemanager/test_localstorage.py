@@ -4,6 +4,7 @@ __copyright__ = "Copyright (C) 2014 The OctoPrint Project - Released under terms
 
 import os
 import os.path
+import tempfile
 import unittest
 from contextlib import contextmanager
 from unittest import mock
@@ -813,6 +814,13 @@ class LocalStorageTest(unittest.TestCase):
             self.fail("expected a ValueError")
         except ValueError as e:
             self.assertTrue(e.args[0].startswith("path not contained in base folder: "))
+
+    @unittest.skipIf(os.name == "nt", "symlinks need privileges on Windows")
+    def test_sanitize_path_rejects_symlink_escape(self):
+        with tempfile.TemporaryDirectory() as outside:
+            os.symlink(outside, os.path.join(self.basefolder, "escape"))
+            with self.assertRaises(ValueError):
+                self.storage.sanitize_path("escape/secret.txt")
 
     @data(
         ("", "/", "", False),
