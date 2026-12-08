@@ -117,6 +117,15 @@ def map_repository_entry(entry):
     return result
 
 
+def _archive_name(upload_name):
+    """Reduce a client-supplied file name to a name inside the temp folder.
+
+    Separators are normalised first so a Windows-style name is also reduced to
+    its last component on POSIX, where ``\\`` is not a separator.
+    """
+    return os.path.basename(upload_name.replace("\\", "/"))
+
+
 class PluginManagerPlugin(
     octoprint.plugin.SimpleApiPlugin,
     octoprint.plugin.TemplatePlugin,
@@ -459,7 +468,8 @@ class PluginManagerPlugin(
                 abort(409, description="There's already a plugin being installed")
 
             tmp_folder = tempfile.TemporaryDirectory()
-            archive = os.path.join(tmp_folder.name, upload_name)
+            archive_name = _archive_name(upload_name)
+            archive = os.path.join(tmp_folder.name, archive_name)
             shutil.copy(upload_path, archive)
 
             def perform_install(source, name, force=False):
@@ -471,7 +481,7 @@ class PluginManagerPlugin(
                     )
                 finally:
                     try:
-                        shutil.rmtree(tmp_folder)
+                        tmp_folder.cleanup()
                     except Exception as e:
                         self._logger.warning(
                             f"Could not remove temporary folder {tmp_folder} again: {str(e)}"
@@ -479,7 +489,7 @@ class PluginManagerPlugin(
 
             self._install_task = threading.Thread(
                 target=perform_install,
-                args=(archive, upload_name),
+                args=(archive, archive_name),
                 kwargs={
                     "force": "force" in flask.request.values
                     and flask.request.values["force"] in valid_boolean_trues

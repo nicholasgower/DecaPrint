@@ -58,6 +58,18 @@ MAX_UPLOAD_SIZE = 1024 * 1024 * 1024  # 1GB
 FREE_CHECK_BUFFER = 50 * 1024 * 1024  # 50MB
 
 
+def _backup_upload_target(backup_folder, name):
+    """Resolve where an uploaded backup may be stored.
+
+    Returns ``None`` when the client-supplied name would leave the backup
+    folder or land on a hidden path.
+    """
+    target = os.path.realpath(os.path.join(backup_folder, name))
+    if not is_sub_path_of(target, backup_folder) or is_hidden_path(target):
+        return None
+    return target
+
+
 class BackupPlugin(
     octoprint.plugin.SettingsPlugin,
     octoprint.plugin.TemplatePlugin,
@@ -252,9 +264,9 @@ class BackupPlugin(
                 return flask.abort(400)
 
             # move it to the backup data folder
-            target = os.path.realpath(os.path.join(backup_folder, name))
+            target = _backup_upload_target(backup_folder, name)
 
-            if not target.startswith(backup_folder) or is_hidden_path(target):
+            if target is None:
                 return flask.abort(400)  # Bad Request
 
             count = 1
