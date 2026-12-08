@@ -77,7 +77,7 @@ _REST_CLIENT = None
 def profile_rest(directory: Path) -> None:
     global _REST_CLIENT
     if _REST_CLIENT is None:
-        from _fakes.app import ApiClient, build_app
+        from _fakes.app import ApiClient, build_app  # ty: ignore[unresolved-import]
 
         application = build_app(directory / "basedir")
         _REST_CLIENT = ApiClient(
