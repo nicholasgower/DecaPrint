@@ -542,8 +542,8 @@ test passes and must not fail the build. Grouped by area:
   access 75, file manager 55, settings 70, bundled plugins 50, server util 55,
   util 70.
 - `diff-cover` fails pull requests whose changed lines are below 80% coverage.
-- QUnit runs through both `node-qunit-puppeteer` and the Playwright E2E job, so the
-  viewmodel tests do not depend on a single runner.
+- QUnit runs inside the Playwright E2E job, once per browser; `task test-qunit`
+  runs the same pages locally through `node-qunit-puppeteer`.
 
 ### Mutation baselines
 
