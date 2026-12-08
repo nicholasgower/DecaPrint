@@ -465,6 +465,8 @@ validation that accepted anything.
 
 ### What is left
 
+The remaining work is planned in [testing-roadmap-3.md](testing-roadmap-3.md).
+
 - **Settings API validation (3 markers, 7 cases).** Schema-invalid values are persisted
   with a 200, and a rejected multi-section write leaves the earlier section applied in
   memory until the next save. Both need a validation pass before `_saveSettings`
