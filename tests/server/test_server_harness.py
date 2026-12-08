@@ -19,6 +19,8 @@ import time
 import pytest
 from _fakes.server import ServerHarness
 
+from octoprint.server import CannotStartServerException
+
 
 def _non_daemon_threads(baseline):
     return [
@@ -65,11 +67,12 @@ def test_occupied_port_fails_fast_and_leaves_a_startup_marker(tmp_path):
 
         harness = ServerHarness(tmp_path / "basedir", port=port)
         started = time.monotonic()
-        with pytest.raises(OSError):
+        with pytest.raises(CannotStartServerException) as raised:
             harness.start()
         elapsed = time.monotonic() - started
 
         assert elapsed < 10
+        assert str(port) in str(raised.value)
         assert not harness.thread_is_alive()
         assert (tmp_path / "basedir" / ".incomplete_startup").exists()
         # the occupant still owns the port; the failed start did not take it

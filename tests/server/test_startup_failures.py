@@ -121,11 +121,9 @@ def test_duplicate_folder_paths_fail_the_sanity_check(quiet_platform, tmp_path):
 
     error = raised.value
     assert "Configured folders didn't pass sanity check" in str(error)
-    # NOTE: Settings.sanity_check_folders() hands the ``dict_keys`` view to
-    # DuplicateFolderPaths, which expects a mapping, so the cause currently
-    # surfaces as a TypeError instead of the duplicate diagnostic. The wrapper
-    # is what init_platform promises; the detail is reported as a source bug.
     assert error.cause is not None
+    assert "duplicate folder paths" in str(error.cause).lower()
+    assert "uploads" in str(error.cause) and "timelapse" in str(error.cause)
 
 
 def test_plugin_manager_initialization_failure_is_fatal(

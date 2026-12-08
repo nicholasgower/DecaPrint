@@ -2370,7 +2370,12 @@ class Server:
         if self._host == "::" and not self._v6_only:
             # special case - tornado only listens on v4 _and_ v6 if we use None as address
             address = None
-        server.listen(self._port, address=address)
+        try:
+            server.listen(self._port, address=address)
+        except OSError as exc:
+            raise CannotStartServerException(
+                f"Could not bind to {address or 'all interfaces'} port {self._port}: {exc}"
+            ) from exc
 
         return server
 
@@ -2802,6 +2807,10 @@ class Server:
                     "contain only ASCII characters, or take a look at "
                     "https://github.com/OctoPrint/OctoPrint/issues/3963 for "
                     "other options."
+                ) from exc
+            elif isinstance(exc, OSError):
+                raise CannotStartServerException(
+                    f"Could not bind to port {self._port}: {exc}"
                 ) from exc
             else:
                 raise

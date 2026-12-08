@@ -763,7 +763,7 @@ class Settings:
 
         # validate uniqueness of folder paths
         if len(folder_map.values()) != len(set(folder_map.values())):
-            raise DuplicateFolderPaths(folders)
+            raise DuplicateFolderPaths(folder_map)
 
     def clean_temps(self, folders=None):
         if folders is None:
