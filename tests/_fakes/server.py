@@ -2,7 +2,7 @@
 
 ``Server.run`` is the only code path that assembles the Tornado application,
 binds the port and starts the IOLoop. The harness keeps everything a normal
-start needs - a temporary basedir, an isolated settings singleton, an empty
+start needs - a temporary basedir, an isolated settings singleton, an isolated
 plugin manager, an event manager and a connectivity checker that never leaves
 the machine - and runs the server in a thread so the test can talk HTTP to it.
 
@@ -24,6 +24,7 @@ imported before the swap so its routes stay on the original application.
 from __future__ import annotations
 
 import socket
+import sys
 import threading
 import time
 import urllib.error
@@ -31,15 +32,18 @@ import urllib.request
 from pathlib import Path
 
 from flask import Flask
+from flask_login import session_protected, user_loaded_from_cookie, user_logged_out
 
 import octoprint.events
 import octoprint.plugin
+import octoprint.plugins
 import octoprint.server
 import octoprint.settings
 from octoprint.environment import EnvironmentDetector
 from octoprint.events import EventManager, Events
 from octoprint.server import Server
 from octoprint.util.connectivity import ConnectivityChecker
+from octoprint.vendor.flask_principal import identity_loaded
 
 # names ``Server.run`` binds on the ``octoprint.server`` module
 _SERVER_GLOBALS = (
@@ -68,6 +72,13 @@ _SERVER_GLOBALS = (
     "systemCommandManager",
     "userManager",
 )
+
+
+# Flask-Limiter decorates the API views with a weak reference to the instance
+# that existed when they were imported. A second server in the same process
+# would otherwise collect the first instance and every decorated view would
+# raise ReferenceError on call.
+_LIMITER_KEEPALIVE = []
 
 
 def find_free_port():
@@ -101,11 +112,16 @@ class _HarnessServer(Server):
 
 
 class ServerHarness:
-    """Start a server on ``127.0.0.1`` and stop it again."""
+    """Start a server on ``127.0.0.1`` and stop it again.
 
-    def __init__(self, basedir, port=None):
+    ``plugins`` optionally names bundled plugins to load and enable; the rest
+    stay disabled. It defaults to ``None``, which leaves the manager empty.
+    """
+
+    def __init__(self, basedir, port=None, plugins=None):
         self.basedir = Path(basedir)
         self.port = port
+        self.plugins = None if plugins is None else tuple(plugins)
         self.server = None
         self.settings = None
         self.event_manager = None
@@ -131,6 +147,9 @@ class ServerHarness:
             )
             self._thread.start()
             self.wait_for_online(timeout=timeout)
+            if octoprint.server.limiter is not None:
+                _LIMITER_KEEPALIVE.append(octoprint.server.limiter)
+            self._rebind_api_globals()
         except BaseException:
             self.close()
             raise
@@ -169,13 +188,33 @@ class ServerHarness:
         settings.setBoolean(["printerConnection", "autorefresh"], False)
         settings.set(["gcodeAnalysis", "runAt"], "never")
 
-        plugin_manager = octoprint.plugin.plugin_manager(
-            init=True,
-            plugin_folders=[],
-            plugin_bases=[],
-            plugin_entry_points=[],
-            plugin_disabled_list=[],
-        )
+        octoprint.plugin._instance = None
+        if self.plugins is None:
+            plugin_manager = octoprint.plugin.plugin_manager(
+                init=True,
+                plugin_folders=[],
+                plugin_bases=[],
+                plugin_entry_points=[],
+                plugin_disabled_list=[],
+            )
+        else:
+            bundled_folder = Path(octoprint.plugins.__file__).parent
+            bundled = sorted(
+                entry.name
+                for entry in bundled_folder.iterdir()
+                if entry.is_dir() and (entry / "__init__.py").is_file()
+            )
+            disabled = [name for name in bundled if name not in self.plugins]
+            plugin_manager = octoprint.plugin.plugin_manager(
+                init=True,
+                plugin_folders=[
+                    (str(bundled_folder), "octoprint.plugins", True),
+                    str(self.basedir / "plugins"),
+                ],
+                plugin_entry_points=[],
+                plugin_disabled_list=disabled,
+            )
+            plugin_manager.reload_plugins(startup=True, initialize_implementations=False)
 
         event_manager = EventManager()
         octoprint.events._instance = event_manager
@@ -192,6 +231,16 @@ class ServerHarness:
         importlib.import_module("octoprint.server.views")
 
         octoprint.server.app = Flask("octoprint-harness")
+
+        # the app scoped signal receivers in octoprint.server were bound to the
+        # process wide application at import time; bind them to the new one too
+        for signal, receiver in (
+            (identity_loaded, octoprint.server.on_identity_loaded),
+            (session_protected, octoprint.server.on_session_protected),
+            (user_logged_out, octoprint.server.on_user_logged_out),
+            (user_loaded_from_cookie, octoprint.server.on_user_loaded_from_cookie),
+        ):
+            signal.connect_via(octoprint.server.app)(receiver)
 
         self.server = _HarnessServer(
             settings=settings,
@@ -226,6 +275,34 @@ class ServerHarness:
             time.sleep(0.02)
 
         raise TimeoutError(f"server did not answer on port {self.port} in {timeout}s")
+
+    def _rebind_api_globals(self):
+        """Point the already imported API modules at this server's singletons.
+
+        ``octoprint.server.api.*`` modules do ``from octoprint.server import
+        printer`` at import time. The first server in a process binds those
+        names for good; a later server would keep calling the first one's
+        printer, event manager and so on.
+        """
+        rebind = (
+            "analysisQueue",
+            "connectivityChecker",
+            "fileManager",
+            "groupManager",
+            "permissionManager",
+            "pluginManager",
+            "printer",
+            "printerProfileManager",
+            "slicingManager",
+            "systemCommandManager",
+            "userManager",
+        )
+        for name, module in list(sys.modules.items()):
+            if name != "octoprint.server" and not name.startswith("octoprint.server.api"):
+                continue
+            for global_name in rebind:
+                if hasattr(module, global_name):
+                    setattr(module, global_name, getattr(octoprint.server, global_name))
 
     def close(self):
         if self._closed:
