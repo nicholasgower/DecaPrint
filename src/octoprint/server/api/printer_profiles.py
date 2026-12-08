@@ -8,7 +8,11 @@ import copy
 from flask import abort, jsonify, request, url_for
 
 from octoprint.access.permissions import Permissions
-from octoprint.printer.profile import CouldNotOverwriteError, InvalidProfileError
+from octoprint.printer.profile import (
+    CouldNotOverwriteError,
+    InvalidProfileError,
+    SaveError,
+)
 from octoprint.server import printerProfileManager
 from octoprint.server.api import NO_CONTENT, api, valid_boolean_trues
 from octoprint.server.util.flask import no_firstrun_access, with_revalidation_checking
@@ -92,6 +96,9 @@ def printerProfilesAdd():
     except InvalidProfileError:
         abort(400, description="profile is invalid")
     except CouldNotOverwriteError:
+        abort(400, description="Profile already exists and overwriting was not allowed")
+    except SaveError:
+        # saving an existing profile without allow_overwrite raises a plain SaveError
         abort(400, description="Profile already exists and overwriting was not allowed")
     except Exception as e:
         abort(500, description="Could not save profile: %s" % str(e))
