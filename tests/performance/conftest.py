@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import pytest
 import workloads
+from _fakes.app import api_app, api_client  # noqa: F401
 
 
 @pytest.fixture(scope="session")

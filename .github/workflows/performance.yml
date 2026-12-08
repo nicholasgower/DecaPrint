@@ -1,0 +1,136 @@
+name: Performance
+
+on:
+  schedule:
+    - cron: "17 4 * * *"
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - "src/octoprint/**"
+      - "tests/performance/**"
+      - "tools/ci/perf_*.py"
+      - "tools/perf/**"
+      - "pyproject.toml"
+
+concurrency:
+  group: performance-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  actions: read
+  pull-requests: write
+
+env:
+  DEFAULT_PYTHON: "3.12"
+
+jobs:
+  benchmark:
+    name: 📈 Benchmarks
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: 🏗 Set up Python ${{ env.DEFAULT_PYTHON }}
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ env.DEFAULT_PYTHON }}
+      - name: 🧰 Cache pip cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: "~/.cache/pip"
+          key: "performance-${{ runner.os }}-python-${{ env.DEFAULT_PYTHON }}-${{ hashFiles('pyproject.toml') }}"
+      - name: 🏗 Set up test dependencies
+        run: |
+          pip install -e .[develop,performance]
+      - name: 📈 Run benchmarks
+        run: |
+          pytest tests/performance \
+            -o addopts="" \
+            -m "performance" \
+            -p no:cacheprovider \
+            --benchmark-only \
+            --benchmark-warmup=on \
+            --benchmark-warmup-iterations=5 \
+            --benchmark-min-rounds=5 \
+            --benchmark-max-time=1.5 \
+            --benchmark-disable-gc \
+            --benchmark-sort=mean \
+            --benchmark-json="$RUNNER_TEMP/benchmark.json"
+      - name: 🔎 Locate baseline
+        id: baseline
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          run_id=$(gh run list --repo "$REPO" --workflow performance.yml \
+            --branch dev --status success --limit 1 \
+            --json databaseId --jq '.[0].databaseId // empty')
+          if [ -n "$run_id" ]; then
+            echo "run_id=$run_id" >> "$GITHUB_OUTPUT"
+          fi
+      - name: ⬇ Download baseline
+        if: steps.baseline.outputs.run_id != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          BASELINE_RUN: ${{ steps.baseline.outputs.run_id }}
+        run: |
+          mkdir -p baseline
+          gh run download "$BASELINE_RUN" \
+            --repo "$REPO" --name performance-benchmark --dir baseline
+      - name: 📊 Compare with baseline
+        id: compare
+        env:
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          set +e
+          if [ -f baseline/benchmark.json ]; then
+            python tools/ci/perf_compare.py "$RUNNER_TEMP/benchmark.json" baseline/benchmark.json > comparison.md
+          else
+            python tools/ci/perf_compare.py "$RUNNER_TEMP/benchmark.json" > comparison.md
+          fi
+          status=$?
+          set -e
+
+          cat comparison.md >> "$GITHUB_STEP_SUMMARY"
+
+          if [ -n "$PR_NUMBER" ]; then
+            gh pr comment "$PR_NUMBER" --repo "$REPO" --body-file comparison.md --edit-last \
+              || gh pr comment "$PR_NUMBER" --repo "$REPO" --body-file comparison.md \
+              || true
+          fi
+
+          exit $status
+      - name: 🔬 Profile workloads
+        if: github.event_name != 'pull_request'
+        run: |
+          python tools/perf/audit.py --html "$RUNNER_TEMP/profiles" \
+            > "$RUNNER_TEMP/profiles.txt"
+          echo "Profiles are attached as the performance-profiles artifact." \
+            >> "$GITHUB_STEP_SUMMARY"
+      - name: ⬆ Upload benchmark result
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: performance-benchmark-${{ github.run_id }}
+          path: ${{ runner.temp }}/benchmark.json
+          if-no-files-found: warn
+      - name: ⬆ Upload nightly baseline
+        if: github.event_name != 'pull_request' && success()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: performance-benchmark
+          path: ${{ runner.temp }}/benchmark.json
+          retention-days: 90
+          if-no-files-found: warn
+      - name: ⬆ Upload profiles
+        if: github.event_name != 'pull_request' && success()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: performance-profiles
+          path: ${{ runner.temp }}/profiles
+          if-no-files-found: warn

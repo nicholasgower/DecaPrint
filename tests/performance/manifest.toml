@@ -7,6 +7,11 @@
 # `benchmark` uses the form `<file>::<function>`.
 # `smoke = true` means the benchmark is fast enough for the pull request job.
 
+[calibration]
+entry_point = "fixed pure-Python loop used to normalize results across machines"
+benchmark = "test_calibration.py::test_calibration_loop"
+smoke = true
+
 [gcode_analysis]
 entry_point = "octoprint.util.gcodeInterpreter.GcodeInterpreter.load"
 benchmark = "test_perf_gcode_analysis.py::test_analyze_large_file"
@@ -39,23 +44,27 @@ smoke = true
 
 [printer_commands]
 entry_point = "octoprint.printer.standard.Printer.commands"
-excluded = "Phase 2: needs a connector double and a queue drain before the measurement is meaningful."
+benchmark = "test_perf_printer.py::test_commands_dispatch"
+smoke = true
 
 [plugin_hooks]
 entry_point = "octoprint.plugin.call_plugin"
-excluded = "Phase 2: dispatch overhead across a synthetic plugin set."
+benchmark = "test_perf_plugin_hooks.py::test_call_plugin_dispatch"
+smoke = true
 
 [rest_api]
-entry_point = "Flask test client: /api/files, /api/printer, /api/settings"
-excluded = "Phase 2: request latency against a temporary basedir."
+entry_point = "Flask test client: /api/files, /api/printer, /api/settings, small upload"
+benchmark = "test_perf_rest_api.py::test_rest_api"
+smoke = true
 
 [sockjs_fanout]
-entry_point = "octoprint.server.util.sockjs.SockJsConnection.send_message"
-excluded = "Phase 2: fan-out to synthetic clients."
+entry_point = "octoprint.server.util.sockjs.PrinterStateConnection._emit"
+benchmark = "test_perf_sockjs.py::test_sockjs_fanout"
+smoke = true
 
 [startup]
-entry_point = "octoprint.main through server ready"
-excluded = "Phase 2: import and bootstrap timing is environment-sensitive and belongs in the nightly run."
+entry_point = "octoprint bootstrap: imports + init_platform + Server.__init__"
+benchmark = "test_perf_startup.py::test_startup"
 
 [frontend]
 entry_point = "Playwright interaction timings"
