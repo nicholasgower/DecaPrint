@@ -4,8 +4,11 @@ import json
 import os
 import shutil
 import zipfile
+from types import SimpleNamespace
 
+import flask
 import pytest
+import werkzeug.exceptions
 
 from octoprint.plugins.backup import UNKNOWN_PLUGINS_FILE, BackupPlugin
 
@@ -282,3 +285,32 @@ def test_restore_rejects_missing_temporary_folder(plugin, tmp_path, monkeypatch)
     assert result is False
     assert any("does not exist or is not writable" in line for line in errors)
     assert failed == [str(tmp_path / "backup.zip")]
+
+
+def test_restore_upload_rejects_a_name_that_leaves_the_backup_folder(
+    plugin, tmp_path, monkeypatch
+):
+    backups = tmp_path / "backups"
+    backups.mkdir()
+    source = tmp_path / "backup.zip"
+    source.write_bytes(b"")
+
+    monkeypatch.setattr(BackupPlugin, "backups_path", str(backups))
+    monkeypatch.setattr(
+        "octoprint.plugins.backup.Permissions",
+        SimpleNamespace(ADMIN=SimpleNamespace(can=lambda: True)),
+    )
+    monkeypatch.setattr(
+        "octoprint.plugins.backup.credentials_checked_recently", lambda: True
+    )
+    monkeypatch.setattr(
+        BackupPlugin, "_restore_supported", staticmethod(lambda settings: True)
+    )
+
+    app = flask.Flask(__name__)
+    with app.test_request_context(
+        method="POST",
+        data={"file.path": str(source), "file.name": "../backups-evil/backup.zip"},
+    ):
+        with pytest.raises(werkzeug.exceptions.BadRequest):
+            plugin.perform_restore()

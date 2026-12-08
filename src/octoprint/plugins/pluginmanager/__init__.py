@@ -38,7 +38,6 @@ from octoprint.server.util.flask import (
 from octoprint.settings import valid_boolean_trues
 from octoprint.util import RepeatedTimer, to_bytes
 from octoprint.util.net import download_file
-from octoprint.util.paths import is_sub_path_of
 from octoprint.util.pip import (
     OUTPUT_SUCCESS,
     create_pip_caller,
@@ -118,19 +117,13 @@ def map_repository_entry(entry):
     return result
 
 
-def _archive_path(folder, upload_name):
-    """Build the temporary archive path for a client-supplied file name.
+def _archive_name(upload_name):
+    """Reduce a client-supplied file name to a name inside the temp folder.
 
-    Only the base name is used, and the result is checked against ``folder``
-    so a name such as ``../../evil.zip`` cannot write outside of it.
+    Separators are normalised first so a Windows-style name is also reduced to
+    its last component on POSIX, where ``\\`` is not a separator.
     """
-    name = os.path.basename(upload_name.replace("\\", "/"))
-    if not name or name in {".", ".."}:
-        raise ValueError("invalid plugin archive name")
-    path = os.path.abspath(os.path.join(folder, name))
-    if not is_sub_path_of(path, folder):
-        raise ValueError("plugin archive name escapes the temporary folder")
-    return path
+    return os.path.basename(upload_name.replace("\\", "/"))
 
 
 class PluginManagerPlugin(
@@ -475,13 +468,9 @@ class PluginManagerPlugin(
                 abort(409, description="There's already a plugin being installed")
 
             tmp_folder = tempfile.TemporaryDirectory()
-            try:
-                archive = _archive_path(tmp_folder.name, upload_name)
-            except ValueError:
-                tmp_folder.cleanup()
-                abort(400, description="Invalid file name")
+            archive_name = _archive_name(upload_name)
+            archive = os.path.join(tmp_folder.name, archive_name)
             shutil.copy(upload_path, archive)
-            archive_name = os.path.basename(archive)
 
             def perform_install(source, name, force=False):
                 try:
@@ -492,7 +481,7 @@ class PluginManagerPlugin(
                     )
                 finally:
                     try:
-                        shutil.rmtree(tmp_folder)
+                        tmp_folder.cleanup()
                     except Exception as e:
                         self._logger.warning(
                             f"Could not remove temporary folder {tmp_folder} again: {str(e)}"

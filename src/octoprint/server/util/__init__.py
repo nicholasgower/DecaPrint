@@ -220,7 +220,7 @@ def get_user_for_apikey(
                     break
             except Exception:
                 logging.getLogger(__name__).exception(
-                    "Error running api key validator for plugin {}".format(name),
+                    f"Error running api key validator for plugin {name}",
                     extra={"plugin": name},
                 )
 

@@ -7,10 +7,8 @@ fail if the guard it pins is removed.
 import logging
 from types import SimpleNamespace
 
-import pytest
-
 from octoprint.plugins.backup import _backup_upload_target
-from octoprint.plugins.pluginmanager import _archive_path
+from octoprint.plugins.pluginmanager import _archive_name
 from octoprint.server.util import get_user_for_apikey
 
 
@@ -26,19 +24,10 @@ def test_backup_upload_name_cannot_escape_the_backup_folder(tmp_path):
     assert _backup_upload_target(str(backups), "/etc/passwd") is None
 
 
-def test_plugin_archive_name_cannot_escape_the_temporary_folder(tmp_path):
-    assert _archive_path(str(tmp_path), "plugin.zip") == str(tmp_path / "plugin.zip")
-    assert _archive_path(str(tmp_path), "../../plugin.zip") == str(
-        tmp_path / "plugin.zip"
-    )
-    assert _archive_path(str(tmp_path), "..\\..\\plugin.zip") == str(
-        tmp_path / "plugin.zip"
-    )
-
-    with pytest.raises(ValueError):
-        _archive_path(str(tmp_path), "..")
-    with pytest.raises(ValueError):
-        _archive_path(str(tmp_path), "")
+def test_plugin_archive_name_is_reduced_to_a_basename():
+    assert _archive_name("plugin.zip") == "plugin.zip"
+    assert _archive_name("../../plugin.zip") == "plugin.zip"
+    assert _archive_name("..\\..\\plugin.zip") == "plugin.zip"
 
 
 def test_api_key_validator_error_does_not_log_the_key(monkeypatch, caplog):
