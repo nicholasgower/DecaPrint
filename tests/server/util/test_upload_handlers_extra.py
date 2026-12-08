@@ -124,7 +124,7 @@ class UploadFailureTest(AsyncHTTPTestCase):
         body = (
             f"--{BOUNDARY}{CRLF}"
             f'Content-Disposition: form-data; name="file"; '
-            f"filename*=UTF-8''caf%C3%A9.gcode{CRLF}"
+            f"filename*=UTF-8''na%C3%AFve.gcode{CRLF}"
             f"Content-Type: text/plain{CRLF}{CRLF}"
             f"G28{CRLF}"
             f"--{BOUNDARY}--{CRLF}"
@@ -134,7 +134,7 @@ class UploadFailureTest(AsyncHTTPTestCase):
 
         assert response.code == 200
         record = self.fallback.requests[-1]
-        assert body_field(record["body"], "file.name") == "café.gcode"
+        assert body_field(record["body"], "file.name") == "naïve.gcode"
         assert record["temp_content"] == b"G28"
         assert record["temp_path_exists"] is True
         assert not os.path.exists(record["temp_path"])
@@ -267,7 +267,7 @@ class StorageFileDownloadHandlerTest(AsyncHTTPTestCase):
         self.storage = LocalFileStorage(self.tmpdir, create=True)
         with open(os.path.join(self.tmpdir, "cube.gcode"), "wb") as handle:
             handle.write(b"G28\n")
-        with open(os.path.join(self.tmpdir, "café.gcode"), "wb") as handle:
+        with open(os.path.join(self.tmpdir, "naïve.gcode"), "wb") as handle:
             handle.write(b"M104 S200\n")
         # a hidden file that sanitization must not make reachable
         with open(os.path.join(self.tmpdir, ".secret.gcode"), "wb") as handle:
@@ -310,13 +310,13 @@ class StorageFileDownloadHandlerTest(AsyncHTTPTestCase):
         assert 'filename="cube.gcode"' in disposition
 
     def test_unicode_download_name_is_url_encoded(self):
-        response = self.fetch("/downloads/files/local/caf%C3%A9.gcode")
+        response = self.fetch("/downloads/files/local/na%C3%AFve.gcode")
 
         assert response.code == 200
         assert response.body == b"M104 S200\n"
         disposition = response.headers["Content-Disposition"]
-        assert 'filename="caf%C3%A9.gcode"' in disposition
-        assert "filename*=UTF-8''caf%C3%A9.gcode" in disposition
+        assert 'filename="na%C3%AFve.gcode"' in disposition
+        assert "filename*=UTF-8''na%C3%AFve.gcode" in disposition
 
     def test_hidden_file_is_refused(self):
         response = self.fetch("/downloads/files/local/.secret.gcode")

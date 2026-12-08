@@ -102,13 +102,13 @@ def test_upload_sanitizes_the_name(api_client):
 
 
 def test_upload_keeps_a_unicode_name(api_client):
-    response = api_client.upload("café.gcode", GCODE)
+    response = api_client.upload("naïve.gcode", GCODE)
 
     assert response.status_code == 201
     payload = response.get_json()
-    assert payload["files"]["local"]["name"] == "café.gcode"
-    assert (_uploads(api_client) / "café.gcode").read_bytes() == GCODE
-    assert "caf%C3%A9.gcode" in payload["files"]["local"]["refs"]["download"]
+    assert payload["files"]["local"]["name"] == "naïve.gcode"
+    assert (_uploads(api_client) / "naïve.gcode").read_bytes() == GCODE
+    assert "na%C3%AFve.gcode" in payload["files"]["local"]["refs"]["download"]
 
 
 def test_upload_name_with_path_separator_targets_a_subfolder(api_client):

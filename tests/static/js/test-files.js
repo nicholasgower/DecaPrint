@@ -354,9 +354,9 @@ QUnit.test("folderDestinations lists only folders", function (assert) {
 QUnit.test("filesAndFolders orders by list style", function (assert) {
     const vm = this.vm;
     const aFolder = folder("A folder");
-    const aFile = file("0.gcode");
+    const fileA = file("0.gcode");
 
-    vm.listHelper.updateItems([aFolder, aFile]);
+    vm.listHelper.updateItems([aFolder, fileA]);
 
     vm.listStyle("folders_files");
     assert.deepEqual(
@@ -380,11 +380,11 @@ QUnit.test("filesAndFolders orders by list style", function (assert) {
 
 QUnit.test("highlightFile selects the matching entry", function (assert) {
     const vm = this.vm;
-    const aFile = file("a.gcode");
+    const fileA = file("a.gcode");
     const bFile = file("b.gcode");
     const aFolder = folder("folder");
 
-    vm.listHelper.updateItems([aFile, aFolder]);
+    vm.listHelper.updateItems([fileA, aFolder]);
     vm.highlightFile({origin: "local", path: "b.gcode"});
     assert.strictEqual(
         vm.listHelper.selectedItem(),
@@ -392,7 +392,7 @@ QUnit.test("highlightFile selects the matching entry", function (assert) {
         "unknown files select nothing"
     );
 
-    vm.listHelper.updateItems([aFile, bFile]);
+    vm.listHelper.updateItems([fileA, bFile]);
     vm.highlightFile({origin: "local", path: "b.gcode"});
     assert.strictEqual(vm.listHelper.selectedItem(), bFile);
 
