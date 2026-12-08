@@ -1894,13 +1894,6 @@ def test_buggy_marlin_file_deleted_line_acknowledges(machine_factory):
     )
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason=(
-        "M33 prepends '/' to the requested file name, so the long name response is "
-        "dropped when the firmware's M20 listing uses relative names (no leading '/')"
-    ),
-)
 def test_m33_longname_is_attached_to_a_relative_listing(machine_factory):
     machine = machine_factory(
         globals_=SD_GLOBALS,
@@ -1915,7 +1908,7 @@ def test_m33_longname_is_attached_to_a_relative_listing(machine_factory):
     machine.responder.hold("M33")
     machine.comm.sendCommand("M33 TEST.GCO")
     assert machine.callback._wait(
-        lambda: machine.comm._sdFileLongName == "/TEST.GCO",
+        lambda: machine.comm._sdFileLongName == "TEST.GCO",
         machine.responder.write_event,
         2,
     )
