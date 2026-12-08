@@ -1492,3 +1492,200 @@ def test_repetier_target_temperature_lines(machine_factory):
     assert machine.comm.last_temperature.bed[1] == 65.0
 
 
+# ---------------------------------------------------------------------------
+# 12. firmware variants, action commands and reset
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "name,attribute,value",
+    [
+        ("Repetier", "_send_checksum", "always"),
+        ("RepRapFirmware", "_sdRelativePath", True),
+        ("Malyan", "_send_checksum", "always"),
+        ("Klipper", "_unknown_commands_need_ack", True),
+        ("Ultimaker2", "_disable_sd_printing_detection", True),
+        ("Prusa-Firmware", "_sdLowerCase", True),
+    ],
+)
+def test_firmware_variants_enable_their_features(machine_factory, name, attribute, value):
+    firmware = (
+        f"FIRMWARE_NAME:{name} 1.0 SOURCE_CODE_URL:https://example.invalid "
+        "PROTOCOL_VERSION:1.0 MACHINE_TYPE:Test EXTRUDER_COUNT:1 "
+        "UUID:00000000-0000-0000-0000-000000000000"
+    )
+    machine = machine_factory(firmware=firmware)
+    connect(machine)
+
+    assert getattr(machine.comm, attribute) == value
+    assert machine.callback.firmware_info[0][0].startswith(name)
+
+
+def test_invalid_extruder_reverts_to_the_previous_tool(machine_factory):
+    machine = machine_factory(profile=default_profile(extruders=2))
+    connect(machine)
+
+    machine.comm.sendCommand("T1")
+    assert machine.callback._wait(
+        lambda: machine.comm.getCurrentTool() == 1,
+        machine.callback.state_event,
+        2,
+    )
+    machine.serial.feed_lines("Invalid extruder 1")
+
+    assert machine.wait_for_write(lambda line: _strip_protocol(line) == "T0"), (
+        "the connector should revert to the previous tool"
+    )
+    assert comm.Events.INVALID_TOOL_REPORTED in machine.events.names()
+    assert machine.callback._wait(
+        lambda: machine.comm.getCurrentTool() == 0,
+        machine.callback.state_event,
+        2,
+    )
+
+
+def test_invalid_extruder_ignored_without_sanity_check(machine_factory):
+    machine = machine_factory(
+        profile=default_profile(extruders=2), config={"sanityCheckTools": False}
+    )
+    connect(machine)
+
+    machine.comm.sendCommand("T1")
+    assert machine.callback._wait(
+        lambda: machine.comm.getCurrentTool() == 1,
+        machine.callback.state_event,
+        2,
+    )
+    machine.serial.feed_lines("Invalid extruder 1")
+
+    assert machine.callback._wait(
+        lambda: any(
+            "disabled tool sanity checking" in message
+            for message in machine.comm._terminal_log
+        ),
+        machine.callback.message_event,
+        2,
+    )
+    assert comm.Events.INVALID_TOOL_REPORTED not in machine.events.names()
+    assert machine.comm.getState() == STATE.STATE_OPERATIONAL
+
+
+def test_action_commands_drive_the_job_state(machine_factory, tmp_path):
+    machine = machine_factory()
+    connect(machine)
+    machine.responder.hold("G1")
+    _start_long_print(machine, tmp_path)
+
+    machine.serial.feed_lines("// action:paused")
+    assert machine.callback.print_job_paused.wait(5)
+    assert _feed_ok_until(machine, lambda: machine.comm.getState() == STATE.STATE_PAUSED)
+
+    machine.serial.feed_lines("// action:resumed")
+    assert machine.callback.print_job_resumed.wait(5)
+    assert _feed_ok_until(
+        machine, lambda: machine.comm.getState() == STATE.STATE_PRINTING
+    )
+
+    machine.serial.feed_lines("// action:cancel")
+    assert machine.callback.print_job_cancelled.wait(5)
+    assert _feed_ok_until(
+        machine, lambda: machine.comm.getState() == STATE.STATE_OPERATIONAL
+    )
+
+
+def test_action_shutdown_is_ignored_when_disabled(machine_factory):
+    machine = machine_factory()
+    connect(machine)
+    machine.comm._enable_shutdown_action_command = False
+
+    machine.serial.feed_lines("// action:shutdown")
+
+    assert machine.callback._wait(
+        lambda: any(
+            "processing of this command is disabled" in message
+            for message in machine.comm._terminal_log
+        ),
+        machine.callback.message_event,
+        2,
+    )
+    assert machine.comm.getState() == STATE.STATE_OPERATIONAL
+
+
+def test_action_plugin_hook_errors_do_not_break_the_loop(machine_factory):
+    machine = machine_factory()
+    connect(machine)
+
+    def broken_hook(comm, line, action, *args, **kwargs):
+        raise RuntimeError("hook exploded")
+
+    machine.comm._printer_action_hooks["broken"] = broken_hook
+    machine.serial.feed_lines("// action:hello there")
+
+    # the loop survives the hook, later commands still go out
+    machine.comm.sendCommand("G1 X1")
+    assert machine.wait_for_write(lambda line: _strip_protocol(line) == "G1 X1")
+    assert machine.comm.getState() == STATE.STATE_OPERATIONAL
+
+
+def test_external_reset_while_printing_cancels_the_job(machine_factory, tmp_path):
+    machine = machine_factory()
+    connect(machine)
+    machine.responder.hold("G1")
+    _start_long_print(machine, tmp_path)
+
+    machine.serial.feed_lines("start")
+
+    assert machine.callback._wait(
+        lambda: comm.Events.PRINTER_RESET in machine.events.names(),
+        machine.callback.state_event,
+        5,
+    )
+    assert machine.callback.print_job_cancelled.wait(5)
+    assert machine.wait_for_current_state(STATE.STATE_OPERATIONAL)
+    assert machine.events.payloads(comm.Events.PRINTER_RESET)[-1]["idle"] is False
+
+
+def test_feedback_control_output_is_fired(machine_factory):
+    controls = [
+        {
+            "key": "greeting",
+            "regex": r"Hello (\w+)",
+            "template": "hello {0}",
+            "template_key": "greeting",
+        }
+    ]
+    machine = machine_factory(globals_={"controls": controls})
+    connect(machine)
+
+    machine.serial.feed_lines("Hello world")
+
+    assert machine.callback._wait(
+        lambda: comm.Events.REGISTERED_MESSAGE_RECEIVED in machine.events.names(),
+        machine.callback.message_event,
+        2,
+    )
+    payload = machine.events.payloads(comm.Events.REGISTERED_MESSAGE_RECEIVED)[0]
+    assert payload["key"] == "greeting"
+    assert payload["outputs"] == {"greeting": "hello world"}
+
+
+def test_pause_trigger_pauses_a_running_print(machine_factory, tmp_path):
+    triggers = [{"type": "toggle", "regex": r"PAUSE!?"}]
+    machine = machine_factory(globals_={"printerParameters": {"pauseTriggers": triggers}})
+    connect(machine)
+    machine.responder.hold("G1")
+    _start_long_print(machine, tmp_path)
+
+    machine.serial.feed_lines("PAUSE!")
+
+    assert machine.callback.wait_for_state(STATE.STATE_PAUSING)
+    assert _feed_ok_until(
+        machine,
+        lambda: any(_strip_protocol(line) == "M114" for line in machine.written),
+    )
+    machine.serial.feed_lines(DEFAULT_POSITION)
+    machine.serial.feed("ok")
+    assert machine.callback.print_job_paused.wait(5)
+    assert machine.wait_for_current_state(STATE.STATE_PAUSED)
+
+
