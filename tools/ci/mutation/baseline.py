@@ -83,6 +83,27 @@ def run_mutant(cosmic_ray: str, mutant, test_command: str, timeout: float):
     return payload.get("test_outcome", "error"), payload.get("diff", "")
 
 
+def git(*args: str) -> subprocess.CompletedProcess:
+    return subprocess.run(["git", *args], capture_output=True, text=True, check=False)
+
+
+def ensure_clean(module_paths: list[str]) -> None:
+    result = git("status", "--porcelain", "--", *module_paths)
+    if result.returncode != 0:
+        raise RuntimeError(result.stderr.strip() or "git status failed")
+    if result.stdout.strip():
+        raise RuntimeError(
+            "mutation targets have uncommitted changes; commit or restore them first:\n"
+            + result.stdout.strip()
+        )
+
+
+def restore(module_path: str) -> None:
+    # A killed worker can leave a mutation on disk, which would make every
+    # subsequent mutant fail or hang. Reset the target after every run.
+    git("checkout", "--", Path(module_path).as_posix())
+
+
 def wilson_interval(killed: int, total: int, z: float = 1.96) -> tuple[float, float]:
     if total == 0:
         return 0.0, 0.0
@@ -100,7 +121,12 @@ def main() -> int:
     parser.add_argument("session", type=Path)
     parser.add_argument("--sample", type=int, default=50)
     parser.add_argument("--seed", type=int, default=2026)
-    parser.add_argument("--timeout", type=float, default=120.0)
+    parser.add_argument(
+        "--timeout",
+        type=float,
+        default=60.0,
+        help="per-mutant wall-clock limit; cosmic-ray mutate-and-test does not enforce the config timeout",
+    )
     parser.add_argument("--output", type=Path)
     parser.add_argument("--label", default="")
     parser.add_argument(
@@ -124,13 +150,19 @@ def main() -> int:
         print("no mutants in the session; run `cosmic-ray init` first", file=sys.stderr)
         return 2
 
+    module_paths = sorted({Path(m[0]).as_posix() for m in mutants})
+    ensure_clean(module_paths)
+
     sample_size = min(args.sample, len(mutants))
     sampled = random.Random(args.seed).sample(mutants, sample_size)
 
     outcomes = Counter()
     failures = []
     for index, mutant in enumerate(sampled, start=1):
-        outcome, diff = run_mutant(cosmic_ray, mutant, test_command, args.timeout)
+        try:
+            outcome, diff = run_mutant(cosmic_ray, mutant, test_command, args.timeout)
+        finally:
+            restore(mutant[0])
         outcomes[outcome] += 1
         if outcome not in ("killed", "survived"):
             failures.append({"mutant": mutant, "outcome": outcome, "diff": diff[:500]})
