@@ -1284,3 +1284,117 @@ def test_cancel_without_position_logging_is_immediate(machine_factory, tmp_path)
     assert machine.callback.errors == []
 
 
+# ---------------------------------------------------------------------------
+# 10. SD printing
+# ---------------------------------------------------------------------------
+
+
+def _sd_machine(machine_factory, **kwargs):
+    machine = machine_factory(
+        globals_=SD_GLOBALS,
+        config={"waitToLoadSdFileList": False},
+        sd_files=["TEST.GCO 1024"],
+        **kwargs,
+    )
+    connect(machine)
+    machine.comm.selectFile("TEST.GCO", True)
+    assert machine.callback.file_selected_event.wait(2)
+    return machine
+
+
+def test_sd_print_start_progress_and_finish(machine_factory):
+    machine = _sd_machine(machine_factory)
+    assert machine.comm.isSdFileSelected()
+
+    machine.comm.startPrint()
+
+    assert machine.callback.wait_for_state(STATE.STATE_PRINTING)
+    assert machine.wait_for_written("M24")
+
+    machine.serial.feed_lines("SD printing byte 512/1024")
+    assert machine.callback._wait(
+        lambda: machine.comm.getPrintFilepos() == 512,
+        machine.callback.progress_event,
+        2,
+    )
+    assert machine.callback.progress >= 1
+
+    machine.serial.feed_lines("Done printing file")
+
+    assert machine.callback.print_job_done.wait(5)
+    assert machine.wait_for_write(lambda line: _strip_protocol(line) == "M400")
+    assert machine.wait_for_current_state(STATE.STATE_OPERATIONAL)
+    # a finished SD print resets the position, progress is reported as 0 again
+    assert machine.comm.getPrintFilepos() == 0
+    assert machine.callback.progress >= 1
+
+
+def test_sd_print_pause_and_resume(machine_factory):
+    machine = _sd_machine(machine_factory)
+    machine.comm.startPrint()
+    assert machine.callback.wait_for_state(STATE.STATE_PRINTING)
+
+    machine.comm.setPause(True)
+
+    assert machine.callback.wait_for_state(STATE.STATE_PAUSING)
+    assert _feed_ok_until(
+        machine,
+        lambda: any(_strip_protocol(line) == "M114" for line in machine.written),
+    )
+    machine.serial.feed_lines(DEFAULT_POSITION)
+    machine.serial.feed("ok")
+    assert machine.callback.print_job_paused.wait(5)
+    assert machine.wait_for_current_state(STATE.STATE_PAUSED)
+    assert machine.wait_for_written("M25")
+
+    machine.comm.setPause(False)
+
+    assert machine.callback.print_job_resumed.wait(5)
+    assert machine.wait_for_current_state(STATE.STATE_PRINTING)
+    assert machine.wait_for_written("M24")
+    assert any(_strip_protocol(line) == "M27" for line in machine.written)
+
+
+def test_sd_print_cancel_resets_the_file_position(machine_factory):
+    machine = _sd_machine(machine_factory)
+    machine.comm.startPrint()
+    assert machine.callback.wait_for_state(STATE.STATE_PRINTING)
+
+    machine.comm.cancelPrint()
+
+    assert _feed_ok_until(
+        machine,
+        lambda: machine.comm.getState() == STATE.STATE_OPERATIONAL,
+    )
+    assert machine.callback.print_job_cancelled.wait(5)
+    for expected in ("M27", "M26 S0"):
+        assert any(_strip_protocol(line) == expected for line in machine.written), (
+            expected
+        )
+    assert machine.callback.errors == []
+
+
+def test_not_sd_printing_burst_cancels_an_external_print(machine_factory):
+    machine = _sd_machine(machine_factory)
+    machine.comm.startPrint()
+    assert machine.callback.wait_for_state(STATE.STATE_PRINTING)
+
+    for _ in range(5):
+        machine.serial.feed_lines("Not SD printing")
+
+    assert machine.callback.print_job_cancelled.wait(5)
+    assert machine.wait_for_current_state(STATE.STATE_OPERATIONAL)
+
+
+def test_disconnect_during_sd_print_clears_the_list(machine_factory):
+    machine = _sd_machine(machine_factory)
+    machine.comm.startPrint()
+    assert machine.callback.wait_for_state(STATE.STATE_PRINTING)
+
+    machine.comm.close(wait=False)
+
+    assert machine.callback.wait_for_state(STATE.STATE_CLOSED)
+    assert machine.callback.sd_files[-1] == []
+    assert machine.comm.getState() == STATE.STATE_CLOSED
+
+
