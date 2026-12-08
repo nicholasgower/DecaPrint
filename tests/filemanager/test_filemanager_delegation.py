@@ -148,11 +148,6 @@ def test_delegating_helpers(manager):
     assert manager.get_usage("local").total > 0
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="FileManager.current_capabilities reads a storage attribute that neither "
-    "LocalFileStorage nor PrinterFileStorage defines; they only expose capabilities",
-)
 def test_current_capabilities_is_not_implemented_by_the_storages(manager):
     assert manager.current_capabilities("local").read_file
 

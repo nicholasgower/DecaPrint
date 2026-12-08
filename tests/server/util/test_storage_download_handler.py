@@ -136,11 +136,6 @@ class DownloadHandlerTest(AsyncHTTPTestCase):
         assert response.body == GCODE
         assert "Content-Range" not in response.headers
 
-    @pytest.mark.xfail(
-        strict=True,
-        reason="StorageFileDownloadHandler.get has a HEAD branch but no head() method, "
-        "so Tornado answers 405 to HEAD",
-    )
     def test_head_has_headers_but_no_body(self):
         response = self._get(method="HEAD")
 

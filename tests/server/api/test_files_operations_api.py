@@ -143,11 +143,6 @@ def test_copy_folder_into_itself_nests_a_copy(api_client):
     assert (_uploads(api_client) / "prints" / "prints").is_dir()
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="a missing destination folder answers 500 instead of the documented 400: "
-    "copy/move map StorageError.INVALID_DESTINATION to 'unknown error'",
-)
 def test_copy_folder_to_a_missing_parent_is_refused(api_client):
     _create_folder(api_client, "prints")
 
@@ -387,12 +382,6 @@ def test_list_with_an_invalid_api_version_falls_back_to_legacy(api_client):
     assert "files" in response.get_json()
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="api_version_matches() parses the header without catching InvalidVersion; an "
-    "unparsable X-OctoPrint-Api-Version answers 500 after the upload has already "
-    "been stored, instead of refusing the request with 400",
-)
 def test_upload_with_an_invalid_api_version(api_client):
     response = api_client.upload(
         "cube.gcode", GCODE, headers={"X-OctoPrint-Api-Version": "not-a-version"}
