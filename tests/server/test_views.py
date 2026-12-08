@@ -250,3 +250,210 @@ def test_authenticated_reverse_proxy_test_requires_admin(
         assert response.location.startswith("/login"), response.location
 
     assert admin_client.get("/reverse_proxy_test/?authenticated=true").status == 200
+
+
+# -- sessions and redirects -------------------------------------------------
+
+
+def test_login_sets_a_session_and_grants_the_index(client):
+    assert client.get("/").status == 302
+
+    response = client.login()
+
+    assert response.status == 200
+    assert any(cookie.name.startswith("session") for cookie in client.cookies)
+    assert client.get("/").status == 200
+
+
+def test_login_redirects_to_the_index_when_already_authenticated(admin_client):
+    response = admin_client.get("/login")
+
+    assert response.status == 302
+    assert response.location == "/"
+
+
+def test_login_honours_a_local_redirect_target(admin_client):
+    response = admin_client.get("/login?redirect=/recovery/")
+
+    assert response.status == 302
+    assert response.location == "/recovery/"
+
+
+@pytest.mark.parametrize(
+    "target", ["https://evil.example.com/", "//evil.example.com/", "/not-allowed"]
+)
+def test_login_refuses_a_non_local_redirect(client, target):
+    response = client.get(f"/login?redirect={target}")
+
+    assert response.status == 200
+    assert 'var REDIRECT_URL = "/";' in response.text
+    assert "evil.example.com" not in response.text
+
+
+def test_logout_clears_the_session(admin_client):
+    assert admin_client.get("/").status == 200
+
+    assert admin_client.logout().status == 200
+
+    assert admin_client.get("/").status == 302
+    assert admin_client.get("/login").status == 200
+
+
+def test_wrong_password_returns_the_login_form_with_an_error(client):
+    response = client.login(password="definitely-not-the-password")
+
+    # the form itself is submitted by the front end through the JSON API, so
+    # the server side of "wrong password" is the 403 plus the error markup the
+    # login page ships for the client to reveal
+    assert response.status == 403
+    form = client.get("/login")
+    assert form.status == 200
+    assert 'data-test-id="login-error"' in form.text
+    assert "Incorrect username or password" in form.text
+    assert client.get("/").status == 302
+
+
+def test_login_page_lang_follows_the_locale(client):
+    assert '<html lang="en">' in client.get("/login").text
+    assert '<html lang="de">' in client.get("/login?l10n=de").text
+
+
+def test_login_view_accepts_get_only(client):
+    response = client.post_form("/login", {"user": "admin", "pass": "test"})
+
+    assert response.status == 405
+
+
+# -- rendering and errors ---------------------------------------------------
+
+
+def test_index_renders_the_tab_bar_and_template_markers(admin_client):
+    response = admin_client.get("/")
+
+    assert response.status == 200
+    for marker in (
+        'id="tabs"',
+        'id="tabs_content"',
+        'id="temp"',
+        'id="control"',
+        'id="term"',
+        'id="connection"',
+        "navbar_login",
+    ):
+        assert marker in response.text, f"index is missing {marker}"
+
+
+def test_index_reflects_the_first_run_wizard(admin_client):
+    from octoprint.server import views
+    from octoprint.settings import settings
+
+    views._templates.clear()
+    settings().set(["server", "firstRun"], True)
+    try:
+        response = admin_client.get("/")
+    finally:
+        settings().set(["server", "firstRun"], False)
+        views._templates.clear()
+
+    assert response.status == 200
+    assert "wizard_firstrun_start" in response.text
+    assert "wizard_firstrun_end" in response.text
+
+
+def test_known_plugin_asset_redirects_and_a_missing_one_is_404(admin_client):
+    response = admin_client.get(STUB_PLUGIN_STYLESHEET)
+
+    assert response.status == 302
+    assert response.location == "/plugin/views_stub/static/style.css"
+    asset = admin_client.follow(response)
+    assert asset.status == 200
+    assert "color: red" in asset.text
+
+    missing = admin_client.get("/plugin_assets/views_stub/missing.css")
+    assert missing.status == 302
+    assert admin_client.follow(missing).status == 404
+
+
+@pytest.mark.xfail(
+    strict=True,
+    reason=(
+        "views.plugin_assets calls url_for('plugin.<name>.static') without catching "
+        "BuildError, so an unknown plugin name returns 500 instead of 404"
+    ),
+)
+def test_missing_plugin_asset_is_404(admin_client):
+    response = admin_client.get("/plugin_assets/ghost/style.css")
+
+    assert response.status == 404
+
+
+def test_hidden_files_are_refused(admin_client, client):
+    assert admin_client.get("/downloads/timelapse/.hidden.mp4").status == 404
+    assert client.get("/downloads/timelapse/.hidden.mp4").status == 403
+
+
+def test_unknown_path_is_404(admin_client):
+    assert admin_client.get("/no-such-page").status == 404
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "/?l10n=%FF%FE",
+        "/?l10n=%%%",
+        "/?l10n=de-DE&redirect=%00",
+        "/login?permissions=%00,%FF",
+        "/login?redirect=//evil.example.com/",
+        "/i18n/%FF/messages.js",
+        "/i18n/de/%00.js",
+    ],
+)
+def test_malformed_input_does_not_produce_a_server_error(client, path):
+    response = client.get(path)
+
+    assert response.status < 500, (path, response.status)
+    assert "Traceback (most recent call last)" not in response.text
+
+
+# -- caching ----------------------------------------------------------------
+
+
+def test_cached_gif_is_a_gif(admin_client):
+    response = admin_client.get("/cached.gif")
+
+    assert response.status == 200
+    assert response.content_type == "image/gif"
+    assert response.body.startswith(b"GIF89a")
+
+
+def test_i18n_javascript_is_conditional(admin_client):
+    response = admin_client.get("/i18n/de/messages.js")
+
+    assert response.status == 200
+    assert response.etag
+    assert response.last_modified
+
+    conditional = admin_client.get(
+        "/i18n/de/messages.js",
+        headers={
+            "If-None-Match": response.etag,
+            "If-Modified-Since": response.last_modified,
+        },
+    )
+    assert conditional.status == 304
+
+
+def test_index_is_conditional(admin_client):
+    response = admin_client.get("/")
+
+    assert response.etag
+    assert response.last_modified
+
+    conditional = admin_client.get(
+        "/",
+        headers={
+            "If-None-Match": response.etag,
+            "If-Modified-Since": response.last_modified,
+        },
+    )
+    assert conditional.status == 304
