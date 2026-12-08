@@ -119,8 +119,15 @@ arc branches. A secondary, lower-risk change is to skip `MinMax3D.record` when a
 coordinate did not change, but that needs care with the travel/print distinction.
 
 Expected impact: 15-25% of analysis time for the single-pass parse. G-code
-analysis is the largest absolute cost in the suite, so this is the highest-value
-code change after the settings cache.
+analysis is the largest absolute cost in the suite, so this looked like the
+highest-value code change after the settings cache.
+
+A parse-once implementation was measured while working through the finding. A
+single regex pass and a whitespace-split pass ran 63% and 7% slower than the
+targeted lookups on the 100k-line workload: `str.find` for the five parameters
+that are present is cheaper than tokenizing the whole line. The finding is
+therefore not pursued as written; beating the current code needs a different
+parser, such as a compiled helper.
 
 ### 4. Serial temperature parsing re-enters the regex engine per line
 
@@ -158,7 +165,8 @@ benchmark suite and the profiler:
 
 1. Cache negative prefix lookups in `HierarchicalChainMap` (finding 1).
 2. Cache canonical storage paths (finding 2).
-3. Parse G-code parameters once per line (finding 3).
+3. Parse G-code parameters once per line (finding 3) — **measured negative, not
+   pursued**; both parse-once variants were slower than the targeted lookups.
 4. Precompile the serial temperature pattern (finding 4, opportunistic).
 
 The first three are worth doing; the fourth is a small cleanup. The benchmark
