@@ -181,13 +181,6 @@ def test_thread_safe_session_wraps_send_pack():
     assert handler.calls == [(("payload",), {})]
 
 
-@pytest.mark.xfail(
-    reason="ThreadSafeSession assigns handler.__orig_send_pack (name-mangled inside "
-    "the class) but looks it up and deletes it via the plain string "
-    "'__orig_send_pack', so set_handler wraps repeatedly and remove_handler never "
-    "restores the original send_pack",
-    strict=True,
-)
 def test_thread_safe_session_restores_send_pack():
     session = object.__new__(ThreadSafeSession)
     handler = _SendPackHandler()
@@ -768,12 +761,6 @@ def test_send_initial_data():
     assert isinstance(payload["serverTime"], float)
 
 
-@pytest.mark.xfail(
-    reason="on_printer_send_initial_data only overwrites logs/messages when the user "
-    "has MONITOR_TERMINAL; without it the raw terminal logs and firmware messages "
-    "from the printer's initial state are emitted to the client unfiltered",
-    strict=True,
-)
 def test_send_initial_data_hides_logs_without_terminal_permission():
     connection = make_connection(user=_user(Permissions.STATUS))
 
