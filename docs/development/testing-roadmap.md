@@ -547,7 +547,7 @@ without blocking any change.
 
 | Target                | Date       | Sample  | Killed | Survived | Timeout | Score             |
 | --------------------- | ---------- | ------- | ------ | -------- | ------- | ----------------- |
-| `gcodeInterpreter.py` | 2026-12-07 | 50/1724 | 29     | 21       | 0       | 58.0% (44.2-70.6) |
+| `gcodeInterpreter.py` | 2026-12-07 | 50/1724 | 30     | 20       | 0       | 60.0% (46.2-72.4) |
 | `serial_comm.py`      | first CI run | 50/5492 | -    | -        | -       | -                 |
 
 ## What we deliberately do not test
