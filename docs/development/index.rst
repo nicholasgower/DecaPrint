@@ -15,6 +15,7 @@ Developing OctoPrint
    testing-roadmap-2.md
    virtual_printer.rst
    request-profiling.rst
+   security-roadmap.md
 
 If you are interested in contributing code to OctoPrint, first of all: Thank you! Please make sure to read the
 `Contribution Guidelines <https://github.com/OctoPrint/OctoPrint/blob/dev/CONTRIBUTING.md>`_!
