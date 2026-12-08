@@ -308,8 +308,9 @@ def test_files_test_endpoint_sanitizes(api_client):
 
 
 @pytest.mark.xfail(
+    strict=True,
     reason="GET of a traversing path raises ValueError in the storage layer and "
-    "returns 500 instead of 404 (source bug, see report)"
+    "returns 500 instead of 404 (source bug, see report)",
 )
 def test_get_path_traversal_is_rejected(api_client):
     response = api_client.get("/api/files/local/..%2f..%2fsecret.txt")
@@ -319,8 +320,9 @@ def test_get_path_traversal_is_rejected(api_client):
 
 
 @pytest.mark.xfail(
+    strict=True,
     reason="/api/files/test passes a path-like filename to sanitize_name, which "
-    "raises ValueError and returns 500 instead of 400 (source bug, see report)"
+    "raises ValueError and returns 500 instead of 400 (source bug, see report)",
 )
 def test_files_test_rejects_filename_with_separator(api_client):
     response = api_client.post_json(

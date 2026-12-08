@@ -325,9 +325,10 @@ def test_admin_is_never_refused(api_client):
 
 
 @pytest.mark.xfail(
+    strict=True,
     reason="POST /api/job checks printer.is_operational() before the PRINT "
     "permission, so an anonymous request against an offline printer answers 409 "
-    "and reveals printer state instead of 403 (source ordering issue, see report)"
+    "and reveals printer state instead of 403 (source ordering issue, see report)",
 )
 def test_anonymous_job_command_is_refused_before_the_state_check(api_client):
     response = api_client.post_json("/api/job", {"command": "start"}, user=None)
