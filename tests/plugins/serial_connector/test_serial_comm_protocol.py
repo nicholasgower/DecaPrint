@@ -1161,6 +1161,13 @@ def test_resend_storm_reports_unreliable_communication(machine_factory):
         machine.comm.sendCommand(f"G1 X{number}")
         assert machine.wait_for_write(lambda line, number=number: f"G1 X{number}" in line)
         machine.serial.feed_lines(f"Resend: {number}")
+        # wait until the resend was processed before requesting the next one,
+        # otherwise consecutive requests coalesce into one
+        assert machine.callback._wait(
+            lambda number=number: machine.comm.received_resends >= number,
+            machine.responder.write_event,
+            2,
+        )
         machine.serial.feed("ok")
 
     assert machine.callback._wait(
@@ -1168,7 +1175,7 @@ def test_resend_storm_reports_unreliable_communication(machine_factory):
         machine.callback.state_event,
         5,
     )
-    assert machine.comm.received_resends >= 3
+    assert machine.comm.received_resends == 4
     assert machine.comm.resend_ratio >= 0.01
     # a resend storm is a warning, not a disconnect
     assert machine.comm.getState() == STATE.STATE_OPERATIONAL
