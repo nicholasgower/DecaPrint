@@ -498,7 +498,7 @@ class VirtualPrinter:
                 checksum = int(data[data.rfind(b"*") + 1 :])
                 data = data[: data.rfind(b"*")]
                 if not checksum == self._calculate_checksum(data):
-                    self._triggerResend(expected=self.current_line + 1)
+                    self._triggerResend(expected=self.current_line + 1, checksum=True)
                     continue
 
                 self.current_line += 1
