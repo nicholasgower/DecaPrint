@@ -500,7 +500,8 @@ def _reauth_requirements():
                 f"Could not determine reauth information for plugin {plugin._plugin_name}",
                 extra={"plugin": plugin_id},
             )
-            abort(500)
+            # One broken plugin must not take down the settings API for all others.
+            continue
 
     octoprint.util.dict_merge(require_reauth, REAUTHED_SETTINGS, in_place=True)
     return require_reauth

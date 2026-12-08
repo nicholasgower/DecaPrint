@@ -1355,3 +1355,72 @@ def test_save_fires_the_settings_updated_event(api_client, config_file):
     assert event == Events.SETTINGS_UPDATED
     assert set(payload) == {"config_hash", "effective_hash"}
     assert all(isinstance(value, str) and value for value in payload.values())
+
+
+# ~~ reauth isolation
+
+
+class _ReauthPlugin(SettingsPlugin):
+    def __init__(self, identifier, requirements=None, raises=False):
+        super().__init__()
+        self._identifier = identifier
+        self._plugin_name = identifier
+        self._plugin_version = "0.0.1"
+        self._requirements = requirements or {}
+        self._raises = raises
+
+    def get_settings_reauth_requirements(self):
+        if self._raises:
+            raise RuntimeError("injected reauth failure")
+        return self._requirements
+
+    def on_settings_save(self, data):
+        pass
+
+
+class _FakePluginManager:
+    def __init__(self, plugins):
+        self._plugins = plugins
+
+    def get_implementations(self, mixin):
+        return list(self._plugins)
+
+
+@pytest.fixture
+def reauth_plugins(api_client, monkeypatch):
+    raising = _ReauthPlugin("raising_reauth", raises=True)
+    good = _ReauthPlugin("good_reauth", requirements={"count": True})
+    manager = _FakePluginManager([raising, good])
+    monkeypatch.setattr(octoprint.plugin, "plugin_manager", lambda: manager)
+    return raising, good
+
+
+def test_reauth_requirements_skips_a_raising_plugin(api_client, reauth_plugins):
+    requirements = settings_api._reauth_requirements()
+
+    assert requirements["plugins"] == {"good_reauth": {"count": True}}
+    assert "raising_reauth" not in requirements["plugins"]
+
+
+def test_reauth_endpoint_survives_a_raising_plugin(api_client, reauth_plugins):
+    response = api_client.get("/api/settings/reauthReq")
+
+    assert response.status_code == 200
+    requirements = response.get_json()["requirements"]
+    assert requirements["plugins"] == {"good_reauth": {"count": True}}
+
+
+def test_save_checks_reauth_for_a_different_plugin(
+    api_client, reauth_plugins, monkeypatch
+):
+    calls = []
+    monkeypatch.setattr(
+        settings_api,
+        "ensure_credentials_checked_recently",
+        lambda: calls.append(True),
+    )
+
+    with api_client.application.app.app_context():
+        settings_api._saveSettings({"plugins": {"good_reauth": {"count": 2}}})
+
+    assert calls == [True]
