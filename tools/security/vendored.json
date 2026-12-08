@@ -1,0 +1,164 @@
+[
+  {
+    "path": "src/octoprint/static/js/lib/README.txt",
+    "version": "unknown",
+    "upstream": "first-party",
+    "license": "unknown",
+    "note": "OctoPrint maintainers' notes; no version or license stated."
+  },
+  {
+    "path": "src/octoprint/static/js/lib/babel.js",
+    "version": "unknown",
+    "upstream": "https://github.com/mitsuhiko/babel/blob/master/contrib/babel.js",
+    "license": "BSD",
+    "note": "No version in the file banner."
+  },
+  {
+    "path": "src/octoprint/static/js/lib/bootstrap",
+    "version": "2.3.2",
+    "upstream": "https://getbootstrap.com/2.3.2/",
+    "license": "Apache-2.0",
+    "note": "Version from bootstrap.js; the directory also bundles bootstrap-modal and bootstrap-modalmanager 2.2.5, bootstrap-slider 2.0.0 and bootstrap-tabdrop."
+  },
+  {
+    "path": "src/octoprint/static/js/lib/bootstrap-slider-knockout-binding.js",
+    "version": "unknown",
+    "upstream": "first-party",
+    "license": "MIT",
+    "note": "OctoPrint glue adapted from cosminstefanxp/bootstrap-slider-knockout-binding."
+  },
+  {
+    "path": "src/octoprint/static/js/lib/detectmobilebrowser.js",
+    "version": "unknown",
+    "upstream": "http://detectmobilebrowser.com/",
+    "license": "Unlicense",
+    "note": "No version in the file banner."
+  },
+  {
+    "path": "src/octoprint/static/js/lib/hls.js",
+    "version": "unknown",
+    "upstream": "https://github.com/video-dev/hls.js",
+    "license": "Apache-2.0",
+    "note": "No version in the file banner."
+  },
+  {
+    "path": "src/octoprint/static/js/lib/jquery",
+    "version": "3.5.1",
+    "upstream": "https://jquery.com/",
+    "license": "MIT",
+    "note": "Version from jquery.js; the directory also bundles jQuery UI 1.12.1, jQuery File Upload, Flot 0.8.3, jquery-qrcode 0.18.0, SlimScroll, the Bootstrap wizard 1.4.2 and iframe-transport."
+  },
+  {
+    "path": "src/octoprint/static/js/lib/knockout.js",
+    "version": "3.5.2",
+    "upstream": "https://knockoutjs.com/",
+    "license": "MIT"
+  },
+  {
+    "path": "src/octoprint/static/js/lib/knockout.mapping-latest.js",
+    "version": "2.4.1",
+    "upstream": "https://knockoutjs.com/",
+    "license": "MIT"
+  },
+  {
+    "path": "src/octoprint/static/js/lib/less.js",
+    "version": "4.1.1",
+    "upstream": "http://lesscss.org/",
+    "license": "Apache-2.0"
+  },
+  {
+    "path": "src/octoprint/static/js/lib/lodash.js",
+    "version": "3.10.1",
+    "upstream": "https://lodash.com/",
+    "license": "MIT"
+  },
+  {
+    "path": "src/octoprint/static/js/lib/lodash.min.js",
+    "version": "3.10.1",
+    "upstream": "https://lodash.com/",
+    "license": "MIT"
+  },
+  {
+    "path": "src/octoprint/static/js/lib/loglevel.min.js",
+    "version": "1.9.2",
+    "upstream": "https://github.com/pimterry/loglevel",
+    "license": "MIT"
+  },
+  {
+    "path": "src/octoprint/static/js/lib/md5.min.js",
+    "version": "unknown",
+    "upstream": "https://github.com/blueimp/JavaScript-MD5",
+    "license": "MIT",
+    "note": "No version in the file banner."
+  },
+  {
+    "path": "src/octoprint/static/js/lib/modernizr.custom.js",
+    "version": "3.11.0",
+    "upstream": "https://modernizr.com/",
+    "license": "MIT"
+  },
+  {
+    "path": "src/octoprint/static/js/lib/moment-with-locales.min.js",
+    "version": "2.29.1",
+    "upstream": "https://momentjs.com/",
+    "license": "MIT"
+  },
+  {
+    "path": "src/octoprint/static/js/lib/pnotify",
+    "version": "2.1.0",
+    "upstream": "https://sciactive.com/pnotify/",
+    "license": "GPL/LGPL/MPL",
+    "note": "Version from pnotify.core.min.js."
+  },
+  {
+    "path": "src/octoprint/static/js/lib/pusher.color.min.js",
+    "version": "0.2.5",
+    "upstream": "http://cache.preserve.io/5g18q0pw/index.html",
+    "license": "MIT",
+    "note": "Original project link is dead; URL as recorded in THIRDPARTYLICENSES.md."
+  },
+  {
+    "path": "src/octoprint/static/js/lib/sockjs.min.js",
+    "version": "1.5.0",
+    "upstream": "http://sockjs.org",
+    "license": "MIT"
+  },
+  {
+    "path": "src/octoprint/static/js/lib/sprintf.min.js",
+    "version": "1.1.2",
+    "upstream": "https://github.com/alexei/sprintf.js",
+    "license": "BSD-3-Clause"
+  },
+  {
+    "path": "src/octoprint/static/js/lib/ua-parser.min.js",
+    "version": "0.7.28",
+    "upstream": "https://faisalman.github.io/ua-parser-js/",
+    "license": "MIT"
+  },
+  {
+    "path": "src/octoprint/static/js/lib/zip.min.js",
+    "version": "unknown",
+    "upstream": "https://github.com/gildas-lormeau/zip.js",
+    "license": "BSD",
+    "note": "No version in the file banner."
+  },
+  {
+    "path": "src/octoprint/static/vendor/fa5-power-transforms.min.css",
+    "version": "unknown",
+    "upstream": "https://github.com/cityssm/fa5-power-transforms-css",
+    "license": "MIT",
+    "note": "No version in the file banner."
+  },
+  {
+    "path": "src/octoprint/static/vendor/font-awesome-3.2.1",
+    "version": "3.2.1",
+    "upstream": "http://fontawesome.io",
+    "license": "SIL OFL 1.1 (fonts), MIT (CSS), CC BY 3.0 (docs)"
+  },
+  {
+    "path": "src/octoprint/static/vendor/font-awesome-6.5.1",
+    "version": "6.5.1",
+    "upstream": "https://fontawesome.com",
+    "license": "CC BY 4.0 (icons), SIL OFL 1.1 (fonts), MIT (code)"
+  }
+]
