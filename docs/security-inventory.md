@@ -96,14 +96,14 @@ signals are reported too.
 | `/connection` | POST | `connectionCommand` | no_firstrun_access, Permissions.CONNECTION.require(403) | `src/octoprint/server/api/connection.py:136` |
 | `/files` | GET | `readGcodeFiles` | Permissions.FILES_LIST.require(403) | `src/octoprint/server/api/files.py:192` |
 | `/files/test` | POST | `runFilesTest` | Permissions.FILES_LIST.require(403) | `src/octoprint/server/api/files.py:284` |
-| `/files/<string:origin>` | GET | `readGcodeFilesForOrigin` | Permissions.FILES_LIST.require(403) | `src/octoprint/server/api/files.py:345` |
-| `/files/<string:target>/<path:filename>` | GET | `readGcodeFile` | Permissions.FILES_LIST.require(403) | `src/octoprint/server/api/files.py:407` |
-| `/files/<string:target>` | POST | `uploadGcodeFile` | no_firstrun_access, Permissions.FILES_UPLOAD.require(403), body: Permissions.FILES_DELETE.can(), body: Permissions.FILES_SELECT.can(), body: Permissions.PRINT.can() | `src/octoprint/server/api/files.py:776` |
-| `/files/<string:storage>/` | POST | `gcodeFileCommand` | no_firstrun_access, body: Permissions.FILES_DELETE.can(), body: Permissions.FILES_SELECT.can(), body: Permissions.PRINT.can() | `src/octoprint/server/api/files.py:1052` |
-| `/files/<string:storage>/<path:path>` | POST | `gcodeFileCommand` | no_firstrun_access, body: Permissions.FILES_DELETE.can(), body: Permissions.FILES_SELECT.can(), body: Permissions.PRINT.can() | `src/octoprint/server/api/files.py:1053` |
-| `/files/<string:target>/<path:filename>` | DELETE | `deleteGcodeFile` | no_firstrun_access, Permissions.FILES_DELETE.require(403) | `src/octoprint/server/api/files.py:1635` |
-| `/job` | POST | `controlJob` | no_firstrun_access | `src/octoprint/server/api/job.py:18` |
-| `/job` | GET | `jobState` | Permissions.STATUS.require(403) | `src/octoprint/server/api/job.py:76` |
+| `/files/<string:origin>` | GET | `readGcodeFilesForOrigin` | Permissions.FILES_LIST.require(403) | `src/octoprint/server/api/files.py:348` |
+| `/files/<string:target>/<path:filename>` | GET | `readGcodeFile` | Permissions.FILES_LIST.require(403) | `src/octoprint/server/api/files.py:410` |
+| `/files/<string:target>` | POST | `uploadGcodeFile` | no_firstrun_access, Permissions.FILES_UPLOAD.require(403), body: Permissions.FILES_DELETE.can(), body: Permissions.FILES_SELECT.can(), body: Permissions.PRINT.can() | `src/octoprint/server/api/files.py:782` |
+| `/files/<string:storage>/` | POST | `gcodeFileCommand` | no_firstrun_access, body: Permissions.FILES_DELETE.can(), body: Permissions.FILES_SELECT.can(), body: Permissions.PRINT.can() | `src/octoprint/server/api/files.py:1058` |
+| `/files/<string:storage>/<path:path>` | POST | `gcodeFileCommand` | no_firstrun_access, body: Permissions.FILES_DELETE.can(), body: Permissions.FILES_SELECT.can(), body: Permissions.PRINT.can() | `src/octoprint/server/api/files.py:1059` |
+| `/files/<string:target>/<path:filename>` | DELETE | `deleteGcodeFile` | no_firstrun_access, Permissions.FILES_DELETE.require(403) | `src/octoprint/server/api/files.py:1644` |
+| `/job` | POST | `controlJob` | no_firstrun_access, body: current_user.has_permission(Permissions.PRINT) | `src/octoprint/server/api/job.py:18` |
+| `/job` | GET | `jobState` | Permissions.STATUS.require(403) | `src/octoprint/server/api/job.py:81` |
 | `/languages` | GET | `getInstalledLanguagePacks` | no_firstrun_access, Permissions.SETTINGS.require(403) | `src/octoprint/server/api/languages.py:22` |
 | `/languages` | POST | `uploadLanguagePack` | no_firstrun_access, Permissions.SETTINGS.require(403) | `src/octoprint/server/api/languages.py:114` |
 | `/languages/<string:locale>/<string:pack>` | DELETE | `deleteInstalledLanguagePack` | no_firstrun_access, Permissions.SETTINGS.require(403) | `src/octoprint/server/api/languages.py:153` |
@@ -244,20 +244,20 @@ signals are reported too.
 | upload contract | `nameSuffix: str = "name"` | `src/octoprint/schema/config/server.py:94` |
 | upload contract | `pathSuffix: str = "path"` | `src/octoprint/schema/config/server.py:97` |
 | multipart parser | `UploadStorageFallbackHandler.MAX_PARTS * 4` | `src/octoprint/server/__init__.py:578` |
-| upload contract | `"name": self._settings.get(["server", "uploads", "nameSuffix"]),` | `src/octoprint/server/__init__.py:2258` |
-| upload contract | `"path": self._settings.get(["server", "uploads", "pathSuffix"]),` | `src/octoprint/server/__init__.py:2259` |
-| multipart parser | `util.tornado.UploadStorageFallbackHandler,` | `src/octoprint/server/__init__.py:2267` |
-| multipart parser | `not in util.tornado.UploadStorageFallbackHandler.BODY_METHODS` | `src/octoprint/server/__init__.py:2328` |
-| upload contract | `input_name + "." + settings().get(["server", "uploads", "nameSuffix"])` | `src/octoprint/server/api/files.py:782` |
-| upload contract | `input_name + "." + settings().get(["server", "uploads", "pathSuffix"])` | `src/octoprint/server/api/files.py:785` |
-| uploaded file wrapper | `upload = octoprint.filemanager.util.DiskFileWrapper(` | `src/octoprint/server/api/files.py:896` |
+| upload contract | `"name": self._settings.get(["server", "uploads", "nameSuffix"]),` | `src/octoprint/server/__init__.py:2264` |
+| upload contract | `"path": self._settings.get(["server", "uploads", "pathSuffix"]),` | `src/octoprint/server/__init__.py:2265` |
+| multipart parser | `util.tornado.UploadStorageFallbackHandler,` | `src/octoprint/server/__init__.py:2273` |
+| multipart parser | `not in util.tornado.UploadStorageFallbackHandler.BODY_METHODS` | `src/octoprint/server/__init__.py:2334` |
+| upload contract | `input_name + "." + settings().get(["server", "uploads", "nameSuffix"])` | `src/octoprint/server/api/files.py:788` |
+| upload contract | `input_name + "." + settings().get(["server", "uploads", "pathSuffix"])` | `src/octoprint/server/api/files.py:791` |
+| uploaded file wrapper | `upload = octoprint.filemanager.util.DiskFileWrapper(` | `src/octoprint/server/api/files.py:902` |
 | upload contract | `input_name + "." + settings().get(["server", "uploads", "pathSuffix"])` | `src/octoprint/server/api/languages.py:120` |
 | upload contract | `input_name + "." + settings().get(["server", "uploads", "nameSuffix"])` | `src/octoprint/server/api/languages.py:123` |
 | multipart parser | `class UploadStorageFallbackHandler(RequestlessExceptionLoggingMixin, CorsSupportMixin):` | `src/octoprint/server/util/tornado.py:210` |
 | multipart parser | ``:attr:`UploadStorageFallbackHandler.BODY_METHODS`) prepares the multipart parsing if content type f…`` | `src/octoprint/server/util/tornado.py:353` |
 | multipart parser | `if self.request.method in UploadStorageFallbackHandler.BODY_METHODS:` | `src/octoprint/server/util/tornado.py:365` |
-| multipart parser | `elif self.request.method in UploadStorageFallbackHandler.BODY_METHODS:` | `src/octoprint/server/util/tornado.py:747` |
-| multipart parser | `(r".*", UploadStorageFallbackHandler, dict(fallback=wsgi_app),` | `src/octoprint/server/util/tornado.py:932` |
+| multipart parser | `elif self.request.method in UploadStorageFallbackHandler.BODY_METHODS:` | `src/octoprint/server/util/tornado.py:751` |
+| multipart parser | `(r".*", UploadStorageFallbackHandler, dict(fallback=wsgi_app),` | `src/octoprint/server/util/tornado.py:946` |
 | uploaded file wrapper | `file_wrapper = octoprint.filemanager.util.DiskFileWrapper(` | `src/octoprint/server/util/watchdog.py:81` |
 
 ## Outbound HTTP calls
@@ -274,8 +274,8 @@ signals are reported too.
 | `requests.get` | `src/octoprint/plugins/classicwebcam/__init__.py:156` |
 | `requests.get` | `src/octoprint/plugins/health_check/checks/octoprint_freshness.py:58` |
 | `requests.get` | `src/octoprint/plugins/health_check/checks/python_eol.py:81` |
-| `requests.get` | `src/octoprint/plugins/pluginmanager/__init__.py:2081` |
-| `requests.get` | `src/octoprint/plugins/pluginmanager/__init__.py:2171` |
+| `requests.get` | `src/octoprint/plugins/pluginmanager/__init__.py:2088` |
+| `requests.get` | `src/octoprint/plugins/pluginmanager/__init__.py:2178` |
 | `requests.get` | `src/octoprint/plugins/softwareupdate/__init__.py:486` |
 | `requests.get` | `src/octoprint/plugins/softwareupdate/version_checks/bitbucket_commit.py:50` |
 | `requests.get` | `src/octoprint/plugins/softwareupdate/version_checks/forgejo_commit.py:30` |
@@ -290,8 +290,8 @@ signals are reported too.
 | `requests.auth.HTTPBasicAuth` | `src/octoprint/server/api/__init__.py:735` |
 | `requests.auth.HTTPDigestAuth` | `src/octoprint/server/api/__init__.py:748` |
 | `requests.request` | `src/octoprint/server/api/__init__.py:792` |
-| `tornado.httpclient.AsyncHTTPClient` | `src/octoprint/server/util/tornado.py:1770` |
-| `tornado.httpclient.HTTPRequest` | `src/octoprint/server/util/tornado.py:1771` |
+| `tornado.httpclient.AsyncHTTPClient` | `src/octoprint/server/util/tornado.py:1787` |
+| `tornado.httpclient.HTTPRequest` | `src/octoprint/server/util/tornado.py:1788` |
 | `requests.get` | `src/octoprint/util/net.py:328` |
 
 ## Unescaped output
