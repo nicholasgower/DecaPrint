@@ -1892,3 +1892,37 @@ def test_buggy_marlin_file_deleted_line_acknowledges(machine_factory):
         machine.callback.state_event,
         2,
     )
+
+
+@pytest.mark.xfail(
+    strict=True,
+    reason=(
+        "M33 prepends '/' to the requested file name, so the long name response is "
+        "dropped when the firmware's M20 listing uses relative names (no leading '/')"
+    ),
+)
+def test_m33_longname_is_attached_to_a_relative_listing(machine_factory):
+    machine = machine_factory(
+        globals_=SD_GLOBALS,
+        config={"sdAlwaysAvailable": True, "waitToLoadSdFileList": False},
+        sd_files=["TEST.GCO 1024"],
+    )
+    connect(machine)
+    assert machine.callback._wait(
+        lambda: bool(machine.callback.sd_files), machine.callback.sd_files_event, 5
+    )
+
+    machine.responder.hold("M33")
+    machine.comm.sendCommand("M33 TEST.GCO")
+    assert machine.callback._wait(
+        lambda: machine.comm._sdFileLongName == "/TEST.GCO",
+        machine.responder.write_event,
+        2,
+    )
+    machine.serial.feed_lines("A really long name.gcode")
+
+    assert machine.callback._wait(
+        lambda: machine.comm.getSdFiles()[0][2] == "A really long name.gcode",
+        machine.callback.sd_files_event,
+        2,
+    )
