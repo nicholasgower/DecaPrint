@@ -1996,11 +1996,17 @@ class Server:
                 permissions.Permissions.FILES_DOWNLOAD,
             ),
         ] + access_validators_from_plugins
+        # the logging plugin defines its permission; without the plugin loaded
+        # the attribute is an unregistered decorator and every log download
+        # would fail with AttributeError instead of being refused
+        log_permission = permissions.Permissions.PLUGIN_LOGGING_MANAGE
+        if isinstance(log_permission, permissions.PluginPermissionDecorator):
+            log_permission = permissions.Permissions.SYSTEM
         log_validators = [
             util.tornado.access_validation_factory(
                 app,
                 util.flask.permission_validator,
-                permissions.Permissions.PLUGIN_LOGGING_MANAGE,
+                log_permission,
             ),
         ] + access_validators_from_plugins
         camera_validators = [

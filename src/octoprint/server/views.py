@@ -1792,7 +1792,12 @@ def localeJs(locale, domain):
 
 @app.route("/plugin_assets/<string:name>/<path:filename>")
 def plugin_assets(name, filename):
-    return redirect(url_for("plugin." + name + ".static", filename=filename))
+    try:
+        target = url_for("plugin." + name + ".static", filename=filename)
+    except BuildError:
+        # no such plugin (or it ships no static files)
+        abort(404)
+    return redirect(target)
 
 
 def _compute_etag_for_i18n(locale, domain, files=None, lastmodified=None):
