@@ -998,6 +998,9 @@ def _apply_settings(s, data):
                 result.append(profile)
             s.set(["temperature", "profiles"], result)
         if "cutoff" in data["temperature"]:
+            # Kept leniency: a cutoff below 2 is meaningless for the graph, so it
+            # is ignored rather than rejected. Pinned by
+            # test_temperature_cutoff_below_two_is_ignored.
             try:
                 cutoff = int(data["temperature"]["cutoff"])
                 if cutoff > 1:

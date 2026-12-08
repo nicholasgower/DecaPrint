@@ -335,24 +335,22 @@ def _invalid_api(client, config_path):
 
 
 def _invalid_appearance(client, config_path):
-    # An unknown alignment is ignored by the thumbnail branch.
-    _expect_unchanged(
+    # Leniency decided: an unknown alignment is now a 400, not silently ignored.
+    _expect_rejected(
         client,
         config_path,
         {"appearance": {"thumbnails": {"filelistAlignment": "diagonal"}}},
-        ["appearance", "thumbnails", "filelistAlignment"],
-        "left",
+        "filelistAlignment",
     )
 
 
 def _invalid_controls(client, config_path):
-    # Invalid controls are logged and skipped, the stored list stays untouched.
-    _expect_unchanged(
+    # Leniency decided: an invalid control is now a 400, not logged and skipped.
+    _expect_rejected(
         client,
         config_path,
         {"controls": [{"bogus": "control"}]},
-        ["controls"],
-        [],
+        "controls",
     )
 
 
@@ -1227,6 +1225,32 @@ def test_none_in_temperature_profiles_is_rejected(api_client, config_file):
 
     assert response.status_code == 400
     assert "profiles" in _error(response)
+
+
+def test_non_string_gcode_script_is_rejected(api_client, config_file):
+    # Leniency decided: a known script with a non-string value is a 400 instead
+    # of being skipped.
+    _expect_rejected(
+        api_client,
+        config_file,
+        {"scripts": {"gcode": {"afterPrintDone": 123}}},
+        "afterPrintDone",
+    )
+
+
+def test_temperature_cutoff_below_two_is_ignored(api_client, config_file):
+    """Pinned leniency: a cutoff below 2 is ignored rather than rejected.
+
+    The temperature graph needs at least two minutes of data to be meaningful,
+    so the API keeps admitting the request and leaves the stored value alone.
+    """
+    _expect_unchanged(
+        api_client,
+        config_file,
+        {"temperature": {"cutoff": 1}},
+        ["temperature", "cutoff"],
+        30,
+    )
 
 
 # ~~ atomicity and the broadcast
