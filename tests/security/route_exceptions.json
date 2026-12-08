@@ -1,0 +1,157 @@
+[
+  {
+    "methods": "?",
+    "route": "/",
+    "reason": "UI shell; the page carries no data of its own and every API call behind it is authorized separately."
+  },
+  {
+    "methods": "?",
+    "route": "/cached.gif",
+    "reason": "Generated placeholder image for the UI; it contains no user data and changes no state."
+  },
+  {
+    "methods": "?",
+    "route": "/i18n/<string:locale>/<string:domain>.js",
+    "reason": "Translation bundle; the locale is resolved against the shipped catalog before use."
+  },
+  {
+    "methods": "?",
+    "route": "/plugin_assets/<string:name>/<path:filename>",
+    "reason": "Static assets from a registered plugin, served by send_from_directory."
+  },
+  {
+    "methods": "?",
+    "route": "/proxy-check",
+    "reason": "Static diagnostic redirect to the reverse-proxy test page."
+  },
+  {
+    "methods": "?",
+    "route": "/proxy-check/",
+    "reason": "Static diagnostic redirect to the reverse-proxy test page."
+  },
+  {
+    "methods": "?",
+    "route": "/proxy-test",
+    "reason": "Static diagnostic redirect to the reverse-proxy test page."
+  },
+  {
+    "methods": "?",
+    "route": "/proxy-test/",
+    "reason": "Static diagnostic redirect to the reverse-proxy test page."
+  },
+  {
+    "methods": "?",
+    "route": "/proxy_check",
+    "reason": "Static diagnostic redirect to the reverse-proxy test page."
+  },
+  {
+    "methods": "?",
+    "route": "/proxy_check/",
+    "reason": "Static diagnostic redirect to the reverse-proxy test page."
+  },
+  {
+    "methods": "?",
+    "route": "/proxy_test",
+    "reason": "Static diagnostic redirect to the reverse-proxy test page."
+  },
+  {
+    "methods": "?",
+    "route": "/proxy_test/",
+    "reason": "Static diagnostic redirect to the reverse-proxy test page."
+  },
+  {
+    "methods": "?",
+    "route": "/recovery",
+    "reason": "Static redirect to /recovery/."
+  },
+  {
+    "methods": "?",
+    "route": "/recovery/",
+    "reason": "Admin-only: require_fresh_login_with([Permissions.ADMIN]) before the page renders."
+  },
+  {
+    "methods": "?",
+    "route": "/rescue",
+    "reason": "Static redirect to /recovery/."
+  },
+  {
+    "methods": "?",
+    "route": "/rescue/",
+    "reason": "Static redirect to /recovery/."
+  },
+  {
+    "methods": "?",
+    "route": "/reverse-proxy-check",
+    "reason": "Static diagnostic redirect to the reverse-proxy test page."
+  },
+  {
+    "methods": "?",
+    "route": "/reverse-proxy-check/",
+    "reason": "Static diagnostic redirect to the reverse-proxy test page."
+  },
+  {
+    "methods": "?",
+    "route": "/reverse-proxy-test",
+    "reason": "Static diagnostic redirect to the reverse-proxy test page."
+  },
+  {
+    "methods": "?",
+    "route": "/reverse-proxy-test/",
+    "reason": "Static diagnostic redirect to the reverse-proxy test page."
+  },
+  {
+    "methods": "?",
+    "route": "/reverse_proxy_check",
+    "reason": "Static diagnostic redirect to the reverse-proxy test page."
+  },
+  {
+    "methods": "?",
+    "route": "/reverse_proxy_check/",
+    "reason": "Static diagnostic redirect to the reverse-proxy test page."
+  },
+  {
+    "methods": "?",
+    "route": "/reverse_proxy_test",
+    "reason": "Static diagnostic redirect to the reverse-proxy test page."
+  },
+  {
+    "methods": "?",
+    "route": "/reverse_proxy_test/",
+    "reason": "Static diagnostic page; it echoes request headers back to the caller and writes nothing."
+  },
+  {
+    "methods": "?",
+    "route": "/robots.txt",
+    "reason": "Static file."
+  },
+  {
+    "methods": "GET",
+    "route": "/access/permissions",
+    "reason": "Permission catalogue the UI needs before login; it exposes no user data."
+  },
+  {
+    "methods": "GET",
+    "route": "/currentuser",
+    "reason": "Returns the caller's own identity and session state."
+  },
+  {
+    "methods": "GET",
+    "route": "/discovery.xml",
+    "reason": "SSDP discovery description for the LAN; it exposes the instance name and URL only."
+  },
+  {
+    "methods": "POST",
+    "route": "/acl",
+    "reason": "First-run wizard endpoint; it aborts 404 once the user manager has been customized."
+  },
+  {
+    "methods": "POST",
+    "route": "/login",
+    "reason": "Authentication endpoint, rate limited by Flask-Limiter and CSRF protected."
+  },
+  {
+    "methods": "POST",
+    "route": "/logout",
+    "reason": "Clears the session; the mutation is CSRF protected."
+  }
+]
