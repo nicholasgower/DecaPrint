@@ -1,0 +1,9 @@
+# Comparison policy for the performance benchmarks.
+#
+# "advisory": regressions are reported but do not fail a pull request.
+# "blocking": a median regression above regression_pct fails the run.
+#
+# Stay advisory until the nightly baseline has collected data for about a week,
+# then switch to "blocking" (see docs/development/performance-roadmap.md).
+mode = "advisory"
+regression_pct = 25

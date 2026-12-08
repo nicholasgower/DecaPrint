@@ -90,6 +90,21 @@ tasks:
     cmds:
       - npx puppeteer install chrome
 
+  test-performance:
+    desc: Run the performance benchmark suite
+    cmds:
+      - pytest tests/performance -o addopts="" -m "performance" --benchmark-only
+
+  test-performance-smoke:
+    desc: Run the fast performance benchmarks used by CI
+    cmds:
+      - pytest tests/performance -o addopts="" -m "perf_smoke" --benchmark-only --benchmark-sort=mean
+
+  profile:
+    desc: Profile the performance workloads with pyinstrument
+    cmds:
+      - python tools/perf/audit.py
+
   ### Build related
 
   build:
