@@ -1,0 +1,72 @@
+<!doctype html>
+<html>
+    <head>
+        <meta charset="utf-8" />
+        <title>src/octoprint/static/js/app/viewmodels/terminal.js Tests</title>
+        <link rel="stylesheet" href="lib/qunit-3.0.0.css" />
+    </head>
+    <body>
+        <div id="qunit"></div>
+        <div id="qunit-fixture"></div>
+        <script src="lib/qunit-3.0.0.js"></script>
+        <script src="../../../src/octoprint/static/js/lib/jquery/jquery.min.js"></script>
+        <script src="../../../src/octoprint/static/js/lib/knockout.js"></script>
+        <script src="../../../src/octoprint/static/js/lib/lodash.min.js"></script>
+        <script src="../../../src/octoprint/static/js/lib/sprintf.min.js"></script>
+        <script src="../../../src/octoprint/static/js/lib/babel.js"></script>
+        <script src="../../../src/octoprint/static/js/app/helpers.js"></script>
+        <script>
+            _.mixin({sprintf: sprintf, vsprintf: vsprintf});
+
+            babel.Translations.load({
+                messages: undefined,
+                plural_expr: undefined,
+                locale: undefined,
+                domain: undefined
+            }).install();
+
+            window.Modernizr = {localstorage: false};
+            window.log = {
+                getLevel: () => 0,
+                levels: {DEBUG: 0},
+                trace: () => {},
+                debug: () => {},
+                info: () => {},
+                warn: () => {},
+                error: () => {}
+            };
+            window.PNotify = function (options) {
+                this.options = options;
+                notices.push(options);
+                this.remove = function () {};
+            };
+            window.notices = [];
+
+            // record every command sent to the printer
+            window.sentCommands = [];
+            const resolved = () => $.Deferred().resolve().promise();
+            window.OctoPrint = {
+                control: {
+                    sendGcode: (command) => {
+                        sentCommands.push(command);
+                        return resolved();
+                    }
+                },
+                connection: {
+                    fakeAck: () => {
+                        sentCommands.push("fakeAck");
+                        return resolved();
+                    }
+                },
+                coreui: {browserTabVisible: true}
+            };
+            window.OctoPrintClient = {
+                createRejectedDeferred: () => $.Deferred().reject().promise()
+            };
+
+            window.OCTOPRINT_VIEWMODELS = [];
+        </script>
+        <script src="../../../src/octoprint/static/js/app/viewmodels/terminal.js"></script>
+        <script src="test-terminal.js"></script>
+    </body>
+</html>
