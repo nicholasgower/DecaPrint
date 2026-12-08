@@ -45,6 +45,12 @@ tasks:
       - python tools/security/inventory.py
       - python tools/security/inventory.py --check
 
+  security:
+    desc: Run the dependency audit and the high-severity static analysis
+    cmds:
+      - python -m pip_audit
+      - python -m bandit -r src/octoprint -x src/octoprint/vendor -lll -q
+
   hooks-offline:
     desc: Run the pinned pre-commit hooks without prek
     cmds:

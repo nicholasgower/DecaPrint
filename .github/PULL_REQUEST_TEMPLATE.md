@@ -28,6 +28,10 @@ checklist:
 - [ ] If your change touches the plugin API, hooks, events, permissions or
   the JS client: You have extended `tests/plugin/_plugin_api_snapshot.json`
   additively and `tests/plugin/test_api_compatibility.py` passes
+- [ ] If your change adds a route, parser, upload, socket, subprocess call,
+  outbound request, setting or dependency: it has a row in `docs/security.md`
+  (a finding with a fix and a regression test, or a `no findings` row naming
+  the surfaces and the sources you consulted)
 - [ ] If your change alters settings, printer profiles or stored UI state:
   You have included a migration for existing installations, with a test
 - [ ] If your changes include style sheets: You have modified the

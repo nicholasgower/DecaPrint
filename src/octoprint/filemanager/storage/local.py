@@ -274,7 +274,7 @@ class LocalFileStorage(StorageInterface):
     def get_hash(self, path: str | None = None, recursive: bool = False) -> str:
         import hashlib
 
-        hash = hashlib.sha1()
+        hash = hashlib.sha1(usedforsecurity=False)
 
         def hash_update(value: str):
             hash.update(value.encode("utf-8"))

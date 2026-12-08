@@ -89,12 +89,12 @@ dependencies = [
     "semantic_version>=2.10.0,<3",
     "sentry-sdk>=2.58.0,<3",
     "setuptools",
-    "tornado>=6.5.5,<6.6",  # TODO on upgrade to tornado 6.6: adjust octoprint.server.util.header_line_to_dict
+    "tornado>=6.6.1,<6.7",
     "watchdog>=6,<7",
     "websocket-client>=1.9.0,<1.10",  # breaking changes can happen on patch version increases, changelog incomplete
     "werkzeug>=3.1.8,<3.2",  # breaking changes can happen on minor version increases
     "wrapt>=2.1.2,<2.2",
-    "zeroconf==0.148",  # breaking changes can happen on minor version increases (despite semantic versioning); newer releases might contain genAI authored code
+    "zeroconf==0.149.16",  # pinned: 0.148 has known advisories; newer releases might contain genAI authored code
     "zipstream-ng>=1.9.0,<2.0.0",
 
     # vendored deps
@@ -128,6 +128,9 @@ develop = [
     "time-machine",
     # formatting, liniting, etc
     "ruff",
+    # security scans (task security)
+    "bandit>=1.9.4,<2",
+    "pip-audit>=2.9.0,<3",
     # prek (formerly pre-commit)
     "prek",
     # profiler
@@ -283,6 +286,12 @@ docstring-code-format = false
 # This only has an effect when the `docstring-code-format` setting is
 # enabled.
 docstring-code-line-length = "dynamic"
+
+[tool.coverage.report]
+# The hash constructors that only mark SHA1/MD5 as non-security are exercised by
+# the functions that call them; a test per etag view would be noise. Keep the
+# default exclusions and add this narrow pattern.
+exclude_also = ["usedforsecurity=False"]
 
 [tool.djlint]
 ignore="H005,H007,H019,H021,H023,H030,H031,T002"

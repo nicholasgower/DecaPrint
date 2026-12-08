@@ -547,7 +547,11 @@ class SystemEventSubscription(EventSubscription):
                         self._logger.info(
                             f"Received event {event}, executing a system command"
                         )
-                    subprocess.check_call(cmd, shell=self.shell, cwd=self.cwd)
+                    # System commands come from the administrator's events.yaml;
+                    # shell=True is an explicit per-command opt-in there.
+                    subprocess.check_call(  # nosec B602
+                        cmd, shell=self.shell, cwd=self.cwd
+                    )
             except subprocess.CalledProcessError as e:
                 if self.debug:
                     self._logger.warning(

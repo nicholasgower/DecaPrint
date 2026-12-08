@@ -413,7 +413,7 @@ def get_plugin_hash():
 
     import hashlib
 
-    plugin_hash = hashlib.sha1()
+    plugin_hash = hashlib.sha1(usedforsecurity=False)
     plugin_hash.update(",".join(ui_plugins).encode("utf-8"))
     return plugin_hash.hexdigest()
 

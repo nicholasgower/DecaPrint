@@ -85,7 +85,7 @@ def _etag(unrendered, lm=None):
 
     import hashlib
 
-    hash = hashlib.sha1()
+    hash = hashlib.sha1(usedforsecurity=False)
 
     def hash_update(value):
         value = value.encode("utf-8")

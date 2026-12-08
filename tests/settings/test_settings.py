@@ -1351,3 +1351,34 @@ class ChainmapTest(unittest.TestCase):
 
         # validate that
         self.assertTrue("yetanother" in data)
+
+
+def test_custom_control_template_matchers_get_stable_keys():
+    settings = octoprint.settings.Settings.__new__(octoprint.settings.Settings)
+    controls = [
+        {"name": "Matcher", "regex": r"tool(\d)", "template": "tool.jinja2"},
+        {
+            "name": "Container",
+            "children": [
+                {"name": "Inner", "regex": r"bed(\d)", "template": "bed.jinja2"}
+            ],
+        },
+    ]
+
+    result = settings._process_custom_controls(controls)
+
+    assert (
+        result[0]["key"] == hashlib.md5(b"tool(\\d)", usedforsecurity=False).hexdigest()
+    )
+    assert (
+        result[0]["template_key"]
+        == hashlib.md5(b"tool.jinja2", usedforsecurity=False).hexdigest()
+    )
+    assert (
+        result[1]["children"][0]["key"]
+        == hashlib.md5(b"bed(\\d)", usedforsecurity=False).hexdigest()
+    )
+    assert (
+        result[1]["children"][0]["template_key"]
+        == hashlib.md5(b"bed.jinja2", usedforsecurity=False).hexdigest()
+    )

@@ -73,6 +73,26 @@ gh pr checks <number> --repo nicholasgower/DecaPrint --watch
 If any check fails — a test, a hook, a build — push the correction as a follow-up commit
 on the same branch and watch again. Do not leave a red PR open for review.
 
+## Security
+
+Every feature gets a security audit before it lands. The rule, the risk register and the
+findings log live in [`docs/security.md`](docs/security.md); read §1.1 before writing a
+feature and add a row to §6 in the same change. A guard or a fix that is not written
+there did not happen.
+
+- List the surfaces the change adds: routes, parsers, uploads, sockets, subprocess
+  calls, outbound requests, settings, dependencies, templates.
+- Look up the current guidance for those surfaces at audit time and cite it.
+- Probe the feature's own code, not only the framework defaults.
+- Fix with the smallest change and add a regression test that fails without it.
+- Add a finding row with its CWE, fix and test, or a `no findings` row naming the
+  surfaces and sources. An empty log means nobody looked.
+- A security fix may not break the plugin API: add, shim or alias, and keep
+  `tests/plugin/test_api_compatibility.py` green.
+
+`task security` runs the dependency audit and the high-severity static analysis;
+`task security-audit` regenerates the surface inventory. Neither replaces the audit.
+
 ## UI changes must be looked at and shown
 
 A diff does not show whether a template or view-model change actually renders correctly,
