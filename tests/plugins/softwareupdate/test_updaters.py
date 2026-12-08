@@ -218,11 +218,6 @@ def test_pip_offline_raises(monkeypatch):
         pip_updater.perform_update("target", {"pip": "x"}, "1.2.3", online=False)
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="_get_pip_caller uses the command as dict key; a list pip_command "
-    "(accepted by create_pip_caller) raises TypeError: unhashable type list",
-)
 def test_pip_list_command_is_supported(monkeypatch):
     monkeypatch.setattr(
         pip_updater, "create_pip_caller", lambda command=None: FakePipCaller()
@@ -358,12 +353,6 @@ def test_single_file_plugin_rejects_non_python_file(single_file_env):
     assert list(plugins.iterdir()) == []
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="single_file_plugin logs `logger.exception(message, None)`, so the "
-    "None is treated as a format argument and logging raises TypeError instead "
-    "of the intended UpdateError",
-)
 @responses.activate
 def test_single_file_plugin_rejects_unparsable_python(single_file_env):
     _, plugins = single_file_env
@@ -576,12 +565,6 @@ def test_update_script_runs_external_process(fake_process, monkeypatch):
     assert list(fake_process.calls) == [["fake-update"]]
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="update_script.perform_update calls the check dict, "
-    "`check('offline', False)`, so offline mode raises TypeError instead of "
-    "CannotUpdateOffline",
-)
 def test_update_script_offline_raises_cannot_update_offline(tmp_path):
     with pytest.raises(exceptions.CannotUpdateOffline):
         update_script.perform_update(
@@ -732,12 +715,6 @@ def test_python_updater_supports_legacy_signature():
     assert updater.calls == [("target", {"python_updater": updater}, "1.2.3")]
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="python_updater.perform_update calls the check dict, "
-    "`check('offline', False)`, so offline mode raises TypeError instead of "
-    "CannotUpdateOffline",
-)
 def test_python_updater_offline_raises_cannot_update_offline():
     with pytest.raises(exceptions.CannotUpdateOffline):
         python_updater.perform_update(

@@ -123,11 +123,6 @@ def test_pypi_release_skips_invalid_specifier(pypi_local):
 
 
 @responses.activate
-@pytest.mark.xfail(
-    strict=True,
-    reason="_get_latest_release tests `if not releases` on a filter object, which is "
-    "always truthy, then indexes an empty list instead of returning None",
-)
 def test_pypi_release_no_candidate_is_current(pypi_local):
     responses.add(
         responses.GET, PACKAGE_URL, json=simple_files(("example-1.1rc1.tar.gz", None))

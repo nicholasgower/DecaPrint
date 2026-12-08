@@ -71,11 +71,6 @@ def make_webcam(name="cam", can_snapshot=True, compat=True):
     )
 
 
-@pytest.mark.xfail(
-    reason="Webcam.snapshotDisplay and WebcamCompatibility.snapshot are annotated "
-    "as str but default to None, which pydantic v2 rejects",
-    strict=True,
-)
 def test_webcam_schema_defaults_are_usable():
     WebcamCompatibility(stream=STREAM_URL)
     Webcam(name="cam", displayName="Cam")
@@ -298,12 +293,6 @@ def test_get_snapshot_webcam_falls_back_to_a_snapshot_capable_webcam(selection):
     assert get_snapshot_webcam().config.name == "front"
 
 
-@pytest.mark.xfail(
-    reason="get_default_webcam/get_snapshot_webcam accept settings and "
-    "plugin_manager arguments but do not forward them, so the injected "
-    "doubles are ignored",
-    strict=True,
-)
 def test_get_snapshot_webcam_honours_injected_arguments(manager):
     fake = manager(
         [FakeWebcamProvider("cam", [make_webcam("front")])],

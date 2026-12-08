@@ -429,12 +429,16 @@ class DiscoveryPlugin(
         import threading
         from http.client import HTTPResponse
 
+        if not block and not callback:
+            raise ValueError("Non-blocking mode but no callback given")
+
         class Response(HTTPResponse):
             def __init__(self, response_text):
                 self.fp = io.BytesIO(response_text)
                 self.debuglevel = 0
                 self.strict = 0
                 self.msg = None
+                self.headers = None
                 self._method = None
                 self.begin()
 
@@ -653,7 +657,7 @@ class DiscoveryPlugin(
                 uuid = self.get_uuid()
                 for nt, usn in (
                     ("upnp:rootdevice", "uuid:{uuid}::upnp:rootdevice"),
-                    ("uuid:{}", "uuid:{uuid}"),
+                    ("uuid:{uuid}", "uuid:{uuid}"),
                     (
                         "urn:schemas-upnp-org:device:basic:1",
                         "uuid:{uuid}::url:schemas-upnp-org:device:basic:1",

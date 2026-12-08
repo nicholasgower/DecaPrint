@@ -87,7 +87,7 @@ def get_latest(target, check, online=True, credentials=None, *args, **kwargs):
     if not online and information["needs_online"]:
         return information, True
 
-    forgejo_credentials = credentials.get("forgejo", {})
+    forgejo_credentials = (credentials or {}).get("forgejo", {})
     apikey = None
 
     if forge in FORGEJO_DEFAULT_BASEURLS:

@@ -54,11 +54,6 @@ def test_analysis_gcode_without_extrusions(invoke, tmp_path):
     assert "RESULTS:" not in result.output
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="GcodeInterpreter.load() ignores unreadable paths, so the CLI reports "
-    "EMPTY with exit code 0 instead of failing",
-)
 @pytest.mark.parametrize("kind", ["missing", "directory"])
 def test_analysis_gcode_invalid_path_fails(invoke, tmp_path, kind):
     if kind == "missing":

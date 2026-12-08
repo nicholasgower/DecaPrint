@@ -15,7 +15,7 @@ def can_perform_update(target, check, online=True):
 def perform_update(target, check, target_version, log_cb=None, online=True, force=False):
     from ..exceptions import CannotUpdateOffline
 
-    if not online and not check("offline", False):
+    if not online and not check.get("offline", False):
         raise CannotUpdateOffline()
 
     kwargs = {"log_cb": log_cb, "online": online, "force": force}

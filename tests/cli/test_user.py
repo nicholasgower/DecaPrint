@@ -7,7 +7,6 @@ The commands are exercised against a real basedir and therefore a real
 
 import os
 
-import pytest
 import yaml
 
 
@@ -55,11 +54,6 @@ def test_user_add_admin(invoke, cli_basedir):
     assert "admins" in _users(cli_basedir)["admin"]["groups"]
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="click provides --group as a tuple, so add_user_command crashes when "
-    "--admin appends to a non-empty tuple",
-)
 def test_user_add_admin_with_explicit_groups(invoke):
     result = invoke(
         ["user", "add", "admin", "--password", "secret", "--admin", "-g", "users"]
@@ -76,10 +70,6 @@ def test_user_add_duplicate_reports_error(invoke):
     assert "A user with the name alice does already exist!" in result.output
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="a duplicate user is reported on stderr but the command still exits 0",
-)
 def test_user_add_duplicate_exits_nonzero(invoke):
     invoke(["user", "add", "alice", "--password", "secret"])
 
@@ -166,10 +156,6 @@ def test_user_remove_confirmed(invoke):
     assert "0 users registered in the system:" in result.output
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="removing an unknown user raises UnknownUser instead of reporting an error",
-)
 def test_user_remove_unknown_user_reports_error(invoke):
     result = invoke(["user", "remove", "bob"], input="yes\n")
 

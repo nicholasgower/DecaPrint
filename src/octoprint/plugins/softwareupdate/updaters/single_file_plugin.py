@@ -60,7 +60,7 @@ def perform_update(target, check, target_version, log_cb=None, online=True, forc
             with open(path, "rb") as f:
                 ast.parse(f.read(), filename=path)
         except Exception:
-            logger.exception(f"Could not parse {path} as python file", None)
+            logger.exception(f"Could not parse {path} as python file")
             raise exceptions.UpdateError(
                 f"Could not parse {filename} as python file.", None
             ) from None
