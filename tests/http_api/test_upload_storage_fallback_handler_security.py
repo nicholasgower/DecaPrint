@@ -304,19 +304,28 @@ def test_multipart_obs_fold_rejection(base_url, headers, setup):
         + body
     )
 
+    resp = None
     try:
         # send request
         s = socket.create_connection((url.hostname, url.port))
         s.sendall(req.encode())
 
         # parse response
-        resp = http.client.HTTPResponse(s, method="POST")
-        resp.begin()
+        try:
+            resp = http.client.HTTPResponse(s, method="POST")
+            resp.begin()
+        except (ConnectionError, http.client.HTTPException, TypeError):
+            # tornado >= 6.6 rejects the obs-fold at the HTTP parser and closes
+            # the connection; the request never reaches the upload handler.
+            resp = None
     finally:
         s.close()
 
     # verify
-    _verify_rejected(base_url, headers, resp)
+    if resp is None or resp.status is None or resp.headers is None:
+        _verify_path_missing(base_url, headers, FILENAME)
+    else:
+        _verify_rejected(base_url, headers, resp)
 
 
 @pytest.mark.parametrize(

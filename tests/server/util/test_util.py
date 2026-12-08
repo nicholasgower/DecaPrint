@@ -217,3 +217,22 @@ def test_get_user_for_remote_user_header(
                             == LoginMechanism.REMOTE_USER
                         )
                         assert flask_mock.session["credentials_seen"]
+
+
+def test_get_plugin_hash_is_stable_and_hex():
+    from octoprint.server.util import get_plugin_hash
+
+    implementations = [
+        MagicMock(_identifier="alpha", _plugin_version="1.0"),
+        MagicMock(_identifier="beta", _plugin_version="2.0"),
+    ]
+    manager = MagicMock()
+    manager.get_implementations.return_value = implementations
+
+    with patch("octoprint.plugin.plugin_manager", return_value=manager):
+        first = get_plugin_hash()
+        second = get_plugin_hash()
+
+    assert first == second
+    assert len(first) == 40
+    int(first, 16)
