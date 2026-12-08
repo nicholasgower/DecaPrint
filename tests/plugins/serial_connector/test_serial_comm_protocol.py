@@ -1398,3 +1398,97 @@ def test_disconnect_during_sd_print_clears_the_list(machine_factory):
     assert machine.comm.getState() == STATE.STATE_CLOSED
 
 
+# ---------------------------------------------------------------------------
+# 11. temperature polling and multi extruder targets
+# ---------------------------------------------------------------------------
+
+
+def test_temperature_poll_interleaved_with_a_resend(machine_factory):
+    machine = machine_factory(config=CHECKSUM_CONFIG)
+    connect(machine)
+    machine.comm.sendCommand("G1 X1")
+    assert machine.wait_for_write(lambda line: "G1 X1" in line)
+    number = _line_number_for(machine, "G1 X1")
+
+    machine.serial.feed_lines("ok T:200.0 /200.0 B:60.0 /60.0")
+    assert machine.callback._wait(
+        lambda: machine.comm.getTemp().get(0) == (200.0, 200.0),
+        machine.callback.temperature_event,
+        2,
+    )
+
+    machine.serial.feed_lines(f"Resend: {number}")
+    machine.serial.feed_lines("T:210.0 /210.0 B:61.0 /61.0")
+
+    assert machine.callback._wait(
+        lambda: machine.comm.getTemp().get(0) == (210.0, 210.0),
+        machine.callback.temperature_event,
+        2,
+    )
+    assert machine.callback._wait(
+        lambda: _count_command(machine, number, "G1 X1") == 2,
+        machine.responder.write_event,
+        5,
+    )
+    assert machine.comm.getState() == STATE.STATE_OPERATIONAL
+
+
+def test_multi_extruder_m104_and_m109_targets(machine_factory, tmp_path):
+    machine = machine_factory(profile=default_profile(extruders=2))
+    connect(machine)
+    machine.serial.feed_lines("T0:190.0 /0.0 T1:190.0 /0.0 B:50.0 /0.0")
+    assert machine.callback._wait(
+        lambda: machine.comm.last_temperature.tools.get(1) is not None,
+        machine.callback.temperature_event,
+        2,
+    )
+
+    machine.comm.sendCommand("T1")
+    assert machine.callback._wait(
+        lambda: machine.comm.getCurrentTool() == 1,
+        machine.callback.state_event,
+        2,
+    )
+
+    machine.responder.hold("M109")
+    path = write_gcode(tmp_path, ["M104 T1 S200", "M109 T1 S210", "G1 X1"])
+    machine.comm.selectFile(str(path), False)
+    machine.comm.startPrint()
+
+    assert machine.wait_for_write(lambda line: _strip_protocol(line) == "M104 T1 S200")
+    assert machine.wait_for_write(lambda line: _strip_protocol(line) == "M109 T1 S210")
+    assert machine.callback._wait(
+        lambda: machine.comm.last_temperature.tools.get(1) == (190.0, 210.0),
+        machine.callback.temperature_event,
+        2,
+    )
+    assert machine.comm._heating
+    machine.responder.release()
+    machine.serial.feed("ok")
+    assert machine.callback.print_job_done.wait(5)
+    assert machine.comm.getCurrentTool() == 1
+
+
+def test_repetier_target_temperature_lines(machine_factory):
+    machine = machine_factory(config={"repetierTargetTemp": True})
+    connect(machine)
+
+    machine.serial.feed_lines("TargetExtr0:205")
+    assert machine.callback._wait(
+        lambda: machine.comm.last_temperature.tools.get(0, (None, None))[1] == 205.0,
+        machine.callback.temperature_event,
+        2,
+    )
+
+    machine.serial.feed_lines("TargetBed:65")
+    assert machine.callback._wait(
+        lambda: machine.comm.last_temperature.bed[1] == 65.0,
+        machine.callback.temperature_event,
+        2,
+    )
+
+    machine.serial.feed_lines("TargetExtr0:not-a-number", "TargetBed:nope")
+    assert machine.comm.last_temperature.tools[0][1] == 205.0
+    assert machine.comm.last_temperature.bed[1] == 65.0
+
+
