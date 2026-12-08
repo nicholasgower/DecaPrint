@@ -1,0 +1,97 @@
+<!doctype html>
+<html>
+    <head>
+        <meta charset="utf-8" />
+        <title>src/octoprint/static/js/app/viewmodels/files.js Tests</title>
+        <link rel="stylesheet" href="lib/qunit-3.0.0.css" />
+    </head>
+    <body>
+        <div id="qunit"></div>
+        <div id="qunit-fixture"></div>
+        <script src="lib/qunit-3.0.0.js"></script>
+        <script src="../../../src/octoprint/static/js/lib/jquery/jquery.min.js"></script>
+        <script src="../../../src/octoprint/static/js/lib/knockout.js"></script>
+        <script src="../../../src/octoprint/static/js/lib/lodash.min.js"></script>
+        <script src="../../../src/octoprint/static/js/lib/sprintf.min.js"></script>
+        <script src="../../../src/octoprint/static/js/lib/babel.js"></script>
+        <script src="../../../src/octoprint/static/js/app/helpers.js"></script>
+        <script>
+            _.mixin({sprintf: sprintf, vsprintf: vsprintf});
+
+            babel.Translations.load({
+                messages: undefined,
+                plural_expr: undefined,
+                locale: undefined,
+                domain: undefined
+            }).install();
+
+            window.Modernizr = {localstorage: false};
+            window.log = {
+                getLevel: () => 0,
+                levels: {DEBUG: 0},
+                trace: () => {},
+                debug: () => {},
+                info: () => {},
+                warn: () => {},
+                error: () => {}
+            };
+            window.PNotify = function () {
+                this.remove = function () {};
+            };
+
+            window.SUPPORTED_FILETYPES = ["machinecode", "model"];
+
+            // record the mutating file operations, so tests can assert payloads
+            window.fileCalls = [];
+            window.OctoPrint = {
+                files: {
+                    exists: function () {
+                        return $.Deferred().resolve({exists: false}).promise();
+                    },
+                    createFolder: function (storage, name, path) {
+                        fileCalls.push(["createFolder", [storage, name, path]]);
+                        return $.Deferred()
+                            .resolve({folder: {name: name, origin: storage}})
+                            .promise();
+                    },
+                    move: function (storage, source, destination) {
+                        fileCalls.push(["move", [storage, source, destination]]);
+                        return $.Deferred().resolve().promise();
+                    },
+                    delete: function (origin, path) {
+                        fileCalls.push(["delete", [origin, path]]);
+                        return $.Deferred().resolve().promise();
+                    },
+                    list: function () {
+                        return $.Deferred().resolve({}).promise();
+                    },
+                    listForLocation: function () {
+                        return $.Deferred().resolve({files: []}).promise();
+                    },
+                    refreshThumbnails: function () {
+                        return $.Deferred().resolve().promise();
+                    },
+                    select: function () {
+                        return $.Deferred().resolve().promise();
+                    }
+                },
+                printer: {
+                    initStorage: function () {},
+                    releaseStorage: function () {}
+                }
+            };
+            window.OctoPrintClient = {
+                deprecated: function (deprecated, replacement, fn) {
+                    return fn;
+                },
+                createRejectedDeferred: function () {
+                    return $.Deferred().reject().promise();
+                }
+            };
+
+            window.OCTOPRINT_VIEWMODELS = [];
+        </script>
+        <script src="../../../src/octoprint/static/js/app/viewmodels/files.js"></script>
+        <script src="test-files.js"></script>
+    </body>
+</html>
