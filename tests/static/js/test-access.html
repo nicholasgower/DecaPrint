@@ -1,0 +1,86 @@
+<!doctype html>
+<html>
+    <head>
+        <meta charset="utf-8" />
+        <title>src/octoprint/static/js/app/viewmodels/access.js Tests</title>
+        <link rel="stylesheet" href="lib/qunit-3.0.0.css" />
+    </head>
+    <body>
+        <div id="qunit"></div>
+        <div id="qunit-fixture"></div>
+        <script src="lib/qunit-3.0.0.js"></script>
+        <script src="../../../src/octoprint/static/js/lib/jquery/jquery.min.js"></script>
+        <script src="../../../src/octoprint/static/js/lib/knockout.js"></script>
+        <script src="../../../src/octoprint/static/js/lib/lodash.min.js"></script>
+        <script src="../../../src/octoprint/static/js/lib/sprintf.min.js"></script>
+        <script src="../../../src/octoprint/static/js/lib/babel.js"></script>
+        <script src="../../../src/octoprint/static/js/app/helpers.js"></script>
+        <script>
+            _.mixin({sprintf: sprintf, vsprintf: vsprintf});
+
+            babel.Translations.load({
+                messages: undefined,
+                plural_expr: undefined,
+                locale: undefined,
+                domain: undefined
+            }).install();
+
+            window.Modernizr = {localstorage: false};
+            window.CONFIG_USERSPERPAGE = 10;
+            window.CONFIG_GROUPSPERPAGE = 10;
+            window.PERMISSIONS = [
+                {
+                    key: "ADMIN",
+                    name: "Admin",
+                    dangerous: true,
+                    description: "",
+                    needs: {role: ["admin"]}
+                },
+                {
+                    key: "STATUS",
+                    name: "Status",
+                    dangerous: false,
+                    description: "",
+                    needs: {role: ["status"]}
+                },
+                {
+                    key: "CONNECTION",
+                    name: "Connection",
+                    dangerous: false,
+                    description: "",
+                    needs: {role: ["connection"]}
+                },
+                {
+                    key: "FILES_LIST",
+                    name: "Files",
+                    dangerous: false,
+                    description: "",
+                    needs: {role: ["files"]}
+                },
+                {
+                    key: "PLUGIN_X",
+                    name: "Alpha",
+                    plugin: "plug",
+                    dangerous: false,
+                    description: "",
+                    needs: {plugin: ["x"]}
+                }
+            ];
+            window.log = {
+                getLevel: () => 0,
+                levels: {DEBUG: 0},
+                debug: () => {},
+                info: () => {},
+                warn: () => {},
+                error: () => {}
+            };
+            window.PNotify = function () {
+                this.remove = function () {};
+            };
+            window.OCTOPRINT_VIEWMODELS = [];
+            window.OctoPrint = {};
+        </script>
+        <script src="../../../src/octoprint/static/js/app/viewmodels/access.js"></script>
+        <script src="test-access.js"></script>
+    </body>
+</html>

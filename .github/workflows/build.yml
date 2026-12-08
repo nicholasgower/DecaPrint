@@ -76,6 +76,10 @@ jobs:
           node-qunit-puppeteer tests/static/js/test-temperature.html 10000 "--allow-file-access-from-files --no-sandbox"
           node-qunit-puppeteer tests/static/js/test-connection.html 10000 "--allow-file-access-from-files --no-sandbox"
           node-qunit-puppeteer tests/static/js/test-files.html 10000 "--allow-file-access-from-files --no-sandbox"
+          node-qunit-puppeteer tests/static/js/test-settings.html 10000 "--allow-file-access-from-files --no-sandbox"
+          node-qunit-puppeteer tests/static/js/test-printerprofiles.html 10000 "--allow-file-access-from-files --no-sandbox"
+          node-qunit-puppeteer tests/static/js/test-access.html 10000 "--allow-file-access-from-files --no-sandbox"
+          node-qunit-puppeteer tests/static/js/test-bindings.html 10000 "--allow-file-access-from-files --no-sandbox"
 
   # Python 3.15: one of each test category, listed together so a
   # constrained runner pool picks a diverse set before older versions.
