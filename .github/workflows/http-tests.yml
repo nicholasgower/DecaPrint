@@ -27,8 +27,7 @@ jobs:
           python-version: ${{ inputs.python }}
       - name: 🧰 Determine cache key
         run: |
-          hash=$(cat setup.py | sha256sum | cut -d" " -f1)
-          echo "CACHE_KEY=http-${{ runner.os }}-python-${PYTHON_VERSION}-setuppy-$hash" >> $GITHUB_ENV
+          echo "CACHE_KEY=http-${{ runner.os }}-python-${PYTHON_VERSION}-pyproject-${{ hashFiles('pyproject.toml') }}" >> $GITHUB_ENV
       - name: 🧰 Cache pip cache
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         id: pip-cache

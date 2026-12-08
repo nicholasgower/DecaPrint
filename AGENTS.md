@@ -276,6 +276,13 @@ ignored.
   `coverage.xml`, and `diff-cover` fails pull requests whose changed lines are not
   covered. The plan for the remaining coverage work is in
   [`docs/development/testing-roadmap.md`](docs/development/testing-roadmap.md).
+- What CI runs is deliberately asymmetric. A pull request gets unit tests on
+  3.11, 3.13, 3.14 and 3.15, one E2E job, one HTTP/API job and the coverage gates
+  on 3.11 (the interpreter OctoPi ships), and a sdist install at the newest end
+  of the range; `push` only covers `dev`, `main`, `next`, `bugfix` and `release`,
+  so a commit is tested once rather than once per event. The full five-version
+  matrix runs on a merge to mainline, and docs-only changes skip CI entirely. Do
+  not reintroduce the full matrix on pull requests.
 - `http_api` tests are skipped by default (`-m "not http_api"`) and need a running
   server, e.g. `pytest -m http_api` against `http://127.0.0.1:5000` (see
   `tests/http_api/conftest.py` and `.github/ci/e2econfig`).
@@ -283,7 +290,8 @@ ignored.
   job lifecycle and terminal specs run against the virtual printer. Set
   `PLAYWRIGHT_CHANNEL=chrome` to use a system Chrome when Playwright's browsers are
   not installed.
-- QUnit: `tests/static/js`, run through `node-qunit-puppeteer`.
+- QUnit: `tests/static/js`, run through `node-qunit-puppeteer` locally
+  (`task test-qunit`); CI runs the same pages inside the Playwright E2E job.
 - Plugin API compatibility: `tests/plugin/test_api_compatibility.py` checks the frozen
   snapshot in `tests/plugin/_plugin_api_snapshot.json` and loads a legacy plugin from
   `tests/plugin/_compat_plugins/`; `tests/static/js/test-client-base.js` covers the JS

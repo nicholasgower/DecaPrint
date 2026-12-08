@@ -1,7 +1,21 @@
 name: Build
 on:
+  # Pull requests are the gate for work in progress. A push to the branch of an
+  # open pull request fires both events for the same commit, which ran the whole
+  # matrix twice, so `push` only covers the branches a pull request merges into.
   push:
+    branches:
+      - dev
+      - main
+      - next
+      - bugfix
+      - release
   pull_request:
+    # Changes to prose alone cannot break the application, and nothing in CI
+    # builds the docs.
+    paths-ignore:
+      - "docs/**"
+      - "**.md"
   release:
     types: [published]
   workflow_dispatch:
@@ -57,36 +71,14 @@ jobs:
           pip install prek
           prek run --all-files --show-diff-on-failure
 
-  test-js-unit:
-    name: 🧪 JavaScript unit tests
-    needs: build
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: 🏗 Set up test dependencies
-        run: |
-          npm -g install node-qunit-puppeteer@2.2.1
-      - name: 🚀 Run helpers.js test suite
-        run: |
-          node-qunit-puppeteer tests/static/js/test-helpers.html 10000 "--allow-file-access-from-files --no-sandbox"
-          node-qunit-puppeteer tests/static/js/test-client-base.html 10000 "--allow-file-access-from-files --no-sandbox"
-          node-qunit-puppeteer tests/static/js/test-printerstate.html 10000 "--allow-file-access-from-files --no-sandbox"
-          node-qunit-puppeteer tests/static/js/test-temperature.html 10000 "--allow-file-access-from-files --no-sandbox"
-          node-qunit-puppeteer tests/static/js/test-connection.html 10000 "--allow-file-access-from-files --no-sandbox"
-          node-qunit-puppeteer tests/static/js/test-files.html 10000 "--allow-file-access-from-files --no-sandbox"
-          node-qunit-puppeteer tests/static/js/test-settings.html 10000 "--allow-file-access-from-files --no-sandbox"
-          node-qunit-puppeteer tests/static/js/test-printerprofiles.html 10000 "--allow-file-access-from-files --no-sandbox"
-          node-qunit-puppeteer tests/static/js/test-access.html 10000 "--allow-file-access-from-files --no-sandbox"
-          node-qunit-puppeteer tests/static/js/test-bindings.html 10000 "--allow-file-access-from-files --no-sandbox"
-
   performance-smoke:
     name: ⚡ Performance smoke
-    needs: build
-    runs-on: ubuntu-latest
-    # Advisory until the nightly baseline has been collected for a week.
+    # Advisory until the nightly baseline has been collected for a week, and a
+    # trend rather than a gate: it reports on the mainline, not on pull
+    # requests.
+    if: github.event_name != 'pull_request'
     continue-on-error: true
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -95,11 +87,6 @@ jobs:
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: ${{ env.DEFAULT_PYTHON }}
-      - name: 🧰 Cache pip cache
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: "~/.cache/pip"
-          key: "performance-${{ runner.os }}-python-${{ env.DEFAULT_PYTHON }}-${{ hashFiles('pyproject.toml') }}"
       - name: 🏗 Set up test dependencies
         run: |
           pip install -e .[develop,performance]
@@ -129,105 +116,119 @@ jobs:
           path: ${{ runner.temp }}/benchmark.json
           if-no-files-found: warn
 
-  # Python 3.15: one of each test category, listed together so a
-  # constrained runner pool picks a diverse set before older versions.
+  # Test matrix
+  #
+  # A pull request gets the signal that matters once: unit tests on 3.11, 3.13,
+  # 3.14 and 3.15, E2E, HTTP/API and coverage on 3.11, the interpreter OctoPi
+  # ships, and the newest end of the range installed from sdist. Everything
+  # else runs when the change reaches a mainline branch, so 3.12 and the rest of
+  # the installer matrix stay covered before a release without being paid for on
+  # every push.
+  #
+  # Versions are listed newest first so a constrained runner pool picks a
+  # diverse set before older ones.
+  #
+  # Python 3.15: newest supported interpreter.
   test-315-unit:
     uses: ./.github/workflows/unit-tests.yml
     with:
       python: "3.15"
-    needs: build
   test-315-e2e:
     uses: ./.github/workflows/e2e-tests.yml
+    if: github.event_name != 'pull_request'
     with:
       python: "3.15"
     needs: build
   test-315-http:
     uses: ./.github/workflows/http-tests.yml
+    if: github.event_name != 'pull_request'
     with:
       python: "3.15"
-    needs: build
   test-315-install:
     uses: ./.github/workflows/install-tests.yml
     with:
       python: "3.15"
+      # The universal wheel is installed on 3.11; the newest end of the range is
+      # there to build the sdist.
+      installables: '["sdist"]'
     needs: build
 
-  # Python 3.14: one of each test category, listed together so a
-  # constrained runner pool picks a diverse set before older versions.
+  # Python 3.14: unit tests on pull requests, the rest of the matrix on mainline.
   test-314-unit:
     uses: ./.github/workflows/unit-tests.yml
     with:
       python: "3.14"
-    needs: build
   test-314-e2e:
     uses: ./.github/workflows/e2e-tests.yml
+    if: github.event_name != 'pull_request'
     with:
       python: "3.14"
     needs: build
   test-314-http:
     uses: ./.github/workflows/http-tests.yml
+    if: github.event_name != 'pull_request'
     with:
       python: "3.14"
-    needs: build
   test-314-install:
     uses: ./.github/workflows/install-tests.yml
+    if: github.event_name != 'pull_request'
     with:
       python: "3.14"
     needs: build
 
-  # Python 3.13: one of each test category, listed together so a
-  # constrained runner pool picks a diverse set before older versions.
+  # Python 3.13: unit tests on pull requests, the rest of the matrix on mainline.
   test-313-unit:
     uses: ./.github/workflows/unit-tests.yml
     with:
       python: "3.13"
-    needs: build
   test-313-e2e:
     uses: ./.github/workflows/e2e-tests.yml
+    if: github.event_name != 'pull_request'
     with:
       python: "3.13"
     needs: build
   test-313-http:
     uses: ./.github/workflows/http-tests.yml
+    if: github.event_name != 'pull_request'
     with:
       python: "3.13"
-    needs: build
   test-313-install:
     uses: ./.github/workflows/install-tests.yml
+    if: github.event_name != 'pull_request'
     with:
       python: "3.13"
     needs: build
 
-  # Python 3.12: one of each test category, listed together so a
-  # constrained runner pool picks a diverse set before older versions.
+  # Python 3.12: covered on mainline branches only.
   test-312-unit:
     uses: ./.github/workflows/unit-tests.yml
+    if: github.event_name != 'pull_request'
     with:
       python: "3.12"
-    needs: build
   test-312-e2e:
     uses: ./.github/workflows/e2e-tests.yml
+    if: github.event_name != 'pull_request'
     with:
       python: "3.12"
     needs: build
   test-312-http:
     uses: ./.github/workflows/http-tests.yml
+    if: github.event_name != 'pull_request'
     with:
       python: "3.12"
-    needs: build
   test-312-install:
     uses: ./.github/workflows/install-tests.yml
+    if: github.event_name != 'pull_request'
     with:
       python: "3.12"
     needs: build
 
-  # Python 3.11: one of each test category, listed together so a
-  # constrained runner pool picks a diverse set before older versions.
+  # Python 3.11: the interpreter OctoPi ships, and the anchor for E2E, HTTP/API
+  # and the coverage gates on a pull request.
   test-311-unit:
     uses: ./.github/workflows/unit-tests.yml
     with:
       python: "3.11"
-    needs: build
   test-311-e2e:
     uses: ./.github/workflows/e2e-tests.yml
     with:
@@ -237,7 +238,6 @@ jobs:
     uses: ./.github/workflows/http-tests.yml
     with:
       python: "3.11"
-    needs: build
   test-311-install:
     uses: ./.github/workflows/install-tests.yml
     with:
@@ -249,7 +249,6 @@ jobs:
     if: github.event_name == 'release' && github.repository == 'OctoPrint/OctoPrint'
     needs:
       - pre-commit
-      - test-js-unit
       - test-315-unit
       - test-315-e2e
       - test-315-http
