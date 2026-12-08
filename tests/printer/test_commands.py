@@ -57,7 +57,7 @@ def test_jog_forwards_axes_and_speed(printer, connection):
 
 
 def test_jog_supports_legacy_amount_argument(printer, connection):
-    # the legacy amount has to travel through *args, see the xfail below
+    # the legacy amount travels through *args when relative is still the default
     printer.jog("z", True, None, None, 5)
 
     call = last(connection, "jog")
@@ -69,11 +69,6 @@ def test_jog_supports_legacy_amount_argument(printer, connection):
     }
 
 
-@pytest.mark.xfail(
-    reason="jog(axis, amount) binds amount to 'relative', so the amount never "
-    "reaches *args and the call raises 'amount not set'",
-    strict=True,
-)
 def test_jog_legacy_positional_amount(printer, connection):
     printer.jog("z", 5)
 
