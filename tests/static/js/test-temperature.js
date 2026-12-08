@@ -183,6 +183,21 @@ QUnit.test("new target validation bounds", function (assert) {
     assert.notOk(tool.newTargetValid(), "1000 is out of range");
 });
 
+QUnit.test("new offset validation bounds", function (assert) {
+    const tool = prepare(this, {}).tools()[0];
+
+    tool.newOffset(50);
+    assert.ok(tool.newOffsetValid(), "50 is a valid offset");
+    tool.newOffset(-50);
+    assert.ok(tool.newOffsetValid(), "-50 is a valid offset");
+    tool.newOffset(60);
+    assert.notOk(tool.newOffsetValid(), "60 is out of range");
+    tool.newOffset(-60);
+    assert.notOk(tool.newOffsetValid(), "-60 is out of range");
+    tool.newOffset("nope");
+    assert.notOk(tool.newOffsetValid(), "non-numeric input is invalid");
+});
+
 QUnit.test("setTarget sends the value to the right heater", function (assert) {
     const vm = prepare(this, {extruders: 1, heatedBed: true, heatedChamber: true});
     const tool = vm.tools()[0];

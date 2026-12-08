@@ -40,7 +40,7 @@ $(function () {
                     return false;
                 }
 
-                return -50 <= value <= 50;
+                return value >= -50 && value <= 50;
             });
 
             entry.offset.subscribe(function (newValue) {
