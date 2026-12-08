@@ -1,0 +1,80 @@
+<!doctype html>
+<html>
+    <head>
+        <meta charset="utf-8" />
+        <title>src/octoprint/static/js/app/viewmodels/temperature.js Tests</title>
+        <link rel="stylesheet" href="lib/qunit-3.0.0.css" />
+    </head>
+    <body>
+        <div id="qunit"></div>
+        <div id="qunit-fixture"></div>
+        <script src="lib/qunit-3.0.0.js"></script>
+        <script src="../../../src/octoprint/static/js/lib/jquery/jquery.min.js"></script>
+        <script src="../../../src/octoprint/static/js/lib/knockout.js"></script>
+        <script src="../../../src/octoprint/static/js/lib/lodash.min.js"></script>
+        <script src="../../../src/octoprint/static/js/lib/sprintf.min.js"></script>
+        <script src="../../../src/octoprint/static/js/lib/babel.js"></script>
+        <script src="../../../src/octoprint/static/js/app/helpers.js"></script>
+        <script>
+            _.mixin({sprintf: sprintf, vsprintf: vsprintf});
+
+            babel.Translations.load({
+                messages: undefined,
+                plural_expr: undefined,
+                locale: undefined,
+                domain: undefined
+            }).install();
+
+            window.Modernizr = {localstorage: false};
+            window.log = {
+                getLevel: () => 0,
+                levels: {DEBUG: 0},
+                debug: () => {},
+                info: () => {},
+                error: () => {}
+            };
+
+            // record every temperature command the viewmodel sends through the
+            // printer client stub, so tests can assert the payload
+            window.printerCommands = [];
+            const resolved = () => $.Deferred().resolve().promise();
+            window.OctoPrint = {
+                printer: {
+                    setToolTargetTemperatures: (data) => {
+                        printerCommands.push(["tool", data]);
+                        return resolved();
+                    },
+                    setToolTemperatureOffsets: (data) => {
+                        printerCommands.push(["toolOffset", data]);
+                        return resolved();
+                    },
+                    setBedTargetTemperature: (value) => {
+                        printerCommands.push(["bed", value]);
+                        return resolved();
+                    },
+                    setBedTemperatureOffset: (value) => {
+                        printerCommands.push(["bedOffset", value]);
+                        return resolved();
+                    },
+                    setChamberTargetTemperature: (value) => {
+                        printerCommands.push(["chamber", value]);
+                        return resolved();
+                    },
+                    setChamberTemperatureOffset: (value) => {
+                        printerCommands.push(["chamberOffset", value]);
+                        return resolved();
+                    }
+                }
+            };
+            window.OctoPrintClient = {
+                createRejectedDeferred: () => $.Deferred().reject().promise()
+            };
+
+            window.OCTOPRINT_VIEWMODELS = [];
+            // keep the graph out of the test; the viewmodel has no flot container
+            window.CONFIG_TEMPERATURE_GRAPH = false;
+        </script>
+        <script src="../../../src/octoprint/static/js/app/viewmodels/temperature.js"></script>
+        <script src="test-temperature.js"></script>
+    </body>
+</html>
