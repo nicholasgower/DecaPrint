@@ -8,6 +8,8 @@ record when that sweep lands, and from then on it is appended to, never rewritte
 
 **Companions:** [AGENTS.md](https://github.com/nicholasgower/DecaPrint/blob/dev/AGENTS.md)
 for the non-negotiables an agent must not break,
+[SECURITY.md](https://github.com/nicholasgower/DecaPrint/blob/dev/SECURITY.md) for the
+incoming vulnerability-report policy,
 [Security roadmap](development/security-roadmap.md) for the plan that fills this
 record, [API authentication](api/authentication.rst) for API keys and app keys,
 [Plugins](plugins/index.rst) for the contract an audit must not break,
@@ -112,6 +114,7 @@ in the same change.
 | `docs/development/security-roadmap.md` | the plan that fills this record, phase by phase |
 | `docs/security-inventory.md` | the generated list of routes, sockets, shell calls, uploads, outbound requests and unescaped output |
 | `AGENTS.md` | the non-negotiable rules; points at this record |
+| `SECURITY.md` | the incoming vulnerability-report policy; currently upstream's copy, so a fork-specific report has no declared home yet (see §4) |
 | `.github/PULL_REQUEST_TEMPLATE.md` | the checklist item that makes an audit visible in review |
 | `docs/api/authentication.rst` | API keys, app keys, and the bearer rule |
 | `docs/plugins/` | the plugin contract an audit must not break |
@@ -258,6 +261,12 @@ check.
    and update commands have the app's privileges. There is no per-command sandbox.
    Owner action: keep the command list explicit and admin-only, and prefer argument
    lists over a shell string.
+8. **The disclosure policy is upstream's copy.** `SECURITY.md` is OctoPrint's policy
+   copied for convenience: it sends reports to `security@octoprint.org`, refuses
+   reports against forks, and assumes OctoPrint's deployment model. A
+   DecaPrint-specific report therefore has no declared route. Owner action: decide the
+   fork's disclosure contact and advisory process, then rewrite `SECURITY.md` to point
+   at it while keeping the upstream credit.
 
 ---
 

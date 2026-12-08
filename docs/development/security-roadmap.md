@@ -417,3 +417,7 @@ Work:
 - **One file or per-feature records?** The reference keeps one growing file. If the
   log grows past a comfortable read, split the findings log by year and keep the
   register in one place — but decide before the first hundred rows.
+- **Where do DecaPrint security reports go?** `SECURITY.md` is upstream's policy
+  copied into the fork, and it explicitly does not accept reports against forks.
+  Decide the disclosure contact and the advisory process before the first public
+  release; the record can document the decision but cannot invent a mailbox.
