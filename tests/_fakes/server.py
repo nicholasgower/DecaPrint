@@ -23,6 +23,7 @@ imported before the swap so its routes stay on the original application.
 
 from __future__ import annotations
 
+import http.client
 import socket
 import sys
 import threading
@@ -291,7 +292,12 @@ class ServerHarness:
                     body = response.read()
                 finally:
                     response.close()
-            except (urllib.error.URLError, ConnectionError, OSError):
+            except (
+                urllib.error.URLError,
+                ConnectionError,
+                http.client.HTTPException,
+                OSError,
+            ):
                 time.sleep(0.02)
                 continue
             if body.strip() == b"online":
