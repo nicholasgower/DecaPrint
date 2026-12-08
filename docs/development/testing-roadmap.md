@@ -545,10 +545,10 @@ A full run is hours long (`serial_comm.py` generates 5,492 mutants,
 fixed seed and reports a 95% confidence interval. This measures assertion quality
 without blocking any change.
 
-| Target                | Date       | Sample  | Killed | Survived | Timeout | Score             |
-| --------------------- | ---------- | ------- | ------ | -------- | ------- | ----------------- |
-| `gcodeInterpreter.py` | 2026-12-07 | 50/1724 | 30     | 20       | 0       | 60.0% (46.2-72.4) |
-| `serial_comm.py`      | first CI run | 50/5492 | -    | -        | -       | -                 |
+| Target                | Date       | Sample  | Killed | Survived | Timeout | Score              |
+| --------------------- | ---------- | ------- | ------ | -------- | ------- | ------------------ |
+| `gcodeInterpreter.py` | 2026-12-08 | 50/1724 | 30     | 20       | 0       | 60.0% (46.2-72.4)  |
+| `serial_comm.py`      | 2026-12-08 | 50/5492 | 20     | 27       | 3       | 42.6% (29.5-56.7)  |
 
 ## What we deliberately do not test
 
