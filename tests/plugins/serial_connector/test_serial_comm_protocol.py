@@ -450,6 +450,7 @@ class MachineComHarness:
         firmware: str = DEFAULT_FIRMWARE,
         capabilities=None,
         sd_files=None,
+        position=None,
     ):
         self.serial = FakeSerial()
         self.callback = RecordingCallback()
@@ -474,6 +475,7 @@ class MachineComHarness:
             if capabilities is not None
             else DEFAULT_CAPABILITIES,
             sd_files=sd_files,
+            position=DEFAULT_POSITION if position is None else position,
         )
 
     def _open_serial(self, port, baudrate, *args, **kwargs):
@@ -1229,7 +1231,11 @@ def test_firmware_error_during_print_cancels(machine_factory, tmp_path):
 
 def test_pause_script_timeout_still_pauses(machine_factory, tmp_path):
     machine = machine_factory(
-        config={"timeout": {"positionLogWait": 0.2, "temperature": 60.0}}
+        config={"timeout": {"positionLogWait": 0.2, "temperature": 60.0}},
+        # an empty M114 reply keeps the pause preparation from ever seeing a
+        # position, so the timeout path is deterministic instead of a race
+        # between the timer and the firmware's answer
+        position="",
     )
     connect(machine)
     machine.responder.hold("G1")
