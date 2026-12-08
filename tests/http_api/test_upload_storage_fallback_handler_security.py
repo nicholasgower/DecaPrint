@@ -324,6 +324,10 @@ def test_multipart_obs_fold_rejection(base_url, headers, setup):
     # verify
     if resp is None or resp.status is None or resp.headers is None:
         _verify_path_missing(base_url, headers, FILENAME)
+    elif resp.status == 400 and not resp.headers.get("content-type"):
+        # tornado >= 6.6 rejects the obs-fold at the HTTP parser; the response
+        # has no content type because the upload handler never ran.
+        _verify_path_missing(base_url, headers, FILENAME)
     else:
         _verify_rejected(base_url, headers, resp)
 

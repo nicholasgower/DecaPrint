@@ -287,6 +287,12 @@ docstring-code-format = false
 # enabled.
 docstring-code-line-length = "dynamic"
 
+[tool.coverage.report]
+# The hash constructors that only mark SHA1/MD5 as non-security are exercised by
+# the functions that call them; a test per etag view would be noise. Keep the
+# default exclusions and add this narrow pattern.
+exclude_also = ["usedforsecurity=False"]
+
 [tool.djlint]
 ignore="H005,H007,H019,H021,H023,H030,H031,T002"
 max_blank_lines=1
