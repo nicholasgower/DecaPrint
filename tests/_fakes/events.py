@@ -21,6 +21,9 @@ class RecordingEventManager:
     def register(self, event, callback, *args, **kwargs):
         self.registrations.append((event, callback))
 
+    def subscribe(self, event, callback, *args, **kwargs):
+        self.register(event, callback, *args, **kwargs)
+
     def unregister(self, event, callback, *args, **kwargs):
         self.registrations = [
             entry for entry in self.registrations if entry != (event, callback)
