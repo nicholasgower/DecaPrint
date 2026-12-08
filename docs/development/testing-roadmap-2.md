@@ -451,7 +451,7 @@ Measured 2026-12-08 on the wave-1 branch (`test/p2-wave1`): Windows, Python 3.15
 | 14 | done | `tests/server/api/test_files_edge_cases.py`, `tests/server/util/test_upload_handlers_extra.py`; upload cleanup on a truncated body fixed |
 | 15 | done | `tests/plugins/serial_connector/test_debug_commands.py` (43-row matrix + `DEBUG_USAGE` guard); serial tests 265 -> 309 |
 | 16 | done | hook isolation, pluginmanager/backup/softwareupdate/achievements failure tests; three defects fixed |
-| 17 | partly | QUnit pages for temperature, connection, files (and settings/profiles/access); Playwright file, temperature and user flows |
+| 17 | partly | QUnit pages for temperature, connection, files, settings, printerprofiles, access (465 assertions across 10 pages) and the toggle/togglecontent/progressbar/slimscrolledforeach bindings; Playwright flows for file operations, temperature, user/group management and settings persistence |
 | 18 | done | `tests/server/test_sockjs_e2e.py` (real websocket), installed-package smoke in `install-tests.yml` |
 | xfails | done | all 43 original markers fixed, each with the regression test |
 
@@ -475,9 +475,9 @@ validation that accepted anything.
   backup 57% (70).
 - **Mutation scores** were not re-measured after the serial work; the next quarterly
   run should show whether the debug matrix moved `serial_comm.py` past 42.6%.
-- **Phase 17** covers 6 of the 21 viewmodels; the remaining viewmodels, the bindings
-  that are still untested, and the timelapse, plugin-manager, wizard and upload-manager
-  flows are open.
+- **Phase 17** covers 6 of the 21 viewmodels and the four logic bindings; the remaining
+  viewmodels and the timelapse, plugin-manager, wizard and upload-manager flows are
+  open.
 - **Shutdown** stays out of reach until `Server` grows a stop path; the harness
   disables the uncancellable heartbeat timer and skips the daemon workers.
 - **The 20-run flake rule** was sampled at 5 runs for the socket test.
