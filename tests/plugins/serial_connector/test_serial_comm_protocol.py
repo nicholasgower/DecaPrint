@@ -1083,3 +1083,204 @@ def test_reconnect_after_close(machine_factory):
 
     assert second.comm.getState() == STATE.STATE_OPERATIONAL
     assert second.callback.states[0] == STATE.STATE_OPEN_SERIAL
+
+
+# ---------------------------------------------------------------------------
+# 9. streaming failure modes and recovery
+# ---------------------------------------------------------------------------
+
+
+def _start_long_print(machine, tmp_path, lines=50):
+    path = write_gcode(tmp_path, [f"G1 X{i}" for i in range(lines)])
+    machine.comm.selectFile(str(path), False)
+    machine.comm.startPrint()
+    assert machine.callback.wait_for_state(STATE.STATE_PRINTING)
+    assert machine.wait_for_write(lambda line: "G1 X0" in line)
+    return path
+
+
+def _feed_ok_until(machine, predicate, attempts=5, timeout=1.0):
+    """Feed oks until the held command lets the next one out."""
+    for _ in range(attempts):
+        machine.serial.feed("ok")
+        if machine.callback._wait(predicate, machine.responder.write_event, timeout):
+            return True
+    return False
+
+
+def test_ok_burst_after_a_missing_ok_resumes_streaming(machine_factory, tmp_path):
+    machine = machine_factory(config={"sendChecksum": "always"})
+    connect(machine)
+    machine.responder.hold("G1")
+
+    path = write_gcode(tmp_path, [f"G1 X{i}" for i in range(10)])
+    machine.comm.selectFile(str(path), False)
+    machine.comm.startPrint()
+    assert machine.callback.wait_for_state(STATE.STATE_PRINTING)
+    assert machine.wait_for_write(lambda line: "G1 X0" in line)
+    assert not any("G1 X5" in line for line in machine.written)
+
+    # the printer was late with its oks, not resending: a burst of late oks
+    # has to release the queue without a resend request
+    machine.responder.release()
+    machine.serial.feed_lines(*["ok"] * 8)
+
+    assert machine.wait_for_write(lambda line: "G1 X5" in line)
+    assert machine.callback.print_job_done.wait(5)
+    assert machine.comm.received_resends == 0
+    assert machine.callback.errors == []
+    assert machine.wait_for_current_state(STATE.STATE_OPERATIONAL)
+
+
+def test_long_line_is_sent_intact(machine_factory):
+    machine = machine_factory()
+    connect(machine)
+    message = "M117 " + "a" * 2000
+
+    machine.comm.sendCommand(message)
+
+    assert machine.wait_for_written(message)
+    assert machine.comm.getState() == STATE.STATE_OPERATIONAL
+
+
+def test_resend_storm_reports_unreliable_communication(machine_factory):
+    machine = machine_factory(
+        config={
+            "sendChecksum": "always",
+            "supportResendsWithoutOk": "always",
+            "resendRatioStart": 2,
+            "resendRatioThreshold": 1,
+            "timeout": {"communication": 1.0},
+            "maxCommunicationTimeouts": {"idle": 1, "printing": 1, "long": 1},
+        }
+    )
+    connect(machine)
+
+    for number in range(1, 5):
+        machine.comm.sendCommand(f"G1 X{number}")
+        assert machine.wait_for_write(lambda line, number=number: f"G1 X{number}" in line)
+        machine.serial.feed_lines(f"Resend: {number}")
+        machine.serial.feed("ok")
+
+    assert machine.callback._wait(
+        lambda: machine.comm._resend_ratio_reported,
+        machine.callback.state_event,
+        5,
+    )
+    assert machine.comm.received_resends >= 3
+    assert machine.comm.resend_ratio >= 0.01
+    # a resend storm is a warning, not a disconnect
+    assert machine.comm.getState() == STATE.STATE_OPERATIONAL
+    assert machine.callback.errors == []
+
+
+def test_m0_waiting_event_and_progress(machine_factory, tmp_path):
+    machine = machine_factory()
+    connect(machine)
+    path = write_gcode(tmp_path, ["G1 X1", "M0", "G1 X2"])
+
+    machine.comm.selectFile(str(path), False)
+    machine.comm.startPrint()
+
+    # M0 is a pausing command and on the default blocklist (it would block the
+    # serial line on most firmwares): the job pauses and the line is suppressed
+    assert machine.wait_for_current_state(STATE.STATE_PAUSING)
+    assert comm.Events.COMMAND_SUPPRESSED in machine.events.names()
+    assert not any(_strip_protocol(line) == "M0" for line in machine.written)
+    assert _feed_ok_until(
+        machine,
+        lambda: any(_strip_protocol(line) == "M114" for line in machine.written),
+    )
+    machine.serial.feed_lines(DEFAULT_POSITION)
+    machine.serial.feed("ok")
+    assert machine.callback.print_job_paused.wait(5)
+    assert machine.wait_for_current_state(STATE.STATE_PAUSED)
+
+    machine.comm.setPause(False)
+
+    assert machine.callback.print_job_done.wait(5)
+    assert machine.wait_for_current_state(STATE.STATE_OPERATIONAL)
+    assert machine.comm.getPrintFilepos() == machine.comm._currentFile.getFilesize()
+
+
+def test_firmware_error_during_print_cancels(machine_factory, tmp_path):
+    machine = machine_factory(config={"errorHandling": "cancel"})
+    connect(machine)
+    machine.responder.hold("G1")
+    _start_long_print(machine, tmp_path)
+
+    machine.serial.feed_lines("!! Printer on fire")
+
+    assert machine.callback.wait_for_error(5)
+    assert machine.callback.errors[-1]["reason"] == "firmware"
+    assert machine.callback.errors[-1]["consequence"] == "cancel"
+    assert machine.callback.print_job_cancelled.wait(5)
+    assert machine.wait_for_current_state(STATE.STATE_OPERATIONAL)
+    assert machine.comm.getState() == STATE.STATE_OPERATIONAL
+
+
+def test_pause_script_timeout_still_pauses(machine_factory, tmp_path):
+    machine = machine_factory(
+        config={"timeout": {"positionLogWait": 0.2, "temperature": 60.0}}
+    )
+    connect(machine)
+    machine.responder.hold("G1")
+    _start_long_print(machine, tmp_path)
+
+    machine.comm.setPause(True)
+
+    assert machine.callback.wait_for_state(STATE.STATE_PAUSING)
+    # release the held G1 so the pause preparation commands can go out
+    assert _feed_ok_until(
+        machine,
+        lambda: any(_strip_protocol(line) == "M400" for line in machine.written),
+    )
+    # no position report is ever sent, so the position log timer has to give up
+    assert machine.callback.print_job_paused.wait(5)
+    assert machine.wait_for_current_state(STATE.STATE_PAUSED)
+    assert machine.comm.isPaused()
+    assert any("continuing without it" in line for line in machine.comm._terminal_log)
+
+
+def test_cancel_with_position_logging_waits_for_m114(machine_factory, tmp_path):
+    machine = machine_factory(config={"logPositionOnCancel": True})
+    connect(machine)
+    machine.responder.hold("G1")
+    _start_long_print(machine, tmp_path)
+
+    machine.comm.cancelPrint()
+
+    assert machine.callback.wait_for_state(STATE.STATE_CANCELLING)
+    # let the held G1 finish so the cancel preparation can go out
+    assert _feed_ok_until(
+        machine,
+        lambda: any(_strip_protocol(line) == "M400" for line in machine.written),
+    )
+    assert _feed_ok_until(
+        machine,
+        lambda: any(_strip_protocol(line) == "M114" for line in machine.written),
+    )
+    machine.serial.feed_lines(DEFAULT_POSITION)
+    machine.serial.feed("ok")
+
+    assert machine.callback.print_job_cancelled.wait(5)
+    assert machine.wait_for_current_state(STATE.STATE_OPERATIONAL)
+    assert machine.comm.cancel_position is not None
+    assert machine.comm.cancel_position.x == 10.0
+
+
+def test_cancel_without_position_logging_is_immediate(machine_factory, tmp_path):
+    machine = machine_factory(config={"logPositionOnCancel": False})
+    connect(machine)
+    machine.responder.hold("G1")
+    _start_long_print(machine, tmp_path)
+
+    machine.comm.cancelPrint()
+
+    assert _feed_ok_until(
+        machine, lambda: machine.comm.getState() == STATE.STATE_OPERATIONAL
+    )
+    assert machine.callback.print_job_cancelled.wait(5)
+    assert machine.callback.errors == []
+
+
