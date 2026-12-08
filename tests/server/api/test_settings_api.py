@@ -6,17 +6,13 @@ these tests treat it as a contract rather than as a set of happy paths:
 * every section of the pydantic ``Config`` model must have a read test and an
   invalid-write case, or an explicit allowlist entry with a reason (the guard at
   the end of the file fails when a section is added without one),
-* invalid writes follow the documented ``Settings`` behaviour: unknown request
-  keys are ignored, wrong types are coerced or dropped by the setters and
-  out-of-range integers are clamped,
-* a read never writes, and a rejected write leaves ``config.yaml`` byte-identical,
+* a write is validated before the live settings tree is touched: schema-invalid
+  values and the hand written folder/webcam checks answer 400 with the field path,
+  while unknown request keys are still ignored,
+* a read never writes, and a rejected write leaves ``config.yaml`` byte-identical
+  and the live tree unchanged, so a follow-up save cannot persist it,
 * two concurrent writes from different clients leave a parseable file,
 * the save fires ``Events.SETTINGS_UPDATED`` with the documented payload.
-
-Three strict xfail markers record genuine defects: schema-invalid values written
-through ``Settings.set`` are persisted raw instead of rejected, a ``None`` entry in
-``temperature.profiles`` answers 500, and a rejected multi-section write leaves an
-earlier section in memory so the next save persists it.
 
 The in-process fixture starts no SockJS connection and never fires
 ``Events.STARTUP``, so the event manager holds events back instead of dispatching
@@ -37,9 +33,11 @@ import pytest
 import yaml
 from _fakes.app import ApiClient
 
+import octoprint.plugin
 from octoprint.events import Events
 from octoprint.plugin import PluginSettings, SettingsPlugin
 from octoprint.schema.config import Config
+from octoprint.server.api import settings as settings_api
 
 V2 = {"X-OctoPrint-Api-Version": "2.0.0"}
 
@@ -317,26 +315,22 @@ def _expect_rejected(client, config_path, payload, field):
 
 
 def _invalid_access_control(client, config_path):
-    # setInt logs and returns on a failed conversion
-    # (settings/__init__.py:2383-2395).
-    _expect_unchanged(
+    # The schema validation pass rejects the non-integer before setInt sees it.
+    _expect_rejected(
         client,
         config_path,
         {"accessControl": {"defaultReauthenticationTimeout": "not-a-number"}},
-        ["accessControl", "defaultReauthenticationTimeout"],
-        5,
+        "defaultReauthenticationTimeout",
     )
 
 
 def _invalid_api(client, config_path):
-    # setBoolean treats anything that is not a true value as false
-    # (settings/__init__.py:2423-2429).
-    _expect_unchanged(
+    # The schema validation pass rejects the non-boolean before setBoolean sees it.
+    _expect_rejected(
         client,
         config_path,
         {"api": {"allowCrossOrigin": "not-a-boolean"}},
-        ["api", "allowCrossOrigin"],
-        False,
+        "allowCrossOrigin",
     )
 
 
@@ -363,23 +357,20 @@ def _invalid_controls(client, config_path):
 
 
 def _invalid_devel(client, config_path):
-    _expect_unchanged(
+    _expect_rejected(
         client,
         config_path,
         {"devel": {"pluginTimings": "maybe"}},
-        ["devel", "pluginTimings"],
-        False,
+        "pluginTimings",
     )
 
 
 def _invalid_feature(client, config_path):
-    # temperatureGraph defaults to true, so the coerced false is written.
-    _expect_changed(
+    _expect_rejected(
         client,
         config_path,
         {"feature": {"temperatureGraph": "maybe"}},
-        ["feature", "temperatureGraph"],
-        False,
+        "temperatureGraph",
     )
 
 
@@ -405,13 +396,11 @@ def _invalid_gcode_analysis(client, config_path):
 
 
 def _invalid_printer_connection(client, config_path):
-    _expect_unchanged(
+    _expect_rejected(
         client,
         config_path,
         {"printerConnection": {"autoconnect": "maybe"}},
-        ["printerConnection", "autoconnect"],
-        False,
-        headers=V2,
+        "autoconnect",
     )
 
 
@@ -435,13 +424,11 @@ def _invalid_scripts(client, config_path):
 
 
 def _invalid_server(client, config_path):
-    # The interval conversion swallows a non-numeric value.
-    _expect_unchanged(
+    _expect_rejected(
         client,
         config_path,
         {"server": {"onlineCheck": {"interval": "not-a-number"}}},
-        ["server", "onlineCheck", "interval"],
-        15,
+        "interval",
     )
 
 
@@ -528,8 +515,7 @@ INVALID_WRITE_ALLOWLIST = {
     "plugins": "plugin-scoped data is owned by the plugin; the core does not validate it",
 }
 
-# These sections are also covered by the consolidated schema-violation xfail:
-# a value that violates the pydantic model is persisted raw by Settings.set.
+# These sections are also covered by the consolidated schema-violation test.
 SCHEMA_VIOLATION_SECTIONS = {
     "appearance",
     "events",
@@ -903,6 +889,142 @@ def test_write_scripts_section(api_client, config_file, gcode_scripts_dir):
     assert (gcode_scripts_dir / "afterPrintDone").read_text(encoding="utf-8") == script
 
 
+def test_write_appearance_details(api_client, config_file):
+    response = _post(
+        api_client,
+        {
+            "appearance": {
+                "color": "blue",
+                "colorTransparent": True,
+                "colorIcon": False,
+                "defaultLanguage": "de",
+                "showFahrenheitAlso": True,
+                "closeModalsWithClick": False,
+                "showInternalFilename": False,
+                "thumbnails": {
+                    "filelistEnabled": False,
+                    "filelistScale": 40,
+                    "filelistAlignment": "center",
+                    "filelistPreview": True,
+                    "stateEnabled": False,
+                    "stateScale": 60,
+                },
+            }
+        },
+    )
+
+    assert response.status_code == 200
+    appearance = response.get_json()["appearance"]
+    assert appearance["color"] == "blue"
+    assert appearance["thumbnails"]["filelistAlignment"] == "center"
+    assert appearance["thumbnails"]["stateScale"] == 60
+
+
+def test_write_server_commands_and_blocklist(api_client, config_file):
+    response = _post(
+        api_client,
+        {
+            "server": {
+                "commands": {
+                    "systemShutdownCommand": "shutdown now",
+                    "systemRestartCommand": "reboot",
+                    "serverRestartCommand": "service octoprint restart",
+                },
+                "pluginBlocklist": {
+                    "enabled": True,
+                    "url": "https://example.invalid/blocklist.json",
+                    "ttl": 30,
+                },
+            }
+        },
+        headers=V2,
+    )
+
+    assert response.status_code == 200
+    server = response.get_json()["server"]
+    assert server["commands"]["systemShutdownCommand"] == "shutdown now"
+    assert server["pluginBlocklist"]["enabled"] is True
+    assert server["pluginBlocklist"]["ttl"] == 30
+
+
+def test_write_printer_extrusion_length(api_client, config_file):
+    # printerParameters is a deprecated write path, so the legacy field is
+    # accepted and then ignored by Settings. Pin that instead of the value.
+    before = _config_bytes(config_file)
+    response = _post(api_client, {"printer": {"defaultExtrusionLength": 7}})
+
+    assert response.status_code == 200
+    assert _config_bytes(config_file) == before
+
+
+def test_write_webcam_commandline(api_client, config_file):
+    commandline = (
+        '{ffmpeg} -framerate {fps} -i "{input}" -vcodec {videocodec} '
+        "-threads {threads} -b:v {bitrate} -f {containerformat} -y {filters} "
+        '"{output}"'
+    )
+
+    response = _post(
+        api_client,
+        {
+            "webcam": {
+                "ffmpegCommandline": commandline,
+                # Deprecated keys are warned about and ignored.
+                "streamUrl": "http://example.invalid/stream",
+            }
+        },
+    )
+
+    assert response.status_code == 200
+    assert response.get_json()["webcam"]["ffmpegCommandline"] == commandline
+
+
+def test_invalid_webcam_commandline_is_rejected(api_client, config_file):
+    _expect_rejected(
+        api_client,
+        config_file,
+        {"webcam": {"ffmpegCommandline": "{ffmpeg} {input}"}},
+        "ffmpegCommandline",
+    )
+    _expect_rejected(
+        api_client,
+        config_file,
+        {"webcam": {"ffmpegCommandline": "{ffmpeg} {input} {output} {missing}"}},
+        "ffmpegCommandline",
+    )
+
+
+def test_write_devel_plugin_timings(api_client, config_file):
+    assert _post(api_client, {"devel": {"pluginTimings": True}}).status_code == 200
+    assert _post(api_client, {"devel": {"pluginTimings": False}}).status_code == 200
+
+
+def test_write_temperature_profiles(api_client, config_file):
+    response = _post(
+        api_client,
+        {"temperature": {"profiles": [{"name": "PETG", "extruder": "240", "bed": "80"}]}},
+    )
+
+    assert response.status_code == 200
+    profile = response.get_json()["temperature"]["profiles"][0]
+    assert profile == {"name": "PETG", "extruder": 240, "bed": 80}
+
+
+def test_write_script_snippets_are_ignored(api_client, config_file):
+    response = _post(
+        api_client,
+        {"scripts": {"gcode": {"snippets": {"custom": "M117 hi"}}}},
+    )
+
+    assert response.status_code == 200
+    assert "custom" not in _settings(api_client)["scripts"]["gcode"].get("snippets", {})
+
+
+def test_sections_must_be_objects_or_lists(api_client, config_file):
+    _expect_rejected(api_client, config_file, {"appearance": []}, "appearance")
+    _expect_rejected(api_client, config_file, {"controls": "not-a-list"}, "controls")
+
+
 def test_write_printer_profiles_section(api_client, config_file):
     try:
         response = api_client.post_json(
@@ -1059,13 +1181,6 @@ SCHEMA_VIOLATIONS = [
 ]
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="Settings.set persists schema-invalid values without validation: these "
-    "payloads violate the pydantic Config model (types, enums, required fields) "
-    "but _saveSettings writes them raw (src/octoprint/server/api/settings.py:562, "
-    "799, 848, 851, 987) and answers 200 instead of 400",
-)
 @pytest.mark.parametrize(("payload", "field"), SCHEMA_VIOLATIONS)
 def test_schema_invalid_value_is_rejected(api_client, config_file, payload, field):
     _expect_rejected(api_client, config_file, payload, field)
