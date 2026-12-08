@@ -303,8 +303,8 @@ class PrinterStateConnection(
                     raise ValueError()
             except ValueError:
                 self._logger.warning(
-                    "Got invalid auth message from client {}, ignoring: {!r}".format(
-                        self._remoteAddress, message["auth"]
+                    "Got invalid auth message from client {}, ignoring".format(
+                        self._remoteAddress
                     )
                 )
             else:
@@ -316,9 +316,7 @@ class PrinterStateConnection(
                     )
                     self._on_login(user)
                 else:
-                    self._logger.warning(
-                        f"Unknown user/session combo: {user_id}:{user_session}"
-                    )
+                    self._logger.warning(f"Unknown user/session combo for user {user_id}")
                     self._on_logout()
                     self._sendReauthRequired("stale")
 

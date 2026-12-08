@@ -38,6 +38,7 @@ from octoprint.server.util.flask import (
 from octoprint.settings import valid_boolean_trues
 from octoprint.util import RepeatedTimer, to_bytes
 from octoprint.util.net import download_file
+from octoprint.util.paths import is_sub_path_of
 from octoprint.util.pip import (
     OUTPUT_SUCCESS,
     create_pip_caller,
@@ -115,6 +116,21 @@ def map_repository_entry(entry):
         result["attributes"].append("abandoned")
 
     return result
+
+
+def _archive_path(folder, upload_name):
+    """Build the temporary archive path for a client-supplied file name.
+
+    Only the base name is used, and the result is checked against ``folder``
+    so a name such as ``../../evil.zip`` cannot write outside of it.
+    """
+    name = os.path.basename(upload_name.replace("\\", "/"))
+    if not name or name in {".", ".."}:
+        raise ValueError("invalid plugin archive name")
+    path = os.path.abspath(os.path.join(folder, name))
+    if not is_sub_path_of(path, folder):
+        raise ValueError("plugin archive name escapes the temporary folder")
+    return path
 
 
 class PluginManagerPlugin(
@@ -459,8 +475,13 @@ class PluginManagerPlugin(
                 abort(409, description="There's already a plugin being installed")
 
             tmp_folder = tempfile.TemporaryDirectory()
-            archive = os.path.join(tmp_folder.name, upload_name)
+            try:
+                archive = _archive_path(tmp_folder.name, upload_name)
+            except ValueError:
+                tmp_folder.cleanup()
+                abort(400, description="Invalid file name")
             shutil.copy(upload_path, archive)
+            archive_name = os.path.basename(archive)
 
             def perform_install(source, name, force=False):
                 try:
@@ -479,7 +500,7 @@ class PluginManagerPlugin(
 
             self._install_task = threading.Thread(
                 target=perform_install,
-                args=(archive, upload_name),
+                args=(archive, archive_name),
                 kwargs={
                     "force": "force" in flask.request.values
                     and flask.request.values["force"] in valid_boolean_trues
