@@ -13,6 +13,7 @@ Developing OctoPrint
    environment.md
    testing-roadmap.md
    testing-roadmap-2.md
+   performance.rst
    virtual_printer.rst
    request-profiling.rst
    security-roadmap.md

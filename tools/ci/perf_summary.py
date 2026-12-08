@@ -68,7 +68,7 @@ def main() -> int:
         print("### Performance smoke\n\n_No benchmark report was produced._\n")
         return 0
 
-    report = json.loads(args.report.read_text(encoding="utf-8"))
+    report = json.loads(args.report.read_text(encoding="utf-8-sig"))
     print(render(report))
     return 0
 

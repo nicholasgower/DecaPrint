@@ -1,0 +1,124 @@
+.. _sec-performance:
+
+Performance benchmarks
+======================
+
+The performance suite measures the paths that dominate runtime and guards them
+against regressions. It is separate from the unit tests: benchmarks are excluded
+from the default ``pytest`` run, and the suite is opt-in.
+
+Layout
+------
+
+``tests/performance/``
+    ``manifest.toml``
+        Maps every major entry point to a benchmark or to a documented
+        exclusion. ``test_manifest.py`` runs in the normal suite and fails when
+        a benchmark is deleted, unlisted, or an exclusion has no reason.
+    ``test_calibration.py``
+        A fixed pure-Python loop used to normalize results across machines.
+    ``test_perf_*.py``
+        The benchmarks themselves.
+    ``thresholds.toml``
+        The comparison policy (``advisory`` or ``blocking``) and the regression
+        percentage.
+
+``tools/ci/perf_summary.py``
+    Renders a benchmark JSON report as a Markdown table.
+
+``tools/ci/perf_compare.py``
+    Compares two reports, normalizes both with the calibration run, and applies
+    the threshold policy.
+
+``tools/perf/audit.py``
+    Profiles the workloads with ``pyinstrument`` and can write HTML reports.
+
+Markers
+-------
+
+``performance``
+    Every benchmark. Excluded from the default run by ``pytest.ini``.
+
+``perf_smoke``
+    The subset that is fast enough for the pull request job. Smoke benchmarks
+    also carry ``performance``.
+
+Running locally
+---------------
+
+.. code-block:: bash
+
+   task test-performance        # full suite
+   task test-performance-smoke  # the CI subset
+   task profile                 # pyinstrument over the workloads
+
+The equivalent raw commands pass ``-o addopts=""`` so the doctest collection
+and the default marker filter are skipped:
+
+.. code-block:: bash
+
+   pytest tests/performance -o addopts="" -m "performance" --benchmark-only
+   pytest tests/performance -o addopts="" -m "perf_smoke" --benchmark-only
+
+Absolute timings depend on the machine, so do not compare them between
+computers. The CI comparison uses the calibration benchmark: each mean is
+divided by the calibration mean from the same run, and those normalized values
+are compared.
+
+Continuous integration
+----------------------
+
+``🧹 Pre-commit`` and the unit matrix are unchanged; the ``performance`` marker
+keeps benchmarks out of them.
+
+``⚡ Performance smoke`` (``build.yml``)
+    Runs the ``perf_smoke`` subset on every pull request on Python 3.12. It is
+    advisory (``continue-on-error``) until the nightly baseline has been stable
+    for about a week.
+
+``📈 Benchmarks`` (``performance.yml``)
+    Runs nightly on ``dev``, on ``workflow_dispatch``, and on pull requests that
+    touch ``src/octoprint``, ``tests/performance``, ``tools/perf`` or
+    ``pyproject.toml``. It runs the full suite, downloads the latest successful
+    baseline from ``dev``, writes the comparison table to the job summary,
+    updates the pull request comment, and uploads the JSON report. On nightly
+    runs it also profiles the workloads and uploads the HTML reports.
+
+The startup benchmark measures a fresh child process (imports, ``init_platform``
+and ``Server`` construction) and is skipped on pull-request runs. Run it locally
+with ``task test-performance``.
+
+Baseline and thresholds
+-----------------------
+
+The baseline is the ``performance-benchmark`` artifact of the most recent
+successful ``Performance`` run on ``dev``. The workflow finds it with
+``gh run list`` and downloads it with ``gh run download``. There is no baseline
+file committed to the repository, so dependency updates and runner image
+changes do not leave a stale baseline behind.
+
+``tests/performance/thresholds.toml`` controls the policy:
+
+.. code-block:: toml
+
+   mode = "advisory"
+   regression_pct = 25
+
+``advisory`` reports regressions without failing the run. ``blocking`` fails the
+run when a normalized median regresses by more than ``regression_pct``. Switch
+to ``blocking`` in a separate pull request after about a week of stable nightly
+runs. To reset the baseline, let the old artifact expire (90 days) or run the
+workflow on ``dev`` again; the next run uses its own predecessor.
+
+Adding a benchmark
+------------------
+
+1. Add a ``test_perf_*.py`` module under ``tests/performance/``.
+2. Mark it with ``@pytest.mark.performance`` (and ``@pytest.mark.perf_smoke`` if
+   it belongs in the pull request job).
+3. Add or update its entry in ``manifest.toml``.
+4. Run ``pytest tests/performance -o addopts="" -q``; the manifest test fails if
+   the entry and the benchmark disagree.
+
+Keep each benchmark under roughly two seconds and generate fixtures at test
+time instead of committing large files.
