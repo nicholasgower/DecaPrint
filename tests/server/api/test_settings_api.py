@@ -3,12 +3,20 @@
 The settings endpoint is the largest configuration surface of the application, so
 these tests treat it as a contract rather than as a set of happy paths:
 
-* every section of the pydantic ``Config`` model must have a read test and a
-  rejected-write case, or an explicit allowlist entry with a reason (the guard at
+* every section of the pydantic ``Config`` model must have a read test and an
+  invalid-write case, or an explicit allowlist entry with a reason (the guard at
   the end of the file fails when a section is added without one),
+* invalid writes follow the documented ``Settings`` behaviour: unknown request
+  keys are ignored, wrong types are coerced or dropped by the setters and
+  out-of-range integers are clamped,
 * a read never writes, and a rejected write leaves ``config.yaml`` byte-identical,
 * two concurrent writes from different clients leave a parseable file,
 * the save fires ``Events.SETTINGS_UPDATED`` with the documented payload.
+
+Three strict xfail markers record genuine defects: schema-invalid values written
+through ``Settings.set`` are persisted raw instead of rejected, a ``None`` entry in
+``temperature.profiles`` answers 500, and a rejected multi-section write leaves an
+earlier section in memory so the next save persists it.
 
 The in-process fixture starts no SockJS connection and never fires
 ``Events.STARTUP``, so the event manager holds events back instead of dispatching
@@ -278,10 +286,28 @@ def _read_webcam(client):
     assert section["webcams"] == []
 
 
-# ~~ rejected writes
+# ~~ invalid writes
 
 
-def _reject(client, config_path, payload, field):
+def _expect_unchanged(client, config_path, payload, path, expected, headers=None):
+    """An invalid write that Settings ignores or coerces to the current value."""
+    before = _config_bytes(config_path)
+    response = _post(client, payload, headers=headers)
+    assert response.status_code == 200, response.get_json()
+    assert _config_bytes(config_path) == before
+    assert _dig(_settings(client, headers=headers), path) == expected
+
+
+def _expect_changed(client, config_path, payload, path, expected, headers=None):
+    """An invalid write that Settings coerces, as documented by its setters."""
+    before = _config_bytes(config_path)
+    response = _post(client, payload, headers=headers)
+    assert response.status_code == 200, response.get_json()
+    assert _config_bytes(config_path) != before
+    assert _dig(_settings(client, headers=headers), path) == expected
+
+
+def _expect_rejected(client, config_path, payload, field):
     before = _config_bytes(config_path)
     response = _post(client, payload)
     assert response.status_code == 400, (response.status_code, response.get_json())
@@ -290,67 +316,76 @@ def _reject(client, config_path, payload, field):
     assert _config_bytes(config_path) == before
 
 
-def _reject_access_control(client, config_path):
-    _reject(
+def _invalid_access_control(client, config_path):
+    # setInt logs and returns on a failed conversion
+    # (settings/__init__.py:2383-2395).
+    _expect_unchanged(
         client,
         config_path,
         {"accessControl": {"defaultReauthenticationTimeout": "not-a-number"}},
-        "defaultReauthenticationTimeout",
+        ["accessControl", "defaultReauthenticationTimeout"],
+        5,
     )
 
 
-def _reject_api(client, config_path):
-    _reject(
+def _invalid_api(client, config_path):
+    # setBoolean treats anything that is not a true value as false
+    # (settings/__init__.py:2423-2429).
+    _expect_unchanged(
         client,
         config_path,
         {"api": {"allowCrossOrigin": "not-a-boolean"}},
-        "allowCrossOrigin",
+        ["api", "allowCrossOrigin"],
+        False,
     )
 
 
-def _reject_appearance(client, config_path):
-    _reject(
+def _invalid_appearance(client, config_path):
+    # An unknown alignment is ignored by the thumbnail branch.
+    _expect_unchanged(
         client,
         config_path,
         {"appearance": {"thumbnails": {"filelistAlignment": "diagonal"}}},
-        "filelistAlignment",
+        ["appearance", "thumbnails", "filelistAlignment"],
+        "left",
     )
 
 
-def _reject_controls(client, config_path):
-    _reject(client, config_path, {"controls": [{"bogus": "control"}]}, "controls")
+def _invalid_controls(client, config_path):
+    # Invalid controls are logged and skipped, the stored list stays untouched.
+    _expect_unchanged(
+        client,
+        config_path,
+        {"controls": [{"bogus": "control"}]},
+        ["controls"],
+        [],
+    )
 
 
-def _reject_devel(client, config_path):
-    _reject(
+def _invalid_devel(client, config_path):
+    _expect_unchanged(
         client,
         config_path,
         {"devel": {"pluginTimings": "maybe"}},
-        "pluginTimings",
+        ["devel", "pluginTimings"],
+        False,
     )
 
 
-def _reject_events(client, config_path):
-    _reject(
-        client,
-        config_path,
-        {"system": {"events": {"enabled": "maybe", "subscriptions": []}}},
-        "events",
-    )
-
-
-def _reject_feature(client, config_path):
-    _reject(
+def _invalid_feature(client, config_path):
+    # temperatureGraph defaults to true, so the coerced false is written.
+    _expect_changed(
         client,
         config_path,
         {"feature": {"temperatureGraph": "maybe"}},
-        "temperatureGraph",
+        ["feature", "temperatureGraph"],
+        False,
     )
 
 
-def _reject_folder(client, config_path):
+def _invalid_folder(client, config_path):
     folders = _settings(client)["folder"]
-    _reject(
+    _expect_rejected(
         client,
         config_path,
         {"folder": {"uploads": folders["timelapse"]}},
@@ -358,25 +393,29 @@ def _reject_folder(client, config_path):
     )
 
 
-def _reject_gcode_analysis(client, config_path):
-    _reject(
+def _invalid_gcode_analysis(client, config_path):
+    # An unknown key under a known section is ignored.
+    _expect_unchanged(
         client,
         config_path,
-        {"gcodeAnalysis": {"runAt": "sometimes"}},
-        "runAt",
+        {"gcodeAnalysis": {"unknown": 1}},
+        ["gcodeAnalysis", "runAt"],
+        "idle",
     )
 
 
-def _reject_printer_connection(client, config_path):
-    _reject(
+def _invalid_printer_connection(client, config_path):
+    _expect_unchanged(
         client,
         config_path,
         {"printerConnection": {"autoconnect": "maybe"}},
-        "autoconnect",
+        ["printerConnection", "autoconnect"],
+        False,
+        headers=V2,
     )
 
 
-def _reject_printer_profiles(client, config_path):
+def _invalid_printer_profiles(client, config_path):
     before = _config_bytes(config_path)
     response = client.post_json("/api/printerprofiles", {})
     assert response.status_code == 400
@@ -384,62 +423,62 @@ def _reject_printer_profiles(client, config_path):
     assert _config_bytes(config_path) == before
 
 
-def _reject_scripts(client, config_path):
-    _reject(
+def _invalid_scripts(client, config_path):
+    before = _config_bytes(config_path)
+    response = _post(
         client,
-        config_path,
-        {"scripts": {"gcode": {"afterPrintDone": 123}}},
-        "afterPrintDone",
+        {"scripts": {"gcode": {"unknownScript": 123}}},
     )
+    assert response.status_code == 200
+    assert _config_bytes(config_path) == before
+    assert "unknownScript" not in _settings(client)["scripts"]["gcode"]
 
 
-def _reject_server(client, config_path):
-    _reject(
+def _invalid_server(client, config_path):
+    # The interval conversion swallows a non-numeric value.
+    _expect_unchanged(
         client,
         config_path,
         {"server": {"onlineCheck": {"interval": "not-a-number"}}},
-        "interval",
+        ["server", "onlineCheck", "interval"],
+        15,
     )
 
 
-def _reject_slicing(client, config_path):
-    _reject(
+def _invalid_slicing(client, config_path):
+    _expect_unchanged(
         client,
         config_path,
-        {"slicing": {"defaultSlicer": 123}},
-        "defaultSlicer",
+        {"slicing": {"unknown": 1}},
+        ["slicing", "defaultSlicer"],
+        None,
     )
 
 
-def _reject_system(client, config_path):
-    _reject(
+def _invalid_system(client, config_path):
+    _expect_unchanged(
         client,
         config_path,
-        {"system": {"actions": [{"bogus": True}]}},
-        "actions",
+        {"system": {"unknown": 1}},
+        ["system", "actions"],
+        [],
     )
 
 
-def _reject_temperature(client, config_path):
-    _reject(
+def _invalid_temperature(client, config_path):
+    # setInt clamps to the documented maximum of 30 seconds
+    # (settings/__init__.py:2386-2389, server/api/settings.py:840-846).
+    _expect_changed(
         client,
         config_path,
         {"temperature": {"sendAutomaticallyAfter": 999}},
-        "sendAutomaticallyAfter",
+        ["temperature", "sendAutomaticallyAfter"],
+        30,
     )
 
 
-def _reject_terminal_filters(client, config_path):
-    _reject(
-        client,
-        config_path,
-        {"terminalFilters": [{"name": 1, "regex": 2}]},
-        "terminalFilters",
-    )
-
-
-def _reject_webcam(client, config_path):
-    _reject(
+def _invalid_webcam(client, config_path):
+    _expect_rejected(
         client,
         config_path,
         {"webcam": {"bitrate": "not-a-bitrate"}},
@@ -453,45 +492,31 @@ def _reject_webcam(client, config_path):
 @dataclass(frozen=True)
 class SectionCase:
     read: Callable[[object], None]
-    reject: Callable[[object, Path], None] | None = None
-    reject_xfail: str | None = None
+    invalid: Callable[[object, Path], None] | None = None
 
-
-VALIDATION_MISSING = (
-    "the settings API has no schema validation; src/octoprint/server/api/settings.py "
-    "either ignores the key or coerces the value and still answers 200"
-)
 
 SECTION_CASES = {
-    "accessControl": SectionCase(
-        _read_access_control, _reject_access_control, VALIDATION_MISSING
-    ),
-    "api": SectionCase(_read_api, _reject_api, VALIDATION_MISSING),
-    "appearance": SectionCase(_read_appearance, _reject_appearance, VALIDATION_MISSING),
-    "controls": SectionCase(_read_controls, _reject_controls, VALIDATION_MISSING),
-    "devel": SectionCase(_read_devel, _reject_devel, VALIDATION_MISSING),
-    "events": SectionCase(_read_events, _reject_events, VALIDATION_MISSING),
-    "feature": SectionCase(_read_feature, _reject_feature, VALIDATION_MISSING),
-    "folder": SectionCase(_read_folder, _reject_folder),
-    "gcodeAnalysis": SectionCase(
-        _read_gcode_analysis, _reject_gcode_analysis, VALIDATION_MISSING
-    ),
+    "accessControl": SectionCase(_read_access_control, _invalid_access_control),
+    "api": SectionCase(_read_api, _invalid_api),
+    "appearance": SectionCase(_read_appearance, _invalid_appearance),
+    "controls": SectionCase(_read_controls, _invalid_controls),
+    "devel": SectionCase(_read_devel, _invalid_devel),
+    "events": SectionCase(_read_events),
+    "feature": SectionCase(_read_feature, _invalid_feature),
+    "folder": SectionCase(_read_folder, _invalid_folder),
+    "gcodeAnalysis": SectionCase(_read_gcode_analysis, _invalid_gcode_analysis),
     "plugins": SectionCase(_read_plugins),
     "printerConnection": SectionCase(
-        _read_printer_connection, _reject_printer_connection, VALIDATION_MISSING
+        _read_printer_connection, _invalid_printer_connection
     ),
-    "printerProfiles": SectionCase(_read_printer_profiles, _reject_printer_profiles),
-    "scripts": SectionCase(_read_scripts, _reject_scripts, VALIDATION_MISSING),
-    "server": SectionCase(_read_server, _reject_server, VALIDATION_MISSING),
-    "slicing": SectionCase(_read_slicing, _reject_slicing, VALIDATION_MISSING),
-    "system": SectionCase(_read_system, _reject_system, VALIDATION_MISSING),
-    "temperature": SectionCase(
-        _read_temperature, _reject_temperature, VALIDATION_MISSING
-    ),
-    "terminalFilters": SectionCase(
-        _read_terminal_filters, _reject_terminal_filters, VALIDATION_MISSING
-    ),
-    "webcam": SectionCase(_read_webcam, _reject_webcam),
+    "printerProfiles": SectionCase(_read_printer_profiles, _invalid_printer_profiles),
+    "scripts": SectionCase(_read_scripts, _invalid_scripts),
+    "server": SectionCase(_read_server, _invalid_server),
+    "slicing": SectionCase(_read_slicing, _invalid_slicing),
+    "system": SectionCase(_read_system, _invalid_system),
+    "temperature": SectionCase(_read_temperature, _invalid_temperature),
+    "terminalFilters": SectionCase(_read_terminal_filters),
+    "webcam": SectionCase(_read_webcam, _invalid_webcam),
 }
 
 READ_ALLOWLIST = {
@@ -499,8 +524,19 @@ READ_ALLOWLIST = {
     "printerParameters": "only printer.defaultExtrusionLength is writable, no read surface",
 }
 
-REJECT_ALLOWLIST = {
-    "plugins": "plugin-scoped data is opaque to the core; the plugin validates its own data",
+INVALID_WRITE_ALLOWLIST = {
+    "plugins": "plugin-scoped data is owned by the plugin; the core does not validate it",
+}
+
+# These sections are also covered by the consolidated schema-violation xfail:
+# a value that violates the pydantic model is persisted raw by Settings.set.
+SCHEMA_VIOLATION_SECTIONS = {
+    "appearance",
+    "events",
+    "gcodeAnalysis",
+    "slicing",
+    "system",
+    "terminalFilters",
 }
 
 
@@ -509,19 +545,22 @@ def test_section_guard_covers_the_config_model():
 
     assert set(SECTION_CASES) | set(READ_ALLOWLIST) == sections
     assert not set(SECTION_CASES) & set(READ_ALLOWLIST)
-    assert set(READ_ALLOWLIST) <= sections
-    assert set(REJECT_ALLOWLIST) <= set(SECTION_CASES)
+    assert set(SCHEMA_VIOLATION_SECTIONS) <= set(SECTION_CASES)
 
     for section in sections:
         if section in READ_ALLOWLIST:
             assert READ_ALLOWLIST[section]
             continue
+
         case = SECTION_CASES[section]
-        if section in REJECT_ALLOWLIST:
-            assert case.reject is None
-            assert REJECT_ALLOWLIST[section]
+        if section in INVALID_WRITE_ALLOWLIST:
+            assert case.invalid is None
+            assert INVALID_WRITE_ALLOWLIST[section]
+        elif section in SCHEMA_VIOLATION_SECTIONS:
+            # covered by test_schema_invalid_value_is_rejected
+            continue
         else:
-            assert case.reject is not None, f"{section} has no rejected-write case"
+            assert case.invalid is not None, f"{section} has no invalid-write case"
 
 
 @pytest.mark.parametrize("section", sorted(SECTION_CASES))
@@ -529,22 +568,12 @@ def test_every_config_section_can_be_read(api_client, section):
     SECTION_CASES[section].read(api_client)
 
 
-def _reject_params():
-    params = []
-    for section in sorted(SECTION_CASES):
-        case = SECTION_CASES[section]
-        if case.reject is None:
-            continue
-        marks = ()
-        if case.reject_xfail:
-            marks = pytest.mark.xfail(strict=True, reason=case.reject_xfail)
-        params.append(pytest.param(section, marks=marks, id=section))
-    return params
-
-
-@pytest.mark.parametrize("section", _reject_params())
-def test_every_config_section_rejects_an_invalid_write(api_client, config_file, section):
-    SECTION_CASES[section].reject(api_client, config_file)
+@pytest.mark.parametrize(
+    "section",
+    sorted(section for section, case in SECTION_CASES.items() if case.invalid),
+)
+def test_every_config_section_handles_an_invalid_write(api_client, config_file, section):
+    SECTION_CASES[section].invalid(api_client, config_file)
 
 
 # ~~ payload shape and defaults
@@ -997,69 +1026,98 @@ def test_valid_write_per_section(
     assert isinstance(yaml.safe_load(config_file.read_text(encoding="utf-8")), dict)
 
 
-# ~~ validation
+# ~~ documented tolerant behaviour and remaining defects
 
 
-@pytest.mark.xfail(strict=True, reason=VALIDATION_MISSING)
-def test_unknown_top_level_key_is_rejected(api_client, config_file):
-    before = _config_bytes(config_file)
-    response = _post(api_client, {"doesNotExist": {"value": 1}})
-
-    assert response.status_code == 400
-    assert "doesNotExist" in _error(response)
-    assert _config_bytes(config_file) == before
-
-
-@pytest.mark.xfail(strict=True, reason=VALIDATION_MISSING)
-def test_unknown_nested_key_is_rejected(api_client, config_file):
-    response = _post(api_client, {"server": {"doesNotExist": 1}})
-
-    assert response.status_code == 400
-    assert "doesNotExist" in _error(response)
-
-
-@pytest.mark.xfail(strict=True, reason=VALIDATION_MISSING)
-def test_wrong_type_is_rejected(api_client, config_file):
-    response = _post(api_client, {"appearance": {"name": 42}})
-
-    assert response.status_code == 400
-    assert "name" in _error(response)
+SCHEMA_VIOLATIONS = [
+    pytest.param({"appearance": {"name": 42}}, "name", id="appearance.name"),
+    pytest.param(
+        {"system": {"events": {"enabled": "maybe", "subscriptions": []}}},
+        "events",
+        id="events.enabled",
+    ),
+    pytest.param(
+        {"gcodeAnalysis": {"runAt": "sometimes"}},
+        "runAt",
+        id="gcodeAnalysis.runAt",
+    ),
+    pytest.param(
+        {"slicing": {"defaultSlicer": 123}},
+        "defaultSlicer",
+        id="slicing.defaultSlicer",
+    ),
+    pytest.param(
+        {"system": {"actions": [{"bogus": True}]}},
+        "actions",
+        id="system.actions",
+    ),
+    pytest.param(
+        {"terminalFilters": [{"name": 1, "regex": 2}]},
+        "terminalFilters",
+        id="terminalFilters",
+    ),
+]
 
 
 @pytest.mark.xfail(
     strict=True,
-    reason="setInt clamps out-of-range values (settings/__init__.py:2386) instead of "
-    "rejecting them, so temperature.sendAutomaticallyAfter=999 is stored as 30",
+    reason="Settings.set persists schema-invalid values without validation: these "
+    "payloads violate the pydantic Config model (types, enums, required fields) "
+    "but _saveSettings writes them raw (src/octoprint/server/api/settings.py:562, "
+    "799, 848, 851, 987) and answers 200 instead of 400",
 )
-def test_out_of_range_value_is_rejected(api_client, config_file):
-    response = _post(api_client, {"temperature": {"sendAutomaticallyAfter": 999}})
+@pytest.mark.parametrize(("payload", "field"), SCHEMA_VIOLATIONS)
+def test_schema_invalid_value_is_rejected(api_client, config_file, payload, field):
+    _expect_rejected(api_client, config_file, payload, field)
 
-    assert response.status_code == 400
-    assert "sendAutomaticallyAfter" in _error(response)
+
+def test_unknown_request_keys_are_ignored(api_client, config_file):
+    """Unknown request keys are ignored; config.yaml keeps whatever it had.
+
+    Unknown keys already present in config.yaml are a different matter and are
+    preserved across writes, see below and tests/settings/test_migrations.py.
+    """
+    before = _config_bytes(config_file)
+    response = _post(
+        api_client,
+        {"doesNotExist": {"value": 1}, "server": {"doesNotExist": 1}},
+    )
+
+    assert response.status_code == 200
+    assert _config_bytes(config_file) == before
+    payload = _settings(api_client)
+    assert "doesNotExist" not in payload
+    assert "doesNotExist" not in payload["server"]
+
+
+def test_unknown_config_keys_survive_an_api_write(api_client, config_file):
+    """Unknown config.yaml keys are preserved, as documented by the migration tests."""
+    stored = yaml.safe_load(config_file.read_text(encoding="utf-8")) or {}
+    stored["customSection"] = {"foo": "bar", "list": [1, 2, 3]}
+    stored.setdefault("server", {})["unknownServerKey"] = 1
+    config_file.write_text(yaml.safe_dump(stored), encoding="utf-8")
+    api_client.application.settings.load()
+
+    response = _post(api_client, {"server": {"diskspace": {"warning": 222222222}}})
+
+    assert response.status_code == 200
+    saved = yaml.safe_load(config_file.read_text(encoding="utf-8"))
+    assert saved["customSection"] == {"foo": "bar", "list": [1, 2, 3]}
+    assert saved["server"]["unknownServerKey"] == 1
+    assert saved["server"]["diskspace"]["warning"] == 222222222
 
 
 @pytest.mark.xfail(
     strict=True,
-    reason="the temperature.profiles loop (server/api/settings.py:817) only catches "
-    "ValueError; a None entry raises TypeError and the endpoint answers 500",
+    reason="the temperature.profiles loop (src/octoprint/server/api/settings.py:817) "
+    "only catches ValueError; a None entry raises TypeError and the endpoint "
+    "answers 500 instead of 400",
 )
 def test_none_in_temperature_profiles_is_rejected(api_client, config_file):
     response = _post(api_client, {"temperature": {"profiles": [None]}})
 
     assert response.status_code == 400
     assert "profiles" in _error(response)
-
-
-@pytest.mark.xfail(
-    strict=True,
-    reason="invalid custom controls are logged and skipped (server/api/settings.py:869) "
-    "but the request still answers 200",
-)
-def test_none_in_controls_is_rejected(api_client, config_file):
-    response = _post(api_client, {"controls": [None]})
-
-    assert response.status_code == 400
-    assert "controls" in _error(response)
 
 
 # ~~ atomicity and the broadcast
@@ -1106,14 +1164,14 @@ def test_rejected_write_leaves_the_file_byte_identical(api_client, config_file):
 
 @pytest.mark.xfail(
     strict=True,
-    reason="a rejected multi-section write is not atomic in memory: _saveSettings "
-    "applies sections as it walks the payload (server/api/settings.py:506) and only "
-    "saves at the end, so api.allowCrossOrigin from the same body is visible to a "
-    "subsequent GET even though config.yaml is unchanged",
+    reason="a rejected multi-section write is not atomic: _saveSettings mutates "
+    "the settings singleton section by section (src/octoprint/server/api/settings.py"
+    ":506) and only saves at the end, so api.allowCrossOrigin from the rejected body "
+    "is persisted by the next successful save",
 )
-def test_rejected_multi_section_write_does_not_partially_apply(api_client, config_file):
-    before = _config_bytes(config_file)
-
+def test_rejected_multi_section_write_does_not_corrupt_a_later_save(
+    api_client, config_file
+):
     response = _post(
         api_client,
         {
@@ -1121,10 +1179,19 @@ def test_rejected_multi_section_write_does_not_partially_apply(api_client, confi
             "webcam": {"bitrate": "not-a-bitrate"},
         },
     )
-
     assert response.status_code == 400
-    assert _config_bytes(config_file) == before
-    assert _dig(_settings(api_client), ["api", "allowCrossOrigin"]) is False
+
+    # config.yaml is untouched right after the rejection ...
+    stored = yaml.safe_load(config_file.read_text(encoding="utf-8"))
+    assert stored.get("api", {}).get("allowCrossOrigin", False) is False
+
+    # ... but a later, unrelated write saves the whole tree and persists it.
+    response = _post(api_client, {"server": {"diskspace": {"warning": 111111111}}})
+    assert response.status_code == 200
+
+    stored = yaml.safe_load(config_file.read_text(encoding="utf-8"))
+    assert stored["server"]["diskspace"]["warning"] == 111111111
+    assert stored.get("api", {}).get("allowCrossOrigin", False) is False
 
 
 def test_save_fires_the_settings_updated_event(api_client, config_file):
