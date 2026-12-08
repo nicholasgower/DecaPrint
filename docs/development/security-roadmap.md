@@ -1,6 +1,6 @@
 # Security audit policy and log
 
-Status: draft roadmap · Last reviewed: 2026-12-08
+Status: in progress · Last reviewed: 2026-12-08
 
 This document plans a standing security practice for DecaPrint: every feature is
 probed for the failure modes that apply to it, the probe is recorded, and the
@@ -16,6 +16,13 @@ physical hardware and loads third-party code in-process, and maps the surfaces t
 are specific to this fork.
 
 It is a plan, not a schedule. Each phase is a shippable series of pull requests.
+
+Phase 0 landed with this branch: the record in [`docs/security.md`](../security.md),
+the generated surface inventory in
+[`docs/security-inventory.md`](../security-inventory.md), and `task security-audit`.
+Phase 1 is partly landed: Dependabot now covers `pip` and `npm`, and
+`tools/security/vendored.json` records the shipped front-end libraries. The CI
+security job and the Phase 2 sweep are next.
 
 ## Why this exists
 

@@ -43,6 +43,7 @@ helping to change this, please get in touch [on the forum](https://community.oct
 :maxdepth: 1
 
 gettingstarted.md
+security.md
 features/index.rst
 bundledplugins/index.rst
 configuration/index.rst
