@@ -227,14 +227,6 @@ def test_migrate_lifts_restart_commands_to_core(tmp_path):
     assert plugin._settings.get(["environment_restart_command"]) is None
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason=(
-        "migrating config version 4 clears octoprint_restart_command and "
-        "environment_restart_command before the version<5 step reads them, so the "
-        "commands are silently dropped (softwareupdate on_settings_migrate order)"
-    ),
-)
 def test_migrate_version_4_keeps_restart_commands(tmp_path):
     settings = Settings()
     settings.data["server"] = {"commands": {}}
@@ -270,13 +262,6 @@ def test_migrate_cleans_legacy_nested_octoprint_check(tmp_path):
     assert core["prerelease_channel"] == "prerelease"
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason=(
-        "softwareupdate on_settings_migrate leaves checks.octoprint as None for config "
-        "version 1 and the later version<10 step calls dict(None), raising TypeError"
-    ),
-)
 def test_migrate_circular_octoprint_check_from_version_1(tmp_path):
     plugin = make_plugin(tmp_path, settings=Settings())
     plugin._settings.data["checks"] = {"octoprint": {"octoprint": {"type": "x"}}}
