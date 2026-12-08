@@ -71,15 +71,18 @@ jobs:
       - name: Check per-area coverage floors
         if: inputs.python == '3.12'
         run: |
-          coverage report --include='src/octoprint/printer/*' --fail-under=60
-          coverage report --include='src/octoprint/plugins/serial_connector/*' --fail-under=50
-          coverage report --include='src/octoprint/server/api/*' --fail-under=45
-          coverage report --include='src/octoprint/access/*' --fail-under=75
+          coverage report --include='src/octoprint/printer/*' --fail-under=62
+          coverage report --include='src/octoprint/plugins/serial_connector/*' --fail-under=55
+          coverage report --include='src/octoprint/server/api/*' --fail-under=57
+          coverage report --include='src/octoprint/access/*' --fail-under=78
           coverage report --include='src/octoprint/filemanager/*' --fail-under=55
-          coverage report --include='src/octoprint/settings/*' --fail-under=70
-          coverage report --include='src/octoprint/plugins/*' --fail-under=50
-          coverage report --include='src/octoprint/server/util/*' --fail-under=55
-          coverage report --include='src/octoprint/util/*' --fail-under=70
+          coverage report --include='src/octoprint/settings/*' --fail-under=78
+          coverage report --include='src/octoprint/plugins/*' --fail-under=54
+          coverage report --include='src/octoprint/server/util/*' --fail-under=70
+          coverage report --include='src/octoprint/util/*' --fail-under=73
+          coverage report --include='src/octoprint/server/views.py' --fail-under=60
+          coverage report --include='src/octoprint/server/__init__.py' --fail-under=50
+          coverage report --include='src/octoprint/server/api/settings.py' --fail-under=60
       - name: Upload coverage report
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
