@@ -11,7 +11,11 @@ const PAGES = [
     "test-printerstate.html",
     "test-temperature.html",
     "test-connection.html",
-    "test-files.html"
+    "test-files.html",
+    "test-settings.html",
+    "test-printerprofiles.html",
+    "test-access.html",
+    "test-bindings.html"
 ];
 
 for (const pageName of PAGES) {
