@@ -1,9 +1,10 @@
 {% if enableTemperatureGraph %}
     <div class="row-fluid">
-        <div class="dropdown pull-right" aria-hidden="true">
+        <div class="dropdown pull-right">
             <div class="btn-group">
                 <button class="btn btn-small dropdown-toggle"
                         data-toggle="dropdown"
+                        aria-label="{{ _('Temperature graph options') |edq }}"
                         href="javascript:void(0)">
                     <i class="fas fa-wrench"></i>
                 </button>
@@ -82,7 +83,7 @@
                 </div>
                 <div class="btn-group">
                     <button type="submit" data-bind="enable: $root.loginState.hasPermissionKo($root.access.permissions.CONTROL)() && $root.isOperational() && $data.newTargetValid()" class="btn btn-primary" title="{{ _('Set')|edq }}" aria-label="{{ _('Set')|edq }}"><i class="fas fa-check"></i></button>
-                    <button type="button" class="btn btn-primary dropdown-toggle" data-toggle="dropdown" data-bind="enable: $root.isOperational() && $root.loginState.hasPermissionKo($root.access.permissions.CONTROL)()">
+                    <button type="button" class="btn btn-primary dropdown-toggle" data-toggle="dropdown" title="{{ _('Set target temperature')|edq }}" aria-label="{{ _('Set target temperature')|edq }}" data-bind="enable: $root.isOperational() && $root.loginState.hasPermissionKo($root.access.permissions.CONTROL)()">
                         <span class="caret"></span>
                     </button>
                     <ul class="dropdown-menu">

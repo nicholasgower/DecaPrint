@@ -28,7 +28,13 @@ const config = {
         {
             name: "chromium",
             use: {
-                ...devices["Desktop Chrome"]
+                ...devices["Desktop Chrome"],
+                // set PLAYWRIGHT_CHANNEL=chrome to use a system Chrome instead
+                // of Playwright's bundled Chromium (useful when browsers are
+                // not downloaded on this machine)
+                ...(process.env.PLAYWRIGHT_CHANNEL
+                    ? {channel: process.env.PLAYWRIGHT_CHANNEL}
+                    : {})
             }
         },
         {

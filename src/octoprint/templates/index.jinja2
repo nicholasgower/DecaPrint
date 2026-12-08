@@ -1,5 +1,6 @@
 <!DOCTYPE html>
-<html data-octoprint-version="{{ version.base|e }}">
+<html lang="{{ g.locale or 'en' }}"
+      data-octoprint-version="{{ version.base|e }}">
     <head>
         <title data-bind="text: title">OctoPrint</title>
 
@@ -167,12 +168,15 @@
                     {% for key in templates.tab.order %}
                         {% set entry, data = templates.tab.entries[key] %}
                         {% if "custom_bindings" not in data or data["custom_bindings"] %}<!-- ko allowBindings: false -->{% endif %}
-                        <li role="tab"
+                        <li role="presentation"
                             id="{{ data._div }}_link"
                             class="{% if "classes_link" in data %}{{ data.classes_link|join(" ") }}{% elif "classes" in data %}{{ data.classes|join(' ') }}{% endif %}"
                             {% if "data_bind" in data %}data-bind="{{ data.data_bind }}"{% endif %}
                             {% if "styles_link" in data %} style="{{ data.styles_link|join(', ') }}" {% elif "styles" in data %} style="{{ data.styles|join(', ') }}" {% endif %}>
-                            <a href="#{{ data._div }}" data-toggle="tab" aria-label="{{ entry }}">{{ entry }}</a>
+                            <a href="#{{ data._div }}"
+                               role="tab"
+                               data-toggle="tab"
+                               aria-label="{{ entry }}">{{ entry }}</a>
                         </li>
                         {% if "custom_bindings" not in data or data["custom_bindings"] %}<!-- /ko -->{% endif %}
                     {% endfor %}

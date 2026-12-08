@@ -1,77 +1,92 @@
-__license__ = "GNU Affero General Public License http://www.gnu.org/licenses/agpl.html"
-__copyright__ = "Copyright (C) 2021 The OctoPrint Project - Released under terms of the AGPLv3 License"
+"""Tests for :meth:`octoprint.printer.standard.Printer.script`.
 
-import unittest
-from unittest.mock import ANY, MagicMock, call, patch
+The script-event behaviour itself lives in the connection layer, see
+``tests/plugins/serial_connector/test_connector_script.py``. This module pins
+down the printer's side of the contract: validation and delegation.
+"""
 
-from octoprint.printer.standard import Printer
+from unittest.mock import MagicMock
+
+import pytest
+
+import octoprint.printer.standard
 
 
-@unittest.SkipTest  # FIXME figure out where to move this test
-class ScriptsTestCase(unittest.TestCase):
-    def setUp(self):
-        # mock connection
-        self.connection = MagicMock()
+@pytest.fixture
+def printer(monkeypatch):
+    settings = MagicMock()
+    settings.getBoolean.return_value = False
+    settings.getInt.return_value = 60
+    settings.get.return_value = None
 
-        # mock event manager
-        self.event_manager = MagicMock()
+    monkeypatch.setattr(octoprint.printer.standard, "settings", lambda: settings)
+    monkeypatch.setattr(octoprint.printer.standard, "plugin_manager", lambda: MagicMock())
+    monkeypatch.setattr(octoprint.printer.standard, "eventManager", lambda: MagicMock())
 
-        self.event_manager_patcher = patch("octoprint.printer.standard.eventManager")
-        self.event_manager_getter = self.event_manager_patcher.start()
-        self.event_manager_getter.return_value = self.event_manager
+    instance = octoprint.printer.standard.Printer(MagicMock(), MagicMock(), MagicMock())
+    connection = MagicMock()
+    instance._connection = connection
+    return instance, connection
 
-        # mock plugin manager
-        self.plugin_manager = MagicMock()
-        self.plugin_manager.get_hooks.return_value = {}
 
-        self.plugin_manager_patcher = patch("octoprint.printer.standard.plugin_manager")
-        self.plugin_manager_getter = self.plugin_manager_patcher.start()
-        self.plugin_manager_getter.return_value = self.plugin_manager
+def test_script_delegates_to_connection(printer):
+    instance, connection = printer
 
-        # mock settings
-        self.settings = MagicMock()
-        self.settings.getInt.return_value = 1
-        self.settings.getBoolean.return_value = False
+    instance.script("testEvent")
 
-        self.settings_patcher = patch("octoprint.printer.standard.settings")
-        self.settings_getter = self.settings_patcher.start()
-        self.settings_getter.return_value = self.settings
+    connection.script.assert_called_once_with(
+        "testEvent",
+        context=None,
+        must_be_set=True,
+        part_of_job=False,
+        tags={"trigger:printer.script"},
+    )
 
-        self.printer = Printer(MagicMock(), MagicMock(), MagicMock())
-        self.printer._connection = self.connection
 
-    def tearDown(self):
-        self.settings_patcher.stop()
-        self.plugin_manager_patcher.stop()
-        self.event_manager_patcher.stop()
+def test_script_merges_tags(printer):
+    instance, connection = printer
 
-    def test_event_name(self):
-        self.printer.script("testEvent")
+    instance.script("testEvent", tags={"source:plugin"})
 
-        self.event_manager.fire.assert_any_call("GcodeScriptTestEventRunning", ANY)
+    tags = connection.script.call_args.kwargs["tags"]
+    assert tags == {"source:plugin", "trigger:printer.script"}
 
-    def test_event_order(self):
-        self.printer.script("EventOrder")
 
-        expected_order = [
-            call("GcodeScriptEventOrderRunning", ANY),
-            call("GcodeScriptEventOrderFinished", ANY),
-        ]
+def test_script_forwards_context_and_flags(printer):
+    instance, connection = printer
+    context = {"event": {"payloadKey": "payloadValue"}}
 
-        self.event_manager.fire.assert_has_calls(expected_order)
+    instance.script("testEvent", context=context, must_be_set=False, part_of_job=True)
 
-    def test_payload_handling(self):
-        expected_paylod = {"payloadKey": "payloadValue"}
-        context = {"event": expected_paylod}
+    connection.script.assert_called_once_with(
+        "testEvent",
+        context=context,
+        must_be_set=False,
+        part_of_job=True,
+        tags={"trigger:printer.script"},
+    )
 
-        self.printer.script("GetPayload", context)
 
-        self.event_manager.fire.assert_called_with(ANY, expected_paylod)
+def test_script_requires_a_name(printer):
+    instance, _ = printer
 
-        self.printer.script("WrongPayload", [])
+    with pytest.raises(ValueError, match="name must be set"):
+        instance.script("")
 
-        self.event_manager.fire.assert_called_with(ANY, None)
 
-        self.printer.script("WrongContext", {"noEvent": {}})
+def test_script_without_connection_is_a_noop(printer):
+    instance, _ = printer
+    instance._connection = None
 
-        self.event_manager.fire.assert_called_with(ANY, None)
+    instance.script("testEvent")
+
+
+def test_script_does_not_fire_events_itself(printer, monkeypatch):
+    """Events are the connection's job; the printer must not fire them twice."""
+    instance, _ = printer
+    events = MagicMock()
+    monkeypatch.setattr(octoprint.printer.standard, "eventManager", lambda: events)
+
+    instance.script("testEvent", context={"event": {"a": 1}})
+
+    events.fire.assert_not_called()

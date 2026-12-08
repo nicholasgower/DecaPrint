@@ -11,6 +11,8 @@ Developing OctoPrint
    branches.rst
    commits.md
    environment.md
+   testing-roadmap.md
+   testing-roadmap-2.md
    virtual_printer.rst
    request-profiling.rst
 

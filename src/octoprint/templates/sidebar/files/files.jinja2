@@ -136,6 +136,7 @@
             <span>{{ _("Upload") }}</span>
             <input id="gcode_upload"
                    data-test-id="upload"
+                   aria-label="{{ _('Upload a file') |edq }}"
                    accept="{{ ",".join(supportedExtensions) }}"
                    type="file"
                    name="file"

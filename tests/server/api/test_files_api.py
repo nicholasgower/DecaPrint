@@ -1,0 +1,338 @@
+"""Tests for ``/api/files``.
+
+Uploads are sent the way the Tornado upload handler delivers them: the bytes go
+to a temporary file and the ``file.name`` / ``file.path`` form fields point at
+it. That is exactly what ``request.values`` contains in production, see
+``tests/_fakes/app.py``.
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import pytest
+
+GCODE = b"G28\nM104 S200\n"
+
+
+def _listing(api_client, path="/api/files", **kwargs):
+    response = api_client.get(path, **kwargs)
+    assert response.status_code == 200
+    return response.get_json()
+
+
+def _names(payload):
+    return {entry["name"] for entry in payload["files"]}
+
+
+def test_list_empty(api_client):
+    payload = _listing(api_client)
+
+    assert payload["files"] == []
+    assert payload["free"] > 0
+    assert payload["total"] > 0
+
+
+def test_upload_creates_file(api_client):
+    response = api_client.upload("cube.gcode", GCODE)
+
+    assert response.status_code == 201
+    payload = response.get_json()
+    assert payload["done"] is True
+    assert payload["effectiveSelect"] is False
+    assert payload["effectivePrint"] is False
+
+    entry = payload["files"]["local"]
+    assert entry["name"] == "cube.gcode"
+    assert entry["path"] == "cube.gcode"
+    assert entry["origin"] == "local"
+    assert entry["refs"]["resource"].endswith("/api/files/local/cube.gcode")
+    assert response.headers["Location"] == entry["refs"]["resource"]
+
+    on_disk = Path(api_client.application.settings.getBaseFolder("uploads"))
+    assert (on_disk / "cube.gcode").read_bytes() == GCODE
+
+    listed = _listing(api_client)
+    assert _names(listed) == {"cube.gcode"}
+    assert listed["files"][0]["size"] == len(GCODE)
+    assert listed["files"][0]["type"] == "machinecode"
+
+
+def test_upload_response_for_api_2(api_client, v2):
+    response = api_client.upload("cube.gcode", GCODE, headers=v2)
+
+    assert response.status_code == 201
+    payload = response.get_json()
+    assert "file" in payload
+    assert "files" not in payload
+    assert payload["file"]["name"] == "cube.gcode"
+    assert payload["effectiveSelect"] is False
+
+
+def test_list_for_api_2(api_client, v2):
+    api_client.upload("cube.gcode", GCODE)
+
+    response = api_client.get("/api/files", headers=v2)
+    assert response.status_code == 200
+
+    payload = response.get_json()
+    assert set(payload) == {"local"}
+    storage = payload["local"]
+    assert storage["key"] == "local"
+    assert storage["name"] == "Local"
+    assert storage["capabilities"]["write_file"] is True
+    assert storage["usage"]["total"] > 0
+    assert [entry["name"] for entry in storage["files"]] == ["cube.gcode"]
+
+
+def test_create_and_delete_folder(api_client):
+    response = api_client.post("/api/files/local", data={"foldername": "prints"})
+
+    assert response.status_code == 201
+    payload = response.get_json()
+    assert payload["folder"]["name"] == "prints"
+    assert payload["folder"]["path"] == "prints"
+
+    listed = _listing(api_client)
+    assert _names(listed) == {"prints"}
+    assert listed["files"][0]["children"] == []
+
+    response = api_client.delete("/api/files/local/prints")
+    assert response.status_code == 204
+    assert _names(_listing(api_client)) == set()
+
+    response = api_client.get("/api/files/local/prints")
+    assert response.status_code == 404
+
+
+def test_folder_name_that_looks_like_a_file_is_rejected(api_client):
+    response = api_client.post("/api/files/local", data={"foldername": "evil.gcode"})
+
+    assert response.status_code == 409
+    assert "folder" in response.get_json()["error"]
+
+
+def test_upload_without_file_or_folder(api_client):
+    response = api_client.post_json("/api/files/local", {})
+
+    assert response.status_code == 400
+    assert "No file to upload" in response.get_json()["error"]
+
+
+def test_upload_path_traversal_name_is_rejected(api_client):
+    response = api_client.upload("../../evil.gcode", GCODE)
+
+    assert response.status_code == 400
+    assert "invalid file name" in response.get_json()["error"]
+
+    # nothing may be written outside the uploads folder
+    basedir = api_client.application.basedir
+    assert not (basedir.parent / "evil.gcode").exists()
+    assert not (basedir / "evil.gcode").exists()
+
+
+def test_upload_no_overwrite(api_client):
+    api_client.upload("cube.gcode", GCODE)
+
+    response = api_client.upload("cube.gcode", GCODE, noOverwrite="true")
+
+    assert response.status_code == 409
+    assert "noOverwrite" in response.get_json()["error"]
+
+
+def test_file_metadata(api_client):
+    api_client.upload("cube.gcode", GCODE)
+
+    response = api_client.get("/api/files/local/cube.gcode")
+
+    assert response.status_code == 200
+    payload = response.get_json()
+    assert payload["name"] == "cube.gcode"
+    assert payload["path"] == "cube.gcode"
+    assert payload["origin"] == "local"
+    assert payload["size"] == len(GCODE)
+    assert payload["type"] == "machinecode"
+    assert payload["user"] == "admin"
+    assert payload["refs"]["download"].endswith("/downloads/files/local/cube.gcode")
+
+
+def test_file_metadata_missing(api_client):
+    response = api_client.get("/api/files/local/missing.gcode")
+
+    assert response.status_code == 404
+
+
+def test_select_and_unselect(api_client, connected):
+    api_client.upload("cube.gcode", GCODE)
+
+    response = api_client.post_json("/api/files/local/cube.gcode", {"command": "select"})
+    assert response.status_code == 204
+
+    job = api_client.application.printer.get_current_job()
+    assert job["file"]["path"] == "cube.gcode"
+    assert job["file"]["origin"] == "local"
+
+    response = api_client.post_json("/api/files/local/current", {"command": "unselect"})
+    assert response.status_code == 204
+    assert api_client.application.printer.get_current_job()["file"]["path"] is None
+
+    response = api_client.post_json("/api/files/local/current", {"command": "unselect"})
+    assert response.status_code == 409
+
+
+def test_select_missing_file_is_404(api_client, connected):
+    response = api_client.post_json(
+        "/api/files/local/missing.gcode", {"command": "select"}
+    )
+
+    assert response.status_code == 404
+
+
+def test_copy_move_and_delete(api_client):
+    api_client.upload("cube.gcode", GCODE)
+
+    response = api_client.post_json(
+        "/api/files/local/cube.gcode",
+        {"command": "copy", "destination": "copy.gcode"},
+    )
+    assert response.status_code == 201
+    assert response.get_json()["path"] == "copy.gcode"
+    assert _names(_listing(api_client)) == {"cube.gcode", "copy.gcode"}
+
+    response = api_client.post_json(
+        "/api/files/local/copy.gcode",
+        {"command": "move", "destination": "moved.gcode"},
+    )
+    assert response.status_code == 201
+    assert response.get_json()["path"] == "moved.gcode"
+    assert _names(_listing(api_client)) == {"cube.gcode", "moved.gcode"}
+
+    response = api_client.delete("/api/files/local/moved.gcode")
+    assert response.status_code == 204
+    assert _names(_listing(api_client)) == {"cube.gcode"}
+
+    response = api_client.get("/api/files/local/moved.gcode")
+    assert response.status_code == 404
+
+
+def test_copy_onto_existing_file_conflicts(api_client):
+    api_client.upload("cube.gcode", GCODE)
+    api_client.upload("other.gcode", GCODE)
+
+    response = api_client.post_json(
+        "/api/files/local/cube.gcode",
+        {"command": "copy", "destination": "other.gcode"},
+    )
+
+    assert response.status_code == 409
+    assert "already exist" in response.get_json()["error"]
+
+
+def test_delete_folder_with_contained_file(api_client):
+    api_client.post("/api/files/local", data={"foldername": "prints"})
+    upload = api_client.upload("cube.gcode", GCODE, path="prints")
+    assert upload.status_code == 201
+
+    response = api_client.delete("/api/files/local/prints")
+
+    assert response.status_code == 204
+    assert _names(_listing(api_client)) == set()
+    assert api_client.get("/api/files/local/prints").status_code == 404
+    assert api_client.get("/api/files/local/prints/cube.gcode").status_code == 404
+
+
+def test_delete_missing_file(api_client):
+    response = api_client.delete("/api/files/local/missing.gcode")
+
+    assert response.status_code == 404
+
+
+def test_unknown_origin(api_client):
+    response = api_client.get("/api/files/printer")
+
+    assert response.status_code == 404
+
+
+def test_recursive_listing_and_filter(api_client):
+    api_client.post("/api/files/local", data={"foldername": "prints"})
+    api_client.upload("top.gcode", GCODE)
+    api_client.upload("cube.gcode", GCODE, path="prints")
+
+    flat = _listing(api_client)
+    assert _names(flat) == {"prints", "top.gcode"}
+
+    recursive = _listing(api_client, "/api/files?recursive=true&filter=gcode")
+    names = _names(recursive)
+    assert names == {"prints", "top.gcode"}
+    assert len(recursive["files"]) == 2
+    folder = next(entry for entry in recursive["files"] if entry["name"] == "prints")
+    assert [child["name"] for child in folder["children"]] == ["cube.gcode"]
+
+
+def test_pagination_parameters_are_ignored(api_client):
+    """The files endpoint has no pagination; unknown query parameters do not cut
+    the listing."""
+    api_client.upload("a.gcode", GCODE)
+    api_client.upload("b.gcode", GCODE)
+
+    payload = _listing(api_client, "/api/files?limit=1&offset=1&page=2")
+
+    assert _names(payload) == {"a.gcode", "b.gcode"}
+
+
+def test_file_command_validation(api_client):
+    response = api_client.post_json("/api/files/local/cube.gcode", {"command": "bogus"})
+    assert response.status_code == 400
+    assert response.get_json()["error"] == "command is invalid"
+
+    response = api_client.post_json("/api/files/local/cube.gcode", {"command": "copy"})
+    assert response.status_code == 400
+    assert response.get_json()["error"] == "Mandatory parameters missing"
+
+
+def test_files_test_endpoint_sanitizes(api_client):
+    response = api_client.post_json(
+        "/api/files/test",
+        {
+            "command": "sanitize",
+            "storage": "local",
+            "path": "",
+            "filename": "my:file?.gcode",
+        },
+    )
+
+    assert response.status_code == 200
+    payload = response.get_json()
+    assert payload["sanitized_name"] == "myfile.gcode"
+    assert payload["sanitized"] == "myfile.gcode"
+
+
+@pytest.mark.xfail(
+    strict=True,
+    reason="GET of a traversing path raises ValueError in the storage layer and "
+    "returns 500 instead of 404 (source bug, see report)",
+)
+def test_get_path_traversal_is_rejected(api_client):
+    response = api_client.get("/api/files/local/..%2f..%2fsecret.txt")
+
+    assert response.status_code in (400, 404)
+    assert "secret" not in response.get_data(as_text=True)
+
+
+@pytest.mark.xfail(
+    strict=True,
+    reason="/api/files/test passes a path-like filename to sanitize_name, which "
+    "raises ValueError and returns 500 instead of 400 (source bug, see report)",
+)
+def test_files_test_rejects_filename_with_separator(api_client):
+    response = api_client.post_json(
+        "/api/files/test",
+        {
+            "command": "sanitize",
+            "storage": "local",
+            "path": "",
+            "filename": "../escape.gcode",
+        },
+    )
+
+    assert response.status_code == 400

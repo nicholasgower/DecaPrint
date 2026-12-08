@@ -57,64 +57,6 @@ jobs:
           pip install prek
           prek run --all-files --show-diff-on-failure
 
-  test-unit:
-    name: 🧪 Unit tests
-    strategy:
-      fail-fast: false
-      matrix:
-        python: ["3.11", "3.12", "3.13", "3.14", "3.15"]
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-      - name: 🏗 Set up Python ${{ matrix.python }}
-        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with:
-          python-version: ${{ matrix.python }}
-      - name: 🧰 Determine cache key
-        run: |
-          hash=$(cat setup.py | sha256sum | cut -d" " -f1)
-          echo "CACHE_KEY=${{ github.job }}-${{ runner.os }}-python-${{ matrix.python }}-setuppy-$hash" >> $GITHUB_ENV
-      - name: 🧰 Cache pip cache
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        id: pip-cache
-        with:
-          path: "~/.cache/pip"
-          key: "${{ env.CACHE_KEY }}"
-      - name: 🏗 Set up test dependencies
-        run: |
-          pip install -e .[develop]
-      - name: 🚀 Run test suite
-        run: |
-          pytest | tee report.txt
-          pytest_exit=${PIPESTATUS[0]}
-
-          # generate summary
-          python=$(python -c 'import sys; print(".".join(map(str, sys.version_info[:3])))')
-          today=$(date +'%Y-%m-%d')
-          now=$(date +'%H:%M')
-          summary=$(tail -n1 report.txt | sed 's/^=*\s//g' | sed 's/\s=*$//g')
-
-          cat << EOF >> $GITHUB_STEP_SUMMARY
-          ### Test Report
-
-          *generated on $today at $now under Python $python*
-
-          <details>
-          <summary>$summary</summary>
-
-          \`\`\`
-          $(cat report.txt)
-          \`\`\`
-
-          </details>
-          EOF
-
-          # make sure we fail if pytest fails!
-          exit $pytest_exit
-
   test-js-unit:
     name: 🧪 JavaScript unit tests
     needs: build
@@ -130,215 +72,149 @@ jobs:
         run: |
           node-qunit-puppeteer tests/static/js/test-helpers.html 10000 "--allow-file-access-from-files --no-sandbox"
           node-qunit-puppeteer tests/static/js/test-client-base.html 10000 "--allow-file-access-from-files --no-sandbox"
+          node-qunit-puppeteer tests/static/js/test-printerstate.html 10000 "--allow-file-access-from-files --no-sandbox"
 
-  test-install:
-    name: 🧪 Installation tests
+  # Python 3.15: one of each test category, listed together so a
+  # constrained runner pool picks a diverse set before older versions.
+  test-315-unit:
+    uses: ./.github/workflows/unit-tests.yml
+    with:
+      python: "3.15"
     needs: build
-    if: github.event_name != 'push' || github.ref != 'refs/heads/main'
-    strategy:
-      fail-fast: false
-      matrix:
-        python: ["3.11", "3.12", "3.13", "3.14", "3.15"]
-        installable: ["wheel", "sdist"]
-    runs-on: ubuntu-latest
-    steps:
-      - name: ⬇ Download build result
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: dist
-          path: dist
-      - name: 🏗 Set up Python ${{ matrix.python }}
-        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with:
-          python-version: ${{ matrix.python }}
-      - name: 🧰 Determine installable & cache key for wheel
-        if: matrix.installable == 'wheel'
-        run: |
-          wheel=$(ls dist/*.whl | head -n1)
-          echo "INSTALLABLE=$wheel" >> $GITHUB_ENV
-
-          metadata=$(unzip -l "$wheel" | grep METADATA | tr -s " " | cut -d" " -f 5)
-          hash=$(unzip -p "$wheel" "$metadata" | grep "Requires-Dist:" | sort  | sha256sum | cut -d" " -f1)
-          echo "CACHE_KEY=${{ github.job }}-${{ runner.os }}-python-${{ matrix.python }}-wheel-$hash" >> $GITHUB_ENV
-      - name: 🧰 Determine installable & cache key for sdist
-        if: matrix.installable == 'sdist'
-        run: |
-          sdist=$(ls dist/*.tar.gz | grep -v source | head -n1)
-          echo "INSTALLABLE=$sdist" >> $GITHUB_ENV
-
-          setup=$(tar -ztf "$sdist" | grep setup.py | grep -v testballoon)
-          hash=$(tar -axzf "$sdist" "$setup" -O | sha256sum | cut -d" " -f1)
-          echo "CACHE_KEY=${{ github.job }}-${{ runner.os }}-python-${{ matrix.python }}-setuppy-$hash" >> $GITHUB_ENV
-      - name: 🧰 Cache pip cache
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        id: pip-cache
-        with:
-          path: "~/.cache/pip"
-          key: "${{ env.CACHE_KEY }}"
-      - name: 🚀 Install OctoPrint
-        run: |
-          pip install ${INSTALLABLE}
-
-  test-e2e:
-    name: 🧪 E2E tests
+  test-315-e2e:
+    uses: ./.github/workflows/e2e-tests.yml
+    with:
+      python: "3.15"
     needs: build
-    runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        python: ["3.11", "3.12", "3.13", "3.14", "3.15"]
-    steps:
-      - name: ⬇ Download build result
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: dist
-          path: dist
+  test-315-http:
+    uses: ./.github/workflows/http-tests.yml
+    with:
+      python: "3.15"
+    needs: build
+  test-315-install:
+    uses: ./.github/workflows/install-tests.yml
+    with:
+      python: "3.15"
+    needs: build
 
-      - name: 🧰 Determine installable & cache key
-        run: |
-          wheel=$(ls ${{ github.workspace }}/dist/*.whl | head -n1)
-          echo "INSTALLABLE=$wheel" >> $GITHUB_ENV
+  # Python 3.14: one of each test category, listed together so a
+  # constrained runner pool picks a diverse set before older versions.
+  test-314-unit:
+    uses: ./.github/workflows/unit-tests.yml
+    with:
+      python: "3.14"
+    needs: build
+  test-314-e2e:
+    uses: ./.github/workflows/e2e-tests.yml
+    with:
+      python: "3.14"
+    needs: build
+  test-314-http:
+    uses: ./.github/workflows/http-tests.yml
+    with:
+      python: "3.14"
+    needs: build
+  test-314-install:
+    uses: ./.github/workflows/install-tests.yml
+    with:
+      python: "3.14"
+    needs: build
 
-          metadata=$(unzip -l "$wheel" | grep METADATA | tr -s " " | cut -d" " -f 5)
-          hash=$(unzip -p "$wheel" "$metadata" | grep "Requires-Dist:" | sort  | sha256sum | cut -d" " -f1)
-          echo "CACHE_KEY=${{ github.job }}-${{ runner.os }}-python-${{ matrix.python }}-wheel-$hash" >> $GITHUB_ENV
+  # Python 3.13: one of each test category, listed together so a
+  # constrained runner pool picks a diverse set before older versions.
+  test-313-unit:
+    uses: ./.github/workflows/unit-tests.yml
+    with:
+      python: "3.13"
+    needs: build
+  test-313-e2e:
+    uses: ./.github/workflows/e2e-tests.yml
+    with:
+      python: "3.13"
+    needs: build
+  test-313-http:
+    uses: ./.github/workflows/http-tests.yml
+    with:
+      python: "3.13"
+    needs: build
+  test-313-install:
+    uses: ./.github/workflows/install-tests.yml
+    with:
+      python: "3.13"
+    needs: build
 
-      - name: 🧰 Cache pip cache
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        id: pip-cache
-        with:
-          path: "~/.cache/pip"
-          key: "${{ env.CACHE_KEY }}"
+  # Python 3.12: one of each test category, listed together so a
+  # constrained runner pool picks a diverse set before older versions.
+  test-312-unit:
+    uses: ./.github/workflows/unit-tests.yml
+    with:
+      python: "3.12"
+    needs: build
+  test-312-e2e:
+    uses: ./.github/workflows/e2e-tests.yml
+    with:
+      python: "3.12"
+    needs: build
+  test-312-http:
+    uses: ./.github/workflows/http-tests.yml
+    with:
+      python: "3.12"
+    needs: build
+  test-312-install:
+    uses: ./.github/workflows/install-tests.yml
+    with:
+      python: "3.12"
+    needs: build
 
-      - name: 🎭 Run E2E
-        uses: OctoPrint/actions/e2e@main
-        with:
-          repository: ${{ github.repository }}
-          ref: ${{ github.ref }}
-          octoprint: ${{ env.INSTALLABLE }}
-          python: ${{ matrix.python }}
-          suffix: "-py${{ matrix.python }}"
-
-  test-http:
-    name: 🧪 HTTP/API tests
-    runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        python: ["3.11", "3.12", "3.13", "3.14", "3.15"]
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: 🏗 Set up Python ${{ matrix.python }}
-        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with:
-          python-version: ${{ matrix.python }}
-      - name: 🧰 Determine cache key
-        run: |
-          hash=$(cat setup.py | sha256sum | cut -d" " -f1)
-          echo "CACHE_KEY=${{ github.job }}-${{ runner.os }}-python-${{ matrix.python }}-setuppy-$hash" >> $GITHUB_ENV
-      - name: 🧰 Cache pip cache
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        id: pip-cache
-        with:
-          path: "~/.cache/pip"
-          key: "${{ env.CACHE_KEY }}"
-      - name: 🏗 Set up test dependencies
-        run: |
-          pip install -e .[develop]
-
-      - name: "🔎 Figure out location of CI related files"
-        shell: bash
-        run: |
-          if [ -d ".github/ci" ]; then
-            echo "CI_FILES=.github/ci" >> $GITHUB_ENV
-          else
-            echo "CI_FILES=.github/fixtures" >> $GITHUB_ENV
-          fi
-
-      - name: 🏗 Create base config for test server
-        shell: bash
-        run: |
-          mkdir e2econfig
-
-          CONFIG="$CI_FILES/e2econfig"
-          if [ ! -d "$CONFIG" ]; then
-            # old config location
-            CONFIG="$CI_FILES/with_acl"
-          fi
-
-          cp -r "$CONFIG"/* e2econfig
-
-      - name: 🏗 Install mfa dummy plugin if available
-        shell: bash
-        run: |
-          mfa_dummy="$CI_FILES/mfa_dummy"
-          if [ -d "$mfa_dummy" ]; then
-            mkdir -p e2econfig/plugins
-            cp -r "$mfa_dummy" "e2econfig/plugins/mfa_dummy"
-            echo "TEST_MFA=1" >> $GITHUB_ENV
-          fi
-
-      - name: 🏗 Install csrf test plugin if available
-        shell: bash
-        run: |
-          csrf_test="$CI_FILES/csrf_test.py"
-          if [ -f "$csrf_test" ]; then
-            mkdir -p e2econfig/plugins
-            cp -r "$csrf_test" "e2econfig/plugins/csrf_test.py"
-            echo "TEST_CSRF=1" >> $GITHUB_ENV
-          fi
-
-      - name: 🐙 Start & test OctoPrint server
-        shell: bash
-        run: |
-          npx start-server-and-test "octoprint -b ${{ github.workspace }}/e2econfig serve --disable-login --host 127.0.0.1 --port 5000" http://127.0.0.1:5000 "pytest -v -m http_api"
-        env:
-          OCTOPRINT_SERVER_BASE: ${{ github.workspace }}/e2econfig
-          TEST_MFA: ${{ env.TEST_MFA }}
-          TEST_CSRF: ${{ env.TEST_CSRF }}
-
-      #- name: 🔎 Check octoprint.log for errors
-      #  shell: bash
-      #  run: |
-      #    echo "::group::Checking octoprint.log for errors"
-      #    log=${{ github.workspace }}/e2econfig/logs/octoprint.log
-      #    if grep "\- ERROR \-" $log; then
-      #      grep -Pazo '(?m)^\N+\- ERROR \-\N*\n(^\N*?\n)*?(?=\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2},\d{3} \- )' $log > octoprint-log-errors.txt
-      #
-      #      echo "::error::Errors were logged to octoprint.log"
-      #      cat octoprint-log-errors.txt
-      #
-      #      cat << EOF >> $GITHUB_STEP_SUMMARY
-      #    ### Errors logged to \`octoprint.log\`
-      #
-      #    \`\`\`
-      #    $(cat octoprint-log-errors.txt)
-      #    \`\`\`
-      #    EOF
-      #
-      #      exit 1
-      #    fi
-      #    echo "::endgroup::"
-
-      - name: ⬆ Upload OctoPrint logs
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: failure()
-        with:
-          name: octoprint-http-logs${{ inputs.suffix }}
-          path: ${{ github.workspace }}/e2econfig/logs
+  # Python 3.11: one of each test category, listed together so a
+  # constrained runner pool picks a diverse set before older versions.
+  test-311-unit:
+    uses: ./.github/workflows/unit-tests.yml
+    with:
+      python: "3.11"
+    needs: build
+  test-311-e2e:
+    uses: ./.github/workflows/e2e-tests.yml
+    with:
+      python: "3.11"
+    needs: build
+  test-311-http:
+    uses: ./.github/workflows/http-tests.yml
+    with:
+      python: "3.11"
+    needs: build
+  test-311-install:
+    uses: ./.github/workflows/install-tests.yml
+    with:
+      python: "3.11"
+    needs: build
 
   publish-on-release:
     name: 📦 Publish build & source on GitHub release
     if: github.event_name == 'release' && github.repository == 'OctoPrint/OctoPrint'
     needs:
       - pre-commit
-      - test-unit
       - test-js-unit
-      - test-install
-      - test-e2e
-      - test-http
+      - test-315-unit
+      - test-315-e2e
+      - test-315-http
+      - test-315-install
+      - test-314-unit
+      - test-314-e2e
+      - test-314-http
+      - test-314-install
+      - test-313-unit
+      - test-313-e2e
+      - test-313-http
+      - test-313-install
+      - test-312-unit
+      - test-312-e2e
+      - test-312-http
+      - test-312-install
+      - test-311-unit
+      - test-311-e2e
+      - test-311-http
+      - test-311-install
     runs-on: ubuntu-latest
     permissions:
       contents: write

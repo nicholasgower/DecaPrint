@@ -1249,9 +1249,12 @@ $(function () {
         };
 
         self.onAfterBinding = () => {
+            const label = gettext("Upload Manager");
             const link = $(
                 "<a href='javascript:void(0)'><i class='fa-solid fa-folder-tree'></i></a>"
             );
+            link.attr("title", label);
+            link.attr("aria-label", label);
             link.click(() => {
                 self.showDialog();
             });
