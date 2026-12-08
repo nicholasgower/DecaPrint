@@ -1508,7 +1508,7 @@ class LargeResponseHandler(
     def original_absolute_path(self):
         """The path of the uncompressed file corresponding to the compressed file"""
         if self._is_pre_compressed:
-            return self.absolute_path.rstrip(".gz")
+            return self.absolute_path.removesuffix(".gz")
         return self.absolute_path
 
     def compute_etag(self):
@@ -1516,6 +1516,9 @@ class LargeResponseHandler(
             etag = self._etag_generator(self)
         else:
             etag = str(self.get_content_version(self.absolute_path))
+
+        if etag is None:
+            return None
 
         if not etag.endswith('"'):
             etag = f'"{etag}"'
