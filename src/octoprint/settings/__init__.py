@@ -384,9 +384,15 @@ class HierarchicalChainMap:
         key = self._path_to_key(path)
         prefix = key + _CHAINMAP_SEP
 
-        if key in current and not self._has_prefix(prefix, current):
-            # found it, return
-            return current[key]
+        if key in current:
+            value = current[key]
+            if not isinstance(value, dict):
+                # Flattened maps only store leaves, so a non-dict value cannot
+                # have children. Skip the prefix scan for the common case.
+                return value
+            if not self._has_prefix(prefix, current):
+                # found it, return
+                return value
 
         # if we arrived here we might be trying to grab a dict, look for children
 

@@ -1163,6 +1163,15 @@ class ChainmapTest(unittest.TestCase):
             self.chainmap.get_by_path(["plugins", "fnord", "bar"], merged=True),
         )
 
+    def test_get_by_path_does_not_scan_for_scalar_leaf(self):
+        self.chainmap._prefixed_keys.clear()
+
+        self.assertEqual(
+            self.config["server"]["port"],
+            self.chainmap.get_by_path(["server", "port"]),
+        )
+        self.assertEqual({}, self.chainmap._prefixed_keys)
+
     def test_set_by_path(self):
         self.chainmap.set_by_path(["devel", "virtualPrinter", "sendWait"], False)
 
