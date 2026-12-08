@@ -469,12 +469,6 @@ def test_conditional(app):
     assert client.get("/broken").text == "view"
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="conditional() treats any callable met value as a factory and calls "
-    "it without arguments; flask.Response is callable because it is a WSGI app, "
-    "so a pre-built Response as met value is never returned",
-)
 def test_conditional_response_constant(app):
     @app.route("/view")
     @flask_util.conditional(lambda: True, flask.Response("met"))
@@ -791,12 +785,6 @@ def test_api_versioned(versioned_app, url, headers, expected):
     assert response.text == expected
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason="ApiVersioned._get_handler_for_request feeds the request's version "
-    "header straight into packaging's parse_version; a malformed header raises "
-    "InvalidVersion instead of falling back to the default handler",
-)
 def test_api_versioned_invalid_version_falls_back(versioned_app):
     response = versioned_app.test_client().get(
         "/versioned", headers={"X-OctoPrint-Api-Version": "garbage"}
