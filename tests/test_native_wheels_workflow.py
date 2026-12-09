@@ -88,6 +88,22 @@ def test_linux_before_all_exports_rustup_and_installs_curl_only_when_missing():
     assert "for attempt in 1 2 3" in before_all
 
 
+def test_the_i686_container_uses_host_networking():
+    # The 386 container cannot reach anything over the bridge - DNS and direct
+    # connections both fail - so nothing can be installed inside it. Host
+    # networking shares the runner's, which works.
+    entries = _workflow()["jobs"]["wheels"]["strategy"]["matrix"]["include"]
+    i686 = next(entry for entry in entries if entry["name"] == "linux-i686")
+    assert "--network=host" in i686["container_engine"]
+
+    configure = next(
+        step
+        for step in _workflow()["jobs"]["wheels"]["steps"]
+        if step.get("name") == "🏗 Configure the build"
+    )
+    assert "CIBW_CONTAINER_ENGINE=" in configure["run"]
+
+
 def test_pull_requests_do_not_ask_for_macos():
     job = _workflow(BUILD)["jobs"]["native-wheels"]
     assert job["uses"] == "./.github/workflows/native-wheels.yml"

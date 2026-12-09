@@ -45,6 +45,10 @@ jobs:
             image: manylinux_2_28
             # rustc defaults to the host (x86_64) without this.
             cargo_target: i686-unknown-linux-gnu
+            # The 386 container gets no usable network on the bridge: it cannot
+            # resolve or connect to anything, so nothing can be installed in it.
+            # Host networking shares the runner's, which works.
+            container_engine: "docker; create_args: --network=host"
             # 32-bit wheels have no PyYAML, psutil or argon2 wheels to test with.
             test_skip: "*-manylinux_i686"
             pr: false
@@ -133,6 +137,9 @@ jobs:
           fi
           if [ -n "${{ matrix.test_skip }}" ]; then
             echo "CIBW_TEST_SKIP=${{ matrix.test_skip }}" >> "$GITHUB_ENV"
+          fi
+          if [ -n "${{ matrix.container_engine }}" ]; then
+            echo "CIBW_CONTAINER_ENGINE=${{ matrix.container_engine }}" >> "$GITHUB_ENV"
           fi
           linux_env="PATH=\$HOME/.cargo/bin:\$PATH ${{ matrix.linux_env }}"
           if [ -n "${{ matrix.cargo_target }}" ]; then
