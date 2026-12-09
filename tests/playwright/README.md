@@ -48,6 +48,7 @@ The following environment variables are evaluated:
 - `PLAYWRIGHT_BASEURL`: The base URL to test against. Defaults to `http://localhost:5000/online.txt`.
 - `OCTOPRINT_SERVER_BASE`: The base folder to use for the OctoPrint server to be started by the test suite. If unset, the default of OctoPrint will be used.
 - `NO_SERVER`: If set, no server will be attempted to get started and instead the tests will directly try to run against `PLAYWRIGHT_BASEURL`.
+- `PLAYWRIGHT_PROJECT`: If set, only that Playwright project runs (`chromium` or `firefox`); an unknown name is an error. CI sets it to run each browser in its own job. Unset runs both.
 - `TEST_MFA`: If set, the MFA focused tests are enabled. As those require additional configuration and support by the server, they are currently disabled by default.
 - `CI`: If set, the `github` reporter will be added to the defined outputs. Additionally, `retries` and `workers` will be set to `2`.
 - `OCTOPRINT_USERNAME`, `OCTOPRINT_PASSWORD`: OctoPrint credentials to use for testing, `admin`/`test` by default.
