@@ -8,6 +8,7 @@ Developing OctoPrint
    :maxdepth: 3
 
    versioning.rst
+   nightly-builds.md
    branches.rst
    commits.md
    environment.md
