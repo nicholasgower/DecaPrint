@@ -324,6 +324,32 @@ def resolve_host(host):
         return []
 
 
+def _sanitize_download_filename(filename):
+    """
+    Returns a safe file name, preserving a valid wheel name.
+
+    ``secure_filename`` strips ``+`` from a PEP 440 local version, turning a
+    valid wheel name into one pip rejects. Everything else still goes through
+    ``secure_filename``, and only the basename is ever used.
+    """
+
+    from urllib.parse import unquote
+
+    filename = unquote(filename).replace("\\", "/").rsplit("/", 1)[-1]
+
+    if filename.endswith(".whl"):
+        from packaging.utils import InvalidWheelFilename, parse_wheel_filename
+
+        try:
+            parse_wheel_filename(filename)
+        except InvalidWheelFilename:
+            pass
+        else:
+            return filename
+
+    return secure_filename(filename)
+
+
 def download_file(url, folder, max_length=None, connect_timeout=3.05, read_timeout=7):
     with requests.get(url, stream=True, timeout=(connect_timeout, read_timeout)) as r:
         r.raise_for_status()
@@ -337,7 +363,7 @@ def download_file(url, folder, max_length=None, connect_timeout=3.05, read_timeo
         if filename is None:
             filename = url.split("/")[-1]
 
-        filename = secure_filename(filename)
+        filename = _sanitize_download_filename(filename)
         assert len(filename) > 0
 
         # FIXME check content-length against safety limit

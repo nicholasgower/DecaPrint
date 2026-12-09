@@ -35,6 +35,13 @@ jobs:
         with:
           path: "~/.cache/pip"
           key: "${{ env.CACHE_KEY }}"
+      - name: 🏗 Set up PR environment
+        if: github.event_name == 'pull_request'
+        run: |
+          # use base ref of PR as branch name for versioning
+          echo "GIT_VERSION_BRANCH=${GITHUB_EVENT_PULL_REQUEST_BASE_REF}" >> $GITHUB_ENV
+        env:
+          GITHUB_EVENT_PULL_REQUEST_BASE_REF: ${{ github.event.pull_request.base.ref }}
       - name: 🏗 Set up test dependencies
         run: |
           pip install -e .[develop]
