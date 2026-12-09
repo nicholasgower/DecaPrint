@@ -36,6 +36,10 @@ jobs:
   build:
     name: 🔨 Build nightly distribution
     runs-on: ubuntu-latest
+    env:
+      # Same layout as a release: the wheel is the pure Python fallback, not an
+      # unrepaired linux_x86_64 build of the runner's glibc.
+      OCTOPRINT_BUILD_NATIVE: "0"
     outputs:
       sha: ${{ steps.commit.outputs.sha }}
     steps:
