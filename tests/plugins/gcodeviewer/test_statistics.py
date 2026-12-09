@@ -197,6 +197,30 @@ def test_pending_key_is_not_scheduled_twice(plugin, gcode_file, fake_threads):
         assert plugin._statistics_running == {key}
 
 
+def test_thread_start_failure_releases_the_slot(plugin, gcode_file, monkeypatch):
+    class BrokenThread:
+        def __init__(self, *args, **kwargs):
+            raise RuntimeError("threads are unavailable")
+
+    monkeypatch.setattr("octoprint.plugins.gcodeviewer.threading.Thread", BrokenThread)
+    key = ("local", "test.gcode", 0, 0)
+
+    entry = plugin._get_statistics_entry(key, str(gcode_file))
+
+    assert entry["status"] == "pending"
+    assert plugin._statistics_running == set()
+    plugin._logger.exception.assert_called_once()
+
+    # both slots are free again, so a later request can schedule a computation
+    acquired = [
+        plugin._statistics_semaphore.acquire(blocking=False)
+        for _ in range(plugin._statistics_max_concurrent)
+    ]
+    assert acquired == [True, True]
+    for _ in range(plugin._statistics_max_concurrent):
+        plugin._statistics_semaphore.release()
+
+
 def test_cache_stays_bounded_after_late_completions(plugin, gcode_file, fake_threads):
     plugin._statistics_cache_size = 2
     keys = [("local", "test.gcode", i, 0) for i in range(4)]
