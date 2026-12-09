@@ -84,7 +84,10 @@ jobs:
           coverage report --include='src/octoprint/access/*' --fail-under=78
           coverage report --include='src/octoprint/filemanager/*' --fail-under=74
           coverage report --include='src/octoprint/settings/*' --fail-under=78
-          coverage report --include='src/octoprint/plugins/*' --fail-under=57
+          coverage report --include='src/octoprint/plugins/*' --fail-under=65
+          coverage report --include='src/octoprint/plugins/pluginmanager/*' --fail-under=64
+          coverage report --include='src/octoprint/plugins/softwareupdate/*' --fail-under=70
+          coverage report --include='src/octoprint/plugins/backup/*' --fail-under=70
           coverage report --include='src/octoprint/server/util/*' --fail-under=70
           coverage report --include='src/octoprint/util/*' --fail-under=73
           coverage report --include='src/octoprint/server/views.py' --fail-under=64

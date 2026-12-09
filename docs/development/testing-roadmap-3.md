@@ -322,8 +322,8 @@ Measured on the wave-2 branch: Windows, Python 3.15, 2m47s single process.
 
 | Measure | Before | After |
 | ------- | ------ | ----- |
-| Python suite | 3,543 passed, 7 xfailed | **4,023 passed, 0 xfailed** |
-| Branch coverage | 68% | **73%** |
+| Python suite | 3,543 passed, 7 xfailed | **4,206 passed, 0 xfailed** |
+| Branch coverage | 68% | **76%** |
 | Settings-integrity markers | 3 (7 cases) | 0 |
 
 | Area | Before | After | Target |
@@ -332,22 +332,24 @@ Measured on the wave-2 branch: Windows, Python 3.15, 2m47s single process.
 | `plugins/serial_connector/` | 63.3% | **78.2%** | 75% |
 | `server/api/` | 65.1% | **79.4%** | 75% |
 | `access/` | 84.5% | 84.5% | 88% |
-| `plugins/` | 60.8% | **65.6%** | 65% |
-| `server/util/` | 76.1% | 76.3% | 75% |
+| `plugins/` | 60.8% | **73.1%** | 65% |
+| `server/util/` | 76.1% | 76.6% | 75% |
 | `filemanager/` | 61.4% | **82.6%** | 75% |
-| `settings/` | 82.7% | 82.7% | 82% |
+| `settings/` | 82.7% | 83.2% | 82% |
 | `util/` | 81.3% | 81.8% | 82% |
-| `server/views.py` | 72.2% | 72.2% | 60% |
+| `server/views.py` | 72.2% | 72.1% | 60% |
 | `server/__init__.py` | 59.1% | 59.1% | 55% |
 | `server/api/settings.py` | 67.9% | **77.3%** | 70% |
-| `plugins/pluginmanager/` | 49.9% | 49.9% | 60% |
-| `plugins/softwareupdate/` | 61.9% | 61.9% | 70% |
-| `plugins/backup/` | 56.7% | 56.7% | 70% |
+| `plugins/pluginmanager/` | 49.9% | **72.7%** | 60% |
+| `plugins/softwareupdate/` | 61.9% | **78.7%** | 70% |
+| `plugins/backup/` | 56.7% | **78.5%** | 70% |
+| `plugins/achievements/` | 30.1% | **76.0%** | - |
 
-Phases 19, 20, 21, 22 and 24 are done; 23 is in progress; 25 is not started. The
+Phases 19, 20, 21, 22, 23 and 24 are done; 25 is not started. The
 coverage floors were raised to measured minus eight: printer 74, serial 70, server API
-71, file manager 74, plugins 57, views 64, `server/__init__.py` 51 and
-`server/api/settings.py` 69 (the other areas keep their floor).
+71, file manager 74, plugins 65, pluginmanager 64, softwareupdate 70, backup 70, views
+64, `server/__init__.py` 51 and `server/api/settings.py` 69 (the other areas keep their
+floor).
 
 ### Defects fixed in this wave
 
@@ -364,11 +366,18 @@ coverage floors were raised to measured minus eight: printer 74, serial 70, serv
 - `FileManager.current_capabilities()` raised `AttributeError`.
 - `system.js` called `.failed()` on a jQuery promise, so a command needing fresh
   credentials could never be denied cleanly.
+- `softwareupdate`'s version 4 migration cleared the restart commands before the
+  version 5 step moved them, and a version 1 circular-reference fix could leave
+  `checks.octoprint` null for the later migration; both are fixed.
+- `backup` deleted the only archive in a `finally` block after a failed restore, rejected
+  a temp folder inside the basedir only with the Unix separator, and crashed on a
+  malformed repository entry during restore.
+- The plugin-manager export test patched a class method that the route resolves on the
+  instance, which made it order-dependent in the full suite; it now patches the
+  instance.
 
 ### What is left
 
-- **Phase 23** (plugin install/update/backup) is the only phase with sub-targets still
-  open: pluginmanager 49.9%, softwareupdate 61.9%, backup 56.7%.
 - **Phase 25** (shutdown, flake rule, suite budget) is untouched: `Server` still has no
   stop path and the socket test has 5 of the 20 required runs.
 - **`access/` (84.5% vs 88%) and `util/` (81.8% vs 82%)** are close but not at target.
