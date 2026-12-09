@@ -13,6 +13,7 @@ import pathlib
 import re
 import signal
 import sys
+import threading
 import time
 import uuid  # noqa: F401
 from collections import OrderedDict, defaultdict
@@ -313,6 +314,10 @@ class Server:
         self._intermediary_server = None
         self._server = None
         self._watched_observer = None
+        self._loop = None
+        self._heartbeat_timer = None
+        self._stop_lock = threading.RLock()
+        self._stopped = False
 
         if not self._allow_root:
             self._check_for_root()
@@ -514,6 +519,7 @@ class Server:
 
         timer = octoprint.util.RepeatedTimer(interval, log_heartbeat)
         timer.start()
+        self._heartbeat_timer = timer
 
     def _ensure_host(self):
         if self._host is None:
@@ -1934,6 +1940,10 @@ class Server:
         loop = asyncio.new_event_loop()
         asyncio.set_event_loop(loop)
 
+        from tornado.ioloop import IOLoop
+
+        self._loop = IOLoop.current()
+
     def _setup_tornado_app(self, enable_cors=False):
         from tornado.web import Application
 
@@ -2561,36 +2571,74 @@ class Server:
 
         IOLoop.current().add_callback(on_after_startup)
 
+    def stop(self):
+        """Stop the server and run the shutdown steps.
+
+        Idempotent and safe to call from another thread. The Tornado server and
+        its event loop are stopped first, then the shutdown event and the
+        ``ShutdownPlugin`` implementations run, mirroring a clean process exit.
+        """
+        with self._stop_lock:
+            if self._stopped:
+                return
+            self._stopped = True
+
+        server = self._server
+        if server is not None:
+            try:
+                server.stop()
+            except Exception:
+                self._logger.exception("Error while stopping the HTTP server")
+
+        loop = self._loop
+        if loop is not None:
+            try:
+                if loop.asyncio_loop.is_running():
+                    loop.add_callback(loop.stop)
+            except Exception:
+                self._logger.exception("Error while stopping the event loop")
+
+        self._shutdown()
+
+    def _shutdown(self):
+        # will be called on clean system exit and shutdown the watchdog observer and call the on_shutdown methods
+        # on all registered ShutdownPlugins
+        self._logger.info("Shutting down...")
+
+        if self._heartbeat_timer is not None:
+            try:
+                self._heartbeat_timer.cancel()
+            except Exception:
+                self._logger.exception("Error while stopping the heartbeat")
+
+        if self._watched_observer:
+            self._watched_observer.stop()
+            self._watched_observer.join()
+
+        if eventManager is not None:
+            eventManager.fire(events.Events.SHUTDOWN)
+
+        self._call_shutdown_plugins()
+
+        # wait for shutdown event to be processed, but maximally for 15s
+        event_timeout = 15.0
+        if eventManager is not None and eventManager.join(timeout=event_timeout):
+            self._logger.warning(
+                "Event loop was still busy processing after {}s, shutting down anyhow".format(
+                    event_timeout
+                )
+            )
+
+        if self._octoprint_daemon is not None:
+            self._logger.info("Cleaning up daemon pidfile")
+            self._octoprint_daemon.terminated()
+
+        self._logger.info("Goodbye!")
+
     def _register_shutdown_handlers(self):
         from tornado.ioloop import IOLoop
 
-        def on_shutdown():
-            # will be called on clean system exit and shutdown the watchdog observer and call the on_shutdown methods
-            # on all registered ShutdownPlugins
-            self._logger.info("Shutting down...")
-            if self._watched_observer:
-                self._watched_observer.stop()
-                self._watched_observer.join()
-            eventManager.fire(events.Events.SHUTDOWN)
-
-            self._call_shutdown_plugins()
-
-            # wait for shutdown event to be processed, but maximally for 15s
-            event_timeout = 15.0
-            if eventManager.join(timeout=event_timeout):
-                self._logger.warning(
-                    "Event loop was still busy processing after {}s, shutting down anyhow".format(
-                        event_timeout
-                    )
-                )
-
-            if self._octoprint_daemon is not None:
-                self._logger.info("Cleaning up daemon pidfile")
-                self._octoprint_daemon.terminated()
-
-            self._logger.info("Goodbye!")
-
-        atexit.register(on_shutdown)
+        atexit.register(self.stop)
 
         def sigterm_handler(*args, **kwargs):
             # will stop tornado on SIGTERM, making the program exit cleanly
