@@ -75,6 +75,18 @@ and reading it back.
 Expected impact: most of the 3.4 s in the settings workload and roughly a third
 of `/api/settings` latency. It also touches every request that reads settings.
 
+Update 2026-12-09: the negative cache landed, together with a resolved-value cache
+in `Settings._get_value` for immutable leaves. Entries are tagged with a generation
+counter that `HierarchicalChainMap` bumps on every mutation (set, delete, overlay
+insert/delete, `top_map` replacement), so a write cannot leave a stale value behind.
+`Settings.get` on a leaf path drops from **2.7 µs to 0.63 µs** (4.2x) and the
+`/api/settings` payload reuses the cached leaves. While wiring the invalidation it
+turned out that a scalar `set_by_path` never invalidated the prefix cache when it
+added a new leaf, so a previously empty parent stayed cached as empty; both setters
+now invalidate unconditionally. The file type tree (`full_extension_tree`) is cached
+per plugin manager as well, which removes a plugin hook round trip from every
+`get_file_type` and `valid_file_type` call during a listing.
+
 ### 2. File storage canonicalizes the same paths repeatedly
 
 `LocalFileStorage` calls `sanitize`/`canonicalize` for each entry and each
@@ -95,6 +107,16 @@ same prefix on every entry.
 Expected impact: 30-50% off `list_storage_entries`, startup metadata scanning,
 and any API call that walks the file tree. Security-sensitive: the check and its
 tests must stay.
+
+Update 2026-12-09: the caches landed. `LocalFileStorage` memoizes `sanitize_name`,
+`sanitize_path` and `sanitize`, keyed by the input and the `really_universal` flag,
+and drops the path caches on every mutation and after a 60 s TTL. The 20x50 listing
+benchmark drops from **44.2 ms to about 9 ms** (median 8.7 ms, roughly 5x) with a
+warm cache; the first listing is unchanged. `search_through_file` (the G-code viewer's
+skip-until scan) memoizes its result by path, term, mtime and size, turning a repeat
+scan of `bp_case.gcode` from **22.9 ms into 0.1 ms**. The containment check, its
+symlink test, and a new test for a symlink swapped in after caching are in
+`tests/filemanager/test_localstorage.py`.
 
 ### 3. G-code analysis parses every line several times
 

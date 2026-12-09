@@ -1491,6 +1491,12 @@ class PluginManager:
                 )
             )
 
+        # The file manager caches the extension tree per plugin manager; a
+        # reload changes the hooks it is built from.
+        from octoprint.filemanager import invalidate_extension_tree
+
+        invalidate_extension_tree()
+
     def mark_plugin(self, name, **flags):
         """
         Mark plugin ``name`` with an arbitrary number of flags.

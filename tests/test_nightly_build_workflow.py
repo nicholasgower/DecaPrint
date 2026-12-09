@@ -1,8 +1,8 @@
 """The nightly build publishes with a write token, so pin its shape.
 
 A later change that adds a trigger, hands the build job a secret, gives the
-publish job a checkout, or publishes something other than the four release
-files would quietly remove the controls described in ``docs/security.md`` V18.
+publish job a checkout, or publishes something other than the release layout
+would quietly remove the controls described in ``docs/security.md`` V18 and V23.
 This test fails on that change.
 """
 
@@ -56,6 +56,27 @@ def test_it_reuses_the_release_build_action():
     assert build["with"]["artifact"] == "dist"
 
 
+def test_it_builds_every_wheel_but_macos():
+    job = _workflow()["jobs"]["native-wheels"]
+    assert job["uses"] == "./.github/workflows/native-wheels.yml"
+    assert job["with"]["macos"] is False
+    assert job["with"]["ref"] == "dev"
+
+
+def test_the_publish_job_waits_for_the_wheels():
+    assert _workflow()["jobs"]["publish"]["needs"] == ["build", "native-wheels"]
+
+
+def test_the_publish_job_downloads_every_artifact():
+    download = next(
+        step
+        for step in _steps("publish")
+        if step.get("uses", "").startswith("actions/download-artifact")
+    )
+    assert download["with"]["pattern"] == "dist*"
+    assert download["with"]["merge-multiple"] is True
+
+
 def test_the_publish_job_checks_out_nothing():
     assert not any(
         step.get("uses", "").startswith("actions/checkout") for step in _steps("publish")
@@ -65,8 +86,24 @@ def test_the_publish_job_checks_out_nothing():
 def test_the_publish_job_verifies_the_release_layout():
     run = _step("publish", "📦 Publish nightly release")["run"]
     assert "sha512sum --check sha512sums.txt" in run
+    # The build's sums cover only what the build job produced; the publish job
+    # extends them over the platform wheels.
+    assert "sha512sum ./*.whl ./*.tar.gz > sha512sums.txt" in run
     assert "octoprint-{version}.source.tar.gz" in run
     assert "octoprint-{version}.tar.gz" in run
+    assert '"-py3-none-any.whl"' in run
+    for platform in (
+        "manylinux_2_28_x86_64",
+        "manylinux_2_28_i686",
+        "manylinux_2_28_aarch64",
+        "manylinux_2_31_armv7l",
+        "musllinux_1_2_x86_64",
+        "musllinux_1_2_aarch64",
+        "win_amd64",
+        "win32",
+        "win_arm64",
+    ):
+        assert f'"{platform}"' in run
 
 
 def test_it_replaces_a_prerelease_and_its_assets():

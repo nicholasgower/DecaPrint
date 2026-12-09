@@ -1,0 +1,76 @@
+"""The native wheel jobs live in one reusable workflow.
+
+`build.yml` calls it for pull requests, mainline and releases; `nightly-build.yml`
+calls it without macOS. Both callers are pinned here, so a change to the split
+cannot quietly start building macOS wheels on every pull request, and the
+nightly cannot silently lose a platform.
+"""
+
+from pathlib import Path
+
+import yaml
+
+ROOT = Path(__file__).resolve().parents[1]
+WORKFLOW = ROOT / ".github" / "workflows" / "native-wheels.yml"
+BUILD = ROOT / ".github" / "workflows" / "build.yml"
+NIGHTLY = ROOT / ".github" / "workflows" / "nightly-build.yml"
+
+NON_MACOS = {
+    "linux-x86_64",
+    "linux-i686",
+    "linux-aarch64",
+    "linux-armv7l",
+    "linux-musl-x86_64",
+    "linux-musl-aarch64",
+    "windows-amd64",
+    "windows-x86",
+    "windows-arm64",
+}
+
+
+def _workflow(path=WORKFLOW):
+    return yaml.safe_load(path.read_text(encoding="utf-8"))
+
+
+def test_it_exposes_the_macos_switch_and_a_ref():
+    # PyYAML reads the YAML 1.1 ``on`` key as the boolean True.
+    inputs = _workflow()[True]["workflow_call"]["inputs"]
+    assert inputs["macos"]["type"] == "boolean"
+    assert inputs["macos"]["default"] is True
+    assert inputs["ref"]["type"] == "string"
+    assert inputs["ref"]["default"] == ""
+
+
+def test_the_wheel_job_has_every_platform_but_macos():
+    entries = _workflow()["jobs"]["wheels"]["strategy"]["matrix"]["include"]
+    assert {entry["name"] for entry in entries} == NON_MACOS
+
+
+def test_the_macos_job_follows_the_switch():
+    job = _workflow()["jobs"]["macos"]
+    # A job-level condition, because it is evaluated before the matrix and the
+    # caller's boolean is what keeps the macOS runners idle.
+    assert job["if"] == "inputs.macos"
+    assert {entry["name"] for entry in job["strategy"]["matrix"]["include"]} == {
+        "macos-x86_64",
+        "macos-arm64",
+    }
+
+
+def test_pull_requests_do_not_ask_for_macos():
+    job = _workflow(BUILD)["jobs"]["native-wheels"]
+    assert job["uses"] == "./.github/workflows/native-wheels.yml"
+    assert job["with"]["macos"] == "${{ github.event_name != 'pull_request' }}"
+
+
+def test_the_nightly_ships_every_platform_but_macos():
+    job = _workflow(NIGHTLY)["jobs"]["native-wheels"]
+    assert job["uses"] == "./.github/workflows/native-wheels.yml"
+    assert job["with"]["macos"] is False
+    # A manual nightly run still builds dev, like the distribution job.
+    assert job["with"]["ref"] == "dev"
+
+
+def test_the_wheel_builds_use_no_secret():
+    assert "secrets." not in WORKFLOW.read_text(encoding="utf-8")
+    assert _workflow()["permissions"] == {"contents": "read"}

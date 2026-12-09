@@ -91,6 +91,15 @@ class LocalFileStorage(StorageInterface):
 
     THUMBNAIL_DIR = ".thumbs"
 
+    #: Upper bound for the sanitization caches. They only hold strings, so this
+    #: is a few hundred kilobytes at most.
+    SANITIZE_CACHE_SIZE = 2048
+
+    #: How long a resolved path stays cached. Any mutation drops the caches
+    #: immediately; the TTL bounds staleness from changes made outside the
+    #: storage (for example a directory replaced by a symlink).
+    SANITIZE_PATH_TTL = 60.0
+
     def __init__(self, basefolder, create=False, really_universal=False):
         """
         Initializes a ``LocalFileStorage`` instance under the given ``basefolder``, creating the necessary folder
@@ -123,6 +132,15 @@ class LocalFileStorage(StorageInterface):
         self._metadata_cache = pylru.lrucache(100)
         self._filelist_cache = {}
         self._filelist_cache_mutex = threading.RLock()
+
+        # Sanitization runs repeatedly for the same names and paths while
+        # listing (path_on_disk, _prep_storage_entry, _enrich_folder). Its
+        # results depend only on the input, the really_universal flag and, for
+        # paths, on the on-disk mapping, so they are cached and dropped on any
+        # mutation and after SANITIZE_PATH_TTL.
+        self._sanitize_name_cache = {}
+        self._sanitize_path_cache = {}
+        self._sanitize_cache = {}
 
         self._last_activity = 0
 
@@ -164,6 +182,11 @@ class LocalFileStorage(StorageInterface):
 
     def _update_last_activity(self):
         self._last_activity = time.monotonic()
+        # A mutation or a metadata write may have changed the mapping between
+        # storage paths and the filesystem; drop the resolved paths. The name
+        # cache is a pure string function and survives.
+        self._sanitize_path_cache.clear()
+        self._sanitize_cache.clear()
         self._logger.debug(f"Last Activity: {self._last_activity}")
 
     @property
@@ -979,10 +1002,34 @@ class LocalFileStorage(StorageInterface):
         include a trailing slash for a string ``path`` or an empty last element for a list ``path``.
         """
 
+        key = self._sanitize_key(path)
+        now = time.monotonic()
+        if key is not None:
+            cached = self._sanitize_cache.get(key)
+            if cached is not None and cached[1] > now:
+                return cached[0]
+
         path, name = self.canonicalize(path)
         name = self.sanitize_name(name)
         path = self.sanitize_path(path)
+
+        if key is not None:
+            if len(self._sanitize_cache) >= self.SANITIZE_CACHE_SIZE:
+                self._sanitize_cache.clear()
+            self._sanitize_cache[key] = ((path, name), now + self.SANITIZE_PATH_TTL)
+
         return path, name
+
+    def _sanitize_key(self, path):
+        """Builds a hashable cache key, or ``None`` for an uncacheable input."""
+        if isinstance(path, str):
+            return (self._really_universal, path)
+        try:
+            key = (self._really_universal, tuple(path))
+            hash(key)
+        except TypeError:
+            return None
+        return key
 
     def canonicalize(self, path):
         name = None
@@ -1010,7 +1057,16 @@ class LocalFileStorage(StorageInterface):
         sanitizes the given ``name`` using ``octoprint.files.sanitize_filename``. Also
         strips any leading ``.``.
         """
-        return sanitize_filename(name, really_universal=self._really_universal)
+        key = (self._really_universal, name)
+        cached = self._sanitize_name_cache.get(key)
+        if cached is not None:
+            return cached
+
+        sanitized = sanitize_filename(name, really_universal=self._really_universal)
+        if len(self._sanitize_name_cache) >= self.SANITIZE_CACHE_SIZE:
+            self._sanitize_name_cache.clear()
+        self._sanitize_name_cache[key] = sanitized
+        return sanitized
 
     def sanitize_path(self, path):
         """
@@ -1019,6 +1075,11 @@ class LocalFileStorage(StorageInterface):
         absolute path including leading ``basefolder`` path.
         """
         path = to_unicode(path)
+        key = (self._really_universal, path)
+        now = time.monotonic()
+        cached = self._sanitize_path_cache.get(key)
+        if cached is not None and cached[1] > now:
+            return cached[0]
 
         if len(path):
             if path[0] == "/":
@@ -1036,6 +1097,10 @@ class LocalFileStorage(StorageInterface):
         path = os.path.realpath(joined_path)
         if not self._is_contained(path):
             raise ValueError(f"path not contained in base folder: {path}")
+
+        if len(self._sanitize_path_cache) >= self.SANITIZE_CACHE_SIZE:
+            self._sanitize_path_cache.clear()
+        self._sanitize_path_cache[key] = (path, now + self.SANITIZE_PATH_TTL)
         return path
 
     def _is_contained(self, path):

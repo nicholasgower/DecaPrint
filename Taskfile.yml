@@ -118,6 +118,29 @@ tasks:
     cmds:
       - python tools/perf/audit.py
 
+  ### Native (Rust) G-code backend
+
+  native-build:
+    desc: Build the native G-code backend in release mode
+    cmds:
+      - cargo build --manifest-path rust/Cargo.toml --release --locked -p gcode-py
+
+  native-test:
+    desc: Test the Rust G-code core
+    cmds:
+      - cargo test --manifest-path rust/Cargo.toml --locked
+
+  native-lint:
+    desc: Format and lint the Rust sources
+    cmds:
+      - cargo fmt --manifest-path rust/Cargo.toml --all -- --check
+      - cargo clippy --manifest-path rust/Cargo.toml --locked --all-targets -- -D warnings
+
+  native-example:
+    desc: Analyze a file with the Rust core, e.g. task native-example -- tests/filemanager/_files/bp_case.gcode
+    cmds:
+      - cargo run --manifest-path rust/Cargo.toml --locked --release -p gcode-core --example analyze -- {{.CLI_ARGS}}
+
   ### Build related
 
   build:

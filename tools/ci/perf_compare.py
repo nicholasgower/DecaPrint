@@ -6,6 +6,10 @@ printed in the table, so a reader can reproduce it by dividing the two columns.
 ``Normalized`` divides each median by the calibration loop of the same run
 first, which cancels runner speed differences between the two reports; the
 verdict uses it when both runs carry a calibration.
+
+A benchmark that exists in only one of the two runs is listed too, as ``new`` or
+``gone``, so a benchmark added by the change under review appears in the table
+instead of being dropped because the baseline predates it.
 """
 
 from __future__ import annotations
@@ -80,7 +84,16 @@ def load_thresholds(path: Path) -> tuple[str, float]:
 
 
 def render(
-    rows: list[tuple[str, float, float, float, float, bool]],
+    rows: list[
+        tuple[
+            str,
+            float | None,
+            float | None,
+            float | None,
+            float | None,
+            bool,
+        ]
+    ],
     mode: str,
     regression_pct: float,
     calibration: tuple[float, float] | None = None,
@@ -95,16 +108,25 @@ def render(
     divider += " --- |"
 
     lines = ["### Performance comparison", "", header, divider]
-    for name, baseline, current, ratio, normalized, regression in sorted(rows):
-        verdict = "regression" if regression else "ok"
+    for name, baseline, current, ratio, normalized, regression in sorted(
+        rows, key=lambda row: row[0]
+    ):
+        if regression:
+            verdict = "regression"
+        elif baseline is None:
+            verdict = "new"
+        elif current is None:
+            verdict = "gone"
+        else:
+            verdict = "ok"
         cells = [
             f"`{format_name(name)}`",
-            format_duration(baseline),
-            format_duration(current),
-            f"{ratio:.2f}x",
+            format_duration(baseline) if baseline is not None else "—",
+            format_duration(current) if current is not None else "—",
+            f"{ratio:.2f}x" if ratio is not None else "—",
         ]
         if calibrated:
-            cells.append(f"{normalized:.2f}x")
+            cells.append(f"{normalized:.2f}x" if normalized is not None else "—")
         cells.append(verdict)
         lines.append("| " + " | ".join(cells) + " |")
 
@@ -165,12 +187,35 @@ def main() -> int:
     current_norm = normalize(current_medians, current_cal if calibration else None)
     baseline_norm = normalize(baseline_medians, baseline_cal if calibration else None)
 
-    rows: list[tuple[str, float, float, float, float, bool]] = []
-    for name, baseline in baseline_norm.items():
+    rows: list[
+        tuple[
+            str,
+            float | None,
+            float | None,
+            float | None,
+            float | None,
+            bool,
+        ]
+    ] = []
+    for name in sorted(set(baseline_norm) | set(current_norm)):
         if name.split("::")[-1] == CALIBRATION:
             continue
+
+        baseline = baseline_norm.get(name)
         current = current_norm.get(name)
-        if current is None or baseline <= 0:
+
+        if baseline is None:
+            # New in this run (for example a benchmark added by the change under
+            # review): show it so it is not silently dropped from the table.
+            rows.append((name, None, current_medians.get(name), None, None, False))
+            continue
+
+        if current is None:
+            # Gone from this run; worth showing, but not a regression.
+            rows.append((name, baseline_medians.get(name), None, None, None, False))
+            continue
+
+        if baseline <= 0:
             continue
         raw_baseline = baseline_medians[name]
         raw_current = current_medians[name]

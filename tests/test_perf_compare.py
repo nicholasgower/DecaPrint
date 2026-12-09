@@ -19,6 +19,7 @@ from pathlib import Path
 TOOL = Path(__file__).resolve().parents[1] / "tools" / "ci" / "perf_compare.py"
 CALIBRATION = "tests/performance/test_calibration.py::test_calibration_loop"
 UPLOAD = "tests/performance/test_perf_rest_api.py::test_rest_api[upload]"
+NATIVE = "tests/performance/test_perf_gcode_rust.py::test_analyze_large_file_rust"
 
 
 def _load_tool():
@@ -150,3 +151,51 @@ def test_a_benchmark_name_cannot_break_the_table(tmp_path, monkeypatch, capsys):
     assert row.replace("\\|", "").count("|") == 7
     assert row.count("`") == 2
     assert "a \\| b'c" in row
+
+
+def test_a_benchmark_new_in_the_current_run_is_listed(tmp_path, monkeypatch, capsys):
+    # A benchmark added by the change under review has no entry in the baseline
+    # from dev. It must still show up, marked as new, or the reader cannot see
+    # the improvement it was added to measure.
+    baseline = _write(tmp_path, "baseline.json", _report(1.0, 1.0, 1.0))
+    current = _write(
+        tmp_path,
+        "current.json",
+        {
+            "benchmarks": [
+                {"fullname": CALIBRATION, "stats": {"median": 1.0, "mean": 1.0}},
+                {"fullname": UPLOAD, "stats": {"median": 1.0, "mean": 1.0}},
+                {"fullname": NATIVE, "stats": {"median": 0.02, "mean": 0.02}},
+            ]
+        },
+    )
+
+    assert _run(monkeypatch, current, baseline, tmp_path) == 0
+    out = capsys.readouterr().out
+    row = next(
+        line for line in out.splitlines() if "test_analyze_large_file_rust" in line
+    )
+    assert "| — |" in row
+    assert "| new |" in row
+
+
+def test_a_benchmark_gone_from_the_current_run_is_listed(tmp_path, monkeypatch, capsys):
+    baseline = _write(
+        tmp_path,
+        "baseline.json",
+        {
+            "benchmarks": [
+                {"fullname": CALIBRATION, "stats": {"median": 1.0, "mean": 1.0}},
+                {"fullname": UPLOAD, "stats": {"median": 1.0, "mean": 1.0}},
+                {"fullname": NATIVE, "stats": {"median": 1.0, "mean": 1.0}},
+            ]
+        },
+    )
+    current = _write(tmp_path, "current.json", _report(1.0, 1.0, 1.0))
+
+    assert _run(monkeypatch, current, baseline, tmp_path) == 0
+    out = capsys.readouterr().out
+    row = next(
+        line for line in out.splitlines() if "test_analyze_large_file_rust" in line
+    )
+    assert "| gone |" in row

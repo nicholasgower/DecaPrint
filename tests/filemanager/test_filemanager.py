@@ -68,6 +68,23 @@ def test_full_extension_tree(mocked_plugin_manager):
     assert {"amf"} == set(full["model"]["amf"])
 
 
+def test_full_extension_tree_is_cached(mocked_plugin_manager):
+    first = octoprint.filemanager.full_extension_tree()
+    second = octoprint.filemanager.full_extension_tree()
+
+    assert first is second
+    mocked_plugin_manager.get_hooks.assert_called_once()
+
+
+def test_invalidate_extension_tree(mocked_plugin_manager):
+    first = octoprint.filemanager.full_extension_tree()
+
+    octoprint.filemanager.invalidate_extension_tree()
+
+    second = octoprint.filemanager.full_extension_tree()
+    assert first is not second
+
+
 @pytest.mark.parametrize(
     "filename,expected",
     [

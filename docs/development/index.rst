@@ -17,6 +17,8 @@ Developing OctoPrint
    testing-roadmap-3.md
    performance.rst
    performance-audit.md
+   native-gcode-roadmap.md
+   native-gcode.md
    virtual_printer.rst
    request-profiling.rst
    request-load-roadmap.md

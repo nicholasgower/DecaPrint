@@ -218,6 +218,34 @@ It is currently delivered this way because there is no published distribution ye
 `OctoPrint-DecaPrintSwitch` package. Keep the plugin self-contained and on public
 plugin APIs so that extraction stays mechanical.
 
+## Native G-code backend
+
+`rust/` holds an optional Rust implementation of the G-code analyzer, built as the
+`octoprint.util._gcode_core` extension. It is an accelerator, never a requirement:
+
+- `rust/crates/gcode-core` is the analyzer and has no Python dependency and no
+  `unsafe`. `rust/crates/gcode-py` is the PyO3 binding and the only crate that knows
+  about CPython.
+- `src/octoprint/util/_native.py` is the **only** Python module allowed to import the
+  extension; `tests/util/test_gcode_native.py` enforces that and compares both
+  backends. Import it lazily — never at server startup.
+- `GcodeInterpreter` stays the public API and the reference implementation. Change the
+  Python interpreter first, port the change, then extend both test suites. A native
+  result that differs is a bug in the native backend.
+- `OCTOPRINT_GCODE_BACKEND=python|native|auto` selects the backend for debugging.
+- Wheels are built by `.github/workflows/native-wheels.yml` (cibuildwheel,
+  `cp311-abi3` for Linux x86-64/x86/ARM64/ARMv7 on glibc and musl, Windows
+  x86-64/x86/ARM64, and a macOS pair the caller opts into). `build.yml` calls it for
+  pull requests (four wheels, no macOS), mainline and release (all eleven);
+  `nightly-build.yml` calls it with `macos: false`, so the nightly ships every platform
+  except macOS. armv6, Termux and FreeBSD stay source builds.
+  `python tools/ci/check_native_wheels.py wheelhouse` verifies that each wheel's tag
+  matches the machine type of the binary inside it. `task native-test`,
+  `task native-lint` and `task native-build` are the local commands.
+- Changing the returned dict shape means bumping `API_VERSION` on both sides.
+  `setup.py` builds the extension with `optional=True`, so a broken toolchain falls
+  back to Python instead of failing the install.
+
 ## Settings
 
 `settings()` is a process-wide singleton. Values are a layered chain map:
