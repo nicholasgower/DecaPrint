@@ -29,52 +29,34 @@ pip-installable plugin later. It uses only public plugin APIs:
 
 To publish it as `OctoPrint-DecaPrintSwitch`:
 
-1. Create a distribution with this layout:
+1. The publishable distribution lives in `standalone/decaprint_switch/` with
+   this layout:
 
    ```
-   src/octoprint_decaprintswitch/__init__.py
-   src/octoprint_decaprintswitch/templates/decaprint_switch_settings.jinja2
-   src/octoprint_decaprintswitch/static/js/decaprint_switch.js
-   pyproject.toml
-   README.md
+   standalone/decaprint_switch/pyproject.toml
+   standalone/decaprint_switch/README.md
+   standalone/decaprint_switch/src/octoprint_decaprintswitch/__init__.py
+   standalone/decaprint_switch/src/octoprint_decaprintswitch/templates/decaprint_switch_settings.jinja2
+   standalone/decaprint_switch/src/octoprint_decaprintswitch/static/js/decaprint_switch.js
    ```
 
-2. Use this packaging skeleton:
+   Its `pyproject.toml` is the packaging skeleton; build a wheel with
+   `python -m pip wheel .` from that directory. The plugin code and assets
+   duplicate this folder on purpose until the extraction is complete, so keep
+   the two copies identical.
 
-   ```toml
-   [build-system]
-   requires = ["setuptools>=80", "wheel"]
-   build-backend = "setuptools.build_meta"
+2. Publish it to PyPI.
 
-   [project]
-   name = "OctoPrint-DecaPrintSwitch"
-   version = "0.1.0"
-   description = "Adds a switch back to DecaPrint while running OctoPrint"
-   requires-python = ">=3.11,<4"
-   license = "AGPL-3.0-or-later"
-
-   [project.entry-points."octoprint.plugin"]
-   decaprint_switch = "octoprint_decaprintswitch"
-
-   [tool.setuptools.packages.find]
-   where = ["src"]
-
-   [tool.setuptools.package-data]
-   "octoprint_decaprintswitch" = ["templates/*", "static/js/*"]
-   ```
-
-3. Publish it to PyPI.
-
-4. Add `OctoPrint-DecaPrintSwitch>=0.1.0` to DecaPrint's `pyproject.toml`
+3. Add `OctoPrint-DecaPrintSwitch>=0.1.0` to DecaPrint's `pyproject.toml`
    dependencies.
 
-5. Teach `sources.ensure_switch_plugin()` to prefer the installed distribution:
+4. Teach `sources.ensure_switch_plugin()` to prefer the installed distribution:
    if `importlib.metadata.version("OctoPrint-DecaPrintSwitch")` resolves, skip
    the basedir copy and remove an existing `.decaprint-managed` copy so the pip
    package and the basedir copy cannot both load. Keep the copy as a fallback
    for installs where the dependency is unavailable.
 
-6. Keep the fork URL, branch and `DECAPRINT_PIP` target in sync with
+5. Keep the fork URL, branch and `DECAPRINT_PIP` target in sync with
    `CORE_SOURCES["decaprint"]` in the software update plugin's `sources.py`.
 
 The distribution must remain installable on stock upstream OctoPrint: the

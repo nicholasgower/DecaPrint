@@ -1,0 +1,31 @@
+[build-system]
+requires = ["setuptools>=80", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "OctoPrint-DecaPrintSwitch"
+version = "0.1.0"
+description = "Adds a switch back to DecaPrint while running OctoPrint"
+readme = "README.md"
+requires-python = ">=3.11,<4"
+license = "AGPL-3.0-or-later"
+authors = [{ name = "DecaPrint" }]
+keywords = ["octoprint-plugin"]
+classifiers = [
+    "Environment :: Web Environment",
+    "Framework :: Flask",
+    "Intended Audience :: Developers",
+    "Intended Audience :: End Users/Desktop",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Topic :: Printing",
+]
+
+[project.entry-points."octoprint.plugin"]
+decaprint_switch = "octoprint_decaprintswitch"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+octoprint_decaprintswitch = ["templates/*", "static/js/*"]
