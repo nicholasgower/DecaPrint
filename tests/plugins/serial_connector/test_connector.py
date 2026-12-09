@@ -31,6 +31,7 @@ import octoprint.plugins.serial_connector.connector as connector_module
 import octoprint.plugins.serial_connector.serial_comm as comm
 from octoprint.filemanager import FileDestinations
 from octoprint.plugins.serial_connector.connector import ConnectedSerialPrinter
+from octoprint.plugins.serial_connector.ports import SerialPortInfo
 from octoprint.printer.connection import (
     ConnectedPrinterListenerMixin,
     ConnectedPrinterState,
@@ -878,17 +879,65 @@ def test_sanitize_and_available_name_need_a_connection(serial_factory):
 
 
 def test_connection_preconditions_and_options(monkeypatch):
+    descriptors = [
+        {
+            "port": "A",
+            "id": "usb:0403:6001:ABC",
+            "label": "FTDI adapter (A)",
+            "vid": "0403",
+            "pid": "6001",
+            "serial": "ABC",
+            "manufacturer": "FTDI",
+            "product": "FT232R",
+        },
+        {
+            "port": "B",
+            "id": None,
+            "label": "B",
+            "vid": None,
+            "pid": None,
+            "serial": None,
+            "manufacturer": None,
+            "product": None,
+        },
+    ]
     monkeypatch.setattr(connector_module, "serialList", lambda: ["A", "B"])
     monkeypatch.setattr(connector_module, "baudrateList", lambda *a: [115200])
+    monkeypatch.setattr(connector_module, "serialPortDescriptors", lambda: descriptors)
+    monkeypatch.setattr(
+        connector_module,
+        "serialPortInfos",
+        lambda: [
+            SerialPortInfo(
+                port="A",
+                vid=0x0403,
+                pid=0x6001,
+                serial_number="ABC",
+                manufacturer="FTDI",
+                product="FT232R",
+            ),
+            SerialPortInfo(port="B"),
+        ],
+    )
 
     assert ConnectedSerialPrinter.connection_options() == {
         "port": ["A", "B"],
         "baudrate": [115200],
+        "portDescriptors": descriptors,
     }
     assert ConnectedSerialPrinter.connection_preconditions_met({}) is True
     assert ConnectedSerialPrinter.connection_preconditions_met({"port": "AUTO"}) is True
     assert ConnectedSerialPrinter.connection_preconditions_met({"port": "A"}) is True
     assert ConnectedSerialPrinter.connection_preconditions_met({"port": "Z"}) is False
+    # a stable identifier is only usable while its device is present
+    assert (
+        ConnectedSerialPrinter.connection_preconditions_met({"port": "usb:0403:6001:ABC"})
+        is True
+    )
+    assert (
+        ConnectedSerialPrinter.connection_preconditions_met({"port": "usb:0403:6001:XYZ"})
+        is False
+    )
 
 
 def test_position_and_recovery_updates_are_forwarded(serial_factory):
