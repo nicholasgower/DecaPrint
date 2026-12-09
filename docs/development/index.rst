@@ -18,6 +18,7 @@ Developing OctoPrint
    performance-audit.md
    virtual_printer.rst
    request-profiling.rst
+   request-load-roadmap.md
    security-roadmap.md
 
 If you are interested in contributing code to OctoPrint, first of all: Thank you! Please make sure to read the

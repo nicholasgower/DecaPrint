@@ -443,23 +443,31 @@ def readGcodeFile(target, filename):
 
 def _getFileDetails(origin, path, recursive=True):
     if "/" in path:
-        parent, _ = path.rsplit("/", 1)
+        parent, _, name = path.rpartition("/")
     else:
-        parent = None
+        parent, name = None, path
 
-    if recursive:
+    if not recursive and fileManager.folder_exists(origin, path):
+        # A shallow folder view needs the folder's immediate children, which
+        # the storage can only assemble while listing the parent. Files take
+        # the direct path below: scanning their siblings was the expensive part.
+        entries = fileManager.list_storage_entries(
+            locations=[origin], path=parent, recursive=False, level=1
+        ).get(origin, {})
+
+        data = entries.get(name)
+        if data is None:
+            for entry in entries.values():
+                if entry.path == path:
+                    data = entry
+                    break
+    else:
         data = fileManager.get_storage_entry(origin, path)
-        if not data:
-            return None
 
-        return _analyse_and_convert_recursively(origin, [data], path=parent)[0]
-
-    else:
-        files = _getFileList(origin, path=parent, recursive=False, level=1)
-        for f in files:
-            if f.path == path:
-                return f
+    if not data:
         return None
+
+    return _analyse_and_convert_recursively(origin, [data], path=parent)[0]
 
 
 @time_this(

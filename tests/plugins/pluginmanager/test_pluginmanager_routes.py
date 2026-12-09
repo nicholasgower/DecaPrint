@@ -123,7 +123,9 @@ def test_get_plugins_hides_configured_and_hidden_bundled_plugins(
     assert [entry["key"] for entry in plugin._get_plugins()] == ["visible"]
 
 
-def test_retrieve_plugins_refreshes_stale_notices(plugin, routes, monkeypatch):
+def test_retrieve_plugins_refreshes_stale_notices_in_the_background(
+    plugin, routes, monkeypatch
+):
     plugin._plugin_manager.plugins = {}
     refreshed = []
     monkeypatch.setattr(plugin, "_refresh_notices", lambda: refreshed.append(True))
@@ -131,10 +133,47 @@ def test_retrieve_plugins_refreshes_stale_notices(plugin, routes, monkeypatch):
 
     response = call_route(plugin, "retrieve_plugins")
 
+    # the read does not wait for the network
+    assert refreshed == []
+    assert len(RecordedThread.instances) == 1
+    thread = RecordedThread.instances[0]
+    assert thread.started
+    assert thread.daemon
+
+    # ... but the refresh is queued and the next read sees its result
+    thread.target()
     assert refreshed == [True]
+    assert plugin._notices_refreshing is False
+
     data = body(response)
     assert data["plugins"] == []
     assert data["pip"]["available"] is True
+
+
+def test_retrieve_plugins_starts_only_one_refresh(plugin, routes, monkeypatch):
+    plugin._plugin_manager.plugins = {}
+    monkeypatch.setattr(plugin, "_refresh_notices", lambda: None)
+    plugin._notices_mtime = None
+    plugin._notices_refreshing = True
+
+    call_route(plugin, "retrieve_plugins")
+
+    assert RecordedThread.instances == []
+
+
+def test_retrieve_plugins_refreshes_notices_when_asked(plugin, routes, monkeypatch):
+    plugin._plugin_manager.plugins = {}
+    refreshed = []
+    monkeypatch.setattr(plugin, "_refresh_notices", lambda: refreshed.append(True))
+
+    app = flask.Flask(__name__)
+    with app.test_request_context("/?refresh=true"):
+        response = call_route(plugin, "retrieve_plugins")
+
+    assert refreshed == [True]
+    # an explicit refresh does not need a background thread
+    assert RecordedThread.instances == []
+    assert body(response)["plugins"] == []
 
 
 def test_retrieve_specific_plugin(plugin, plugin_info_factory, routes):
