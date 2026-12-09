@@ -218,6 +218,11 @@ It is currently delivered this way because there is no published distribution ye
 `OctoPrint-DecaPrintSwitch` package. Keep the plugin self-contained and on public
 plugin APIs so that extraction stays mechanical.
 
+The publishable `OctoPrint-DecaPrintSwitch` distribution lives in
+`standalone/decaprint_switch/` with its own `pyproject.toml`, `src/` layout and
+assets. It duplicates the plugin sources on purpose until that extraction is
+done, so keep the two copies identical.
+
 ## Settings
 
 `settings()` is a process-wide singleton. Values are a layered chain map:
