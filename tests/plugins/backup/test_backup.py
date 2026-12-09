@@ -51,6 +51,7 @@ def test_settings_defaults(plugin):
     assert plugin.get_settings_defaults() == {
         "path": None,
         "restore_unsupported": False,
+        "restore_continue_on_install_error": True,
     }
 
 
