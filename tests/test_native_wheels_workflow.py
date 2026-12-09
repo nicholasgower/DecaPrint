@@ -69,15 +69,19 @@ def test_macos_sets_the_deployment_target_in_the_build_environment():
     assert "CIBW_ENVIRONMENT_MACOS=MACOSX_DEPLOYMENT_TARGET=" in configure["run"]
 
 
-def test_linux_installs_curl_only_when_the_image_has_none():
+def test_linux_before_all_exports_rustup_and_installs_curl_only_when_missing():
     # The i686 manylinux image ships curl, and its dnf repositories point at a
-    # vault host that does not always resolve.
+    # vault host that does not always resolve. The rustup installer also drops
+    # its binaries in ~/.cargo/bin without touching the shell that ran it, so
+    # the PATH export has to come first.
     build = next(
         step
         for step in _workflow()["jobs"]["wheels"]["steps"]
         if step.get("uses", "").startswith("pypa/cibuildwheel")
     )
-    assert build["env"]["CIBW_BEFORE_ALL_LINUX"].startswith("if ! command -v curl")
+    before_all = build["env"]["CIBW_BEFORE_ALL_LINUX"]
+    assert before_all.startswith('export PATH="$HOME/.cargo/bin:$PATH"')
+    assert "if ! command -v curl" in before_all
 
 
 def test_pull_requests_do_not_ask_for_macos():

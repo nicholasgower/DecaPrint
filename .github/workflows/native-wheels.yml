@@ -146,8 +146,11 @@ jobs:
         env:
           # Distro-aware, and only when the image has no curl of its own: the
           # i686 manylinux image does, and its dnf repos point at a vault host
-          # that does not always resolve.
+          # that does not always resolve. The rustup installer drops its binaries
+          # in ~/.cargo/bin without touching this shell's PATH, so export it here
+          # or the `rustup target add` below is not found.
           CIBW_BEFORE_ALL_LINUX: >-
+            export PATH="$HOME/.cargo/bin:$PATH" &&
             if ! command -v curl >/dev/null 2>&1; then
             if command -v dnf >/dev/null 2>&1; then dnf install -y curl;
             elif command -v apt-get >/dev/null 2>&1; then apt-get update && apt-get install -y curl;
