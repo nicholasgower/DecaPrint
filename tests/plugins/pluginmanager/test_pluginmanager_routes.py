@@ -150,6 +150,27 @@ def test_retrieve_plugins_refreshes_stale_notices_in_the_background(
     assert data["pip"]["available"] is True
 
 
+def test_retrieve_plugins_recovers_when_a_background_refresh_fails(
+    plugin, routes, monkeypatch
+):
+    plugin._plugin_manager.plugins = {}
+    plugin._notices_mtime = None
+
+    def boom():
+        raise RuntimeError("offline")
+
+    monkeypatch.setattr(plugin, "_refresh_notices", boom)
+
+    call_route(plugin, "retrieve_plugins")
+    assert len(RecordedThread.instances) == 1
+    RecordedThread.instances[0].target()
+
+    assert plugin._notices_refreshing is False
+
+    call_route(plugin, "retrieve_plugins")
+    assert len(RecordedThread.instances) == 2
+
+
 def test_retrieve_plugins_starts_only_one_refresh(plugin, routes, monkeypatch):
     plugin._plugin_manager.plugins = {}
     monkeypatch.setattr(plugin, "_refresh_notices", lambda: None)
