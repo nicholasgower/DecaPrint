@@ -45,9 +45,9 @@ shape.
 Phase 0 cleared its gate comfortably. On the audit machine, over the 100k-line fixture
 from `tests/performance/workloads.py` with layers enabled:
 
-| Backend          | Mean   | Result                                     |
-| ---------------- | ------ | ------------------------------------------ |
-| Python           | 404 ms | reference                                  |
+| Backend             | Mean    | Result                                        |
+| ------------------- | ------- | --------------------------------------------- |
+| Python              | 404 ms  | reference                                     |
 | Rust (`gcode-core`) | 18.6 ms | bit-identical: time, extrusion, areas, layers |
 
 That is **21.7x**; `bp_case.gcode` (56k lines, 250 layers) goes from 198 ms to 7.7 ms,
@@ -65,16 +65,20 @@ What exists now:
   fallback on native failure, the abort path, and the boundary guards.
 - Packaging: `setuptools-rust` in `setup.py` with `py_limited_api` and `optional`, the
   sdist manifest, the universal wheel kept alongside the platform wheels.
-- CI: the `native-wheels` job (cibuildwheel, `cp311-abi3`, manylinux_2_28 x86-64 and
-  aarch64 via QEMU, `win_amd64`), the `native-tests` job, `cargo-deny` in the security
-  workflow, the install tests selecting the platform wheel and asserting the backend,
-  and the abi3 wheel installed on 3.15.
+- CI: the `native-wheels` job (cibuildwheel, `cp311-abi3`, eleven wheels: Linux
+  x86-64/x86/ARM64/ARMv7 on glibc, musl x86-64/ARM64, macOS Intel/Apple silicon and
+  Windows x86-64/x86/ARM64), `tools/ci/check_native_wheels.py` comparing each wheel's
+  tag with the machine type of the binary it contains, the `native-tests` job (including
+  `cargo check` for the armv6 and Android source-build targets), `cargo-deny` in the
+  security workflow, the install tests selecting the platform wheel and asserting the
+  backend, and the abi3 wheel installed on 3.15.
 - `task native-build`, `native-test`, `native-lint`, `native-example`; `cargo fmt` and
   `cargo clippy` as prek hooks.
 
-The Android target is compile-checked (`cargo check --target aarch64-linux-android`)
-rather than published; Termux builds from the sdist. macOS and 32-bit ARM stay on the
-universal wheel and the Python backend, as planned.
+Eleven `cp311-abi3` wheels are published: Linux x86-64, x86, ARM64 and ARMv7 on glibc,
+musl x86-64 and ARM64, macOS Intel and Apple silicon, and Windows x86-64, x86 and
+ARM64. Termux and armv6 stay source builds (piwheels covers the latter); FreeBSD and
+unsupported architectures fall back to the universal wheel.
 
 ## Goals
 
@@ -93,23 +97,32 @@ universal wheel and the Python backend, as planned.
 - Replacing the serial receive path, the printer state machine, or the G-code viewer.
   Serial lines arrive at tens per second and parsing costs 3 µs each.
 - Accelerating anything outside `GcodeInterpreter.load`.
-- macOS, 32-bit ARM (armv6/armv7) and other platforms in the first iteration. They
-  keep the universal wheel and the Python path.
+- armv6 (Pi Zero/1), FreeBSD and architectures without a published wheel in the first
+  iteration. They keep the universal wheel and the Python path.
 - A published Android wheel. Termux builds from sdist; that is the supported route.
 - Changing the result schema, the metadata format, or any event payload.
 
 ## Supported targets
 
-| Target          | Cargo triple                | Artifact                                 | Built by                         |
-| --------------- | --------------------------- | ---------------------------------------- | -------------------------------- |
-| x86-64 Linux    | `x86_64-unknown-linux-gnu`  | `cp311-abi3-manylinux_2_28_x86_64`       | cibuildwheel, manylinux_2_28     |
-| ARM64 Linux     | `aarch64-unknown-linux-gnu` | `cp311-abi3-manylinux_2_28_aarch64`      | cibuildwheel + QEMU              |
-| x86-64 Windows  | `x86_64-pc-windows-msvc`    | `cp311-abi3-win_amd64`                   | cibuildwheel on `windows-latest` |
-| ARM64 Android   | `aarch64-linux-android`     | none; documented source build for Termux | `cargo-ndk` cross-check in CI    |
-| everything else | —                           | `py3-none-any` (today's wheel), sdist    | existing `build` job             |
+| Target          | Cargo triple                    | Artifact tag                          | Built by                            |
+| --------------- | ------------------------------- | ------------------------------------- | ----------------------------------- |
+| x86-64 Linux    | `x86_64-unknown-linux-gnu`      | `cp311-abi3-manylinux_2_28_x86_64`    | cibuildwheel, manylinux_2_28        |
+| x86 Linux       | `i686-unknown-linux-gnu`        | `cp311-abi3-manylinux_2_28_i686`      | cibuildwheel, manylinux_2_28        |
+| ARM64 Linux     | `aarch64-unknown-linux-gnu`     | `cp311-abi3-manylinux_2_28_aarch64`   | native `ubuntu-24.04-arm` runner    |
+| ARMv7 Linux     | `armv7-unknown-linux-gnueabihf` | `cp311-abi3-manylinux_2_31_armv7l`    | cibuildwheel + QEMU, manylinux_2_31 |
+| musl x86-64     | `x86_64-unknown-linux-musl`     | `cp311-abi3-musllinux_1_2_x86_64`     | cibuildwheel, musllinux_1_2         |
+| musl ARM64      | `aarch64-unknown-linux-musl`    | `cp311-abi3-musllinux_1_2_aarch64`    | native `ubuntu-24.04-arm` runner    |
+| macOS Intel     | `x86_64-apple-darwin`           | `cp311-abi3-macosx_10_13_x86_64`      | `macos-15-intel`                    |
+| macOS arm64     | `aarch64-apple-darwin`          | `cp311-abi3-macosx_11_0_arm64`        | `macos-15`                          |
+| Windows x86-64  | `x86_64-pc-windows-msvc`        | `cp311-abi3-win_amd64`                | cibuildwheel on `windows-latest`    |
+| Windows x86     | `i686-pc-windows-msvc`          | `cp311-abi3-win32`                    | cibuildwheel on `windows-latest`    |
+| Windows ARM64   | `aarch64-pc-windows-msvc`       | `cp311-abi3-win_arm64`                | cross-compiled on `windows-latest`  |
+| ARM64 Android   | `aarch64-linux-android`         | none; documented source build         | `cargo check` in CI                 |
+| everything else | —                               | `py3-none-any` (today's wheel), sdist | existing `build` job                |
 
-`abi3-py311` is what keeps this to three wheels: one build per platform, installable
-on Python 3.11 through 3.15. The repository's range stays 3.11–3.15.
+`abi3-py311` keeps this to one wheel per platform, installable on Python 3.11 through
+3.15. The repository's range stays 3.11–3.15. Pull requests build Linux x86-64, Linux
+ARM64, Linux ARMv7 and Windows x86-64; the full matrix runs on mainline and release.
 
 ## Architecture
 
@@ -195,14 +208,15 @@ are added alongside it:
   `binding="PyO3"`, `py_limited_api=True` and `optional=True`. `optional` is what
   preserves sdist installs: no cargo, or a broken toolchain, means a warning and the
   Python path instead of a failed install.
-- Native builds are enabled by default only on the four supported targets, decided
-  from `sys.platform` and `platform.machine()`. Elsewhere they are opt-in with
+- Native builds are enabled by default only on the supported targets, decided from
+  `sysconfig.get_platform()`. Elsewhere they are opt-in with
   `OCTOPRINT_BUILD_NATIVE=1`, so only binaries that CI has built and tested are used
   by default.
 - The `py3-none-any` wheel is built with the extension disabled. PyPI accepts it next
   to the platform wheels, and pip prefers the specific wheel within the same version.
-  macOS and 32-bit ARM therefore install exactly what they install today, and a Linux
-  host with a glibc older than 2.28 falls back the same way.
+  armv6, FreeBSD and unsupported architectures therefore install exactly what they
+  installed before, and a Linux host below a wheel's glibc floor falls back the same
+  way.
 - `MANIFEST.in` includes `rust/Cargo.toml`, `rust/Cargo.lock`,
   `rust/rust-toolchain.toml` and `rust/crates/**/*.rs`, so the sdist can build the
   extension. Builds fetch crates from crates.io under `--locked`, like any PEP 517
@@ -281,7 +295,7 @@ untouched.
 The wheels job, the universal wheel alongside it, the install-test fix, `task
 native-build` / `native-test` / `native-lint`, prek hooks, the security row, the docs
 page, and the performance entry. Acceptance: one release produces the sdist, the
-universal wheel and three abi3 wheels; every artifact installs and starts a server in
+universal wheel and the abi3 wheels; every artifact installs and starts a server in
 `install-tests`; the extension imports on 3.11 and 3.15; `task pre-commit` and
 `task security` are green.
 
@@ -302,14 +316,14 @@ during `pip install`. Mitigations to record:
 
 ## Risks and mitigations
 
-| Risk                                                             | Mitigation                                                                    |
-| ---------------------------------------------------------------- | ----------------------------------------------------------------------------- |
-| Semantic drift in `total_time`, filament or bounds               | Parity corpus lands before the FFI; any mismatch blocks                       |
-| `optional=True` hides a broken native build                      | CI asserts importability after a wheel install; strict flag on release builds |
-| libm differences for arcs on other platforms                     | Exact for linear, 1e-9 tolerance for arcs, documented                         |
-| Source installs now reach crates.io                              | `--locked`, documented vendoring for offline builders                         |
-| The fleet that needs speed most (32-bit Pi) gets the Python path | Accepted for now; an armv7 wheel through piwheels is follow-up work           |
-| Cargo becomes a requirement for contributors                     | Optional build, `task native-*` documented, Python path always available      |
+| Risk                                                    | Mitigation                                                                    |
+| ------------------------------------------------------- | ----------------------------------------------------------------------------- |
+| Semantic drift in `total_time`, filament or bounds      | Parity corpus lands before the FFI; any mismatch blocks                       |
+| `optional=True` hides a broken native build             | CI asserts importability after a wheel install; strict flag on release builds |
+| libm differences for arcs on other platforms            | Exact for linear, 1e-9 tolerance for arcs, documented                         |
+| Source installs now reach crates.io                     | `--locked`, documented vendoring for offline builders                         |
+| Pi Zero/1 (armv6) has no wheel and uses the Python path | Accepted; piwheels builds it from the sdist, and the sdist is compile-checked |
+| Cargo becomes a requirement for contributors            | Optional build, `task native-*` documented, Python path always available      |
 
 ## Open questions
 
@@ -339,7 +353,7 @@ OCTOPRINT_GCODE_BACKEND=native pytest tests/util/test_gcode_native.py
 
 ## Follow-up work
 
-- armv7/armv6 wheels via piwheels, and macOS wheels if the target list widens.
+- armv6 wheels via piwheels; the other targets already have a published wheel.
 - Flipping the in-process default to Python if the corpus ever shows a class of file
   the native path cannot reproduce.
 - Revisiting the throttle settings so the Python backend is not penalised by defaults

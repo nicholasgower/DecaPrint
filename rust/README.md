@@ -14,7 +14,7 @@ The design and the phased plan are in
 | --------------------- | ------------------------------------------------------------------------ |
 | `crates/gcode-core`   | The analyzer: parsing, the state machine, aggregates. No Python, no PyO3. |
 | `crates/gcode-py`     | The PyO3 binding: one function, one exception, one API version.           |
-| `rust-toolchain.toml` | The pinned compiler, used by CI and by contributors.                      |
+| `rust-toolchain.toml` | The pinned compiler, used by cargo runs inside this directory.            |
 
 `gcode-core` forbids `unsafe` and does not depend on `pyo3`; `cargo tree` in CI checks
 that. The only Python module allowed to import the compiled extension is
@@ -40,9 +40,10 @@ present.
 supported target and only when the toolchain is available; everywhere else the build
 succeeds without it and the package uses the Python backend.
 
-The supported targets are x86-64 Linux, ARM64 Linux, x86-64 Windows and ARM64 Android
-(Termux). `OCTOPRINT_BUILD_NATIVE=0` and `OCTOPRINT_BUILD_NATIVE=1` override the
-detection.
+The supported targets are Linux (x86-64, x86, ARM64 and ARMv7, on glibc and musl),
+macOS (Intel and Apple silicon) and Windows (x86-64, x86 and ARM64); CI builds a
+`cp311-abi3` wheel for each. `OCTOPRINT_BUILD_NATIVE=0` and
+`OCTOPRINT_BUILD_NATIVE=1` override the detection.
 
 ## Behaviour
 
@@ -69,8 +70,8 @@ pkg install python rust binutils
 pip install --no-binary octoprint octoprint
 ```
 
-`cargo check --target aarch64-linux-android` with `cargo-ndk` is the cross-compile
-check CI runs; building on the device itself needs no NDK.
+`cargo check --manifest-path rust/Cargo.toml -p gcode-core --target aarch64-linux-android`
+is the cross-compile check CI runs; building on the device itself needs no NDK.
 
 ## Adding a command
 

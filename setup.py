@@ -1,22 +1,33 @@
 import os
-import platform
 import sys
+import sysconfig
 
 import setuptools  # noqa: F401,E402
 
-#: The only platforms this project builds, tests and publishes a native
-#: G-code backend for. Everywhere else the pure Python interpreter is used,
-#: unless the build is asked for explicitly with OCTOPRINT_BUILD_NATIVE=1.
+#: The platforms this project builds, tests and publishes a native G-code
+#: backend for. Everywhere else the pure Python interpreter is used, unless the
+#: build is asked for explicitly with OCTOPRINT_BUILD_NATIVE=1.
 NATIVE_TARGETS = {
     ("linux", "x86_64"),
-    ("linux", "amd64"),
+    ("linux", "i686"),
     ("linux", "aarch64"),
-    ("linux", "arm64"),
+    ("linux", "armv7l"),
+    ("darwin", "x86_64"),
+    ("darwin", "arm64"),
+    ("win32", "win32"),
     ("win32", "amd64"),
-    ("win32", "x86_64"),
-    ("android", "aarch64"),
-    ("android", "arm64"),
+    ("win32", "arm64"),
 }
+
+
+def native_target():
+    """The (platform, architecture) pair of the running interpreter."""
+    platform_tag = sysconfig.get_platform()
+    if platform_tag == "win32":
+        # 32-bit Python on 64-bit Windows reports AMD64 through
+        # platform.machine(); sysconfig is the reliable source.
+        return (sys.platform, "win32")
+    return (sys.platform, platform_tag.rsplit("-", 1)[-1])
 
 
 def native_build_requested():
@@ -27,8 +38,7 @@ def native_build_requested():
     if setting == "1":
         return True
 
-    target = (sys.platform, platform.machine().lower())
-    return target in NATIVE_TARGETS
+    return native_target() in NATIVE_TARGETS
 
 
 def get_rust_extensions():

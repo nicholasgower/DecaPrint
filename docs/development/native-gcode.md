@@ -17,10 +17,10 @@ and the interpreter adopts them; if it is not, or the native run fails, the Pyth
 interpreter runs instead. The result shape, the progress callback and the abort
 semantics are unchanged either way.
 
-| Environment variable       | Effect                                              |
-| -------------------------- | --------------------------------------------------- |
-| `OCTOPRINT_GCODE_BACKEND`  | `auto` (default), `python` or `native`              |
-| `OCTOPRINT_BUILD_NATIVE`   | `0` / `1` force the build off or on for a source install |
+| Environment variable      | Effect                                                   |
+| ------------------------- | -------------------------------------------------------- |
+| `OCTOPRINT_GCODE_BACKEND` | `auto` (default), `python` or `native`                   |
+| `OCTOPRINT_BUILD_NATIVE`  | `0` / `1` force the build off or on for a source install |
 
 The extension is imported lazily, on the first analysis, never at server startup.
 
@@ -29,14 +29,40 @@ The extension is imported lazily, on the first analysis, never at server startup
 The published artifacts are:
 
 - the universal `py3-none-any` wheel, which contains only the Python backend;
-- `cp311-abi3` wheels for x86-64 Linux, ARM64 Linux and x86-64 Windows, which contain
-  the extension and install on Python 3.11 through 3.15;
+- `cp311-abi3` wheels, which contain the extension and install on Python 3.11 through
+  3.15, for:
+
+  | Platform            | Wheel tag                | Notes                              |
+  | ------------------- | ------------------------ | ---------------------------------- |
+  | Linux x86-64        | `manylinux_2_28_x86_64`  |                                    |
+  | Linux x86           | `manylinux_2_28_i686`    |                                    |
+  | Linux ARM64         | `manylinux_2_28_aarch64` |                                    |
+  | Linux ARMv7         | `manylinux_2_31_armv7l`  | Raspberry Pi OS Bullseye and newer |
+  | Linux musl x86-64   | `musllinux_1_2_x86_64`   | Alpine and other musl distros      |
+  | Linux musl ARM64    | `musllinux_1_2_aarch64`  |                                    |
+  | macOS Intel         | `macosx_10_13_x86_64`    |                                    |
+  | macOS Apple silicon | `macosx_11_0_arm64`      |                                    |
+  | Windows x86-64      | `win_amd64`              |                                    |
+  | Windows x86         | `win32`                  |                                    |
+  | Windows ARM64       | `win_arm64`              |                                    |
+
 - the sdist, which builds the extension on a supported target when cargo is available
   and otherwise builds the pure Python package.
 
-pip prefers the platform wheel when it matches the machine, so Linux and Windows get
-the native backend and macOS or 32-bit ARM install exactly what they installed before.
-A source build without Rust succeeds with a warning.
+pip prefers the platform wheel when it matches the machine. Everything else — armv6
+(Pi Zero/1), 32-bit ARM with a glibc older than 2.31, FreeBSD and unsupported
+architectures — installs the universal wheel or builds the sdist and keeps the Python
+backend.
+
+Every wheel is checked before it is uploaded. `tools/ci/check_native_wheels.py` reads the
+executable header of the bundled `_gcode_core` extension and compares its machine type
+with the wheel tag, which catches a cross-compiled wheel that carries the right tag and
+the wrong code, and `cibuildwheel` runs `abi3audit` on each of them. The seven wheels
+whose dependencies resolve to wheels — both glibc and both musl Linux wheels, both macOS
+wheels and Windows x86-64 — also install the wheel into a clean venv and import the
+backend. The other four are not import-tested: 32-bit x86 has no wheels for several
+dependencies, the ARMv7 wheel is built under QEMU where installing them from source is
+too slow, and the Windows ARM64 wheel is cross-compiled on an x64 runner.
 
 Termux has no wheel and builds from the sdist; see `rust/README.md`.
 
