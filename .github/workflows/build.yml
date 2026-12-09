@@ -69,10 +69,8 @@ jobs:
 
   native-wheels:
     uses: ./.github/workflows/native-wheels.yml
-    # macOS runners are scarce, so a pull request builds the four wheels that
-    # matter and never queues the macOS pair; the called workflow skips them.
-    with:
-      macos: ${{ github.event_name != 'pull_request' }}
+    # A pull request builds the four wheels that matter, mainline and release all
+    # eight; macOS has no native wheel.
 
   native-tests:
     name: 🦀 Native tests

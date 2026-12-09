@@ -56,11 +56,10 @@ def test_it_reuses_the_release_build_action():
     assert build["with"]["artifact"] == "dist"
 
 
-def test_it_builds_every_wheel_but_macos():
+def test_it_builds_the_native_wheels():
     job = _workflow()["jobs"]["native-wheels"]
     assert job["uses"] == "./.github/workflows/native-wheels.yml"
-    assert job["with"]["macos"] is False
-    assert job["with"]["ref"] == "dev"
+    assert job["with"] == {"ref": "dev"}
 
 
 def test_the_publish_job_waits_for_the_wheels():

@@ -234,11 +234,10 @@ plugin APIs so that extraction stays mechanical.
   result that differs is a bug in the native backend.
 - `OCTOPRINT_GCODE_BACKEND=python|native|auto` selects the backend for debugging.
 - Wheels are built by `.github/workflows/native-wheels.yml` (cibuildwheel,
-  `cp311-abi3` for Linux x86-64/ARM64/ARMv7 on glibc and musl, Windows
-  x86-64/x86/ARM64, and a macOS pair the caller opts into). `build.yml` calls it for
-  pull requests (four wheels, no macOS), mainline and release (all ten);
-  `nightly-build.yml` calls it with `macos: false`, so the nightly ships every platform
-  except macOS. armv6, Termux and FreeBSD stay source builds.
+  `cp311-abi3` for Linux x86-64/ARM64/ARMv7 on glibc and musl, and Windows
+  x86-64/x86/ARM64). `build.yml` calls it for pull requests (four wheels), mainline and
+  release (all eight); `nightly-build.yml` calls it for the nightly. macOS, armv6,
+  Termux and FreeBSD stay source builds or the universal wheel.
   `python tools/ci/check_native_wheels.py wheelhouse` verifies that each wheel's tag
   matches the machine type of the binary inside it. `task native-test`,
   `task native-lint` and `task native-build` are the local commands.

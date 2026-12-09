@@ -40,9 +40,9 @@ present.
 supported target and only when the toolchain is available; everywhere else the build
 succeeds without it and the package uses the Python backend.
 
-The supported targets are Linux (x86-64, ARM64 and ARMv7, on glibc and musl), macOS
-(Intel and Apple silicon) and Windows (x86-64, x86 and ARM64); CI builds a
-`cp311-abi3` wheel for each. `OCTOPRINT_BUILD_NATIVE=0` and
+The supported targets are Linux (x86-64, ARM64 and ARMv7, on glibc and musl) and
+Windows (x86-64, x86 and ARM64); CI builds a `cp311-abi3` wheel for each. macOS
+installs the universal wheel and runs the Python backend. `OCTOPRINT_BUILD_NATIVE=0` and
 `OCTOPRINT_BUILD_NATIVE=1` override the detection.
 
 ## Behaviour

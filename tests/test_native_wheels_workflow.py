@@ -1,9 +1,9 @@
 """The native wheel jobs live in one reusable workflow.
 
-`build.yml` calls it for pull requests, mainline and releases; `nightly-build.yml`
-calls it without macOS. Both callers are pinned here, so a change to the split
-cannot quietly start building macOS wheels on every pull request, and the
-nightly cannot silently lose a platform.
+`build.yml` calls it for pull requests, mainline and releases, and
+`nightly-build.yml` calls it for the nightly release. Both callers are pinned
+here, so a change to the split cannot quietly add a platform the release does
+not build, or drop one from the nightly.
 """
 
 from pathlib import Path
@@ -15,7 +15,7 @@ WORKFLOW = ROOT / ".github" / "workflows" / "native-wheels.yml"
 BUILD = ROOT / ".github" / "workflows" / "build.yml"
 NIGHTLY = ROOT / ".github" / "workflows" / "nightly-build.yml"
 
-NON_MACOS = {
+PLATFORMS = {
     "linux-x86_64",
     "linux-aarch64",
     "linux-armv7l",
@@ -31,41 +31,23 @@ def _workflow(path=WORKFLOW):
     return yaml.safe_load(path.read_text(encoding="utf-8"))
 
 
-def test_it_exposes_the_macos_switch_and_a_ref():
+def test_it_takes_a_ref_and_nothing_else():
     # PyYAML reads the YAML 1.1 ``on`` key as the boolean True.
     inputs = _workflow()[True]["workflow_call"]["inputs"]
-    assert inputs["macos"]["type"] == "boolean"
-    assert inputs["macos"]["default"] is True
+    assert set(inputs) == {"ref"}
     assert inputs["ref"]["type"] == "string"
     assert inputs["ref"]["default"] == ""
 
 
-def test_the_wheel_job_has_every_platform_but_macos():
+def test_the_wheel_job_has_every_platform():
     entries = _workflow()["jobs"]["wheels"]["strategy"]["matrix"]["include"]
-    assert {entry["name"] for entry in entries} == NON_MACOS
+    assert {entry["name"] for entry in entries} == PLATFORMS
 
 
-def test_the_macos_job_follows_the_switch():
-    job = _workflow()["jobs"]["macos"]
-    # A job-level condition, because it is evaluated before the matrix and the
-    # caller's boolean is what keeps the macOS runners idle.
-    assert job["if"] == "inputs.macos"
-    assert {entry["name"] for entry in job["strategy"]["matrix"]["include"]} == {
-        "macos-x86_64",
-        "macos-arm64",
-    }
-
-
-def test_macos_sets_the_deployment_target_in_the_build_environment():
-    # cibuildwheel only reads it from the build environment; a CIBW_* option
-    # for it does not exist and was silently ignored, which left the build at
-    # 10.9 while rustc emits a 10.12 minimum and delocate refused the wheel.
-    configure = next(
-        step
-        for step in _workflow()["jobs"]["macos"]["steps"]
-        if step.get("name") == "🏗 Configure the build"
-    )
-    assert "CIBW_ENVIRONMENT_MACOS=MACOSX_DEPLOYMENT_TARGET=" in configure["run"]
+def test_there_is_no_macos_job():
+    # macOS has no native wheel: it installs the universal py3-none-any wheel and
+    # runs the Python backend, and macOS runners are scarce.
+    assert set(_workflow()["jobs"]) == {"wheels"}
 
 
 def test_linux_before_all_exports_rustup_and_installs_curl_only_when_missing():
@@ -83,18 +65,17 @@ def test_linux_before_all_exports_rustup_and_installs_curl_only_when_missing():
     assert "for attempt in 1 2 3" in before_all
 
 
-def test_pull_requests_do_not_ask_for_macos():
+def test_pull_requests_call_it_without_arguments():
     job = _workflow(BUILD)["jobs"]["native-wheels"]
     assert job["uses"] == "./.github/workflows/native-wheels.yml"
-    assert job["with"]["macos"] == "${{ github.event_name != 'pull_request' }}"
+    assert "with" not in job
 
 
-def test_the_nightly_ships_every_platform_but_macos():
+def test_the_nightly_builds_the_same_wheels():
     job = _workflow(NIGHTLY)["jobs"]["native-wheels"]
     assert job["uses"] == "./.github/workflows/native-wheels.yml"
-    assert job["with"]["macos"] is False
     # A manual nightly run still builds dev, like the distribution job.
-    assert job["with"]["ref"] == "dev"
+    assert job["with"] == {"ref": "dev"}
 
 
 def test_the_wheel_builds_use_no_secret():

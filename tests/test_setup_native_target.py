@@ -35,8 +35,6 @@ def setup_module() -> ModuleType:
         ("linux", "linux-x86_64", True),
         ("linux", "linux-aarch64", True),
         ("linux", "linux-armv7l", True),
-        ("darwin", "macosx-15.0-x86_64", True),
-        ("darwin", "macosx-15.0-arm64", True),
         ("win32", "win32", True),
         ("win32", "win-amd64", True),
         ("win32", "win-arm64", True),

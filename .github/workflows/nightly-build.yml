@@ -5,10 +5,10 @@ name: Nightly build
 #
 # A regular release is built by `build.yml` from a published release tag and
 # uploaded to that release. This workflow runs the same build action and the
-# same native wheel workflow, so a nightly has the release layout minus the two
-# macOS wheels: the universal wheel, one `cp311-abi3` wheel per platform, an
-# sdist, a source tarball and `sha512sums.txt`, all named after the version
-# `_version.py` derives from the checkout. macOS runners are left to releases.
+# same native wheel workflow, so a nightly has the release layout: the universal
+# wheel, one `cp311-abi3` wheel per platform, an sdist, a source tarball and
+# `sha512sums.txt`, all named after the version `_version.py` derives from the
+# checkout.
 #
 # The tag `nightly` is the one moving part: it is force-updated to every built
 # commit so the release's source links match its assets. Treat the release as
@@ -66,8 +66,6 @@ jobs:
   native-wheels:
     uses: ./.github/workflows/native-wheels.yml
     with:
-      # macOS runners are scarce; the nightly ships every other platform.
-      macos: false
       # A manual run still builds `dev`, not the branch it was dispatched from.
       ref: dev
 
@@ -107,7 +105,7 @@ jobs:
           import zipfile
           from pathlib import Path
 
-          # Every platform wheel the nightly ships; macOS is release-only.
+          # Every platform wheel the nightly ships.
           PLATFORMS = {
               "manylinux_2_28_x86_64",
               "manylinux_2_28_aarch64",
@@ -170,8 +168,7 @@ jobs:
 
           **This is a pre-release and is not supported.** It is built from whatever is on \`dev\` at the time of the run and can be broken.
 
-          The assets use the same layout as a regular release, minus the two macOS
-          wheels:
+          The assets use the same layout as a regular release:
 
           - \`octoprint-${version}-py3-none-any.whl\`
           - one \`octoprint-${version}-cp311-abi3-<platform>.whl\` for each of manylinux x86-64, ARM64 and ARMv7, musllinux x86-64 and ARM64, and Windows x86-64, x86 and ARM64

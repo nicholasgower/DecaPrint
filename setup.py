@@ -11,8 +11,6 @@ NATIVE_TARGETS = {
     ("linux", "x86_64"),
     ("linux", "aarch64"),
     ("linux", "armv7l"),
-    ("darwin", "x86_64"),
-    ("darwin", "arm64"),
     ("win32", "win32"),
     ("win32", "amd64"),
     ("win32", "arm64"),

@@ -39,8 +39,6 @@ The published artifacts are:
   | Linux ARMv7         | `manylinux_2_31_armv7l`  | Raspberry Pi OS Bullseye and newer |
   | Linux musl x86-64   | `musllinux_1_2_x86_64`   | Alpine and other musl distros      |
   | Linux musl ARM64    | `musllinux_1_2_aarch64`  |                                    |
-  | macOS Intel         | `macosx_10_13_x86_64`    |                                    |
-  | macOS Apple silicon | `macosx_11_0_arm64`      |                                    |
   | Windows x86-64      | `win_amd64`              |                                    |
   | Windows x86         | `win32`                  |                                    |
   | Windows ARM64       | `win_arm64`              |                                    |
@@ -48,23 +46,21 @@ The published artifacts are:
 - the sdist, which builds the extension on a supported target when cargo is available
   and otherwise builds the pure Python package.
 
-pip prefers the platform wheel when it matches the machine. Everything else — armv6
-(Pi Zero/1), 32-bit ARM with a glibc older than 2.31, 32-bit x86 Linux, FreeBSD and
+pip prefers the platform wheel when it matches the machine. Everything else — macOS,
+armv6 (Pi Zero/1), 32-bit ARM with a glibc older than 2.31, 32-bit x86 Linux, FreeBSD and
 unsupported architectures — installs the universal wheel or builds the sdist and keeps
 the Python backend.
 
-The nightly build publishes the universal wheel and the eight non-macOS platform wheels;
-the macOS pair ships with releases only.
+The nightly build publishes the universal wheel and the eight platform wheels.
 
 Every wheel is checked before it is uploaded. `tools/ci/check_native_wheels.py` reads the
 executable header of the bundled `_gcode_core` extension and compares its machine type
 with the wheel tag, which catches a cross-compiled wheel that carries the right tag and
 the wrong code, and `cibuildwheel` runs `abi3audit` on each of them. The build and release
 jobs run the same check, and the distribution job builds its wheel with
-`OCTOPRINT_BUILD_NATIVE=0` so it stays `py3-none-any`. The seven wheels
-whose dependencies resolve to wheels — both glibc and both musl Linux wheels, both macOS
-wheels and Windows x86-64 — also install the wheel into a clean venv and import the
-backend. The other three are not import-tested: the ARMv7 wheel is built under QEMU
+`OCTOPRINT_BUILD_NATIVE=0` so it stays `py3-none-any`. The five wheels
+whose dependencies resolve to wheels — both glibc and both musl Linux wheels and Windows
+x86-64 — also install the wheel into a clean venv and import the backend. The other three are not import-tested: the ARMv7 wheel is built under QEMU
 where installing the dependencies from source is too slow, 32-bit Windows has no wheels
 for several of them, and the Windows ARM64 wheel is cross-compiled on an x64 runner.
 

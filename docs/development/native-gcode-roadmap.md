@@ -65,9 +65,9 @@ What exists now:
   fallback on native failure, the abort path, and the boundary guards.
 - Packaging: `setuptools-rust` in `setup.py` with `py_limited_api` and `optional`, the
   sdist manifest, the universal wheel kept alongside the platform wheels.
-- CI: the `native-wheels` job (cibuildwheel, `cp311-abi3`, ten wheels: Linux
-  x86-64/ARM64/ARMv7 on glibc, musl x86-64/ARM64, macOS Intel/Apple silicon and
-  Windows x86-64/x86/ARM64), `tools/ci/check_native_wheels.py` comparing each wheel's
+- CI: the `native-wheels` job (cibuildwheel, `cp311-abi3`, eight wheels: Linux
+  x86-64/ARM64/ARMv7 on glibc, musl x86-64/ARM64 and Windows x86-64/x86/ARM64),
+  `tools/ci/check_native_wheels.py` comparing each wheel's
   tag with the machine type of the binary it contains, the `native-tests` job (including
   `cargo check` for the armv6 and Android source-build targets), `cargo-deny` in the
   security workflow, the install tests selecting the platform wheel and asserting the
@@ -75,10 +75,10 @@ What exists now:
 - `task native-build`, `native-test`, `native-lint`, `native-example`; `cargo fmt` and
   `cargo clippy` as prek hooks.
 
-Ten `cp311-abi3` wheels are published: Linux x86-64, ARM64 and ARMv7 on glibc, musl
-x86-64 and ARM64, macOS Intel and Apple silicon, and Windows x86-64, x86 and ARM64.
-Termux and armv6 stay source builds (piwheels covers the latter); 32-bit x86 Linux,
-FreeBSD and unsupported architectures fall back to the universal wheel.
+Eight `cp311-abi3` wheels are published: Linux x86-64, ARM64 and ARMv7 on glibc, musl
+x86-64 and ARM64, and Windows x86-64, x86 and ARM64. macOS, Termux and armv6 stay on
+the universal wheel or the sdist (piwheels covers armv6); 32-bit x86 Linux, FreeBSD
+and unsupported architectures fall back to the universal wheel.
 
 ## Goals
 
@@ -111,8 +111,6 @@ FreeBSD and unsupported architectures fall back to the universal wheel.
 | ARMv7 Linux     | `armv7-unknown-linux-gnueabihf` | `cp311-abi3-manylinux_2_31_armv7l`    | cibuildwheel + QEMU, manylinux_2_31 |
 | musl x86-64     | `x86_64-unknown-linux-musl`     | `cp311-abi3-musllinux_1_2_x86_64`     | cibuildwheel, musllinux_1_2         |
 | musl ARM64      | `aarch64-unknown-linux-musl`    | `cp311-abi3-musllinux_1_2_aarch64`    | native `ubuntu-24.04-arm` runner    |
-| macOS Intel     | `x86_64-apple-darwin`           | `cp311-abi3-macosx_10_13_x86_64`      | `macos-15-intel`                    |
-| macOS arm64     | `aarch64-apple-darwin`          | `cp311-abi3-macosx_11_0_arm64`        | `macos-15`                          |
 | Windows x86-64  | `x86_64-pc-windows-msvc`        | `cp311-abi3-win_amd64`                | cibuildwheel on `windows-latest`    |
 | Windows x86     | `i686-pc-windows-msvc`          | `cp311-abi3-win32`                    | cibuildwheel on `windows-latest`    |
 | Windows ARM64   | `aarch64-pc-windows-msvc`       | `cp311-abi3-win_arm64`                | cross-compiled on `windows-latest`  |
@@ -121,8 +119,7 @@ FreeBSD and unsupported architectures fall back to the universal wheel.
 
 `abi3-py311` keeps this to one wheel per platform, installable on Python 3.11 through
 3.15. The repository's range stays 3.11–3.15. Pull requests build Linux x86-64, Linux
-ARM64, Linux ARMv7 and Windows x86-64; the two macOS wheels live in their own job, which
-a pull request does not queue, and the full matrix runs on mainline and release.
+ARM64, Linux ARMv7 and Windows x86-64; the full matrix runs on mainline and release.
 
 ## Architecture
 
