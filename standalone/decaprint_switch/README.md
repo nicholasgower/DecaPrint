@@ -1,0 +1,32 @@
+# OctoPrint-DecaPrintSwitch
+
+A small OctoPrint plugin that adds a way back to DecaPrint while OctoPrint is
+running. It registers a `decaprint` target with the bundled Software Update
+plugin and adds a settings panel with a **Switch to DecaPrint** button.
+
+On DecaPrint itself the plugin stays dormant: it returns no update check, no
+template and no assets when `octoprint.__decaprint__` is set. On Windows it is
+also dormant, matching the software update plugin's platform guard.
+
+## Install
+
+Through OctoPrint's Plugin Manager, upload the built wheel
+(`OctoPrint_DecaPrintSwitch-0.1.0-py3-none-any.whl`), or install it directly on
+the host:
+
+```
+pip install OctoPrint_DecaPrintSwitch-0.1.0-py3-none-any.whl
+```
+
+OctoPrint must restart once, then the panel appears under Settings > DecaPrint.
+
+Requires Python 3.11 or newer on the OctoPrint host.
+
+## Requirements
+
+The host must run the bundled **Software Update** plugin, because the switch is
+performed through it. The switch itself is only offered on non-Windows systems.
+
+## License
+
+AGPL-3.0-or-later.

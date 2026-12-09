@@ -1,0 +1,39 @@
+[build-system]
+requires = ["setuptools>=80", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "OctoPrint-DecaPrintSwitch"
+version = "0.1.0"
+description = "Adds a switch back to DecaPrint while running OctoPrint"
+readme = "README.md"
+requires-python = ">=3.11,<4"
+license = "AGPL-3.0-or-later"
+authors = [{ name = "DecaPrint" }]
+keywords = ["octoprint-plugin"]
+classifiers = [
+    "Environment :: Web Environment",
+    "Framework :: Flask",
+    "Intended Audience :: Developers",
+    "Intended Audience :: End Users/Desktop",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Topic :: Printing",
+]
+
+[project.entry-points."octoprint.plugin"]
+decaprint_switch = "octoprint_decaprintswitch"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+octoprint_decaprintswitch = ["templates/*", "static/js/*"]
+
+# djlint treats the nearest pyproject.toml as the project root, so the template
+# below would otherwise be formatted with the defaults instead of the repository
+# settings and lose the blank lines its in-tree copy keeps. The two copies are
+# byte-identical by test, so repeat the settings that decide that here.
+[tool.djlint]
+max_blank_lines = 1
+ignore = "H005,H007,H019,H021,H023,H030,H031,T002"
