@@ -34,6 +34,13 @@ jobs:
   build:
     name: 🔨 Build distribution
     runs-on: ubuntu-latest
+    env:
+      # Keep this wheel pure Python. It is the fallback for every platform
+      # without a native wheel, so it must stay py3-none-any; a wheel built here
+      # would link against the runner's glibc and be tagged plain linux_x86_64,
+      # which pip also installs on a system whose glibc is too old for it. The
+      # platform wheels come from native-wheels, repaired for manylinux.
+      OCTOPRINT_BUILD_NATIVE: "0"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -54,6 +61,11 @@ jobs:
         uses: OctoPrint/actions/build-dist@main
         with:
           artifact: dist
+      - name: 🔍 Verify the wheel
+        # `python -m build` leaves the artifacts in dist/. The universal wheel has
+        # to stay py3-none-any: a wheel built here would be tagged linux_x86_64 and
+        # link against the runner's glibc.
+        run: python tools/ci/check_native_wheels.py dist
 
   native-wheels:
     name: 🦀 Native wheels (${{ matrix.name }})
@@ -93,7 +105,9 @@ jobs:
             build: cp311-manylinux_*
             image_var: CIBW_MANYLINUX_ARMV7L_IMAGE
             image: manylinux_2_31
-            qemu: arm/v7
+            # `all` registers the 32-bit ARM handler too; `arm/v7` is not a
+            # platform name setup-qemu-action understands and left QEMU off.
+            qemu: all
             linux_env: CARGO_PROFILE_RELEASE_LTO=false
             # Under QEMU, installing the dependencies from source is too slow.
             test_skip: "*-manylinux_armv7l"
@@ -482,6 +496,9 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: ⬇ Download build result
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -490,6 +507,11 @@ jobs:
           pattern: dist*
           merge-multiple: true
           path: dist
+
+      - name: 🔍 Verify the wheels
+        # Fails on a wheel whose tag does not match the binary inside it, and on
+        # a universal wheel that contains the extension.
+        run: python tools/ci/check_native_wheels.py dist
 
       - name: ⬆ Upload to release
         run: |

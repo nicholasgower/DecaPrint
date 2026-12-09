@@ -117,6 +117,13 @@ def test_platform_wheel_without_extension_fails(checker, tmp_path):
     assert "expected one" in str(exc.value)
 
 
+def test_unrepaired_linux_wheel_fails(checker, tmp_path):
+    path = wheel(tmp_path, "linux_x86_64", elf(62))
+    with pytest.raises(SystemExit) as exc:
+        checker.check(path)
+    assert "OCTOPRINT_BUILD_NATIVE=0" in str(exc.value)
+
+
 def test_main_reports_every_wheel(checker, tmp_path, capsys):
     wheel(tmp_path, "win_amd64", pe(0x8664))
     wheel(tmp_path, "win_arm64", pe(0x8664))

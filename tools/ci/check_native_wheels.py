@@ -71,6 +71,11 @@ def expected_machine(wheel: Path) -> tuple[str, int] | None:
         return ("macho", _arch(platform, MACHO_CPUS))
     if platform in PE_MACHINES:
         return ("pe", PE_MACHINES[platform])
+    if platform.startswith("linux_"):
+        raise SystemExit(
+            f"{wheel.name}: unrepaired Linux wheel, the distribution build has to run"
+            " with OCTOPRINT_BUILD_NATIVE=0"
+        )
     raise SystemExit(f"{wheel.name}: unsupported platform tag {platform!r}")
 
 
