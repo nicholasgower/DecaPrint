@@ -8,12 +8,63 @@ default path must keep installing the normal Flask-Login loaders.
 from __future__ import annotations
 
 import flask
+import flask_login
 import pytest
-from _fakes.app import api_app, api_client  # noqa: F401
 
+import octoprint.plugin
 import octoprint.server
+import octoprint.settings
+from octoprint.access.groups import FilebasedGroupManager
 from octoprint.access.permissions import Permissions
+from octoprint.access.users import FilebasedUserManager
+from octoprint.plugin import PluginManager
 from octoprint.server import Server
+
+
+def _user_manager(basedir, settings_manager):
+    groups = FilebasedGroupManager(path=str(basedir / "groups.yaml"))
+    return FilebasedUserManager(
+        groups, path=str(basedir / "users.yaml"), settings=settings_manager
+    )
+
+
+def _build_server(settings, user_manager, monkeypatch, *, disable_login):
+    flask_app = flask.Flask("disable-login-test")
+    flask_app.secret_key = "test"
+
+    manager = PluginManager(
+        plugin_folders=[],
+        plugin_bases=[],
+        plugin_entry_points=[],
+        plugin_disabled_list=[],
+    )
+    monkeypatch.setattr(octoprint.settings, "_instance", settings)
+    monkeypatch.setattr(octoprint.plugin, "_instance", manager)
+    monkeypatch.setattr(octoprint.server, "app", flask_app)
+    monkeypatch.setattr(octoprint.server, "userManager", user_manager)
+    monkeypatch.setattr(octoprint.server, "disable_login", disable_login)
+    # _setup_login_manager replaces these globals; keep them scoped to the test.
+    monkeypatch.setattr(octoprint.server, "login_bypass_user", None)
+    monkeypatch.setattr(
+        octoprint.server,
+        "principals",
+        getattr(octoprint.server, "principals", None),
+        raising=False,
+    )
+    monkeypatch.setattr(
+        octoprint.server,
+        "loginManager",
+        getattr(octoprint.server, "loginManager", None),
+        raising=False,
+    )
+
+    server = Server(
+        settings=settings,
+        plugin_manager=manager,
+        allow_root=True,
+        disable_login=disable_login,
+    )
+    return server, flask_app
 
 
 def test_server_refuses_disable_login_on_a_release_build(monkeypatch):
@@ -26,32 +77,32 @@ def test_server_refuses_disable_login_on_a_release_build(monkeypatch):
         Server(settings=None, plugin_manager=None, disable_login=True)
 
 
-def test_disable_login_is_off_by_default(api_client):  # noqa: F811
-    assert octoprint.server.disable_login is False
-    assert octoprint.server.login_bypass_user is None
-
-
-def test_the_bypass_user_is_an_administrator(api_client, monkeypatch):  # noqa: F811
-    flask_app = flask.Flask("disable-login-test")
-    flask_app.secret_key = "test"
-
-    monkeypatch.setattr(octoprint.server, "app", flask_app)
-    monkeypatch.setattr(
-        octoprint.server, "userManager", api_client.application.user_manager
+def test_disable_login_is_off_by_default(basedir, settings_manager, monkeypatch):
+    server, flask_app = _build_server(
+        settings_manager,
+        _user_manager(basedir, settings_manager),
+        monkeypatch,
+        disable_login=False,
     )
-    monkeypatch.setattr(octoprint.server, "disable_login", True)
-    # _setup_login_manager replaces both globals; keep them scoped to this test.
-    monkeypatch.setattr(octoprint.server, "login_bypass_user", None)
-    monkeypatch.setattr(octoprint.server, "principals", octoprint.server.principals)
+    try:
+        server._setup_login_manager()
+
+        assert octoprint.server.login_bypass_user is None
+        with flask_app.test_request_context("/"):
+            assert flask_login.current_user.is_anonymous
+    finally:
+        server._heartbeat_timer.cancel()
+
+
+def test_the_bypass_user_is_an_administrator(basedir, settings_manager, monkeypatch):
     monkeypatch.setattr(
         "octoprint.util.version.is_development_octoprint_version",
         lambda: True,
     )
-
-    server = Server(
-        settings=api_client.application.settings,
-        plugin_manager=api_client.application.plugin_manager,
-        allow_root=True,
+    server, flask_app = _build_server(
+        settings_manager,
+        _user_manager(basedir, settings_manager),
+        monkeypatch,
         disable_login=True,
     )
     try:
@@ -60,5 +111,9 @@ def test_the_bypass_user_is_an_administrator(api_client, monkeypatch):  # noqa: 
         bypass = octoprint.server.login_bypass_user
         assert bypass is not None
         assert bypass.has_permission(Permissions.ADMIN)
+
+        with flask_app.test_request_context("/"):
+            assert flask_login.current_user.get_id() == bypass.get_id()
+            assert flask_login.current_user.has_permission(Permissions.ADMIN)
     finally:
         server._heartbeat_timer.cancel()
