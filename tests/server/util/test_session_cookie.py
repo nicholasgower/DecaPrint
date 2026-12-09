@@ -14,8 +14,7 @@ def _app():
 
     @app.route("/read")
     def read():
-        flask.session.get("value")
-        return "read"
+        return str(flask.session.get("value"))
 
     @app.route("/write")
     def write():
@@ -40,6 +39,16 @@ def test_changed_session_sends_cookie():
 
     assert "Set-Cookie" in response.headers
     assert "session=" in response.headers["Set-Cookie"]
+
+
+def test_session_value_survives_without_a_new_cookie():
+    client = _app().test_client()
+    client.get("/write")
+
+    response = client.get("/read")
+
+    assert response.get_data(as_text=True) == "1"
+    assert "Set-Cookie" not in response.headers
 
 
 def test_static_asset_sends_no_cookie():

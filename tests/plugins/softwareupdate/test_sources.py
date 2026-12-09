@@ -51,6 +51,12 @@ def test_expand_octoprint_check():
     assert check["repo"] == "OctoPrint"
     assert check["stable_branch"]["branch"] == "stable"
     assert check["prerelease_branches"][0]["branch"] == "prerelease"
+    assert check["method"] == "pip"
+    assert (
+        check["pip"]
+        == "https://github.com/OctoPrint/OctoPrint/archive/{target_version}.zip"
+    )
+    assert check["restart"] == "octoprint"
 
 
 def test_expand_check_keeps_overrides():

@@ -37,18 +37,18 @@ def _close(actual, expected, path="result"):
         assert actual == expected, f"{path}: {actual!r} != {expected!r}"
 
 
-def _load(path, backend, monkeypatch):
+def _load(path, backend, monkeypatch, **kwargs):
     monkeypatch.setenv(_native.BACKEND_ENV, backend)
     interpreter = GcodeInterpreter(incl_layers=True)
-    interpreter.load(str(path))
+    interpreter.load(str(path), **kwargs)
     return interpreter
 
 
-def _python(path, monkeypatch):
+def _python(path, monkeypatch, **kwargs):
     """The reference result, with the Python interpreter forced."""
     monkeypatch.setenv(_native.BACKEND_ENV, "python")
     interpreter = GcodeInterpreter(incl_layers=True)
-    interpreter.load(str(path))
+    interpreter.load(str(path), **kwargs)
     return interpreter
 
 
@@ -71,6 +71,56 @@ def test_large_file_results_match_the_python_interpreter(monkeypatch):
         _load(BP_CASE, "native", monkeypatch).get_result(),
         _python(BP_CASE, monkeypatch).get_result(),
     )
+
+
+@pytest.mark.parametrize(
+    "arguments",
+    [
+        {"speedx": 3000.0},
+        {"speedy": 3000.0},
+        {"offsets": [(0.0, 0.0), (10.0, 20.0)], "max_extruders": 2},
+        {"max_extruders": 2},
+        {"g90_extruder": True},
+        {"bed_z": 0.2},
+    ],
+)
+@requires_native
+def test_load_arguments_match_the_python_interpreter(arguments, monkeypatch):
+    fixture = FIXTURES / "simple_cube.gcode"
+
+    _close(
+        _load(fixture, "native", monkeypatch, **arguments).get_result(),
+        _python(fixture, monkeypatch, **arguments).get_result(),
+    )
+
+
+def test_a_throttle_keeps_the_python_reference(monkeypatch, tmp_path):
+    """The native backend has no per-line throttle, so it must step aside.
+
+    ``octoprint analysis gcode --throttle`` relies on this callback to keep the
+    analysis from starving the rest of the host. A caller that asks for it has
+    to get the Python interpreter, even when the extension is installed.
+    """
+    path = tmp_path / "throttle.gcode"
+    path.write_text("G1 X1\nG1 Y1\n", encoding="utf-8")
+
+    native_used = []
+    monkeypatch.setattr(
+        GcodeInterpreter,
+        "_load_native",
+        lambda self, *args, **kwargs: native_used.append(True) or True,
+    )
+
+    throttled = []
+    interpreter = GcodeInterpreter()
+    interpreter.load(
+        str(path),
+        throttle=lambda line, read_bytes: throttled.append((line, read_bytes)),
+    )
+
+    assert native_used == [], "the native path cannot honour a throttle callback"
+    assert [line for line, _ in throttled] == [1, 2]
+    assert all(read_bytes > 0 for _, read_bytes in throttled)
 
 
 @requires_native

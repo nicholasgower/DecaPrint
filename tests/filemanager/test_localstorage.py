@@ -873,6 +873,81 @@ class LocalStorageTest(unittest.TestCase):
         # A cache hit would not resolve the path again.
         self.assertEqual(1, patched.call_count)
 
+    def test_sanitize_path_cache_is_dropped_when_a_file_is_removed(self):
+        self._add_and_verify_file("bp_case.stl", "bp_case.stl", FILE_BP_CASE_STL)
+
+        with mock.patch(
+            "octoprint.filemanager.storage.local.os.path.realpath",
+            wraps=os.path.realpath,
+        ) as patched:
+            self.storage.sanitize_path("bp_case.stl")
+            patched.reset_mock()
+
+            self.storage.remove_file("bp_case.stl")
+            patched.reset_mock()
+
+            self.storage.sanitize_path("bp_case.stl")
+
+        self.assertEqual(1, patched.call_count)
+
+    def test_sanitize_path_cache_is_dropped_when_a_folder_is_removed(self):
+        self._add_and_verify_folder("content", "content")
+
+        with mock.patch(
+            "octoprint.filemanager.storage.local.os.path.realpath",
+            wraps=os.path.realpath,
+        ) as patched:
+            self.storage.sanitize_path("content")
+            patched.reset_mock()
+
+            self.storage.remove_folder("content")
+            patched.reset_mock()
+
+            self.storage.sanitize_path("content")
+
+        self.assertEqual(1, patched.call_count)
+
+    def test_sanitize_path_cache_is_dropped_by_copy_and_move(self):
+        self._add_and_verify_file("bp_case.stl", "bp_case.stl", FILE_BP_CASE_STL)
+
+        with mock.patch(
+            "octoprint.filemanager.storage.local.os.path.realpath",
+            wraps=os.path.realpath,
+        ) as patched:
+            self.storage.sanitize_path("bp_case.stl")
+            patched.reset_mock()
+
+            self.storage.copy_file("bp_case.stl", "copy.stl")
+            patched.reset_mock()
+            self.storage.sanitize_path("bp_case.stl")
+            self.assertEqual(1, patched.call_count)
+
+            self.storage.move_file("copy.stl", "moved.stl")
+            patched.reset_mock()
+            self.storage.sanitize_path("bp_case.stl")
+            self.assertEqual(1, patched.call_count)
+
+    def test_sanitize_path_cache_is_dropped_by_a_metadata_write(self):
+        self._add_and_verify_file("bp_case.stl", "bp_case.stl", FILE_BP_CASE_STL)
+        # Seed the metadata entry the write updates.
+        self.storage._save_metadata(self.basefolder, {"bp_case.stl": {}})
+
+        with mock.patch(
+            "octoprint.filemanager.storage.local.os.path.realpath",
+            wraps=os.path.realpath,
+        ) as patched:
+            self.storage.sanitize_path("bp_case.stl")
+            patched.reset_mock()
+
+            self.storage.set_additional_metadata(
+                "bp_case.stl", "notes", {"text": "checked"}
+            )
+            patched.reset_mock()
+
+            self.storage.sanitize_path("bp_case.stl")
+
+        self.assertEqual(1, patched.call_count)
+
     def test_sanitize_path_cache_expires(self):
         with (
             mock.patch.object(LocalFileStorage, "SANITIZE_PATH_TTL", 0),
@@ -902,6 +977,25 @@ class LocalStorageTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as outside:
             os.rmdir(os.path.join(self.basefolder, "escape"))
             os.symlink(outside, os.path.join(self.basefolder, "escape"))
+            with self.assertRaises(ValueError):
+                self.storage.sanitize_path("escape/secret.txt")
+
+    @unittest.skipIf(os.name == "nt", "symlinks need privileges on Windows")
+    def test_a_cached_child_is_revalidated_after_the_ttl(self):
+        # The exact path, not only its parent, must be resolved again once the
+        # cache entry expires. A parent-only test cannot show that.
+        os.mkdir(os.path.join(self.basefolder, "escape"))
+
+        with (
+            # Negative so the entry is expired even if the clock ticks within
+            # the same resolution as the first call.
+            mock.patch.object(LocalFileStorage, "SANITIZE_PATH_TTL", -1),
+            tempfile.TemporaryDirectory() as outside,
+        ):
+            self.storage.sanitize_path("escape/secret.txt")
+            os.rmdir(os.path.join(self.basefolder, "escape"))
+            os.symlink(outside, os.path.join(self.basefolder, "escape"))
+
             with self.assertRaises(ValueError):
                 self.storage.sanitize_path("escape/secret.txt")
 

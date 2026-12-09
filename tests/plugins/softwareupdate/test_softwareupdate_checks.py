@@ -5,6 +5,7 @@ import datetime as dt
 import pytest
 import requests
 import responses
+from _doubles import FakeSettings
 
 import octoprint.plugins.softwareupdate as softwareupdate_module
 from octoprint.plugins.softwareupdate import exceptions
@@ -309,3 +310,26 @@ def test_after_startup_reconciles_source_and_starts_a_check(
     plugin.on_after_startup()
 
     assert calls == ["env", "storage", "reconcile", "versions"]
+
+
+def test_an_overlay_cannot_change_the_core_source(make_update_plugin):
+    plugin = make_update_plugin(
+        settings=FakeSettings(
+            {
+                "check_overlay_url": "https://example.invalid/overlay.json",
+                "checks": {"octoprint": {"source": "decaprint"}},
+            }
+        )
+    )
+    plugin._get_check_overlay = lambda url: {
+        "octoprint": {"source": "octoprint"},
+        "someplugin": {"repo": "overlay"},
+    }
+
+    fetched = plugin._get_check_overlays(force=True)
+
+    # The fetched data may contain the core key, but it must not become a
+    # settings overlay that could pin the source back to OctoPrint.
+    assert fetched["octoprint"]["source"] == "octoprint"
+    assert plugin.CHECK_OVERLAY_KEY not in plugin._settings.overlays
+    assert plugin._get_configured_checks()["octoprint"]["source"] == "decaprint"

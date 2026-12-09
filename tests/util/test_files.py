@@ -128,6 +128,32 @@ def test_search_through_file_rescans_a_changed_file(tmp_path):
     assert len(calls) == 2
 
 
+def test_search_through_file_rescans_a_same_size_rewrite(tmp_path):
+    path = tmp_path / "cached.gcode"
+    path.write_text("hello\n", encoding="utf-8")
+
+    calls, patcher = _spy_on_search()
+    with patcher:
+        assert search_through_file(str(path), "hello") is True
+
+        stat = path.stat()
+        path.write_text("world\n", encoding="utf-8")
+        # Make the change explicit even on a filesystem with a coarse clock.
+        os.utime(path, ns=(stat.st_atime_ns, stat.st_mtime_ns + 1_000_000_000))
+
+        assert search_through_file(str(path), "hello") is False
+
+    assert len(calls) == 2
+
+
+def test_search_through_file_caches_regex_and_literal_separately(tmp_path):
+    path = tmp_path / "cached.gcode"
+    path.write_text("hello\n", encoding="utf-8")
+
+    assert search_through_file(str(path), r"h.llo", regex=True) is True
+    assert search_through_file(str(path), r"h.llo") is False
+
+
 def test_search_through_file_does_not_cache_missing_files(tmp_path):
     # A missing file must not raise and must not poison the cache for the path.
     missing = tmp_path / "missing.gcode"

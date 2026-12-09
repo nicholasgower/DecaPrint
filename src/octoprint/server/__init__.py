@@ -316,6 +316,9 @@ class Server:
         self._disable_login = disable_login
 
         self._logger = logging.getLogger(__name__)
+        # The heartbeat setup below stores its timer on the instance, so the
+        # placeholder has to exist before it runs.
+        self._heartbeat_timer = None
         self._setup_heartbeat_logging()
 
         self._lifecycle_callbacks = defaultdict(list)
@@ -324,7 +327,6 @@ class Server:
         self._server = None
         self._watched_observer = None
         self._loop = None
-        self._heartbeat_timer = None
         self._stop_lock = threading.RLock()
         self._stopped = False
 
