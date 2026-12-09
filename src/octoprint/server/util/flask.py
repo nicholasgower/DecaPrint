@@ -2127,7 +2127,10 @@ def get_api_version_from_request():
 def api_version_matches(specifier):
     request_version = get_api_version_from_request()
     if request_version:
-        request_version = parse_version(request_version)
+        try:
+            request_version = parse_version(request_version)
+        except InvalidVersion:
+            flask.abort(400, description="Invalid API version supplied")
         return is_version_compatible(request_version.base_version, specifier)
     return False
 

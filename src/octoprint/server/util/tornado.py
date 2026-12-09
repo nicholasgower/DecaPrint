@@ -1576,6 +1576,10 @@ class StorageFileDownloadHandler(
         self._access_validation = access_validation
         self._file_manager = fileManager
 
+    def head(self, storage: str, path: str):
+        # HEAD must answer with the same headers as GET and no body
+        return self.get(storage, path, include_body=False)
+
     @tornado.gen.coroutine
     def get(self, storage: str, path: str, include_body=True):
         from octoprint.filemanager import get_mime_type, valid_file_type

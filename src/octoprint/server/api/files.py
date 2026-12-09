@@ -1598,16 +1598,7 @@ def gcodeFileCommand(storage, path=""):
                                 )
 
                 except octoprint.filemanager.storage.StorageError as e:
-                    if e.code == octoprint.filemanager.storage.StorageError.INVALID_FILE:
-                        abort(
-                            415,
-                            description=f"Could not {command} {path} to {destination}, invalid type",
-                        )
-                    else:
-                        abort(
-                            500,
-                            description=f"Could not {command} {path} to {destination}, unknown error",
-                        )
+                    _abortWithException(e)
 
                 location = url_for(
                     ".readGcodeFile",

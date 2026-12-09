@@ -1463,7 +1463,7 @@ class FileManager:
         return self._storage(location).get_hash(path=path, recursive=recursive)
 
     def current_capabilities(self, location) -> StorageCapabilities:
-        return self._storage(location).current_capabilities
+        return self._storage(location).capabilities
 
     def capabilities(self, location) -> StorageCapabilities:
         return self._storage(location).capabilities

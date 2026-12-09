@@ -108,7 +108,8 @@ kept under roughly two seconds so the suite stays usable locally.
   as `workload time / calibration time`. This cancels most runner-speed differences
   between the shared CI machines and a developer laptop.
 - Comparisons use the median of several rounds. The default regression threshold is
-  25%; it is deliberately generous because shared runners still vary by 5-15%.
+  1.5x (50%): shared runners still vary by 5-15% on CPU-bound work and by 25-60% on
+  I/O-bound benchmarks even after calibration and medians.
 - Memory and wall-clock measurements with known noise are recorded and reported, but
   never fail a pull request.
 
@@ -144,7 +145,7 @@ Thresholds live in `tests/performance/thresholds.toml`:
 
 ```toml
 mode = "advisory" # "advisory" until a stable baseline week has passed, then "blocking"
-regression_pct = 25
+regression_pct = 50
 ```
 
 Flipping `mode` to `blocking` is a separate pull request after a week of stable nightly
@@ -191,7 +192,7 @@ reds the manifest test.
 
 | Risk | Mitigation |
 | --- | --- |
-| Shared runners make timings noisy | Calibration ratios, medians, a 25% threshold, and advisory-first rollout |
+| Shared runners make timings noisy | Calibration ratios, medians, a 1.5x threshold, and advisory-first rollout |
 | Benchmarks become stale or deleted | Manifest test enforces coverage and exclusion reasons |
 | Suite slows down developer machines | Each benchmark under ~2 s; full suite opt-in via `task test-performance` |
 | Fixtures add large binaries | Generate data deterministically at test time |

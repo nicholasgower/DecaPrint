@@ -6,14 +6,11 @@ start needs - a temporary basedir, an isolated settings singleton, an isolated
 plugin manager, an event manager and a connectivity checker that never leaves
 the machine - and runs the server in a thread so the test can talk HTTP to it.
 
-Two concessions to running inside a test process:
-
-* the server thread is not the main thread, so ``signal.signal`` cannot be
-  used. ``_register_shutdown_handlers`` is skipped and :meth:`close` drives the
-  same shutdown steps instead.
-* ``Server.__init__`` starts a heartbeat ``RepeatedTimer`` that it never keeps
-  a reference to, so it can never be cancelled. The timer is not started and
-  the leak is reported with the phase as a source observation.
+One concession to running inside a test process: the server thread is not the
+main thread, so ``signal.signal`` cannot be used and ``atexit`` would outlive
+the test. ``_register_shutdown_handlers`` is skipped and :meth:`close` calls
+:meth:`Server.stop`, which stops the HTTP server and its loop, cancels the
+heartbeat timer and runs the same shutdown steps as a clean process exit.
 
 The Flask application is swapped for a fresh one because the class level
 ``app`` is the process wide instance the REST API tests register their
@@ -41,7 +38,7 @@ import octoprint.plugins
 import octoprint.server
 import octoprint.settings
 from octoprint.environment import EnvironmentDetector
-from octoprint.events import EventManager, Events
+from octoprint.events import EventManager
 from octoprint.server import Server
 from octoprint.util.connectivity import ConnectivityChecker
 from octoprint.vendor.flask_principal import identity_loaded
@@ -111,21 +108,10 @@ def _keep_limiter_alive():
 
 
 class _HarnessServer(Server):
-    def _setup_heartbeat_logging(self):
-        # the real timer is local to the method and can never be cancelled
-        self.harness_heartbeat_disabled = True
-
     def _register_shutdown_handlers(self):
-        # signal.signal only works in the main thread; atexit would outlive
-        # the test. ServerHarness.close performs the shutdown steps.
+        # signal.signal only works in the main thread; atexit would outlive the
+        # test. ServerHarness.close calls stop() explicitly.
         pass
-
-    def _start_event_loop(self):
-        super()._start_event_loop()
-
-        from tornado.ioloop import IOLoop
-
-        self.harness_loop = IOLoop.current()
 
 
 class ServerHarness:
@@ -177,7 +163,7 @@ class ServerHarness:
         except BaseException as exc:
             self.error = exc
         finally:
-            loop = getattr(self.server, "harness_loop", None)
+            loop = getattr(self.server, "_loop", None)
             if loop is not None:
                 try:
                     loop.close()
@@ -346,36 +332,13 @@ class ServerHarness:
         self._closed = True
 
         if self.server is not None:
-            loop = getattr(self.server, "harness_loop", None)
-            if loop is not None:
-                try:
-                    loop.add_callback(loop.stop)
-                except Exception:
-                    pass
+            try:
+                self.server.stop()
+            except Exception:
+                pass
 
         if self._thread is not None:
             self._thread.join(timeout=15)
-
-        if self.server is not None:
-            if self.server._server is not None:
-                try:
-                    self.server._server.stop()
-                except Exception:
-                    pass
-            observer = getattr(self.server, "_watched_observer", None)
-            if observer is not None:
-                try:
-                    observer.stop()
-                    observer.join(timeout=5)
-                except Exception:
-                    pass
-
-        if self.event_manager is not None:
-            try:
-                self.event_manager.fire(Events.SHUTDOWN)
-            except Exception:
-                pass
-            self.event_manager.join(timeout=5)
 
         # the after-startup worker is a plain non-daemon thread; wait for it so
         # it cannot write to a basedir that is about to be deleted

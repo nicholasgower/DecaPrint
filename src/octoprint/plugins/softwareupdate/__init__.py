@@ -1036,7 +1036,7 @@ class SoftwareUpdatePlugin(
 
             configured_checks = self._settings.get(["checks"], incl_defaults=False)
             if configured_checks is not None and "octoprint" in configured_checks:
-                octoprint_check = dict(configured_checks["octoprint"])
+                octoprint_check = dict(configured_checks["octoprint"] or {})
 
                 if (
                     "method" not in octoprint_check
@@ -1052,13 +1052,6 @@ class SoftwareUpdatePlugin(
                         "update_script",
                         defaults=defaults,
                     )
-
-        if current == 4:
-            # config version 4 didn't correctly remove the old settings for octoprint_restart_command
-            # and environment_restart_command
-
-            self._settings.set(["environment_restart_command"], None)
-            self._settings.set(["octoprint_restart_command"], None)
 
         if current is None or current < 5:
             # config version 4 and higher moves octoprint_restart_command and
@@ -1102,6 +1095,14 @@ class SoftwareUpdatePlugin(
             self._settings.set(["environment_restart_command"], None)
             self._settings.set(["octoprint_restart_command"], None)
 
+        if current == 4:
+            # config version 4 didn't correctly remove the old settings for octoprint_restart_command
+            # and environment_restart_command. Run this after the migration above, or
+            # the commands it has to move are already gone.
+
+            self._settings.set(["environment_restart_command"], None)
+            self._settings.set(["octoprint_restart_command"], None)
+
         if current is None or current == 2 or current == 8:
             # No config version and config version 2 and 8 need the same fix, stripping
             # accidentally persisted data off the checks.
@@ -1119,7 +1120,7 @@ class SoftwareUpdatePlugin(
 
             configured_checks = self._settings.get(["checks"], incl_defaults=False)
             if configured_checks is not None and "octoprint" in configured_checks:
-                octoprint_check = dict(configured_checks["octoprint"])
+                octoprint_check = dict(configured_checks["octoprint"] or {})
                 if (
                     "type" not in octoprint_check
                     or octoprint_check["type"] not in self.CURRENT_TRACKING_TYPES
@@ -1144,9 +1145,8 @@ class SoftwareUpdatePlugin(
             if configured_checks is None:
                 return
 
-            if (
-                "octoprint" in configured_checks
-                and "octoprint" in configured_checks["octoprint"]
+            if "octoprint" in configured_checks and "octoprint" in (
+                configured_checks["octoprint"] or {}
             ):
                 # that's a circular reference, back to defaults
                 dummy_defaults = {"plugins": {}}
@@ -1161,7 +1161,7 @@ class SoftwareUpdatePlugin(
         if current is None or current < 10:
             configured_checks = self._settings.get(["checks"], incl_defaults=False)
             if configured_checks is not None and "octoprint" in configured_checks:
-                octoprint_check = dict(configured_checks["octoprint"])
+                octoprint_check = dict(configured_checks["octoprint"] or {})
                 prerelease_channel = octoprint_check.get("prerelease_channel")
                 if prerelease_channel:
                     lookup = {

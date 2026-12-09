@@ -5625,9 +5625,15 @@ class MachineCom:
         parts = cmd.split(None, 1)
         if len(parts) > 1:
             filename = parts[1].strip()
-            if not filename.startswith("/"):
-                filename = "/" + filename
-            self._sdFileLongName = filename
+            stripped = filename.lstrip("/")
+            # The firmware's M20 listing decides the key form: some list absolute
+            # paths, some relative ones. Use the one we actually have.
+            if filename in self._sdFiles:
+                self._sdFileLongName = filename
+            elif stripped in self._sdFiles:
+                self._sdFileLongName = stripped
+            else:
+                self._sdFileLongName = "/" + stripped
 
     def _gcode_M110_sending(
         self, cmd, cmd_type=None, gcode=None, subcode=None, *args, **kwargs

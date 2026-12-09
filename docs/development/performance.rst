@@ -63,9 +63,10 @@ and the default marker filter are skipped:
    pytest tests/performance -o addopts="" -m "perf_smoke" --benchmark-only
 
 Absolute timings depend on the machine, so do not compare them between
-computers. The CI comparison uses the calibration benchmark: each mean is
-divided by the calibration mean from the same run, and those normalized values
-are compared.
+computers. The CI comparison uses the calibration benchmark: each median is
+divided by the calibration median from the same run, and those normalized
+values are compared. The median keeps a few CI stalls (disk, CPU steal) from
+turning into a reported regression; the comparator does not use means.
 
 Continuous integration
 ----------------------
@@ -104,7 +105,7 @@ changes do not leave a stale baseline behind.
 .. code-block:: toml
 
    mode = "advisory"
-   regression_pct = 25
+   regression_pct = 50
 
 ``advisory`` reports regressions without failing the run. ``blocking`` fails the
 run when a normalized median regresses by more than ``regression_pct``. Switch

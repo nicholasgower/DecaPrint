@@ -7,8 +7,11 @@ connection and with a recording one.
 """
 
 import pytest
+from _fakes.printer import make_job
 
 from octoprint.printer import ConnectedPrinterCapabilities
+from octoprint.printer.job import JobProgress
+from octoprint.schema.config.controls import CustomControl, CustomControlContainer
 
 
 def last(connection, name):
@@ -321,3 +324,156 @@ def test_calls_without_a_connection_are_noops(printer, connection, method, args)
     getattr(printer, method)(*args)
 
     assert connection.calls == []
+
+
+# -- command defaults and per-axis encoding --------------------------------
+
+
+@pytest.mark.parametrize("axis", ["x", "y", "z", "e"])
+@pytest.mark.parametrize("relative", [True, False])
+def test_jog_encodes_each_axis_and_mode(printer, connection, axis, relative):
+    printer.jog({axis: 2.5}, relative=relative, speed=False)
+
+    call = last(connection, "jog")
+    assert call.args == ({axis: 2.5},)
+    assert call.kwargs == {
+        "relative": relative,
+        "speed": False,
+        "tags": {"trigger:printer.jog"},
+    }
+
+
+def test_jog_legacy_amount_must_be_numeric_when_passed_positionally(printer, connection):
+    with pytest.raises(ValueError, match="amount must be a valid number"):
+        printer.jog("x", True, None, None, "five")
+
+    assert connection.calls_named("jog") == []
+
+
+@pytest.mark.parametrize(
+    "method, args",
+    [
+        pytest.param("extrude", (10,), id="extrude"),
+        pytest.param("change_tool", ("tool1",), id="change-tool"),
+        pytest.param("set_temperature", ("tool0", 200), id="set-temperature"),
+        pytest.param("feed_rate", (100,), id="feed-rate"),
+        pytest.param("flow_rate", (100,), id="flow-rate"),
+        pytest.param("home", ("x",), id="home"),
+    ],
+)
+def test_commands_default_to_the_trigger_tag_alone(printer, connection, method, args):
+    getattr(printer, method)(*args)
+
+    call = last(connection, method)
+    assert call.kwargs["tags"] == {f"trigger:printer.{method}"}
+
+
+# -- file position and markings --------------------------------------------
+
+
+def test_get_file_position_without_a_connection(printer):
+    printer._connection = None
+
+    assert printer.get_file_position() is None
+
+
+def test_get_file_position_without_a_job(printer):
+    assert printer.current_job is None
+    assert printer.get_file_position() is None
+
+
+def test_get_file_position_without_progress(printer, connection):
+    printer.set_job(make_job())
+
+    assert connection.job_progress is None
+    assert printer.get_file_position() is None
+
+
+def test_get_file_position_reports_the_connection_progress(printer, connection):
+    job = make_job()
+    printer.set_job(job)
+    connection.job_progress = JobProgress(
+        job=job,
+        progress=0.5,
+        pos=1234,
+        elapsed=60.0,
+        cleaned_elapsed=55.0,
+        left_estimate=60.0,
+    )
+
+    assert printer.get_file_position() == 1234
+
+
+def test_markings_follow_connect_disconnect_and_chart_events(printer, events):
+    printer._on_event_Connected(None, {})
+    printer._on_event_Disconnected(None, {})
+    printer._on_event_ChartMarked("ChartMarked", {"type": "custom", "label": "Note"})
+
+    markings = list(printer.get_markings())
+    assert [marking["type"] for marking in markings] == [
+        "connected",
+        "disconnected",
+        "custom",
+    ]
+    assert markings[-1]["type"] == "custom"
+    assert markings[-1]["label"] == "Note"
+
+
+# -- custom controls -------------------------------------------------------
+
+
+def test_additional_controls_merge_printer_config_and_plugin_sources(
+    printer_settings, build_printer, plugin_manager
+):
+    printer_settings.set(
+        ["controls"],
+        [{"name": "Config", "command": "M114"}],
+    )
+    plugin_manager.hooks["octoprint.printer.additional_custom_controls"] = {
+        "test": lambda: [CustomControl(name="Plugin control", command="M105")]
+    }
+    printer = build_printer(plugin_manager=plugin_manager)
+    connection = printer.current_connection
+    connection.additional_controls = [
+        CustomControl(name="Printer control", command="M115"),
+        CustomControlContainer(
+            name="Printer group",
+            children=[CustomControl(name="Nested", command="M117")],
+        ),
+    ]
+
+    controls = printer.get_additional_controls()
+
+    assert [control.name for control in controls] == [
+        "Printer control",
+        "Printer group",
+        "Config",
+        "Plugin control",
+    ]
+    assert [control.source for control in controls] == [
+        "printer",
+        "printer",
+        "config",
+        "plugin_test",
+    ]
+    assert controls[1].children[0].source == "printer"
+
+
+def test_invalid_config_controls_are_skipped(printer_settings, build_printer, caplog):
+    printer_settings.set(["controls"], [{"children": "not-a-list"}])
+    printer = build_printer()
+
+    assert printer.get_additional_controls() == []
+    assert "Skipping invalid custom control" in caplog.text
+
+
+def test_additional_controls_from_printer_without_a_connection(
+    printer_settings, build_printer
+):
+    printer_settings.set(["controls"], [{"name": "Config", "command": "M114"}])
+    printer = build_printer()
+    printer._connection = None
+
+    controls = printer.get_additional_controls()
+
+    assert [control.name for control in controls] == ["Config"]

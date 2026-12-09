@@ -3,7 +3,12 @@
 # "advisory": regressions are reported but do not fail a pull request.
 # "blocking": a median regression above regression_pct fails the run.
 #
+# The threshold is 1.5x (50%). Shared runners still vary by 25-60% on
+# I/O-bound benchmarks (storage listing, upload) even after the CPU
+# calibration and the median, and a tighter threshold reports that noise as a
+# regression.
+#
 # Stay advisory until the nightly baseline has collected data for about a week,
 # then switch to "blocking" (see docs/development/performance-roadmap.md).
 mode = "advisory"
-regression_pct = 25
+regression_pct = 50

@@ -2,6 +2,12 @@ devel:
   enableRateLimiter: false
   enableCsrfProtection: false
 plugins:
+  health_check:
+    # the E2E jobs have no network; these checks would log an ERROR on a
+    # timeout and fail the log check
+    disabled:
+      - octoprint_freshness
+      - python_eol
   softwareupdate:
     checks:
       octoprint:

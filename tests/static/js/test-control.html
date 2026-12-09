@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html>
+    <head>
+        <meta charset="utf-8" />
+        <title>src/octoprint/static/js/app/viewmodels/control.js Tests</title>
+        <link rel="stylesheet" href="lib/qunit-3.0.0.css" />
+    </head>
+    <body>
+        <div id="qunit"></div>
+        <div id="qunit-fixture"></div>
+        <script src="lib/qunit-3.0.0.js"></script>
+        <script src="../../../src/octoprint/static/js/lib/jquery/jquery.min.js"></script>
+        <script src="../../../src/octoprint/static/js/lib/knockout.js"></script>
+        <script src="../../../src/octoprint/static/js/lib/lodash.min.js"></script>
+        <script src="../../../src/octoprint/static/js/lib/sprintf.min.js"></script>
+        <script src="../../../src/octoprint/static/js/lib/babel.js"></script>
+        <script src="../../../src/octoprint/static/js/app/helpers.js"></script>
+        <script>
+            _.mixin({sprintf: sprintf, vsprintf: vsprintf});
+
+            babel.Translations.load({
+                messages: undefined,
+                plural_expr: undefined,
+                locale: undefined,
+                domain: undefined
+            }).install();
+
+            // detectmobilebrowser normally supplies this
+            $.browser = {mobile: false};
+
+            window.Modernizr = {localstorage: false};
+            window.log = {
+                getLevel: () => 0,
+                levels: {DEBUG: 0},
+                debug: () => {},
+                info: () => {},
+                warn: () => {},
+                error: () => {}
+            };
+
+            // record every printer and custom control command the viewmodel sends
+            window.printerCommands = [];
+            window.customCommands = [];
+            const resolved = (value) => $.Deferred().resolve(value).promise();
+            window.OctoPrint = {
+                printer: {
+                    jog: (data) => {
+                        printerCommands.push(["jog", data]);
+                        return resolved();
+                    },
+                    home: (axis) => {
+                        printerCommands.push(["home", axis]);
+                        return resolved();
+                    },
+                    setFeedrate: (rate) => {
+                        printerCommands.push(["feedrate", rate]);
+                        return resolved();
+                    },
+                    setFlowrate: (rate) => {
+                        printerCommands.push(["flowrate", rate]);
+                        return resolved();
+                    },
+                    extrude: (length) => {
+                        printerCommands.push(["extrude", length]);
+                        return resolved();
+                    },
+                    selectTool: (key) => {
+                        printerCommands.push(["selectTool", key]);
+                        return resolved();
+                    }
+                },
+                control: {
+                    getCustomControls: () => resolved({controls: []}),
+                    sendGcodeWithParameters: (commands, parameters) => {
+                        customCommands.push(["gcode", commands, parameters]);
+                        return resolved();
+                    },
+                    sendGcodeScriptWithParameters: (script, context, parameters) => {
+                        customCommands.push(["script", script, context, parameters]);
+                        return resolved();
+                    }
+                }
+            };
+            window.OctoPrintClient = {
+                createRejectedDeferred: () => $.Deferred().reject().promise()
+            };
+
+            window.OCTOPRINT_VIEWMODELS = [];
+        </script>
+        <script src="../../../src/octoprint/static/js/app/viewmodels/control.js"></script>
+        <script src="test-control.js"></script>
+    </body>
+</html>

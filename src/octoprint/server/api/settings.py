@@ -8,11 +8,14 @@ from typing import Any
 
 from flask import abort, jsonify, request
 from flask_login import current_user
+from pydantic import TypeAdapter, ValidationError
 
 import octoprint.plugin
 import octoprint.util
 from octoprint.access.permissions import Permissions
+from octoprint.schema.config import Config
 from octoprint.schema.config.controls import CustomControl, CustomControlContainer
+from octoprint.schema.config.events import EventsConfig
 from octoprint.server import pluginManager, userManager
 from octoprint.server.api import api
 from octoprint.server.util.flask import (
@@ -23,7 +26,7 @@ from octoprint.server.util.flask import (
     no_firstrun_access,
     with_revalidation_checking,
 )
-from octoprint.settings import settings, valid_boolean_trues
+from octoprint.settings import _validate_folder, settings, valid_boolean_trues
 from octoprint.timelapse import configure_timelapse
 from octoprint.webcams import (
     get_default_webcam,
@@ -497,50 +500,247 @@ def _reauth_requirements():
                 f"Could not determine reauth information for plugin {plugin._plugin_name}",
                 extra={"plugin": plugin_id},
             )
-            abort(500)
+            # One broken plugin must not take down the settings API for all others.
+            continue
 
     octoprint.util.dict_merge(require_reauth, REAUTHED_SETTINGS, in_place=True)
     return require_reauth
 
 
+def _validate_value(path, value, annotation):
+    """Validate one request value against its section model field annotation."""
+    try:
+        TypeAdapter(annotation).validate_python(value)
+    except ValidationError as exc:
+        errors = []
+        for error in exc.errors():
+            field = path
+            for part in error["loc"]:
+                field = f"{field}.{part}"
+            errors.append((field, error["msg"]))
+        return errors
+    return []
+
+
+def _validate_model_fields(values, model, path):
+    """Validate only the fields present in ``values`` against ``model``.
+
+    Validating the whole model would also validate values the client did not send,
+    including legacy values already stored in the same section, and would reject a
+    request for an unrelated reason. The request is the unit under validation here.
+    """
+    if not isinstance(values, dict):
+        return [(path, "must be an object")]
+
+    fields = getattr(model, "model_fields", None)
+    if fields is None:
+        return [(path, "must be an object")]
+
+    errors = []
+    for key, value in values.items():
+        if key not in fields:
+            continue
+        errors.extend(_validate_value(f"{path}.{key}", value, fields[key].annotation))
+    return errors
+
+
+def _validate_controls(values):
+    # The union of CustomControl and CustomControlContainer cannot pick a branch:
+    # a container has no required fields, so every dict would validate as one. Use
+    # the same rule as the settings preprocessor: an item with children is a
+    # container, everything else must be a control.
+    if not isinstance(values, list):
+        return [("controls", "must be a list")]
+
+    errors = []
+    for index, item in enumerate(values):
+        control_type = (
+            CustomControlContainer
+            if isinstance(item, dict) and "children" in item
+            else CustomControl
+        )
+        errors.extend(_validate_value(f"controls.{index}", item, control_type))
+    return errors
+
+
+def _validate_section(section, values):
+    if section == "controls":
+        return _validate_controls(values)
+
+    annotation = Config.model_fields[section].annotation
+    if getattr(annotation, "model_fields", None) is None:
+        # A top level list (terminalFilters) is validated as a whole.
+        return _validate_value(section, values, annotation)
+    return _validate_model_fields(values, annotation, section)
+
+
+def _validate_folder_data(data):
+    if "folder" not in data or not isinstance(data["folder"], dict):
+        return []
+
+    s = settings()
+    folders = data["folder"]
+    future = {folder: s.getBaseFolder(folder) for folder in FOLDER_TYPES}
+    for folder in folders:
+        if folder in FOLDER_TYPES:
+            future[folder] = folders[folder]
+
+    errors = []
+    for folder in folders:
+        if folder not in FOLDER_TYPES:
+            continue
+        for other_folder in FOLDER_TYPES:
+            if folder == other_folder:
+                continue
+            if future[folder] == future[other_folder]:
+                errors.append(
+                    (
+                        f"folder.{folder}",
+                        f"duplicate folder path with {other_folder}",
+                    )
+                )
+                break
+
+    for folder in folders:
+        if folder not in FOLDER_TYPES:
+            continue
+        path = future[folder]
+        if path is None:
+            # None removes the override and falls back to the default folder.
+            continue
+        try:
+            _validate_folder(path, check_writable=True, deep_check_writable=True)
+        except Exception as exc:
+            errors.append((f"folder.{folder}", str(exc)))
+
+    return errors
+
+
+def _validate_webcam_data(data):
+    if "webcam" not in data or not isinstance(data["webcam"], dict):
+        return []
+
+    webcam = data["webcam"]
+    errors = []
+
+    if "ffmpegCommandline" in webcam:
+        commandline = webcam["ffmpegCommandline"]
+        if not isinstance(commandline, str) or not all(
+            "{" + x + "}" in commandline for x in ("ffmpeg", "input", "output")
+        ):
+            errors.append(
+                (
+                    "webcam.ffmpegCommandline",
+                    "lacks mandatory {ffmpeg}, {input} or {output}",
+                )
+            )
+        else:
+            try:
+                commandline.format(
+                    ffmpeg="ffmpeg",
+                    fps="fps",
+                    bitrate="bitrate",
+                    threads="threads",
+                    input="input",
+                    output="output",
+                    videocodec="videocodec",
+                    containerformat="containerformat",
+                    filters="filters",
+                )
+            except Exception:
+                errors.append(("webcam.ffmpegCommandline", "invalid format string"))
+
+    if "bitrate" in webcam and webcam["bitrate"]:
+        bitrate = str(webcam["bitrate"])
+        if not TIMELAPSE_BITRATE_PATTERN.match(bitrate):
+            errors.append(("webcam.bitrate", "needs to be a valid ffmpeg bitrate"))
+
+    return errors
+
+
+def _validate_settings_data(data):
+    """Collect every validation error before the live settings tree is touched."""
+    errors = []
+
+    for section, values in data.items():
+        if section == "plugins":
+            # Plugin settings are owned and validated by the plugin itself.
+            continue
+        if section not in Config.model_fields:
+            # "serial" and "printer" are legacy compatibility layers without a
+            # Config model; unknown top level keys are ignored as before.
+            continue
+
+        errors.extend(_validate_section(section, values))
+
+        if (
+            section == "system"
+            and not api_version_matches(">=2.0.0")
+            and isinstance(values, dict)
+            and "events" in values
+        ):
+            # The pre 2.0 API exposes the top level events model as system.events.
+            errors.extend(
+                _validate_model_fields(values["events"], EventsConfig, "system.events")
+            )
+
+    errors.extend(_validate_folder_data(data))
+    errors.extend(_validate_webcam_data(data))
+    return errors
+
+
+def _format_validation_errors(errors):
+    return "Invalid configuration: " + "; ".join(
+        f"{field}: {message}" for field, message in errors
+    )
+
+
 def _saveSettings(data):
     logger = logging.getLogger(__name__)
+
+    errors = _validate_settings_data(data)
+    if errors:
+        abort(400, description=_format_validation_errors(errors))
 
     if octoprint.util.dict_contains_any_keys(_reauth_requirements(), data):
         ensure_credentials_checked_recently()
 
     s = settings()
 
+    try:
+        _apply_settings(s, data)
+        s.save(trigger_event=True)
+    except Exception:
+        # Validation passed, so this is an unexpected failure. Discard every
+        # partial write so a later save cannot persist a rejected body.
+        logger.exception("Something went wrong while saving settings, rolling back")
+        s.load()
+        abort(500, description="Error while saving settings")
+
+
+def _apply_settings(s, data):
+    logger = logging.getLogger(__name__)
+
     # NOTE: Remember to adjust the docs of the data model on the Settings API if anything
     # is changed, added or removed here
+    #
+    # Every check lives in _validate_settings_data. This function must not abort or
+    # otherwise fail for input that passed validation, so that it cannot leave the
+    # settings tree half applied.
 
     if "folder" in data:
-        try:
-            folders = data["folder"]
-            future = {}
-            for folder in FOLDER_TYPES:
-                future[folder] = s.getBaseFolder(folder)
-                if folder in folders:
-                    future[folder] = folders[folder]
+        folders = data["folder"]
+        future = {}
+        for folder in FOLDER_TYPES:
+            future[folder] = s.getBaseFolder(folder)
+            if folder in folders:
+                future[folder] = folders[folder]
 
-            for folder in folders:
-                if folder not in FOLDER_TYPES:
-                    continue
-                for other_folder in FOLDER_TYPES:
-                    if folder == other_folder:
-                        continue
-                    if future[folder] == future[other_folder]:
-                        # duplicate detected, raise
-                        raise ValueError(
-                            "Duplicate folder path for {} and {}".format(
-                                folder, other_folder
-                            )
-                        )
-
-                s.setBaseFolder(folder, future[folder])
-        except Exception:
-            logger.exception("Something went wrong while saving a folder path")
-            abort(400, description="At least one of the configured folders is invalid")
+        for folder in folders:
+            if folder not in FOLDER_TYPES:
+                continue
+            # The path was validated and created before any write happened.
+            s.setBaseFolder(folder, future[folder], validate=False)
 
     if "api" in data:
         if "allowCrossOrigin" in data["api"]:
@@ -666,40 +866,11 @@ def _saveSettings(data):
         if "ffmpegPath" in data["webcam"]:
             s.set(["webcam", "ffmpeg"], data["webcam"]["ffmpegPath"])
         if "ffmpegCommandline" in data["webcam"]:
-            commandline = data["webcam"]["ffmpegCommandline"]
-            if not all(
-                "{" + x + "}" in commandline for x in ("ffmpeg", "input", "output")
-            ):
-                abort(
-                    400,
-                    description="Invalid webcam.ffmpegCommandline setting, lacks mandatory {ffmpeg}, {input} or {output}",
-                )
-            try:
-                commandline.format(
-                    ffmpeg="ffmpeg",
-                    fps="fps",
-                    bitrate="bitrate",
-                    threads="threads",
-                    input="input",
-                    output="output",
-                    videocodec="videocodec",
-                    containerformat="containerformat",
-                    filters="filters",
-                )
-            except Exception:
-                # some invalid data we'll refuse to set
-                logger.exception("Invalid webcam.ffmpegCommandline setting")
-                abort(400, description="Invalid webcam.ffmpegCommandline setting")
-            else:
-                s.set(["webcam", "ffmpegCommandline"], commandline)
+            # Already checked by _validate_webcam_data.
+            s.set(["webcam", "ffmpegCommandline"], data["webcam"]["ffmpegCommandline"])
         if "bitrate" in data["webcam"] and data["webcam"]["bitrate"]:
-            bitrate = str(data["webcam"]["bitrate"])
-            if not TIMELAPSE_BITRATE_PATTERN.match(bitrate):
-                abort(
-                    400,
-                    description="Invalid webcam.bitrate setting, needs to be a valid ffmpeg bitrate",
-                )
-            s.set(["webcam", "bitrate"], bitrate)
+            # Already checked by _validate_webcam_data.
+            s.set(["webcam", "bitrate"], str(data["webcam"]["bitrate"]))
         if "ffmpegThreads" in data["webcam"]:
             s.setInt(["webcam", "ffmpegThreads"], data["webcam"]["ffmpegThreads"])
         if "ffmpegVideoCodec" in data["webcam"] and data["webcam"][
@@ -818,11 +989,7 @@ def _saveSettings(data):
         if "profiles" in data["temperature"]:
             result = []
             for profile in data["temperature"]["profiles"]:
-                if not isinstance(profile, dict):
-                    abort(
-                        400,
-                        description="temperature.profiles entries must be objects",
-                    )
+                # The list shape is validated by _validate_settings_data.
                 try:
                     profile["bed"] = int(profile["bed"])
                     profile["extruder"] = int(profile["extruder"])
@@ -831,6 +998,9 @@ def _saveSettings(data):
                 result.append(profile)
             s.set(["temperature", "profiles"], result)
         if "cutoff" in data["temperature"]:
+            # Kept leniency: a cutoff below 2 is meaningless for the graph, so it
+            # is ignored rather than rejected. Pinned by
+            # test_temperature_cutoff_below_two_is_ignored.
             try:
                 cutoff = int(data["temperature"]["cutoff"])
                 if cutoff > 1:
@@ -872,26 +1042,8 @@ def _saveSettings(data):
                 )
 
     if "controls" in data and isinstance(data["controls"], list):
-
-        def sanitize_control(control):
-            if not isinstance(control, dict):
-                return None
-
-            try:
-                if "children" in control:
-                    return CustomControlContainer(**control)
-                else:
-                    return CustomControl(**control)
-            except Exception:
-                logger.exception("Error validating custom control")
-
-            return None
-
-        sanitized = [sanitize_control(item) for item in data["controls"]]
-        if any(x is None for x in sanitized):
-            logger.error("There were invalid custom controls provided, not saving...")
-        else:
-            s.set(["controls"], data["controls"])
+        # Shape and required fields are validated by _validate_settings_data.
+        s.set(["controls"], data["controls"])
 
     if "server" in data:
         if "commands" in data["server"]:
@@ -989,9 +1141,7 @@ def _saveSettings(data):
             logging.getLogger("PLUGIN_TIMINGS").setLevel(logging.DEBUG)
             logging.getLogger("PLUGIN_TIMINGS").debug("Enabling plugin timings logging")
 
-    if "slicing" in data:
-        if "defaultSlicer" in data["slicing"]:
-            s.set(["slicing", "defaultSlicer"], data["slicing"]["defaultSlicer"])
+    _apply_slicing_settings(s, data)
 
     if "plugins" in data:
         for plugin in octoprint.plugin.plugin_manager().get_implementations(
@@ -1025,7 +1175,11 @@ def _saveSettings(data):
                         extra={"plugin": plugin._identifier},
                     )
 
-    s.save(trigger_event=True)
+
+def _apply_slicing_settings(s, data):
+    if "slicing" in data:
+        if "defaultSlicer" in data["slicing"]:
+            s.set(["slicing", "defaultSlicer"], data["slicing"]["defaultSlicer"])
 
 
 # pre 2.0.0 settings API still contains serial settings, backwards compatibility layer starts here

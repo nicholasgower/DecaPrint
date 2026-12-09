@@ -32,6 +32,7 @@ from pathlib import Path
 import pytest
 
 import octoprint.events
+import octoprint.filemanager.storage
 import octoprint.plugin
 import octoprint.server
 import octoprint.settings
@@ -207,13 +208,19 @@ class ApiApp:
 
         for leftover in self.upload_dir.iterdir():
             if leftover.is_file():
-                leftover.unlink()
+                leftover.unlink(missing_ok=True)
 
+        # Cleanup is best effort: a test may have moved or removed an entry
+        # between the listing and this pass, and a vanished file must not fail
+        # the fixture setup of the next test.
         for entry in self._local_entries():
-            if entry.entry_is_dir:
-                self.file_manager.remove_folder("local", entry.path, recursive=True)
-            else:
-                self.file_manager.remove_file("local", entry.path)
+            try:
+                if entry.entry_is_dir:
+                    self.file_manager.remove_folder("local", entry.path, recursive=True)
+                else:
+                    self.file_manager.remove_file("local", entry.path)
+            except (octoprint.filemanager.storage.StorageError, FileNotFoundError):
+                continue
 
         from octoprint.server.api import files as files_api
 

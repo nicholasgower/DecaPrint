@@ -1864,7 +1864,8 @@ class Printer(PrinterMixin, ConnectedPrinterListenerMixin):
                 progress_int = int(progress * 100)
             except Exception:
                 self._logger.warning(f"Invalid progress value: {progress!r}")
-            if self._lastProgressReport != progress_int:
+                progress_int = None
+            if progress_int is not None and self._lastProgressReport != progress_int:
                 self._lastProgressReport = progress_int
                 self._report_print_progress_to_plugins(progress_int)
 

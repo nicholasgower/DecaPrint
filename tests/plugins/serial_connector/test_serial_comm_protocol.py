@@ -16,6 +16,7 @@ import threading
 import time
 
 import pytest
+import serial as pyserial
 from _fakes.events import RecordingEventManager
 from _fakes.plugins import RecordingPluginManager
 from _fakes.serial import FakeSerial
@@ -449,6 +450,7 @@ class MachineComHarness:
         firmware: str = DEFAULT_FIRMWARE,
         capabilities=None,
         sd_files=None,
+        position=None,
     ):
         self.serial = FakeSerial()
         self.callback = RecordingCallback()
@@ -473,6 +475,7 @@ class MachineComHarness:
             if capabilities is not None
             else DEFAULT_CAPABILITIES,
             sd_files=sd_files,
+            position=DEFAULT_POSITION if position is None else position,
         )
 
     def _open_serial(self, port, baudrate, *args, **kwargs):
@@ -1083,3 +1086,842 @@ def test_reconnect_after_close(machine_factory):
 
     assert second.comm.getState() == STATE.STATE_OPERATIONAL
     assert second.callback.states[0] == STATE.STATE_OPEN_SERIAL
+
+
+# ---------------------------------------------------------------------------
+# 9. streaming failure modes and recovery
+# ---------------------------------------------------------------------------
+
+
+def _start_long_print(machine, tmp_path, lines=50):
+    path = write_gcode(tmp_path, [f"G1 X{i}" for i in range(lines)])
+    machine.comm.selectFile(str(path), False)
+    machine.comm.startPrint()
+    assert machine.callback.wait_for_state(STATE.STATE_PRINTING)
+    assert machine.wait_for_write(lambda line: "G1 X0" in line)
+    return path
+
+
+def _feed_ok_until(machine, predicate, attempts=5, timeout=1.0):
+    """Feed oks until the held command lets the next one out."""
+    for _ in range(attempts):
+        machine.serial.feed("ok")
+        if machine.callback._wait(predicate, machine.responder.write_event, timeout):
+            return True
+    return False
+
+
+def test_ok_burst_after_a_missing_ok_resumes_streaming(machine_factory, tmp_path):
+    machine = machine_factory(config={"sendChecksum": "always"})
+    connect(machine)
+    machine.responder.hold("G1")
+
+    path = write_gcode(tmp_path, [f"G1 X{i}" for i in range(10)])
+    machine.comm.selectFile(str(path), False)
+    machine.comm.startPrint()
+    assert machine.callback.wait_for_state(STATE.STATE_PRINTING)
+    assert machine.wait_for_write(lambda line: "G1 X0" in line)
+    assert not any("G1 X5" in line for line in machine.written)
+
+    # the printer was late with its oks, not resending: a burst of late oks
+    # has to release the queue without a resend request
+    machine.responder.release()
+    machine.serial.feed_lines(*["ok"] * 8)
+
+    assert machine.wait_for_write(lambda line: "G1 X5" in line)
+    assert machine.callback.print_job_done.wait(5)
+    assert machine.comm.received_resends == 0
+    assert machine.callback.errors == []
+    assert machine.wait_for_current_state(STATE.STATE_OPERATIONAL)
+
+
+def test_long_line_is_sent_intact(machine_factory):
+    machine = machine_factory()
+    connect(machine)
+    message = "M117 " + "a" * 2000
+
+    machine.comm.sendCommand(message)
+
+    assert machine.wait_for_written(message)
+    assert machine.comm.getState() == STATE.STATE_OPERATIONAL
+
+
+def test_resend_storm_reports_unreliable_communication(machine_factory):
+    machine = machine_factory(
+        config={
+            "sendChecksum": "always",
+            "supportResendsWithoutOk": "always",
+            "resendRatioStart": 2,
+            "resendRatioThreshold": 1,
+            "timeout": {"communication": 1.0},
+            "maxCommunicationTimeouts": {"idle": 1, "printing": 1, "long": 1},
+        }
+    )
+    connect(machine)
+
+    for number in range(1, 5):
+        machine.comm.sendCommand(f"G1 X{number}")
+        assert machine.wait_for_write(lambda line, number=number: f"G1 X{number}" in line)
+        machine.serial.feed_lines(f"Resend: {number}")
+        # wait until the resend was processed before requesting the next one,
+        # otherwise consecutive requests coalesce into one
+        assert machine.callback._wait(
+            lambda number=number: machine.comm.received_resends >= number,
+            machine.responder.write_event,
+            2,
+        )
+        machine.serial.feed("ok")
+
+    assert machine.callback._wait(
+        lambda: machine.comm._resend_ratio_reported,
+        machine.callback.state_event,
+        5,
+    )
+    assert machine.comm.received_resends == 4
+    assert machine.comm.resend_ratio >= 0.01
+    # a resend storm is a warning, not a disconnect
+    assert machine.comm.getState() == STATE.STATE_OPERATIONAL
+    assert machine.callback.errors == []
+
+
+def test_m0_waiting_event_and_progress(machine_factory, tmp_path):
+    machine = machine_factory()
+    connect(machine)
+    path = write_gcode(tmp_path, ["G1 X1", "M0", "G1 X2"])
+
+    machine.comm.selectFile(str(path), False)
+    machine.comm.startPrint()
+
+    # M0 is a pausing command and on the default blocklist (it would block the
+    # serial line on most firmwares): the job pauses and the line is suppressed
+    assert machine.wait_for_current_state(STATE.STATE_PAUSING)
+    assert comm.Events.COMMAND_SUPPRESSED in machine.events.names()
+    assert not any(_strip_protocol(line) == "M0" for line in machine.written)
+    assert _feed_ok_until(
+        machine,
+        lambda: any(_strip_protocol(line) == "M114" for line in machine.written),
+    )
+    machine.serial.feed_lines(DEFAULT_POSITION)
+    machine.serial.feed("ok")
+    assert machine.callback.print_job_paused.wait(5)
+    assert machine.wait_for_current_state(STATE.STATE_PAUSED)
+
+    machine.comm.setPause(False)
+
+    assert machine.callback.print_job_done.wait(5)
+    assert machine.wait_for_current_state(STATE.STATE_OPERATIONAL)
+    assert machine.comm.getPrintFilepos() == machine.comm._currentFile.getFilesize()
+
+
+def test_firmware_error_during_print_cancels(machine_factory, tmp_path):
+    machine = machine_factory(config={"errorHandling": "cancel"})
+    connect(machine)
+    machine.responder.hold("G1")
+    _start_long_print(machine, tmp_path)
+
+    machine.serial.feed_lines("!! Printer on fire")
+
+    assert machine.callback.wait_for_error(5)
+    assert machine.callback.errors[-1]["reason"] == "firmware"
+    assert machine.callback.errors[-1]["consequence"] == "cancel"
+    assert machine.callback.print_job_cancelled.wait(5)
+    assert machine.wait_for_current_state(STATE.STATE_OPERATIONAL)
+    assert machine.comm.getState() == STATE.STATE_OPERATIONAL
+
+
+def test_pause_script_timeout_still_pauses(machine_factory, tmp_path):
+    machine = machine_factory(
+        config={"timeout": {"positionLogWait": 0.2, "temperature": 60.0}},
+        # an empty M114 reply keeps the pause preparation from ever seeing a
+        # position, so the timeout path is deterministic instead of a race
+        # between the timer and the firmware's answer
+        position="",
+    )
+    connect(machine)
+    machine.responder.hold("G1")
+    _start_long_print(machine, tmp_path)
+
+    machine.comm.setPause(True)
+
+    assert machine.callback.wait_for_state(STATE.STATE_PAUSING)
+    # release the held G1 so the pause preparation commands can go out
+    assert _feed_ok_until(
+        machine,
+        lambda: any(_strip_protocol(line) == "M400" for line in machine.written),
+    )
+    # no position report is ever sent, so the position log timer has to give up
+    assert machine.callback.print_job_paused.wait(5)
+    assert machine.wait_for_current_state(STATE.STATE_PAUSED)
+    assert machine.comm.isPaused()
+    assert any("continuing without it" in line for line in machine.comm._terminal_log)
+
+
+def test_cancel_with_position_logging_waits_for_m114(machine_factory, tmp_path):
+    machine = machine_factory(config={"logPositionOnCancel": True})
+    connect(machine)
+    machine.responder.hold("G1")
+    _start_long_print(machine, tmp_path)
+
+    machine.comm.cancelPrint()
+
+    assert machine.callback.wait_for_state(STATE.STATE_CANCELLING)
+    # let the held G1 finish so the cancel preparation can go out
+    assert _feed_ok_until(
+        machine,
+        lambda: any(_strip_protocol(line) == "M400" for line in machine.written),
+    )
+    assert _feed_ok_until(
+        machine,
+        lambda: any(_strip_protocol(line) == "M114" for line in machine.written),
+    )
+    machine.serial.feed_lines(DEFAULT_POSITION)
+    machine.serial.feed("ok")
+
+    assert machine.callback.print_job_cancelled.wait(5)
+    assert machine.wait_for_current_state(STATE.STATE_OPERATIONAL)
+    assert machine.comm.cancel_position is not None
+    assert machine.comm.cancel_position.x == 10.0
+
+
+def test_cancel_without_position_logging_is_immediate(machine_factory, tmp_path):
+    machine = machine_factory(config={"logPositionOnCancel": False})
+    connect(machine)
+    machine.responder.hold("G1")
+    _start_long_print(machine, tmp_path)
+
+    machine.comm.cancelPrint()
+
+    assert _feed_ok_until(
+        machine, lambda: machine.comm.getState() == STATE.STATE_OPERATIONAL
+    )
+    assert machine.callback.print_job_cancelled.wait(5)
+    assert machine.callback.errors == []
+
+
+# ---------------------------------------------------------------------------
+# 10. SD printing
+# ---------------------------------------------------------------------------
+
+
+def _sd_machine(machine_factory, **kwargs):
+    machine = machine_factory(
+        globals_=SD_GLOBALS,
+        config={"waitToLoadSdFileList": False},
+        sd_files=["TEST.GCO 1024"],
+        **kwargs,
+    )
+    connect(machine)
+    machine.comm.selectFile("TEST.GCO", True)
+    assert machine.callback.file_selected_event.wait(2)
+    return machine
+
+
+def test_sd_print_start_progress_and_finish(machine_factory):
+    machine = _sd_machine(machine_factory)
+    assert machine.comm.isSdFileSelected()
+
+    machine.comm.startPrint()
+
+    assert machine.callback.wait_for_state(STATE.STATE_PRINTING)
+    assert machine.wait_for_written("M24")
+
+    machine.serial.feed_lines("SD printing byte 512/1024")
+    assert machine.callback._wait(
+        lambda: machine.comm.getPrintFilepos() == 512,
+        machine.callback.progress_event,
+        2,
+    )
+    assert machine.callback.progress >= 1
+
+    machine.serial.feed_lines("Done printing file")
+
+    assert machine.callback.print_job_done.wait(5)
+    assert machine.wait_for_write(lambda line: _strip_protocol(line) == "M400")
+    assert machine.wait_for_current_state(STATE.STATE_OPERATIONAL)
+    # a finished SD print resets the position, progress is reported as 0 again
+    assert machine.comm.getPrintFilepos() == 0
+    assert machine.callback.progress >= 1
+
+
+def test_sd_print_pause_and_resume(machine_factory):
+    machine = _sd_machine(machine_factory)
+    machine.comm.startPrint()
+    assert machine.callback.wait_for_state(STATE.STATE_PRINTING)
+
+    machine.comm.setPause(True)
+
+    assert machine.callback.wait_for_state(STATE.STATE_PAUSING)
+    assert _feed_ok_until(
+        machine,
+        lambda: any(_strip_protocol(line) == "M114" for line in machine.written),
+    )
+    machine.serial.feed_lines(DEFAULT_POSITION)
+    machine.serial.feed("ok")
+    assert machine.callback.print_job_paused.wait(5)
+    assert machine.wait_for_current_state(STATE.STATE_PAUSED)
+    assert machine.wait_for_written("M25")
+
+    machine.comm.setPause(False)
+
+    assert machine.callback.print_job_resumed.wait(5)
+    assert machine.wait_for_current_state(STATE.STATE_PRINTING)
+    assert machine.wait_for_written("M24")
+    assert any(_strip_protocol(line) == "M27" for line in machine.written)
+
+
+def test_sd_print_cancel_resets_the_file_position(machine_factory):
+    machine = _sd_machine(machine_factory)
+    machine.comm.startPrint()
+    assert machine.callback.wait_for_state(STATE.STATE_PRINTING)
+
+    machine.comm.cancelPrint()
+
+    assert _feed_ok_until(
+        machine,
+        lambda: machine.comm.getState() == STATE.STATE_OPERATIONAL,
+    )
+    assert machine.callback.print_job_cancelled.wait(5)
+    for expected in ("M27", "M26 S0"):
+        assert any(_strip_protocol(line) == expected for line in machine.written), (
+            expected
+        )
+    assert machine.callback.errors == []
+
+
+def test_not_sd_printing_burst_cancels_an_external_print(machine_factory):
+    machine = _sd_machine(machine_factory)
+    machine.comm.startPrint()
+    assert machine.callback.wait_for_state(STATE.STATE_PRINTING)
+
+    for _ in range(5):
+        machine.serial.feed_lines("Not SD printing")
+
+    assert machine.callback.print_job_cancelled.wait(5)
+    assert machine.wait_for_current_state(STATE.STATE_OPERATIONAL)
+
+
+def test_disconnect_during_sd_print_clears_the_list(machine_factory):
+    machine = _sd_machine(machine_factory)
+    machine.comm.startPrint()
+    assert machine.callback.wait_for_state(STATE.STATE_PRINTING)
+
+    machine.comm.close(wait=False)
+
+    assert machine.callback.wait_for_state(STATE.STATE_CLOSED)
+    assert machine.callback.sd_files[-1] == []
+    assert machine.comm.getState() == STATE.STATE_CLOSED
+
+
+# ---------------------------------------------------------------------------
+# 11. temperature polling and multi extruder targets
+# ---------------------------------------------------------------------------
+
+
+def test_temperature_poll_interleaved_with_a_resend(machine_factory):
+    machine = machine_factory(config=CHECKSUM_CONFIG)
+    connect(machine)
+    machine.comm.sendCommand("G1 X1")
+    assert machine.wait_for_write(lambda line: "G1 X1" in line)
+    number = _line_number_for(machine, "G1 X1")
+
+    machine.serial.feed_lines("ok T:200.0 /200.0 B:60.0 /60.0")
+    assert machine.callback._wait(
+        lambda: machine.comm.getTemp().get(0) == (200.0, 200.0),
+        machine.callback.temperature_event,
+        2,
+    )
+
+    machine.serial.feed_lines(f"Resend: {number}")
+    machine.serial.feed_lines("T:210.0 /210.0 B:61.0 /61.0")
+
+    assert machine.callback._wait(
+        lambda: machine.comm.getTemp().get(0) == (210.0, 210.0),
+        machine.callback.temperature_event,
+        2,
+    )
+    assert machine.callback._wait(
+        lambda: _count_command(machine, number, "G1 X1") == 2,
+        machine.responder.write_event,
+        5,
+    )
+    assert machine.comm.getState() == STATE.STATE_OPERATIONAL
+
+
+def test_multi_extruder_m104_and_m109_targets(machine_factory, tmp_path):
+    machine = machine_factory(profile=default_profile(extruders=2))
+    connect(machine)
+    machine.serial.feed_lines("T0:190.0 /0.0 T1:190.0 /0.0 B:50.0 /0.0")
+    assert machine.callback._wait(
+        lambda: machine.comm.last_temperature.tools.get(1) is not None,
+        machine.callback.temperature_event,
+        2,
+    )
+
+    machine.comm.sendCommand("T1")
+    assert machine.callback._wait(
+        lambda: machine.comm.getCurrentTool() == 1,
+        machine.callback.state_event,
+        2,
+    )
+
+    machine.responder.hold("M109")
+    path = write_gcode(tmp_path, ["M104 T1 S200", "M109 T1 S210", "G1 X1"])
+    machine.comm.selectFile(str(path), False)
+    machine.comm.startPrint()
+
+    assert machine.wait_for_write(lambda line: _strip_protocol(line) == "M104 T1 S200")
+    assert machine.wait_for_write(lambda line: _strip_protocol(line) == "M109 T1 S210")
+    assert machine.callback._wait(
+        lambda: machine.comm.last_temperature.tools.get(1) == (190.0, 210.0),
+        machine.callback.temperature_event,
+        2,
+    )
+    assert machine.comm._heating
+    machine.responder.release()
+    machine.serial.feed("ok")
+    assert machine.callback.print_job_done.wait(5)
+    assert machine.comm.getCurrentTool() == 1
+
+
+def test_repetier_target_temperature_lines(machine_factory):
+    machine = machine_factory(config={"repetierTargetTemp": True})
+    connect(machine)
+
+    machine.serial.feed_lines("TargetExtr0:205")
+    assert machine.callback._wait(
+        lambda: machine.comm.last_temperature.tools.get(0, (None, None))[1] == 205.0,
+        machine.callback.temperature_event,
+        2,
+    )
+
+    machine.serial.feed_lines("TargetBed:65")
+    assert machine.callback._wait(
+        lambda: machine.comm.last_temperature.bed[1] == 65.0,
+        machine.callback.temperature_event,
+        2,
+    )
+
+    machine.serial.feed_lines("TargetExtr0:not-a-number", "TargetBed:nope")
+    assert machine.comm.last_temperature.tools[0][1] == 205.0
+    assert machine.comm.last_temperature.bed[1] == 65.0
+
+
+# ---------------------------------------------------------------------------
+# 12. firmware variants, action commands and reset
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "name,attribute,value",
+    [
+        ("Repetier", "_send_checksum", "always"),
+        ("RepRapFirmware", "_sdRelativePath", True),
+        ("Malyan", "_send_checksum", "always"),
+        ("Klipper", "_unknown_commands_need_ack", True),
+        ("Ultimaker2", "_disable_sd_printing_detection", True),
+        ("Prusa-Firmware", "_sdLowerCase", True),
+    ],
+)
+def test_firmware_variants_enable_their_features(machine_factory, name, attribute, value):
+    firmware = (
+        f"FIRMWARE_NAME:{name} 1.0 SOURCE_CODE_URL:https://example.invalid "
+        "PROTOCOL_VERSION:1.0 MACHINE_TYPE:Test EXTRUDER_COUNT:1 "
+        "UUID:00000000-0000-0000-0000-000000000000"
+    )
+    machine = machine_factory(firmware=firmware)
+    connect(machine)
+
+    assert getattr(machine.comm, attribute) == value
+    assert machine.callback.firmware_info[0][0].startswith(name)
+
+
+def test_invalid_extruder_reverts_to_the_previous_tool(machine_factory):
+    machine = machine_factory(profile=default_profile(extruders=2))
+    connect(machine)
+
+    machine.comm.sendCommand("T1")
+    assert machine.callback._wait(
+        lambda: machine.comm.getCurrentTool() == 1,
+        machine.callback.state_event,
+        2,
+    )
+    machine.serial.feed_lines("Invalid extruder 1")
+
+    assert machine.wait_for_write(lambda line: _strip_protocol(line) == "T0"), (
+        "the connector should revert to the previous tool"
+    )
+    assert comm.Events.INVALID_TOOL_REPORTED in machine.events.names()
+    assert machine.callback._wait(
+        lambda: machine.comm.getCurrentTool() == 0,
+        machine.callback.state_event,
+        2,
+    )
+
+
+def test_invalid_extruder_ignored_without_sanity_check(machine_factory):
+    machine = machine_factory(
+        profile=default_profile(extruders=2), config={"sanityCheckTools": False}
+    )
+    connect(machine)
+
+    machine.comm.sendCommand("T1")
+    assert machine.callback._wait(
+        lambda: machine.comm.getCurrentTool() == 1,
+        machine.callback.state_event,
+        2,
+    )
+    machine.serial.feed_lines("Invalid extruder 1")
+
+    assert machine.callback._wait(
+        lambda: any(
+            "disabled tool sanity checking" in message
+            for message in machine.comm._terminal_log
+        ),
+        machine.callback.message_event,
+        2,
+    )
+    assert comm.Events.INVALID_TOOL_REPORTED not in machine.events.names()
+    assert machine.comm.getState() == STATE.STATE_OPERATIONAL
+
+
+def test_action_commands_drive_the_job_state(machine_factory, tmp_path):
+    machine = machine_factory()
+    connect(machine)
+    machine.responder.hold("G1")
+    _start_long_print(machine, tmp_path)
+
+    machine.serial.feed_lines("// action:paused")
+    assert machine.callback.print_job_paused.wait(5)
+    assert _feed_ok_until(machine, lambda: machine.comm.getState() == STATE.STATE_PAUSED)
+
+    machine.serial.feed_lines("// action:resumed")
+    assert machine.callback.print_job_resumed.wait(5)
+    assert _feed_ok_until(
+        machine, lambda: machine.comm.getState() == STATE.STATE_PRINTING
+    )
+
+    machine.serial.feed_lines("// action:cancel")
+    assert machine.callback.print_job_cancelled.wait(5)
+    assert _feed_ok_until(
+        machine, lambda: machine.comm.getState() == STATE.STATE_OPERATIONAL
+    )
+
+
+def test_action_shutdown_is_ignored_when_disabled(machine_factory):
+    machine = machine_factory()
+    connect(machine)
+    machine.comm._enable_shutdown_action_command = False
+
+    machine.serial.feed_lines("// action:shutdown")
+
+    assert machine.callback._wait(
+        lambda: any(
+            "processing of this command is disabled" in message
+            for message in machine.comm._terminal_log
+        ),
+        machine.callback.message_event,
+        2,
+    )
+    assert machine.comm.getState() == STATE.STATE_OPERATIONAL
+
+
+def test_action_plugin_hook_errors_do_not_break_the_loop(machine_factory):
+    machine = machine_factory()
+    connect(machine)
+
+    def broken_hook(comm, line, action, *args, **kwargs):
+        raise RuntimeError("hook exploded")
+
+    machine.comm._printer_action_hooks["broken"] = broken_hook
+    machine.serial.feed_lines("// action:hello there")
+
+    # the loop survives the hook, later commands still go out
+    machine.comm.sendCommand("G1 X1")
+    assert machine.wait_for_write(lambda line: _strip_protocol(line) == "G1 X1")
+    assert machine.comm.getState() == STATE.STATE_OPERATIONAL
+
+
+def test_external_reset_while_printing_cancels_the_job(machine_factory, tmp_path):
+    machine = machine_factory()
+    connect(machine)
+    machine.responder.hold("G1")
+    _start_long_print(machine, tmp_path)
+
+    machine.serial.feed_lines("start")
+
+    assert machine.callback._wait(
+        lambda: comm.Events.PRINTER_RESET in machine.events.names(),
+        machine.callback.state_event,
+        5,
+    )
+    assert machine.callback.print_job_cancelled.wait(5)
+    assert machine.wait_for_current_state(STATE.STATE_OPERATIONAL)
+    assert machine.events.payloads(comm.Events.PRINTER_RESET)[-1]["idle"] is False
+
+
+def test_feedback_control_output_is_fired(machine_factory):
+    controls = [
+        {
+            "key": "greeting",
+            "regex": r"Hello (\w+)",
+            "template": "hello {0}",
+            "template_key": "greeting",
+        }
+    ]
+    machine = machine_factory(globals_={"controls": controls})
+    connect(machine)
+
+    machine.serial.feed_lines("Hello world")
+
+    assert machine.callback._wait(
+        lambda: comm.Events.REGISTERED_MESSAGE_RECEIVED in machine.events.names(),
+        machine.callback.message_event,
+        2,
+    )
+    payload = machine.events.payloads(comm.Events.REGISTERED_MESSAGE_RECEIVED)[0]
+    assert payload["key"] == "greeting"
+    assert payload["outputs"] == {"greeting": "hello world"}
+
+
+def test_pause_trigger_pauses_a_running_print(machine_factory, tmp_path):
+    triggers = [{"type": "toggle", "regex": r"PAUSE!?"}]
+    machine = machine_factory(globals_={"printerParameters": {"pauseTriggers": triggers}})
+    connect(machine)
+    machine.responder.hold("G1")
+    _start_long_print(machine, tmp_path)
+
+    machine.serial.feed_lines("PAUSE!")
+
+    assert machine.callback.wait_for_state(STATE.STATE_PAUSING)
+    assert _feed_ok_until(
+        machine,
+        lambda: any(_strip_protocol(line) == "M114" for line in machine.written),
+    )
+    machine.serial.feed_lines(DEFAULT_POSITION)
+    machine.serial.feed("ok")
+    assert machine.callback.print_job_paused.wait(5)
+    assert machine.wait_for_current_state(STATE.STATE_PAUSED)
+
+
+# ---------------------------------------------------------------------------
+# 13. transport errors, connection setup and firmware hooks
+# ---------------------------------------------------------------------------
+
+
+def test_serial_factory_hook_can_open_the_port(machine_factory):
+    machine = machine_factory()
+    opened = FakeSerial()
+
+    def factory(comm_instance, port, baudrate, read_timeout):
+        opened.port = port
+        opened.baudrate = baudrate
+        opened.timeout = read_timeout
+        return opened
+
+    machine.comm._serial_factory_hooks = {"fake": factory}
+
+    assert comm.MachineCom._open_serial(machine.comm, "HOOKED", 250000) is True
+    assert machine.comm._serial is opened
+    assert opened.port == "HOOKED"
+    assert opened.baudrate == 250000
+
+
+def test_serial_factory_hook_error_reports_a_connection_error(machine_factory):
+    machine = machine_factory()
+    machine.events.clear()
+
+    def broken(comm_instance, port, baudrate, read_timeout):
+        raise RuntimeError("boom")
+
+    machine.comm._serial_factory_hooks = {"broken": broken}
+
+    assert comm.MachineCom._open_serial(machine.comm, "BROKEN", 115200) is False
+    assert machine.comm._serial is None
+    assert machine.callback.errors[-1]["reason"] == "connection"
+    assert machine.comm.getState() == STATE.STATE_CLOSED_WITH_ERROR
+
+
+def test_open_serial_reports_a_missing_default_port(machine_factory):
+    machine = machine_factory()
+
+    assert (
+        comm.MachineCom._open_serial(machine.comm, "definitely-not-a-port", 115200)
+        is False
+    )
+    assert machine.comm._serial is None
+
+
+def test_readline_error_closes_with_error(machine_factory):
+    machine = machine_factory()
+    connect(machine)
+
+    class ExplodingSerial(FakeSerial):
+        def readline(self):
+            raise pyserial.SerialException("read failed")
+
+    machine.comm._serial = ExplodingSerial()
+
+    assert machine.callback.wait_for_state(STATE.STATE_CLOSED_WITH_ERROR, timeout=5)
+    assert "read failed" in machine.comm.getErrorString()
+
+
+def test_external_reset_while_idle_resets_line_numbers(machine_factory):
+    machine = machine_factory()
+    connect(machine)
+    hellos = sum(1 for line in machine.written if "M110" in line)
+
+    machine.serial.feed_lines("start")
+
+    assert machine.callback._wait(
+        lambda: comm.Events.PRINTER_RESET in machine.events.names(),
+        machine.callback.state_event,
+        5,
+    )
+    assert machine.events.payloads(comm.Events.PRINTER_RESET)[-1]["idle"] is True
+    assert machine.callback._wait(
+        lambda: sum(1 for line in machine.written if "M110" in line) > hellos,
+        machine.responder.write_event,
+        2,
+    )
+    assert machine.comm.getState() == STATE.STATE_OPERATIONAL
+
+
+def test_connection_timeout_retries_the_hello_and_gives_up(machine_factory):
+    machine = machine_factory(
+        config={"timeout": {"communication": 0.1, "connection": 0.1}}
+    )
+    machine.responder.auto_ok = False
+
+    machine.start()
+
+    assert machine.callback.wait_for_state(STATE.STATE_CLOSED, timeout=15)
+    # the queued hello commands cannot go out without any ok, but the monitor
+    # attempts the hello three times before it gives up
+    assert machine.comm._hello_sent == 3
+    assert any(
+        "timeout while trying to connect" in message.lower()
+        for message in machine.comm._terminal_log
+    )
+
+
+def test_sd_longname_is_assigned_after_m33(machine_factory):
+    machine = machine_factory(
+        globals_=SD_GLOBALS,
+        config={"sdAlwaysAvailable": True, "waitToLoadSdFileList": False},
+        sd_files=["/TEST.GCO 1024"],
+    )
+    connect(machine)
+    assert machine.callback._wait(
+        lambda: bool(machine.callback.sd_files),
+        machine.callback.sd_files_event,
+        5,
+    )
+
+    machine.responder.hold("M33")
+    machine.comm.sendCommand("M33 TEST.GCO")
+    assert machine.callback._wait(
+        lambda: machine.comm._sdFileLongName == "/TEST.GCO",
+        machine.responder.write_event,
+        2,
+    )
+    # the long name arrives before the firmware acknowledges the M33
+    machine.serial.feed_lines("A really long name.gcode")
+    machine.responder.release()
+    machine.serial.feed("ok")
+
+    assert machine.callback._wait(
+        lambda: machine.comm.getSdFiles()
+        and machine.comm.getSdFiles()[0][2] == "A really long name.gcode",
+        machine.callback.sd_files_event,
+        2,
+    )
+    files = {entry[0]: entry for entry in machine.comm.getSdFiles()}
+    assert files["/TEST.GCO"][2] == "A really long name.gcode"
+
+
+def test_sd_init_failure_clears_the_file_list(machine_factory):
+    machine = machine_factory(
+        globals_=SD_GLOBALS,
+        config={"sdAlwaysAvailable": True, "waitToLoadSdFileList": False},
+        sd_files=["TEST.GCO 1024"],
+    )
+    connect(machine)
+    assert machine.callback._wait(
+        lambda: bool(machine.callback.sd_files),
+        machine.callback.sd_files_event,
+        5,
+    )
+
+    machine.serial.feed_lines("SD init fail")
+
+    assert machine.callback._wait(
+        lambda: machine.callback.sd_state[-1] is False,
+        machine.callback.sd_state_event,
+        2,
+    )
+    assert machine.comm.getSdFiles() == []
+    assert machine.comm.getState() == STATE.STATE_OPERATIONAL
+
+
+def test_firmware_hook_errors_do_not_stop_the_report(machine_factory):
+    machine = machine_factory()
+
+    def broken(*args, **kwargs):
+        raise RuntimeError("hook exploded")
+
+    machine.comm._firmware_info_hooks = {
+        "info": {"broken": broken},
+        "capability_report": {"broken": broken},
+        "capabilities": {"broken": broken},
+    }
+
+    machine.start()
+
+    assert machine.callback.wait_for_state(STATE.STATE_OPERATIONAL)
+    assert machine.wait_for_firmware()
+    name, data = machine.callback.firmware_info[0]
+    assert data["Cap:AUTOREPORT_TEMP"] == "1"
+
+
+def test_buggy_marlin_file_deleted_line_acknowledges(machine_factory):
+    machine = machine_factory(
+        globals_=SD_GLOBALS,
+        config={"sdAlwaysAvailable": True, "waitToLoadSdFileList": False},
+    )
+    connect(machine)
+    machine.comm._clear_to_send.clear()
+
+    machine.serial.feed_lines("File deleted: TEST.GCO ok")
+
+    assert machine.callback._wait(
+        lambda: not machine.comm._clear_to_send.blocked(),
+        machine.callback.state_event,
+        2,
+    )
+
+
+def test_m33_longname_is_attached_to_a_relative_listing(machine_factory):
+    machine = machine_factory(
+        globals_=SD_GLOBALS,
+        config={"sdAlwaysAvailable": True, "waitToLoadSdFileList": False},
+        sd_files=["TEST.GCO 1024"],
+    )
+    connect(machine)
+    assert machine.callback._wait(
+        lambda: bool(machine.callback.sd_files), machine.callback.sd_files_event, 5
+    )
+
+    machine.responder.hold("M33")
+    machine.comm.sendCommand("M33 TEST.GCO")
+    assert machine.callback._wait(
+        lambda: machine.comm._sdFileLongName == "TEST.GCO",
+        machine.responder.write_event,
+        2,
+    )
+    machine.serial.feed_lines("A really long name.gcode")
+
+    assert machine.callback._wait(
+        lambda: machine.comm.getSdFiles()[0][2] == "A really long name.gcode",
+        machine.callback.sd_files_event,
+        2,
+    )

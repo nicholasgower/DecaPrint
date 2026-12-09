@@ -163,7 +163,7 @@ $(function () {
 
             const proceed = () => {
                 if (commandSpec.fresh_credentials) {
-                    self.loginState.reauthenticateIfNecessary(callback).failed(() => {
+                    self.loginState.reauthenticateIfNecessary(callback).fail(() => {
                         deferred.reject(["denied", arguments]);
                     });
                 } else {

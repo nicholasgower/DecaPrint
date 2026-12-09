@@ -19,7 +19,12 @@ from typing import NamedTuple
 from unittest.mock import MagicMock
 
 from octoprint.filemanager import FileDestinations
-from octoprint.printer import ConnectedPrinterCapabilities, PrinterCallback
+from octoprint.filemanager.storage import StorageCapabilities
+from octoprint.printer import (
+    ConnectedPrinterCapabilities,
+    PrinterCallback,
+    PrinterFilesMixin,
+)
 from octoprint.printer.connection import ConnectedPrinter, ConnectedPrinterState
 from octoprint.printer.job import PrintJob
 
@@ -108,6 +113,7 @@ class FakeConnection(ConnectedPrinter):
         *,
         state=ConnectedPrinterState.CLOSED,
         capabilities=None,
+        **kwargs,
     ):
         super().__init__(owner=owner, listener=owner)
         self.connector = "fake"
@@ -124,6 +130,16 @@ class FakeConnection(ConnectedPrinter):
         self._communication_health = None
         self._error = ""
         self._supports_job = True
+        self.additional_controls = []
+
+    def connect(self, *args, **kwargs):
+        self._record("connect")
+
+    def disconnect(self, *args, **kwargs):
+        self._record("disconnect")
+
+    def get_additional_controls(self):
+        return self.additional_controls
 
     # -- recording helpers ---------------------------------------------
 
@@ -294,6 +310,46 @@ class FakeConnection(ConnectedPrinter):
         self._record("repair_communication")
 
 
+class FakeFilesConnection(FakeConnection, PrinterFilesMixin):
+    """A fake connection that also implements the printer files interface."""
+
+    def __init__(self, owner=None, **kwargs):
+        super().__init__(owner, **kwargs)
+        self.connector = "fake-files"
+        self.name = "Fake Files Connection"
+        self._files_mounted = True
+        self.printer_files = []
+        self._storage_capabilities = StorageCapabilities(write_file=True)
+
+    @property
+    def printer_files_mounted(self):
+        return self._files_mounted
+
+    @property
+    def current_storage_capabilities(self):
+        return self._storage_capabilities
+
+    def mount_printer_files(self, *args, **kwargs):
+        self._record("mount_printer_files", **kwargs)
+
+    def unmount_printer_files(self, *args, **kwargs):
+        self._record("unmount_printer_files", **kwargs)
+
+    def refresh_printer_files(self, blocking=False, timeout=10, *args, **kwargs):
+        self._record("refresh_printer_files", blocking=blocking, timeout=timeout)
+
+    def get_printer_files(self, refresh=False, recursive=False, *args, **kwargs):
+        self._record("get_printer_files", refresh=refresh, recursive=recursive)
+        return list(self.printer_files)
+
+    def upload_printer_file(self, path_or_file, path, *args, **kwargs):
+        self._record("upload_printer_file", path_or_file, path)
+        return path
+
+    def delete_printer_file(self, path, *args, **kwargs):
+        self._record("delete_printer_file", path)
+
+
 class FakeThread:
     """Thread double that records its target instead of running it.
 
@@ -415,6 +471,7 @@ def build_printer(
     state=ConnectedPrinterState.OPERATIONAL,
     capabilities=None,
     connect=True,
+    connection_class=FakeConnection,
 ):
     """Construct a :class:`Printer` wired to test doubles.
 
@@ -453,7 +510,7 @@ def build_printer(
     printer = standard.Printer(file_manager, analysis_queue, profile_manager)
 
     if connect:
-        connection = FakeConnection(printer, state=state, capabilities=capabilities)
+        connection = connection_class(printer, state=state, capabilities=capabilities)
         printer._connection = connection
         printer._state = state
         printer._last_connected_connector = connection.connector
