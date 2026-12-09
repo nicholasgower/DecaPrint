@@ -37,21 +37,6 @@ jobs:
             image_var: CIBW_MANYLINUX_X86_64_IMAGE
             image: manylinux_2_28
             pr: true
-          - name: linux-i686
-            os: ubuntu-latest
-            archs: i686
-            build: cp311-manylinux_*
-            image_var: CIBW_MANYLINUX_I686_IMAGE
-            image: manylinux_2_28
-            # rustc defaults to the host (x86_64) without this.
-            cargo_target: i686-unknown-linux-gnu
-            # The 386 container gets no usable network on the bridge: it cannot
-            # resolve or connect to anything, so nothing can be installed in it.
-            # Host networking shares the runner's, which works.
-            container_engine: "docker; create_args: --network=host"
-            # 32-bit wheels have no PyYAML, psutil or argon2 wheels to test with.
-            test_skip: "*-manylinux_i686"
-            pr: false
           - name: linux-aarch64
             os: ubuntu-24.04-arm
             archs: aarch64
@@ -138,9 +123,6 @@ jobs:
           if [ -n "${{ matrix.test_skip }}" ]; then
             echo "CIBW_TEST_SKIP=${{ matrix.test_skip }}" >> "$GITHUB_ENV"
           fi
-          if [ -n "${{ matrix.container_engine }}" ]; then
-            echo "CIBW_CONTAINER_ENGINE=${{ matrix.container_engine }}" >> "$GITHUB_ENV"
-          fi
           linux_env="PATH=\$HOME/.cargo/bin:\$PATH ${{ matrix.linux_env }}"
           if [ -n "${{ matrix.cargo_target }}" ]; then
             linux_env="$linux_env CARGO_BUILD_TARGET=${{ matrix.cargo_target }}"
@@ -151,23 +133,15 @@ jobs:
         if: github.event_name != 'pull_request' || matrix.pr
         uses: pypa/cibuildwheel@f9b966cfadf4109556cadc5bb39ddb72d0ce664e # v4.3.5
         env:
-          # The i686 image cannot resolve anything: dnf failed on
-          # vault.almalinux.org and curl on sh.rustup.rs in every run, while the
-          # x86_64 image on the same runners was fine. Its resolver is the host's
-          # Azure address (168.63.129.16), which a bridged container cannot
-          # always reach, and the host's own file points at 127.0.0.53, which is
-          # worse. On failure, log both, check raw connectivity and retry with
-          # public resolvers. The download is checked through curl, not the
-          # pipeline, because an empty `curl | sh` still exits 0.
+          # Distro-aware, and only when the image has no curl of its own: the
+          # armv7l image is Debian-based, musllinux is Alpine. The rustup
+          # installer drops its binaries in ~/.cargo/bin without touching this
+          # shell's PATH, so export it here or the `rustup target add` below is
+          # not found. The download is retried because the runner's resolver has
+          # failed mid-build, and checked through curl rather than the pipeline,
+          # because an empty `curl | sh` still exits 0.
           CIBW_BEFORE_ALL_LINUX: >-
             export PATH="$HOME/.cargo/bin:$PATH" &&
-            if ! getent hosts sh.rustup.rs >/dev/null 2>&1; then
-            echo "cannot resolve sh.rustup.rs in the container" >&2;
-            cat /etc/resolv.conf >&2 || true;
-            curl -sS --connect-timeout 5 -o /dev/null -w 'https://1.1.1.1 -> %{http_code}\n' https://1.1.1.1 >&2 || echo "1.1.1.1 unreachable" >&2;
-            printf 'nameserver 1.1.1.1\nnameserver 8.8.8.8\n' > /etc/resolv.conf;
-            cat /etc/resolv.conf >&2;
-            getent hosts sh.rustup.rs >&2 || echo "still unresolvable with public resolvers" >&2; fi &&
             if ! command -v curl >/dev/null 2>&1; then
             if command -v dnf >/dev/null 2>&1; then dnf install -y curl;
             elif command -v apt-get >/dev/null 2>&1; then apt-get update && apt-get install -y curl;

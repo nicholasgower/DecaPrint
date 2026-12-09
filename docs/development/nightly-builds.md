@@ -11,9 +11,9 @@ release minus the two macOS wheels, named after the version `_version.py`
 derives from the checkout (`2.1.0.devNN+g<short>` on `dev`):
 
 - `octoprint-<version>-py3-none-any.whl`, the universal wheel (Python backend);
-- `octoprint-<version>-cp311-abi3-<platform>.whl`, nine native wheels: manylinux
-  x86-64, x86, ARM64 and ARMv7, musllinux x86-64 and ARM64, and Windows x86-64,
-  x86 and ARM64;
+- `octoprint-<version>-cp311-abi3-<platform>.whl`, eight native wheels: manylinux
+  x86-64, ARM64 and ARMv7, musllinux x86-64 and ARM64, and Windows x86-64, x86 and
+  ARM64;
 - `octoprint-<version>.tar.gz`, the sdist;
 - `octoprint-<version>.source.tar.gz`, a `git archive` of the built commit;
 - `sha512sums.txt`, SHA-512 sums of every asset above. The publish job verifies the

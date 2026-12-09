@@ -94,7 +94,6 @@ def test_the_publish_job_verifies_the_release_layout():
     assert '"-py3-none-any.whl"' in run
     for platform in (
         "manylinux_2_28_x86_64",
-        "manylinux_2_28_i686",
         "manylinux_2_28_aarch64",
         "manylinux_2_31_armv7l",
         "musllinux_1_2_x86_64",

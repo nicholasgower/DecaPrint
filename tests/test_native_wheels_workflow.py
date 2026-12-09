@@ -17,7 +17,6 @@ NIGHTLY = ROOT / ".github" / "workflows" / "nightly-build.yml"
 
 NON_MACOS = {
     "linux-x86_64",
-    "linux-i686",
     "linux-aarch64",
     "linux-armv7l",
     "linux-musl-x86_64",
@@ -70,10 +69,9 @@ def test_macos_sets_the_deployment_target_in_the_build_environment():
 
 
 def test_linux_before_all_exports_rustup_and_installs_curl_only_when_missing():
-    # The i686 manylinux image ships curl, and its dnf repositories point at a
-    # vault host that does not always resolve. The rustup installer also drops
-    # its binaries in ~/.cargo/bin without touching the shell that ran it, so
-    # the PATH export has to come first.
+    # The rustup installer drops its binaries in ~/.cargo/bin without touching
+    # the shell that ran it, so the PATH export has to come first, and the
+    # download is checked through curl because an empty `curl | sh` exits 0.
     build = next(
         step
         for step in _workflow()["jobs"]["wheels"]["steps"]
@@ -82,26 +80,7 @@ def test_linux_before_all_exports_rustup_and_installs_curl_only_when_missing():
     before_all = build["env"]["CIBW_BEFORE_ALL_LINUX"]
     assert before_all.startswith('export PATH="$HOME/.cargo/bin:$PATH"')
     assert "if ! command -v curl" in before_all
-    # The i686 image cannot resolve; public resolvers are tried, and the
-    # download is checked through curl because an empty `curl | sh` exits 0.
-    assert "nameserver 1.1.1.1" in before_all
     assert "for attempt in 1 2 3" in before_all
-
-
-def test_the_i686_container_uses_host_networking():
-    # The 386 container cannot reach anything over the bridge - DNS and direct
-    # connections both fail - so nothing can be installed inside it. Host
-    # networking shares the runner's, which works.
-    entries = _workflow()["jobs"]["wheels"]["strategy"]["matrix"]["include"]
-    i686 = next(entry for entry in entries if entry["name"] == "linux-i686")
-    assert "--network=host" in i686["container_engine"]
-
-    configure = next(
-        step
-        for step in _workflow()["jobs"]["wheels"]["steps"]
-        if step.get("name") == "🏗 Configure the build"
-    )
-    assert "CIBW_CONTAINER_ENGINE=" in configure["run"]
 
 
 def test_pull_requests_do_not_ask_for_macos():

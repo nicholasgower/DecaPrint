@@ -33,7 +33,6 @@ def setup_module() -> ModuleType:
     ("sys_platform", "platform_tag", "expected"),
     [
         ("linux", "linux-x86_64", True),
-        ("linux", "linux-i686", True),
         ("linux", "linux-aarch64", True),
         ("linux", "linux-armv7l", True),
         ("darwin", "macosx-15.0-x86_64", True),

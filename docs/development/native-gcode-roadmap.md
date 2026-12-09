@@ -65,8 +65,8 @@ What exists now:
   fallback on native failure, the abort path, and the boundary guards.
 - Packaging: `setuptools-rust` in `setup.py` with `py_limited_api` and `optional`, the
   sdist manifest, the universal wheel kept alongside the platform wheels.
-- CI: the `native-wheels` job (cibuildwheel, `cp311-abi3`, eleven wheels: Linux
-  x86-64/x86/ARM64/ARMv7 on glibc, musl x86-64/ARM64, macOS Intel/Apple silicon and
+- CI: the `native-wheels` job (cibuildwheel, `cp311-abi3`, ten wheels: Linux
+  x86-64/ARM64/ARMv7 on glibc, musl x86-64/ARM64, macOS Intel/Apple silicon and
   Windows x86-64/x86/ARM64), `tools/ci/check_native_wheels.py` comparing each wheel's
   tag with the machine type of the binary it contains, the `native-tests` job (including
   `cargo check` for the armv6 and Android source-build targets), `cargo-deny` in the
@@ -75,10 +75,10 @@ What exists now:
 - `task native-build`, `native-test`, `native-lint`, `native-example`; `cargo fmt` and
   `cargo clippy` as prek hooks.
 
-Eleven `cp311-abi3` wheels are published: Linux x86-64, x86, ARM64 and ARMv7 on glibc,
-musl x86-64 and ARM64, macOS Intel and Apple silicon, and Windows x86-64, x86 and
-ARM64. Termux and armv6 stay source builds (piwheels covers the latter); FreeBSD and
-unsupported architectures fall back to the universal wheel.
+Ten `cp311-abi3` wheels are published: Linux x86-64, ARM64 and ARMv7 on glibc, musl
+x86-64 and ARM64, macOS Intel and Apple silicon, and Windows x86-64, x86 and ARM64.
+Termux and armv6 stay source builds (piwheels covers the latter); 32-bit x86 Linux,
+FreeBSD and unsupported architectures fall back to the universal wheel.
 
 ## Goals
 
@@ -107,7 +107,6 @@ unsupported architectures fall back to the universal wheel.
 | Target          | Cargo triple                    | Artifact tag                          | Built by                            |
 | --------------- | ------------------------------- | ------------------------------------- | ----------------------------------- |
 | x86-64 Linux    | `x86_64-unknown-linux-gnu`      | `cp311-abi3-manylinux_2_28_x86_64`    | cibuildwheel, manylinux_2_28        |
-| x86 Linux       | `i686-unknown-linux-gnu`        | `cp311-abi3-manylinux_2_28_i686`      | cibuildwheel, manylinux_2_28        |
 | ARM64 Linux     | `aarch64-unknown-linux-gnu`     | `cp311-abi3-manylinux_2_28_aarch64`   | native `ubuntu-24.04-arm` runner    |
 | ARMv7 Linux     | `armv7-unknown-linux-gnueabihf` | `cp311-abi3-manylinux_2_31_armv7l`    | cibuildwheel + QEMU, manylinux_2_31 |
 | musl x86-64     | `x86_64-unknown-linux-musl`     | `cp311-abi3-musllinux_1_2_x86_64`     | cibuildwheel, musllinux_1_2         |

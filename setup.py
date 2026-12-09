@@ -9,7 +9,6 @@ import setuptools  # noqa: F401,E402
 #: build is asked for explicitly with OCTOPRINT_BUILD_NATIVE=1.
 NATIVE_TARGETS = {
     ("linux", "x86_64"),
-    ("linux", "i686"),
     ("linux", "aarch64"),
     ("linux", "armv7l"),
     ("darwin", "x86_64"),

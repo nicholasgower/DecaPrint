@@ -35,7 +35,6 @@ The published artifacts are:
   | Platform            | Wheel tag                | Notes                              |
   | ------------------- | ------------------------ | ---------------------------------- |
   | Linux x86-64        | `manylinux_2_28_x86_64`  |                                    |
-  | Linux x86           | `manylinux_2_28_i686`    |                                    |
   | Linux ARM64         | `manylinux_2_28_aarch64` |                                    |
   | Linux ARMv7         | `manylinux_2_31_armv7l`  | Raspberry Pi OS Bullseye and newer |
   | Linux musl x86-64   | `musllinux_1_2_x86_64`   | Alpine and other musl distros      |
@@ -50,11 +49,11 @@ The published artifacts are:
   and otherwise builds the pure Python package.
 
 pip prefers the platform wheel when it matches the machine. Everything else — armv6
-(Pi Zero/1), 32-bit ARM with a glibc older than 2.31, FreeBSD and unsupported
-architectures — installs the universal wheel or builds the sdist and keeps the Python
-backend.
+(Pi Zero/1), 32-bit ARM with a glibc older than 2.31, 32-bit x86 Linux, FreeBSD and
+unsupported architectures — installs the universal wheel or builds the sdist and keeps
+the Python backend.
 
-The nightly build publishes the universal wheel and the nine non-macOS platform wheels;
+The nightly build publishes the universal wheel and the eight non-macOS platform wheels;
 the macOS pair ships with releases only.
 
 Every wheel is checked before it is uploaded. `tools/ci/check_native_wheels.py` reads the
@@ -65,9 +64,9 @@ jobs run the same check, and the distribution job builds its wheel with
 `OCTOPRINT_BUILD_NATIVE=0` so it stays `py3-none-any`. The seven wheels
 whose dependencies resolve to wheels — both glibc and both musl Linux wheels, both macOS
 wheels and Windows x86-64 — also install the wheel into a clean venv and import the
-backend. The other four are not import-tested: 32-bit x86 has no wheels for several
-dependencies, the ARMv7 wheel is built under QEMU where installing them from source is
-too slow, and the Windows ARM64 wheel is cross-compiled on an x64 runner.
+backend. The other three are not import-tested: the ARMv7 wheel is built under QEMU
+where installing the dependencies from source is too slow, 32-bit Windows has no wheels
+for several of them, and the Windows ARM64 wheel is cross-compiled on an x64 runner.
 
 Termux has no wheel and builds from the sdist; see `rust/README.md`.
 
