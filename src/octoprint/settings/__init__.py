@@ -263,6 +263,9 @@ class HierarchicalChainMap:
     def __init__(self, *maps: dict[str, Any]):
         self._chainmap = ChainMap(*map(self._flatten, maps))
         self._prefixed_keys = {}
+        #: Bumped on every mutation. Consumers that cache derived values can use
+        #: it to notice that their cache is stale.
+        self._generation = 0
 
     def _has_prefix(self, prefix: str, current: ChainMap | None = None) -> bool:
         """
@@ -290,10 +293,12 @@ class HierarchicalChainMap:
         recomputing the list every time.
         """
         if prefix not in self._prefixed_keys:
-            keys = [k for k in self._chainmap.keys() if k.startswith(prefix)]
-            if keys:
-                self._prefixed_keys[prefix] = keys
-        return self._prefixed_keys.get(prefix, [])
+            # Cache empty results as well: a miss is the common case for leaf
+            # lookups and rescanning every key for it is what made those slow.
+            self._prefixed_keys[prefix] = [
+                key for key in self._chainmap.keys() if key.startswith(prefix)
+            ]
+        return self._prefixed_keys[prefix]
 
     def _invalidate_prefixed_keys(self, prefix: str) -> None:
         """
@@ -305,6 +310,8 @@ class HierarchicalChainMap:
           and delete any cached keys for them.
         - Delete all keys that start with the given prefix.
         """
+        self._generation += 1
+
         seps = []
         for i, c in enumerate(prefix):
             if c == _CHAINMAP_SEP:
@@ -440,6 +447,10 @@ class HierarchicalChainMap:
 
             # finally set the new value
             current[key] = value
+            # A new leaf can turn a previously empty prefix into a non-empty one,
+            # so the ancestor prefixes and the value cache must be invalidated
+            # even when nothing was deleted above.
+            self._invalidate_prefixed_keys(prefix)
 
     def del_by_path(self, path: list[str]) -> None:
         """
@@ -478,6 +489,10 @@ class HierarchicalChainMap:
 
         # clean anything that's now empty and above our path
         self._clean_upward_path(current, path)
+
+        # deleting a leaf turns its parent prefix empty, which the prefix cache
+        # and the value cache have to see
+        self._invalidate_prefixed_keys(prefix)
 
     def _del_prefix(self, current: ChainMap, prefix: str) -> bool:
         """
@@ -588,6 +603,13 @@ class HierarchicalChainMap:
     @top_map.setter
     def top_map(self, value):
         self._chainmap.maps[0] = self._flatten(value)
+        self._prefixed_keys.clear()
+        self._generation += 1
+
+    @property
+    def generation(self) -> int:
+        """A counter that changes whenever the map is mutated."""
+        return self._generation
 
     @property
     def bottom_map(self) -> dict[str, Any]:
@@ -694,6 +716,10 @@ class Settings:
 
     OVERLAY_KEY = "__overlay__"
 
+    #: Upper bound for the resolved value cache. Settings paths are a bounded
+    #: set, but plugins add their own, so the cache is capped.
+    VALUE_CACHE_SIZE = 4096
+
     def __init__(self, configfile=None, basedir=None, overlays=None):
         self._logger = logging.getLogger(__name__)
 
@@ -705,6 +731,9 @@ class Settings:
         assert isinstance(default_settings, dict)
 
         self._map = HierarchicalChainMap({}, default_settings)
+        #: Resolved scalar values, keyed by path and lookup options. Entries are
+        #: tagged with the map's generation and ignored once it changes.
+        self._value_cache = {}
         self.load_overlays(overlays)
 
         self._dirty = False
@@ -2028,6 +2057,21 @@ class Settings:
             )
             config = {}
 
+        cache_key = None
+        if (
+            config is None
+            and defaults is None
+            and preprocessors is None
+            and not is_deprecated
+        ):
+            cache_key = self._value_cache_key(
+                path, asdict, merged, incl_defaults, do_copy
+            )
+            if cache_key is not None:
+                generation, cached = self._value_cache.get(cache_key, (None, None))
+                if generation == self._map.generation:
+                    return cached
+
         chain = self._map.with_config_defaults(config=config, defaults=defaults)
 
         if preprocessors is None:
@@ -2085,11 +2129,34 @@ class Settings:
 
         if not isinstance(last, (list, tuple)):
             if asdict:
-                return list(results.values()).pop()
+                value = list(results.values()).pop()
             else:
-                return results.pop()
+                value = results.pop()
+            self._remember_value(cache_key, value)
+            return value
         else:
             return results
+
+    @staticmethod
+    def _value_cache_key(path, asdict, merged, incl_defaults, do_copy):
+        """Builds a hashable cache key, or ``None`` for an uncacheable path."""
+        try:
+            key = (tuple(path), asdict, merged, incl_defaults, do_copy)
+            hash(key)
+        except TypeError:
+            return None
+        return key
+
+    def _remember_value(self, cache_key, value):
+        # Only immutable leaves are cached; a dict or list handed out from the
+        # cache could be mutated by the caller and would poison later reads.
+        if cache_key is None or not isinstance(
+            value, (str, int, float, bool, bytes, type(None))
+        ):
+            return
+        if len(self._value_cache) >= self.VALUE_CACHE_SIZE:
+            self._value_cache.clear()
+        self._value_cache[cache_key] = (self._map.generation, value)
 
     # ~~ has
 

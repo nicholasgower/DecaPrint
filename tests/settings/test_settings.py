@@ -335,6 +335,95 @@ class SettingsTest(unittest.TestCase):
             except octoprint.settings.NoSuchSettingsPath:
                 pass
 
+    def test_get_value_is_cached(self):
+        with self.settings() as settings:
+            calls = []
+            original = settings._map.get_by_path
+
+            def spy(*args, **kwargs):
+                calls.append(args)
+                return original(*args, **kwargs)
+
+            with unittest.mock.patch.object(
+                settings._map, "get_by_path", side_effect=spy
+            ):
+                settings.get(["server", "port"])
+                calls_after_first = len(calls)
+
+                settings.get(["server", "port"])
+                calls_after_second = len(calls)
+
+        self.assertGreater(calls_after_first, 0)
+        self.assertEqual(calls_after_first, calls_after_second)
+
+    def test_set_invalidates_the_value_cache(self):
+        with self.settings() as settings:
+            self.assertEqual(8080, settings.get(["server", "port"]))
+
+            settings.set(["server", "port"], 9090)
+
+            self.assertEqual(9090, settings.get(["server", "port"]))
+
+    def test_remove_invalidates_the_value_cache(self):
+        with self.settings() as settings:
+            self.assertEqual(8080, settings.get(["server", "port"]))
+
+            settings.remove(["server", "port"])
+
+            self.assertNotEqual(8080, settings.get(["server", "port"]))
+
+    def test_overlay_changes_invalidate_the_value_cache(self):
+        with self.settings() as settings:
+            self.assertEqual(1, settings.get(["test", "b", "b1"]))
+
+            settings.remove_overlay("overlay")
+            self.assertIsNone(settings.get(["test", "b", "b1"]))
+
+            settings.add_overlay({"test": {"b": {"b1": 2}}}, key="overlay")
+            self.assertEqual(2, settings.get(["test", "b", "b1"]))
+
+    def test_top_map_change_invalidates_the_value_cache(self):
+        with self.settings() as settings:
+            self.assertEqual(8080, settings.get(["server", "port"]))
+
+            settings._map.top_map = {"server": {"port": 9191}}
+
+            self.assertEqual(9191, settings.get(["server", "port"]))
+
+    def test_missing_prefix_is_cached(self):
+        chain = octoprint.settings.HierarchicalChainMap({"a": {"b": 1}})
+
+        self.assertEqual([], chain._cached_prefixed_keys("nope\x1f"))
+        self.assertIn("nope\x1f", chain._prefixed_keys)
+
+    def test_writing_under_a_cached_empty_prefix_invalidates_it(self):
+        chain = octoprint.settings.HierarchicalChainMap({"a": {"b": 1}})
+
+        self.assertEqual([], chain._cached_prefixed_keys("c\x1f"))
+
+        chain.set_by_path(["c", "d"], 2)
+
+        self.assertEqual(["c\x1fd"], chain._cached_prefixed_keys("c\x1f"))
+
+    def test_generation_changes_on_map_changes(self):
+        chain = octoprint.settings.HierarchicalChainMap({"a": 1})
+
+        generation = chain.generation
+        chain.set_by_path(["b"], 2)
+        self.assertNotEqual(generation, chain.generation)
+
+        generation = chain.generation
+        chain.insert_map(0, {"c": 3})
+        self.assertNotEqual(generation, chain.generation)
+
+        generation = chain.generation
+        chain.delete_map(0)
+        self.assertNotEqual(generation, chain.generation)
+
+        generation = chain.generation
+        chain.top_map = {"d": 4}
+        self.assertNotEqual(generation, chain.generation)
+
     def test_get_custom_config(self):
         with self.settings() as settings:
             server_port = settings.getInt(
