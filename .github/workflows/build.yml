@@ -215,7 +215,9 @@ jobs:
           if-no-files-found: error
 
   native-macos:
-    name: 🦀 Native wheels (${{ matrix.name }})
+    # A static name: a skipped job never expands `matrix`, so a matrix-based name
+    # would show up in the pull request checks as the raw `${{ matrix.name }}`.
+    name: 🦀 Native wheels (macOS)
     # A job-level condition is evaluated before the matrix, so the macOS entries
     # cannot be filtered out of the job above. macOS runners are scarce, so pull
     # requests must not queue them at all: these two wheels are built on
