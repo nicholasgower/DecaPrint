@@ -24,27 +24,33 @@ def load_report(path: Path) -> dict:
     return json.loads(path.read_text(encoding="utf-8-sig"))
 
 
-def collect_means(report: dict) -> dict[str, float]:
-    means: dict[str, float] = {}
+def collect_medians(report: dict) -> dict[str, float]:
+    # Medians, not means: a handful of CI stalls (disk, CPU steal) can move a
+    # mean by several hundred percent while the typical cost is unchanged.
+    medians: dict[str, float] = {}
     for entry in report.get("benchmarks") or []:
         name = entry.get("fullname") or entry.get("name")
         if not name:
             continue
-        means[name] = float((entry.get("stats") or {}).get("mean", 0.0) or 0.0)
-    return means
+        stats = entry.get("stats") or {}
+        value = stats.get("median")
+        if value is None:
+            value = stats.get("mean", 0.0)
+        medians[name] = float(value or 0.0)
+    return medians
 
 
-def find_calibration(means: dict[str, float]) -> float | None:
-    for name, value in means.items():
+def find_calibration(medians: dict[str, float]) -> float | None:
+    for name, value in medians.items():
         if name.split("::")[-1] == CALIBRATION and value > 0:
             return value
     return None
 
 
-def normalize(means: dict[str, float], calibration: float | None) -> dict[str, float]:
+def normalize(medians: dict[str, float], calibration: float | None) -> dict[str, float]:
     if not calibration:
-        return dict(means)
-    return {name: value / calibration for name, value in means.items()}
+        return dict(medians)
+    return {name: value / calibration for name, value in medians.items()}
 
 
 def load_thresholds(path: Path) -> tuple[str, float]:
@@ -111,11 +117,11 @@ def main() -> int:
         print("_No baseline report was available; results are advisory only._\n")
         return 0
 
-    current_means = collect_means(load_report(args.current))
-    baseline_means = collect_means(load_report(args.baseline))
+    current_medians = collect_medians(load_report(args.current))
+    baseline_medians = collect_medians(load_report(args.baseline))
 
-    current_norm = normalize(current_means, find_calibration(current_means))
-    baseline_norm = normalize(baseline_means, find_calibration(baseline_means))
+    current_norm = normalize(current_medians, find_calibration(current_medians))
+    baseline_norm = normalize(baseline_medians, find_calibration(baseline_medians))
 
     rows: list[tuple[str, float, float, float, bool]] = []
     for name, baseline in baseline_norm.items():
@@ -128,8 +134,8 @@ def main() -> int:
         rows.append(
             (
                 name,
-                baseline_means[name],
-                current_means[name],
+                baseline_medians[name],
+                current_medians[name],
                 ratio,
                 ratio > 1 + regression_pct / 100,
             )
