@@ -7,15 +7,22 @@ on:
         description: Python version to test
         required: true
         type: string
+      project:
+        description: Playwright project to run (chromium or firefox)
+        required: true
+        type: string
 
 permissions:
   contents: read
 
 jobs:
   e2e:
-    name: "${{ inputs.python }}: E2E tests"
+    name: "${{ inputs.python }}: E2E tests (${{ inputs.project }})"
     env:
       PYTHON_VERSION: ${{ inputs.python }}
+      # picked up by tests/playwright/playwright.config.js, which scopes every
+      # Playwright invocation to this project
+      PLAYWRIGHT_PROJECT: ${{ inputs.project }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -50,4 +57,4 @@ jobs:
           ref: ${{ github.ref }}
           octoprint: ${{ env.INSTALLABLE }}
           python: ${{ inputs.python }}
-          suffix: "-py${{ inputs.python }}"
+          suffix: "-py${{ inputs.python }}-${{ inputs.project }}"
