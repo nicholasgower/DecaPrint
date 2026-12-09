@@ -1,6 +1,60 @@
 import os
+import platform
+import sys
 
 import setuptools  # noqa: F401,E402
+
+#: The only platforms this project builds, tests and publishes a native
+#: G-code backend for. Everywhere else the pure Python interpreter is used,
+#: unless the build is asked for explicitly with OCTOPRINT_BUILD_NATIVE=1.
+NATIVE_TARGETS = {
+    ("linux", "x86_64"),
+    ("linux", "amd64"),
+    ("linux", "aarch64"),
+    ("linux", "arm64"),
+    ("win32", "amd64"),
+    ("win32", "x86_64"),
+    ("android", "aarch64"),
+    ("android", "arm64"),
+}
+
+
+def native_build_requested():
+    """Whether this build should compile the Rust G-code backend."""
+    setting = os.environ.get("OCTOPRINT_BUILD_NATIVE", "").strip().lower()
+    if setting == "0":
+        return False
+    if setting == "1":
+        return True
+
+    target = (sys.platform, platform.machine().lower())
+    return target in NATIVE_TARGETS
+
+
+def get_rust_extensions():
+    if not native_build_requested():
+        return []
+
+    try:
+        from setuptools_rust import Binding, RustExtension
+    except ImportError:
+        print(
+            "setuptools-rust is not installed, building the pure Python wheel",
+            file=sys.stderr,
+        )
+        return []
+
+    return [
+        RustExtension(
+            "octoprint.util._gcode_core",
+            path="rust/crates/gcode-py/Cargo.toml",
+            binding=Binding.PyO3,
+            py_limited_api=True,
+            # A broken Rust toolchain must not make the package uninstallable;
+            # the Python interpreter is always there to fall back to.
+            optional=True,
+        )
+    ]
 
 
 def copy_files_build_py_factory(files, baseclass):
@@ -66,8 +120,17 @@ def get_cmdclass(cmdclass):
 
 if __name__ == "__main__":
     version, cmdclass = get_version_and_cmdclass(os.path.join("src", "octoprint"))
+    rust_extensions = get_rust_extensions()
+    options = {}
+    if rust_extensions:
+        # One wheel per platform for Python 3.11 through 3.15. Without this the
+        # wheel is tagged for the interpreter that built it.
+        options["bdist_wheel"] = {"py_limited_api": "cp311"}
+
     setuptools.setup(
         version=version,
         license="AGPL-3.0-or-later",
         cmdclass=get_cmdclass(cmdclass),
+        rust_extensions=rust_extensions,
+        options=options,
     )

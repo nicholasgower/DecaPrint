@@ -81,3 +81,17 @@ repos:
     rev: v1.22.0
     hooks:
       - id: zizmor
+  - repo: local
+    hooks:
+      - id: cargo-fmt
+        name: cargo fmt
+        entry: cargo fmt --manifest-path rust/Cargo.toml --all -- --check
+        language: system
+        files: ^rust/.*\.rs$
+        pass_filenames: false
+      - id: cargo-clippy
+        name: cargo clippy
+        entry: cargo clippy --manifest-path rust/Cargo.toml --locked --all-targets -- -D warnings
+        language: system
+        files: ^rust/(.*\.rs|Cargo\.toml|Cargo\.lock|rust-toolchain\.toml)$
+        pass_filenames: false
