@@ -288,11 +288,12 @@ def test_restore_endpoint_starts_a_thread_and_reports(route, monkeypatch):
     monkeypatch.setattr(
         backup_module, "is_os_compatible", lambda needs: needs != ["!windows"]
     )
-    monkeypatch.setattr(
-        BackupPlugin,
-        "_install_plugin",
-        classmethod(lambda cls, plugin, **kwargs: installs.append(plugin)),
-    )
+
+    def fake_install(cls, plugin, **kwargs):
+        installs.append(plugin)
+        return {"result": True, "needs_restart": False}
+
+    monkeypatch.setattr(BackupPlugin, "_install_plugin", classmethod(fake_install))
     monkeypatch.setattr(
         BackupPlugin,
         "_restore_backup",
