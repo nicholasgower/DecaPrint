@@ -16,7 +16,9 @@ derives from the checkout (`2.1.0.devNN+g<short>` on `dev`):
   x86 and ARM64;
 - `octoprint-<version>.tar.gz`, the sdist;
 - `octoprint-<version>.source.tar.gz`, a `git archive` of the built commit;
-- `sha512sums.txt`, SHA-512 sums of the files above.
+- `sha512sums.txt`, SHA-512 sums of every asset above. The publish job verifies the
+  build's own sums first, then extends the file over the platform wheels, so every
+  asset can be checked after download.
 
 The macOS wheels are built only by `build.yml` on mainline and release: macOS
 runners are scarce and a nightly does not need them. A macOS user installs the

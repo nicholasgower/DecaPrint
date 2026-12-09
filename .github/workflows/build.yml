@@ -361,6 +361,13 @@ jobs:
         # a universal wheel that contains the extension.
         run: python tools/ci/check_native_wheels.py dist
 
+      - name: 🧾 Cover every artifact with the sums
+        # The build job sums only what it built; the platform wheels come from
+        # the other jobs, so extend the file over the merged set.
+        run: |
+          cd dist
+          sha512sum ./*.whl ./*.tar.gz > sha512sums.txt
+
       - name: ⬆ Upload to release
         run: |
           UPLOAD_URL="https://uploads.github.com/repos/${{ github.repository }}/releases/${{ github.event.release.id }}/assets"

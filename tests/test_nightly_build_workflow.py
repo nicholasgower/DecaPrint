@@ -86,6 +86,9 @@ def test_the_publish_job_checks_out_nothing():
 def test_the_publish_job_verifies_the_release_layout():
     run = _step("publish", "📦 Publish nightly release")["run"]
     assert "sha512sum --check sha512sums.txt" in run
+    # The build's sums cover only what the build job produced; the publish job
+    # extends them over the platform wheels.
+    assert "sha512sum ./*.whl ./*.tar.gz > sha512sums.txt" in run
     assert "octoprint-{version}.source.tar.gz" in run
     assert "octoprint-{version}.tar.gz" in run
     assert '"-py3-none-any.whl"' in run

@@ -160,6 +160,10 @@ jobs:
 
           sha512sum --check sha512sums.txt
 
+          # The build only sums what it built. Cover the platform wheels too, so
+          # every asset on the release can be verified after download.
+          sha512sum ./*.whl ./*.tar.gz > sha512sums.txt
+
           short=${COMMIT:0:7}
           notes="$RUNNER_TEMP/notes.md"
           cat > "$notes" <<EOF
