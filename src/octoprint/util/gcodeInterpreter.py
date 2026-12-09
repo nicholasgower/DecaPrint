@@ -314,7 +314,10 @@ class GcodeInterpreter:
             self.filename = filename
             self._fileSize = os.stat(filename).st_size
 
-            if self._load_native(
+            # The native backend has no per-line throttle. A caller that asks
+            # for one (the analysis CLI does, to keep the host responsive) must
+            # stay on the Python reference implementation.
+            if throttle is None and self._load_native(
                 filename,
                 speedx=speedx,
                 speedy=speedy,
