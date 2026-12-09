@@ -1,0 +1,215 @@
+name: Native wheels
+
+# Builds the `cp311-abi3` wheels for the Rust G-code backend. `build.yml` calls
+# it for pull requests, mainline and releases; `nightly-build.yml` calls it with
+# `macos: false`, because macOS runners are scarce and a nightly does not need
+# them.
+
+on:
+  workflow_call:
+    inputs:
+      macos:
+        description: Build the two macOS wheels as well
+        required: false
+        type: boolean
+        default: true
+      ref:
+        description: Git ref to build, defaults to the commit that triggered the run
+        required: false
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  wheels:
+    name: 🦀 Native wheels (${{ matrix.name }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: linux-x86_64
+            os: ubuntu-latest
+            archs: x86_64
+            build: cp311-manylinux_*
+            image_var: CIBW_MANYLINUX_X86_64_IMAGE
+            image: manylinux_2_28
+            pr: true
+          - name: linux-i686
+            os: ubuntu-latest
+            archs: i686
+            build: cp311-manylinux_*
+            image_var: CIBW_MANYLINUX_I686_IMAGE
+            image: manylinux_2_28
+            # rustc defaults to the host (x86_64) without this.
+            cargo_target: i686-unknown-linux-gnu
+            # 32-bit wheels have no PyYAML, psutil or argon2 wheels to test with.
+            test_skip: "*-manylinux_i686"
+            pr: false
+          - name: linux-aarch64
+            os: ubuntu-24.04-arm
+            archs: aarch64
+            build: cp311-manylinux_*
+            image_var: CIBW_MANYLINUX_AARCH64_IMAGE
+            image: manylinux_2_28
+            pr: true
+          - name: linux-armv7l
+            os: ubuntu-latest
+            archs: armv7l
+            build: cp311-manylinux_*
+            image_var: CIBW_MANYLINUX_ARMV7L_IMAGE
+            image: manylinux_2_31
+            # `all` registers the 32-bit ARM handler too; `arm/v7` is not a
+            # platform name setup-qemu-action understands and left QEMU off.
+            qemu: all
+            linux_env: CARGO_PROFILE_RELEASE_LTO=false
+            # Under QEMU, installing the dependencies from source is too slow.
+            test_skip: "*-manylinux_armv7l"
+            pr: true
+          - name: linux-musl-x86_64
+            os: ubuntu-latest
+            archs: x86_64
+            build: cp311-musllinux_*
+            image_var: CIBW_MUSLLINUX_X86_64_IMAGE
+            image: musllinux_1_2
+            pr: false
+          - name: linux-musl-aarch64
+            os: ubuntu-24.04-arm
+            archs: aarch64
+            build: cp311-musllinux_*
+            image_var: CIBW_MUSLLINUX_AARCH64_IMAGE
+            image: musllinux_1_2
+            pr: false
+          - name: windows-amd64
+            os: windows-latest
+            archs: AMD64
+            build: cp311-*
+            pr: true
+          - name: windows-x86
+            os: windows-latest
+            archs: x86
+            build: cp311-*
+            # The host toolchain is x86_64; cross-compile for 32-bit Python.
+            cargo_target: i686-pc-windows-msvc
+            # 32-bit wheels have no PyYAML, psutil or argon2 wheels to test with.
+            test_skip: "*-win32"
+            pr: false
+          - name: windows-arm64
+            os: windows-latest
+            archs: ARM64
+            build: cp311-*
+            # Cross-compiled on an x64 runner, so the wheel cannot be tested.
+            cargo_target: aarch64-pc-windows-msvc
+            test_skip: "*-win_arm64"
+            pr: false
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: github.event_name != 'pull_request' || matrix.pr
+        with:
+          ref: ${{ inputs.ref || github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: 🏗 Set up QEMU
+        if: (github.event_name != 'pull_request' || matrix.pr) && matrix.qemu
+        uses: docker/setup-qemu-action@c7c53464625b32c7a7e944ae62b3e17d2b600130 # v3
+        with:
+          platforms: ${{ matrix.qemu }}
+      - name: 🏗 Set up PR environment
+        if: github.event_name == 'pull_request' && matrix.pr
+        run: |
+          echo "GIT_VERSION_BRANCH=${GITHUB_EVENT_PULL_REQUEST_BASE_REF}" >> "$GITHUB_ENV"
+        env:
+          GITHUB_EVENT_PULL_REQUEST_BASE_REF: ${{ github.event.pull_request.base.ref }}
+      - name: 🏗 Configure the build
+        if: github.event_name != 'pull_request' || matrix.pr
+        shell: bash
+        run: |
+          echo "CIBW_BUILD=${{ matrix.build }}" >> "$GITHUB_ENV"
+          echo "CIBW_ARCHS=${{ matrix.archs }}" >> "$GITHUB_ENV"
+          if [ -n "${{ matrix.image_var }}" ]; then
+            echo "${{ matrix.image_var }}=${{ matrix.image }}" >> "$GITHUB_ENV"
+          fi
+          if [ -n "${{ matrix.test_skip }}" ]; then
+            echo "CIBW_TEST_SKIP=${{ matrix.test_skip }}" >> "$GITHUB_ENV"
+          fi
+          linux_env="PATH=\$HOME/.cargo/bin:\$PATH ${{ matrix.linux_env }}"
+          if [ -n "${{ matrix.cargo_target }}" ]; then
+            linux_env="$linux_env CARGO_BUILD_TARGET=${{ matrix.cargo_target }}"
+            echo "CIBW_ENVIRONMENT_WINDOWS=CARGO_BUILD_TARGET=${{ matrix.cargo_target }}" >> "$GITHUB_ENV"
+          fi
+          echo "CIBW_ENVIRONMENT_LINUX=$linux_env" >> "$GITHUB_ENV"
+      - name: 🛠 Build the native wheels
+        if: github.event_name != 'pull_request' || matrix.pr
+        uses: pypa/cibuildwheel@f9b966cfadf4109556cadc5bb39ddb72d0ce664e # v4.3.5
+        env:
+          # Distro-aware: manylinux_2_28 is AlmaLinux (dnf), the armv7l image
+          # is Debian-based (apt-get), musllinux is Alpine (apk). None of them
+          # ship a Rust toolchain, so rustup installs a minimal one, and the
+          # cargo target the job cross-compiles for is added to it.
+          CIBW_BEFORE_ALL_LINUX: >-
+            if command -v dnf >/dev/null 2>&1; then dnf install -y curl;
+            elif command -v apt-get >/dev/null 2>&1; then apt-get update && apt-get install -y curl;
+            elif command -v apk >/dev/null 2>&1; then apk add --no-cache curl; fi
+            && curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal
+            ${{ matrix.cargo_target && format('&& rustup target add {0}', matrix.cargo_target) || '' }}
+          CIBW_BEFORE_ALL_WINDOWS: rustup target add i686-pc-windows-msvc aarch64-pc-windows-msvc
+          CIBW_TEST_COMMAND: 'python -c "from octoprint.util import _native; assert _native.available()"'
+      - name: 🔍 Verify the wheels
+        if: github.event_name != 'pull_request' || matrix.pr
+        run: python tools/ci/check_native_wheels.py wheelhouse
+      - name: ⬆ Upload the wheels
+        if: github.event_name != 'pull_request' || matrix.pr
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dist-native-${{ matrix.name }}
+          path: wheelhouse/*.whl
+          if-no-files-found: error
+
+  macos:
+    # A static name: a skipped job never expands `matrix`, so a matrix-based name
+    # would show up in the pull request checks as the raw `${{ matrix.name }}`.
+    name: 🦀 Native wheels (macOS)
+    # A job-level condition is evaluated before the matrix, so the macOS entries
+    # cannot be filtered out of the job above. macOS runners are scarce: the
+    # caller decides whether they are used at all.
+    if: inputs.macos
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: macos-x86_64
+            os: macos-15-intel
+            archs: x86_64
+            build: cp311-*
+            deploy: "10.13"
+          - name: macos-arm64
+            os: macos-15
+            archs: arm64
+            build: cp311-*
+            deploy: "11.0"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref || github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: 🏗 Configure the build
+        run: |
+          echo "CIBW_BUILD=${{ matrix.build }}" >> "$GITHUB_ENV"
+          echo "CIBW_ARCHS=${{ matrix.archs }}" >> "$GITHUB_ENV"
+          echo "CIBW_MACOS_DEPLOYMENT_TARGET=${{ matrix.deploy }}" >> "$GITHUB_ENV"
+      - name: 🛠 Build the native wheels
+        uses: pypa/cibuildwheel@f9b966cfadf4109556cadc5bb39ddb72d0ce664e # v4.3.5
+        env:
+          CIBW_TEST_COMMAND: 'python -c "from octoprint.util import _native; assert _native.available()"'
+      - name: 🔍 Verify the wheels
+        run: python tools/ci/check_native_wheels.py wheelhouse
+      - name: ⬆ Upload the wheels
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dist-native-${{ matrix.name }}
+          path: wheelhouse/*.whl
+          if-no-files-found: error

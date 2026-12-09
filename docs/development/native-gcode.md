@@ -54,6 +54,9 @@ pip prefers the platform wheel when it matches the machine. Everything else — 
 architectures — installs the universal wheel or builds the sdist and keeps the Python
 backend.
 
+The nightly build publishes the universal wheel and the nine non-macOS platform wheels;
+the macOS pair ships with releases only.
+
 Every wheel is checked before it is uploaded. `tools/ci/check_native_wheels.py` reads the
 executable header of the bundled `_gcode_core` extension and compares its machine type
 with the wheel tag, which catches a cross-compiled wheel that carries the right tag and
