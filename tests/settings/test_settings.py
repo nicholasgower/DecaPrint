@@ -390,6 +390,44 @@ class SettingsTest(unittest.TestCase):
 
             self.assertEqual(9191, settings.get(["server", "port"]))
 
+    def test_typed_setters_invalidate_the_value_cache(self):
+        with self.settings() as settings:
+            self.assertEqual(8080, settings.getInt(["server", "port"]))
+
+            settings.setInt(["server", "port"], 9090)
+
+            self.assertEqual(9090, settings.getInt(["server", "port"]))
+
+    def test_load_invalidates_the_value_cache(self):
+        with self.settings() as settings:
+            self.assertEqual(8080, settings.get(["server", "port"]))
+
+            config = _load_yaml(settings._configfile)
+            config["server"]["port"] = 9191
+            _dump_yaml(settings._configfile, config)
+            settings.load()
+
+            self.assertEqual(9191, settings.get(["server", "port"]))
+
+    def test_subtree_delete_invalidates_the_value_cache(self):
+        with self.settings() as settings:
+            self.assertTrue(settings.get(["empty", "value", "a"]))
+
+            settings.remove(["empty"])
+
+            # the default takes over again, so the cached True must be gone
+            self.assertFalse(settings.get(["empty", "value", "a"]))
+
+    def test_mutable_values_are_not_shared(self):
+        with self.settings() as settings:
+            first = settings.get(["server"])
+            second = settings.get(["server"])
+
+            self.assertIsNot(first, second)
+
+            first["port"] = 9999
+            self.assertNotEqual(first, second)
+
     def test_missing_prefix_is_cached(self):
         chain = octoprint.settings.HierarchicalChainMap({"a": {"b": 1}})
 
