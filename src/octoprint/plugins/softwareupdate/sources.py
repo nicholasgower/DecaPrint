@@ -16,7 +16,8 @@ import os
 import shutil
 
 # The source a fresh DecaPrint installation tracks.  Set to ``octoprint`` to
-# default to upstream releases instead.
+# default to upstream releases instead, or ``nightly`` to follow the rolling
+# nightly pre-release.
 DEFAULT_SOURCE = "decaprint"
 
 CORE_SOURCES = {
@@ -29,6 +30,25 @@ CORE_SOURCES = {
         "method": "pip",
         "pip": "https://github.com/nicholasgower/DecaPrint/archive/{target_version}.zip",
         "restart": "octoprint",
+    },
+    "nightly": {
+        "displayName": "DecaPrint Nightly",
+        "type": "github_nightly",
+        "user": "nicholasgower",
+        "repo": "DecaPrint",
+        "package": "octoprint",
+        "tag": "nightly",
+        "method": "pip",
+        # Fallback if the check cannot resolve a platform wheel. The checker
+        # normally returns the exact asset for the running platform.
+        "pip": "https://github.com/nicholasgower/DecaPrint/releases/download/nightly/octoprint-{target_version}-py3-none-any.whl",
+        "restart": "octoprint",
+        # The nightly is a snapshot of dev, so it may be older than the
+        # installed commit. Selecting the source should still install it.
+        "release_compare": "unequal",
+        # Only the latest run's assets are kept, so do not reuse a resolved
+        # wheel URL for a whole day.
+        "cache_ttl": 30,
     },
     "octoprint": {
         "displayName": "OctoPrint",
@@ -51,6 +71,15 @@ CORE_SOURCES = {
             }
         ],
     },
+}
+
+# Profiles that install the same distribution. A DecaPrint dev checkout and a
+# DecaPrint nightly wheel are both DecaPrint, so changing between them is a
+# channel change, not a source switch that needs a forced reinstall.
+CORE_SOURCE_FAMILIES = {
+    "decaprint": "decaprint",
+    "nightly": "decaprint",
+    "octoprint": "octoprint",
 }
 
 SWITCH_PLUGIN_KEY = "decaprint_switch"
@@ -78,6 +107,19 @@ def selected_source(check):
 
     source = check.get("source") if check else None
     return source if source in CORE_SOURCES else None
+
+
+def source_family(source):
+    """Returns the distribution a core source installs, or ``None`` if unknown."""
+
+    return CORE_SOURCE_FAMILIES.get(source)
+
+
+def same_core_source(left, right):
+    """Whether two core sources install the same distribution."""
+
+    family = source_family(left)
+    return family is not None and family == source_family(right)
 
 
 def expand_check(check):

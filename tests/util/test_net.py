@@ -7,6 +7,7 @@ import ifaddr
 import netaddr
 import pytest
 import requests
+import responses
 
 import octoprint.util.net
 from octoprint.util.net import describe_download_error
@@ -453,3 +454,44 @@ def test_describe_download_error(exc, timeout, expected_fragments):
     for fragment in expected_fragments:
         assert fragment in message
     assert "Traceback" not in message
+
+
+@pytest.mark.parametrize(
+    "filename,expected",
+    [
+        (
+            "octoprint-2.1.0.dev687%2Bgfd84f5677-py3-none-any.whl",
+            "octoprint-2.1.0.dev687+gfd84f5677-py3-none-any.whl",
+        ),
+        (
+            "octoprint-2.1.0.dev687+gfd84f5677-cp311-abi3-win_amd64.whl",
+            "octoprint-2.1.0.dev687+gfd84f5677-cp311-abi3-win_amd64.whl",
+        ),
+        (
+            "C:\\temp\\octoprint-1.0.0-py3-none-any.whl",
+            "octoprint-1.0.0-py3-none-any.whl",
+        ),
+        (
+            "../../octoprint-1.0.0-py3-none-any.whl",
+            "octoprint-1.0.0-py3-none-any.whl",
+        ),
+        ("some plugin.zip", "some_plugin.zip"),
+        ("../evil.whl", "evil.whl"),
+    ],
+)
+def test_sanitize_download_filename(filename, expected):
+    assert octoprint.util.net._sanitize_download_filename(filename) == expected
+
+
+@responses.activate
+def test_download_file_keeps_a_wheel_local_version(tmp_path):
+    url = "https://example.invalid/octoprint-2.1.0.dev1%2Bgabc-py3-none-any.whl"
+    responses.add(responses.GET, url, body=b"wheel")
+
+    path = octoprint.util.net.download_file(url, str(tmp_path))
+
+    assert path.endswith("octoprint-2.1.0.dev1+gabc-py3-none-any.whl")
+    assert (
+        tmp_path.joinpath("octoprint-2.1.0.dev1+gabc-py3-none-any.whl").read_bytes()
+        == b"wheel"
+    )

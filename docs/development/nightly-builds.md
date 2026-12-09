@@ -24,6 +24,15 @@ Only the assets of the latest run are kept. The `nightly` tag is force-updated
 to the built commit each night, so the release's source links match its
 artifacts.
 
+An installation can follow this release through the bundled Software Update
+plugin. Set `plugins.softwareupdate.checks.octoprint.source: nightly` in
+`config.yaml`; the new `github_nightly` check reads the version from the wheel
+assets, installs the best wheel for the running platform, and reports the
+release page as release notes. The default comparison is `unequal`, so
+selecting the channel installs the current nightly even when `dev` has already
+moved past its commit. Because only the latest assets survive, force a check
+before updating if the nightly has just rotated.
+
 The workflow does not repeat the test matrix: every push to `dev` already runs
 the full Build matrix, and the nightly only proves that the current head can
 still be packaged, including every native wheel. A nightly is therefore a

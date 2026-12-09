@@ -65,7 +65,14 @@ class FakeUpdater:
         return self.can
 
     def perform_update(self, target, check, target_version, **kwargs):
-        self.calls.append({"target": target, "check": check, **kwargs})
+        self.calls.append(
+            {
+                "target": target,
+                "check": check,
+                "target_version": target_version,
+                **kwargs,
+            }
+        )
         return "ok"
 
 
@@ -200,6 +207,85 @@ def test_pending_switch_forces_reinstall(make_update_plugin, monkeypatch):
     assert (error, result) == (False, ("success", "ok"))
     assert updater.calls[0]["force"] is True
     assert updater.calls[0]["check"]["source"] == "decaprint"
+
+
+def test_nightly_check_type_is_registered(make_update_plugin):
+    plugin = make_update_plugin()
+
+    check = sources.expand_check({"source": "nightly"})
+    populated = plugin._populated_check("octoprint", check)
+    checker = plugin._get_version_checker("octoprint", populated)
+
+    assert checker.__name__.endswith("github_nightly")
+
+
+def test_nightly_source_is_not_a_pending_switch(make_update_plugin, monkeypatch):
+    plugin = make_update_plugin(
+        settings=FakeSettings({"checks": {"octoprint": {"source": "nightly"}}})
+    )
+    plugin._get_check_overlays = lambda force=False: {}
+    monkeypatch.setattr(sources, "installed_source", lambda: "decaprint")
+    monkeypatch.setattr(plugin, "_save_version_cache", lambda: None)
+    checker = FakeChecker(information("abc123"), is_current=True)
+    monkeypatch.setattr(plugin, "_get_version_checker", lambda t, c: checker)
+    monkeypatch.setattr(plugin, "_get_updater", lambda t, c: FakeUpdater())
+
+    information_result, available, possible = plugin.get_current_versions()
+
+    target = information_result["octoprint"]
+    assert available is False
+    assert possible is False
+    assert target["updateAvailable"] is False
+    assert target["displayName"] == "DecaPrint Nightly"
+    assert target["source"]["selected"] == "nightly"
+
+
+def test_nightly_source_forces_a_switch_from_octoprint(make_update_plugin, monkeypatch):
+    plugin = make_update_plugin(
+        settings=FakeSettings({"checks": {"octoprint": {"source": "nightly"}}})
+    )
+    plugin._get_check_overlays = lambda force=False: {}
+    monkeypatch.setattr(sources, "installed_source", lambda: "octoprint")
+    monkeypatch.setattr(sys, "platform", "linux")
+    monkeypatch.setattr(plugin, "_save_version_cache", lambda: None)
+    checker = FakeChecker(information("abc123"), is_current=True)
+    monkeypatch.setattr(plugin, "_get_version_checker", lambda t, c: checker)
+    monkeypatch.setattr(plugin, "_get_updater", lambda t, c: FakeUpdater())
+
+    information_result, available, possible = plugin.get_current_versions()
+
+    target = information_result["octoprint"]
+    assert available is True
+    assert possible is True
+    assert target["source"]["selected"] == "nightly"
+    assert target["source"]["target"] == "decaprint"
+
+
+def test_asset_override_is_used_for_the_update(make_update_plugin, monkeypatch):
+    plugin = make_update_plugin(
+        settings=FakeSettings({"checks": {"octoprint": {"source": "nightly"}}})
+    )
+    info = information("2.1.0.dev42+gabc1234")
+    info["remote"]["asset"] = (
+        "https://github.com/nicholasgower/DecaPrint/releases/download/"
+        "nightly/octoprint-2.1.0.dev42+gabc1234-cp311-abi3-win_amd64.whl"
+    )
+    monkeypatch.setattr(
+        plugin,
+        "_get_current_version",
+        lambda target, check, **kwargs: (info, True, True, True, None),
+    )
+    updater = FakeUpdater()
+    monkeypatch.setattr(plugin, "_get_updater", lambda t, c: updater)
+    plugin._version_cache["octoprint"] = {"hash": "x"}
+
+    check = plugin._get_configured_checks()["octoprint"]
+    populated = plugin._populated_check("octoprint", check)
+    error, result = plugin._perform_update("octoprint", populated, False)
+
+    assert (error, result) == (False, ("success", "ok"))
+    assert updater.calls[0]["check"]["pip"] == info["remote"]["asset"]
+    assert updater.calls[0]["target_version"] == "2.1.0.dev42+gabc1234"
 
 
 def test_interrupted_switch_plugin_copy_is_repaired(tmp_path):
