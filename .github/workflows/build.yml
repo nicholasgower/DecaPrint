@@ -130,6 +130,9 @@ jobs:
   # the installer matrix stay covered before a release without being paid for on
   # every push.
   #
+  # Each E2E version runs once per browser, in two jobs that finish side by
+  # side, because the suite is the long pole of a run.
+  #
   # Versions are listed newest first so a constrained runner pool picks a
   # diverse set before older ones.
   #
@@ -141,8 +144,13 @@ jobs:
   test-315-e2e:
     uses: ./.github/workflows/e2e-tests.yml
     if: github.event_name != 'pull_request'
+    strategy:
+      fail-fast: false
+      matrix:
+        project: [chromium, firefox]
     with:
       python: "3.15"
+      project: ${{ matrix.project }}
     needs: build
   test-315-http:
     uses: ./.github/workflows/http-tests.yml
@@ -166,8 +174,13 @@ jobs:
   test-314-e2e:
     uses: ./.github/workflows/e2e-tests.yml
     if: github.event_name != 'pull_request'
+    strategy:
+      fail-fast: false
+      matrix:
+        project: [chromium, firefox]
     with:
       python: "3.14"
+      project: ${{ matrix.project }}
     needs: build
   test-314-http:
     uses: ./.github/workflows/http-tests.yml
@@ -189,8 +202,13 @@ jobs:
   test-313-e2e:
     uses: ./.github/workflows/e2e-tests.yml
     if: github.event_name != 'pull_request'
+    strategy:
+      fail-fast: false
+      matrix:
+        project: [chromium, firefox]
     with:
       python: "3.13"
+      project: ${{ matrix.project }}
     needs: build
   test-313-http:
     uses: ./.github/workflows/http-tests.yml
@@ -213,8 +231,13 @@ jobs:
   test-312-e2e:
     uses: ./.github/workflows/e2e-tests.yml
     if: github.event_name != 'pull_request'
+    strategy:
+      fail-fast: false
+      matrix:
+        project: [chromium, firefox]
     with:
       python: "3.12"
+      project: ${{ matrix.project }}
     needs: build
   test-312-http:
     uses: ./.github/workflows/http-tests.yml
@@ -236,8 +259,13 @@ jobs:
       python: "3.11"
   test-311-e2e:
     uses: ./.github/workflows/e2e-tests.yml
+    strategy:
+      fail-fast: false
+      matrix:
+        project: [chromium, firefox]
     with:
       python: "3.11"
+      project: ${{ matrix.project }}
     needs: build
   test-311-http:
     uses: ./.github/workflows/http-tests.yml
