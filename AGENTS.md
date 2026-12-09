@@ -93,6 +93,12 @@ there did not happen.
 `task security` runs the dependency audit and the high-severity static analysis;
 `task security-audit` regenerates the surface inventory. Neither replaces the audit.
 
+The weekly upstream sync is audited before its pull request is opened. The
+`upstream-auditor` OpenCode agent writes characterization tests under
+`tests/upstream_sync/`, records the security triage in `docs/security.md` §6, and
+opens the sync pull request as a draft on a security finding, failing the run
+until it is resolved. The gate is `.github/workflows/upstream-sync.yml`.
+
 ## UI changes must be looked at and shown
 
 A diff does not show whether a template or view-model change actually renders correctly,

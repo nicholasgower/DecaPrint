@@ -105,6 +105,12 @@ keeps benchmarks out of them.
     updates the pull request comment, and uploads the JSON report. On nightly
     runs it also profiles the workloads and uploads the HTML reports.
 
+The weekly upstream sync runs the ``perf_smoke`` subset against the latest
+nightly ``dev`` baseline before it opens its pull request, and places the
+advisory comparison in the pull request body (``upstream-sync.yml``). It does not
+fail the sync on a regression; the comparison and the audit report are there for
+the reviewer.
+
 The startup benchmark measures a fresh child process (imports, ``init_platform``
 and ``Server`` construction) and is skipped on pull-request runs. Run it locally
 with ``task test-performance``.

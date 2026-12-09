@@ -15,7 +15,7 @@ record, [API authentication](api/authentication.rst) for API keys and app keys,
 `tests/security/` for the executable regressions, and the generated
 [surface inventory](security-inventory.md) for the list of things there are to probe.
 
-**Reviewed:** 2026-12-08 (first pass and completion). The first pass covered register
+**Reviewed:** 2026-12-08 (first pass, completion, and the upstream-sync audit). The first pass covered register
 rows 1-16 and 18-20; the completion pass covered physical safety (row 17), the
 dependency advisories, and the CI floor. Sources are dated with the row that uses them;
 §8 is the annotated reading list.
@@ -73,8 +73,14 @@ application is:
   permanently. When a fix has to change plugin-visible behaviour, the record says how
   the contract is preserved, and `tests/plugin/test_api_compatibility.py` stays green.
 - **Inherited code is triaged, not assumed.** An upstream sync is a change to this
-  fork. Its new routes, plugin boundaries and dependencies are triaged in the sync
-  pull request or an immediate follow-up, and they get a row here.
+  fork. Before its pull request is opened, `.github/workflows/upstream-sync.yml` runs
+  the `upstream-auditor` OpenCode agent
+  (`.opencode/agents/upstream-auditor.md`) over the incoming commits. The agent
+  audits the new routes, parsers, uploads, sockets, subprocess calls, outbound
+  requests, settings and dependencies, writes characterization tests under
+  `tests/upstream_sync/`, and adds the rows in §6. A security finding opens the
+  pull request as a draft and fails the sync run; performance and test-gap
+  follow-ups are listed for review.
 
 Automated checks do not replace this. A dependency scan and a static analyser know
 advisories and known patterns; they do not know what the route that was just added is
@@ -120,6 +126,9 @@ in the same change.
 | `docs/security-inventory.md` | the generated list of routes, sockets, shell calls, uploads, outbound requests and unescaped output |
 | `AGENTS.md` | the non-negotiable rules; points at this record |
 | `.github/workflows/security.yml` | the dependency audit and the high-severity static analysis, on pull requests and weekly |
+| `.github/workflows/upstream-sync.yml` | the weekly merge, its automated audit, and the gate that keeps an unaudited merge out of the default branch |
+| `.opencode/agents/upstream-auditor.md` | the inherited-code audit procedure, its report and its allowed edits |
+| `tests/upstream_sync/` | characterization tests for behaviour the incoming upstream commits add |
 | `SECURITY.md` | the incoming vulnerability-report policy; currently upstream's copy, so a fork-specific report has no declared home yet (see §4) |
 | `.github/PULL_REQUEST_TEMPLATE.md` | the checklist item that makes an audit visible in review |
 | `docs/api/authentication.rst` | API keys, app keys, and the bearer rule |
@@ -305,6 +314,12 @@ check.
 - **Add a `no findings` row:** name the surfaces, the sources consulted, and the tests
   that now pin the behaviour. "Reviewed and clean" must be distinguishable from "not
   reviewed".
+- **Inherited code uses `Found, open`.** The weekly sync audit may record a real
+  issue it did not fix in the same change, because the audit does not edit `src/`.
+  Mark it `Found, open`, put the follow-up in the Fix column, and name the
+  regression test that must be added. The sync pull request is opened as a draft
+  and stays blocked until the row becomes `Found, fixed` or the risk is accepted in
+  §4.
 - **Put the regression test in `tests/security/`**, named after the risk, and make it
   fail without the fix.
 - **Update this file in the same change as the code.** A later audit that supersedes a
@@ -322,9 +337,12 @@ This is the log. Every feature audit appends to it, newest last, whether or not 
 found anything. A fixed finding is not removed.
 
 `Kind` is one of **Found, fixed** (a real hole closed by the audit), **Hardened** (no
-exploit was shown, but a guard was added), or **No findings** (the surfaces were
-checked and the code held). For a row that maps to a §3 risk, the sources are that
-risk's list in §3.1; a `no findings` row names its own sources in the finding cell.
+exploit was shown, but a guard was added), **No findings** (the surfaces were
+checked and the code held), or **Found, open** (a real issue in inherited code,
+recorded by the sync audit with a follow-up; the sync pull request is opened as a
+draft and cannot be merged until it is fixed or accepted in §4). For a row that
+maps to a §3 risk, the sources are that risk's list in §3.1; a `no findings` row
+names its own sources in the finding cell.
 
 Copy this shape for a new audit:
 
@@ -345,6 +363,7 @@ Copy this shape for a new audit:
 | V9 | 2026-12-08 | No findings | Serial temperature parser (`plugins/serial_connector/serial_comm.py`) | Checked the temperature pattern call, float conversions, tool-number handling and canonicalization against untrusted serial lines; the change only calls the compiled pattern directly and replaces a per-call filter lambda with a comprehension. Sources: §3.1 row 20 (OWASP Deserialization, CWE-502); CWE-20 input validation; Python `re` documentation. | — | — | `tests/plugins/serial_connector/test_serial_comm_helpers.py` |
 | V10 | 2026-12-08 | No findings | E2E CI split (`tests/playwright/playwright.config.js`, `.github/workflows/e2e-tests.yml`, `.github/workflows/build.yml`) | Checked the new `project` workflow input, the job-level `PLAYWRIGHT_PROJECT` env, the per-leg artifact suffix and the project filter: no new actions, secrets, permissions, network calls or untrusted input; the suite keeps the same unpinned `OctoPrint/actions/*` use `.github/zizmor.yml` already accepts. Sources: GitHub Actions workflow syntax (job env inheritance, matrix), Playwright configuration documentation, zizmor `unpinned-uses`. | — | — | `PLAYWRIGHT_PROJECT=bogus npx playwright test --list` fails; `task pre-commit` |
 | V11 | 2026-12-08 | Hardened | Performance comparison report (`tools/ci/perf_compare.py`, `tools/ci/perf_summary.py`, `.github/workflows/performance.yml`) | The table printed the raw medians next to a calibration-normalized ratio, so the two could not be reconciled, and a benchmark id was interpolated into a Markdown row posted as a pull request comment and a step summary without escaping. A crafted `ids=` value containing a pipe, backtick or line break could spoof or break rows in a comment written by the workflow token; no script injection is possible because GitHub sanitizes comments. The report reads only the JSON artifact of the run and `thresholds.toml`, and adds no route, secret or outbound request. Sources: GitHub Secure use reference and "Keeping your GitHub Actions and workflows secure" (untrusted input); OWASP Cross Site Scripting Prevention cheat sheet; CWE-116. | [CWE-116](https://cwe.mitre.org/data/definitions/116.html) | The `Ratio` column is `Current / Baseline` of the printed medians, the calibration-adjusted ratio is a labelled `Normalized` column, and the run drift is printed under the table. `format_name` escapes `\`, backticks and pipes and flattens line breaks in both tables. | `tests/test_perf_compare.py::test_ratio_is_the_quotient_of_the_printed_medians_with_calibration_drift`; `::test_a_benchmark_name_cannot_break_the_table` |
+| V12 | 2026-12-08 | Hardened | Upstream sync audit (`.github/workflows/upstream-sync.yml`, `.opencode/agents/upstream-auditor.md`) | The weekly sync now runs an OpenCode agent with edit access over untrusted upstream content before it opens a pull request. Risks checked: prompt injection in commit messages, code, docs and the diff; project OpenCode config or plugins loaded from the merged tree before the agent's permissions apply; the agent editing source, workflows or existing security tests; a rewritten or removed audit row; and a secret reaching the test or benchmark steps. Sources: OWASP Top 10 A01:2025, A03:2025 and A08:2025; OWASP LLM Top 10 LLM01 prompt injection and LLM06 excessive agency; CWE-77, CWE-78, CWE-94, CWE-284, CWE-532, CWE-829 and CWE-1104; GitHub Actions security hardening; OpenCode agent permission documentation. | [CWE-94](https://cwe.mitre.org/data/definitions/94.html), [CWE-532](https://cwe.mitre.org/data/definitions/532.html) | The merge is rejected if it changes `.opencode` or `opencode.json(c)`; the agent has no shell and may edit only `tests/upstream_sync/`, `docs/security.md` and the two `.upstream-audit` report files; every changed path is allowlisted, the security log is append-only and shape-checked, and a `Found, open` row opens a draft pull request and fails the run; `OPENCODE_API_KEY` is scoped to the agent step and the test and benchmark steps receive no secret; actions are pinned and the job's permissions are contents: write, pull-requests: write and actions: read. | `tests/test_upstream_sync_workflow.py`; `tests/test_check_security_log.py`; `python tools/ci/check_security_log.py` |
 
 ---
 
@@ -369,6 +388,10 @@ pytest tests/server/api/test_permissions.py tests/server/util/test_csrf.py \
 pytest tests/security/test_boundaries.py tests/security/test_route_coverage.py \
   tests/server/util/test_sockjs.py tests/server/api/test_job_api.py \
   tests/printer/test_jobs.py -q
+
+# The weekly upstream sync audit: its characterization tests and the §6 shape
+pytest tests/upstream_sync -q
+python tools/ci/check_security_log.py
 
 # Routes without a permission decorator (the inventory marks them NONE)
 python tools/security/inventory.py --stdout | grep "| NONE |"
@@ -417,6 +440,10 @@ adds what it actually used, dated by the row.
   <https://docs.github.com/en/actions/security-for-github-actions/security-guides/security-hardening-for-github-actions>
 - **NIST SSDF (SP 800-218)** — the supply-chain posture the pinning and review rules
   approximate. <https://csrc.nist.gov/pubs/sp/800/218/final>
+- **OWASP Top 10 for LLM Applications** — prompt injection and excessive agency for
+  the upstream sync auditor. <https://genai.owasp.org/llm-top-10/>
+- **OpenCode agent permissions** — the action/resource allowlist the sync auditor
+  runs under. <https://opencode.ai/docs/agents/#permissions>
 
 ```{toctree}
 :hidden:
