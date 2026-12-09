@@ -54,7 +54,10 @@ jobs:
         uses: OctoPrint/actions/e2e@main
         with:
           repository: ${{ github.repository }}
-          ref: ${{ github.ref }}
+          # refs/pull/<n>/merge is not always advertised to `git fetch` right
+          # after a synchronize event, so fetch the merge commit by SHA; the
+          # job's own checkout does the same and proves it is fetchable.
+          ref: ${{ github.sha }}
           octoprint: ${{ env.INSTALLABLE }}
           python: ${{ inputs.python }}
           suffix: "-py${{ inputs.python }}-${{ inputs.project }}"
