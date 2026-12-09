@@ -57,8 +57,8 @@ backend.
 Every wheel is checked before it is uploaded. `tools/ci/check_native_wheels.py` reads the
 executable header of the bundled `_gcode_core` extension and compares its machine type
 with the wheel tag, which catches a cross-compiled wheel that carries the right tag and
-the wrong code, and `cibuildwheel` runs `abi3audit` on each of them. The release job runs
-the same check over the merged artifacts, and the universal wheel is built with
+the wrong code, and `cibuildwheel` runs `abi3audit` on each of them. The build and release
+jobs run the same check, and the distribution job builds its wheel with
 `OCTOPRINT_BUILD_NATIVE=0` so it stays `py3-none-any`. The seven wheels
 whose dependencies resolve to wheels — both glibc and both musl Linux wheels, both macOS
 wheels and Windows x86-64 — also install the wheel into a clean venv and import the
