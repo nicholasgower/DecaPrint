@@ -10,7 +10,7 @@ pytestmark = [pytest.mark.performance, pytest.mark.perf_smoke]
 
 def test_analyze_large_file(monkeypatch, benchmark, generated_gcode):
     # This is the baseline for the Python interpreter; the native backend has its
-    # own benchmark in test_perf_gcode_native.py.
+    # own benchmark in test_perf_gcode_rust.py.
     monkeypatch.setenv(_native.BACKEND_ENV, "python")
     path = str(generated_gcode)
 

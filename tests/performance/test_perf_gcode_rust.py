@@ -14,7 +14,7 @@ pytestmark = [
 ]
 
 
-def test_analyze_large_file_native(monkeypatch, benchmark, generated_gcode):
+def test_analyze_large_file_rust(monkeypatch, benchmark, generated_gcode):
     monkeypatch.setenv(_native.BACKEND_ENV, "native")
     path = str(generated_gcode)
 

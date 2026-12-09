@@ -53,6 +53,10 @@ def get_rust_extensions():
             path="rust/crates/gcode-py/Cargo.toml",
             binding=Binding.PyO3,
             py_limited_api=True,
+            # Editable ("inplace") installs default to a debug build. That made
+            # `pip install -e .` and the benchmark job measure an unoptimized
+            # extension; always build release.
+            debug=False,
             # A broken Rust toolchain must not make the package uninstallable;
             # the Python interpreter is always there to fall back to.
             optional=True,
