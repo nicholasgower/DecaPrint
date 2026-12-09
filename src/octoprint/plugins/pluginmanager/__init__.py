@@ -210,6 +210,7 @@ class PluginManagerPlugin(
         self._notices_cache_path = None
         self._notices_cache_ttl = 0
         self._notices_mtime = None
+        self._notices_refreshing = False
 
         self._orphans = None
 
@@ -547,8 +548,16 @@ class PluginManagerPlugin(
     @Permissions.PLUGIN_PLUGINMANAGER_MANAGE.require(403)
     def retrieve_plugins(self):
         refresh = request.values.get("refresh", "false") in valid_boolean_trues
-        if refresh or not self._is_notices_cache_valid():
+        if refresh:
+            # An explicit refresh may wait for the network.
             self._notices_available = self._refresh_notices()
+        elif not self._is_notices_cache_valid() and not self._notices_refreshing:
+            # Stale notices must not make a client wait: serve what we have and
+            # refresh in the background, the next read sees the result.
+            self._notices_refreshing = True
+            thread = threading.Thread(target=self._refresh_notices_in_background)
+            thread.daemon = True
+            thread.start()
 
         def view():
             return jsonify(**self._plugin_response())
@@ -2264,6 +2273,14 @@ class PluginManagerPlugin(
 
         self._notices = notices
         return True
+
+    def _refresh_notices_in_background(self):
+        try:
+            self._notices_available = self._refresh_notices()
+        except Exception:
+            self._logger.exception("Error while refreshing plugin notices in background")
+        finally:
+            self._notices_refreshing = False
 
     def _get_orphans(self, refresh=False):
         from collections import defaultdict

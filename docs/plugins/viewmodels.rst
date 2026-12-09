@@ -166,6 +166,17 @@ onStartup()
    Called when the first initialization has been done. All view models are constructed and hence their dependencies
    resolved, no bindings have been done yet.
 
+   .. note::
+
+      Do not fetch data here that only a tab or the settings dialog needs. Every
+      request a view model starts during startup is added to the queue the
+      server has to work through before the UI is usable, and a slow one delays
+      everything behind it. Fetch from :ref:`onTabChange <sec-plugins-viewmodels-callbacks>`
+      for the tab that needs the data and from ``onSettingsShown`` for the
+      settings pane. Anything that talks to a remote service must not happen
+      inside such a request at all: answer from a cache and refresh in the
+      background.
+
 onBeforeBinding()
    Called per view model before attempting to bind it to its binding targets.
 

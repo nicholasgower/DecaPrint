@@ -11,3 +11,4 @@ Configuration
    config_yaml.rst
    logging_yaml.rst
    cli.rst
+   reverse-proxy.rst

@@ -26,6 +26,7 @@ from octoprint.access.permissions import Permissions
 from octoprint.server import BRANCH, NO_CONTENT, REVISION, VERSION
 from octoprint.server.util.flask import (
     check_etag,
+    measure_outbound_request,
     no_firstrun_access,
     with_revalidation_checking,
 )
@@ -1264,11 +1265,14 @@ class SoftwareUpdatePlugin(
             self._environment_ready.wait(timeout=10.0)
 
             try:
-                (
-                    information,
-                    update_available,
-                    update_possible,
-                ) = self.get_current_versions(check_targets=check_targets, force=force)
+                with measure_outbound_request():
+                    (
+                        information,
+                        update_available,
+                        update_possible,
+                    ) = self.get_current_versions(
+                        check_targets=check_targets, force=force
+                    )
 
                 storage = []
                 for key, name in (
