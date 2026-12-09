@@ -1,10 +1,10 @@
 """Raw handler tests for ``StorageFileDownloadHandler``.
 
 ``/downloads/files/<storage>/<path>`` is served by a plain Tornado request
-handler, not by a static file handler: it streams the storage's file object and
-therefore has no ETag, no ``Last-Modified``, no conditional requests and no
-byte ranges. The FIXME in ``server/util/tornado.py`` says so; these tests pin
-that documented absence instead of inventing a 304 the server cannot produce.
+handler, not by a static file handler: it streams the storage's file object.
+It emits a weak ``ETag`` derived from the entry's modification time and size and
+answers ``If-None-Match`` with a 304, but it has no ``Last-Modified``, does not
+honour ``If-Modified-Since`` and does not support byte ranges.
 
 ``/downloads/timelapse`` uses :class:`LargeResponseHandler` instead and does
 support ranges, ETags and 304s; that behaviour is covered in
@@ -59,7 +59,9 @@ class _FileManager:
     def get_storage_entry(self, storage, path):
         if not self.exists:
             return None
-        return SimpleNamespace(name=path.rsplit("/", 1)[-1], size=len(GCODE))
+        return SimpleNamespace(
+            name=path.rsplit("/", 1)[-1], size=len(GCODE), date=1_700_000_000
+        )
 
 
 class DownloadHandlerTest(AsyncHTTPTestCase):
@@ -109,16 +111,31 @@ class DownloadHandlerTest(AsyncHTTPTestCase):
         assert "attachment" in response.headers["Content-Disposition"]
         self.validator.assert_called_once()
 
-    def test_get_documents_the_absence_of_etag_and_last_modified(self):
-        first = self._get()
-        again = self._get(headers={"If-None-Match": '"something"'})
+    def test_get_sets_a_weak_etag(self):
+        response = self._get()
 
-        assert "ETag" not in first.headers
-        assert "Last-Modified" not in first.headers
-        assert first.headers["Cache-Control"] == "max-age=0, must-revalidate, private"
-        # without an ETag the handler cannot answer 304
-        assert again.code == 200
-        assert again.body == GCODE
+        assert response.headers["ETag"].startswith('W/"local:cube.gcode:')
+        assert "Last-Modified" not in response.headers
+        assert response.headers["Cache-Control"] == "max-age=0, must-revalidate, private"
+
+    def test_matching_etag_answers_304_without_body(self):
+        first = self._get()
+
+        again = self._get(headers={"If-None-Match": first.headers["ETag"]})
+
+        assert again.code == 304
+        assert again.body == b""
+
+    def test_star_answers_304(self):
+        response = self._get(headers={"If-None-Match": "*"})
+
+        assert response.code == 304
+
+    def test_stale_etag_answers_200(self):
+        response = self._get(headers={"If-None-Match": 'W/"something-else"'})
+
+        assert response.code == 200
+        assert response.body == GCODE
 
     def test_if_modified_since_does_not_answer_304(self):
         since = format_datetime(datetime.now(timezone.utc) + timedelta(days=1))

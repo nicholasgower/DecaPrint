@@ -1618,9 +1618,26 @@ class StorageFileDownloadHandler(
             f"attachment; filename=\"{escaped_filename}\"; filename*=UTF-8''{escaped_filename}",
         )
 
-        # FIXME implement cache control via ETag and/or last modified, if possible for storage
+        # Conditional requests are handled through the ETag below; Last-Modified
+        # is not available for every storage backend, so If-Modified-Since is
+        # not honoured.
         self.set_header("Cache-Control", "max-age=0, must-revalidate, private")
         self.set_header("Expires", "-1")
+
+        # Storage back ends do not expose a content hash, so the validator is the
+        # entry's modification time and size. It is weak because the body may be
+        # transported with a content coding.
+        date = getattr(storage_entry, "date", None)
+        if date is not None:
+            etag = f'W/"{storage}:{path}:{date}:{storage_entry.size}"'
+            self.set_header("ETag", etag)
+
+            if_none_match = self.request.headers.get("If-None-Match")
+            if if_none_match:
+                candidates = {candidate.strip() for candidate in if_none_match.split(",")}
+                if if_none_match.strip() == "*" or etag in candidates:
+                    self.set_status(304)
+                    return
 
         if include_body:
             handle = None

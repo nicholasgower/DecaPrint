@@ -10,6 +10,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import octoprint.server.api.files as files_api
+
 GCODE = b"G28\nM104 S200\n"
 
 
@@ -158,6 +160,20 @@ def test_file_metadata_missing(api_client):
     response = api_client.get("/api/files/local/missing.gcode")
 
     assert response.status_code == 404
+
+
+def test_file_metadata_does_not_build_the_folder_listing(api_client, monkeypatch):
+    api_client.upload("cube.gcode", GCODE)
+
+    def fail(*args, **kwargs):
+        raise AssertionError("file details must not build the whole folder listing")
+
+    monkeypatch.setattr(files_api, "_getFileList", fail)
+
+    response = api_client.get("/api/files/local/cube.gcode")
+
+    assert response.status_code == 200
+    assert response.get_json()["name"] == "cube.gcode"
 
 
 def test_select_and_unselect(api_client, connected):

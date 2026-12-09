@@ -73,7 +73,16 @@ except ImportError:
 
 SUCCESS = {}
 NO_CONTENT = ("", 204, {"Content-Type": "text/plain"})
-NOT_MODIFIED = ("Not Modified", 304, {"Content-Type": "text/plain"})
+NOT_MODIFIED = (
+    "Not Modified",
+    304,
+    {
+        "Content-Type": "text/plain",
+        # A 304 can update a stored response, so it must not be shareable
+        # between users either.
+        "Cache-Control": "private, max-age=0, must-revalidate",
+    },
+)
 
 app = Flask("octoprint")
 
@@ -659,6 +668,11 @@ class Server:
                 end_time = time.monotonic()
                 duration_ms = int((end_time - g.start_time) * 1000)
                 response.headers.add("Server-Timing", f"app;dur={duration_ms}")
+
+            if hasattr(g, "outbound_request_ms"):
+                response.headers.add(
+                    "Server-Timing", f"net;dur={int(g.outbound_request_ms)}"
+                )
 
             return response
 
