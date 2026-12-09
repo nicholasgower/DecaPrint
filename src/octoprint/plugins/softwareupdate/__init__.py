@@ -1145,9 +1145,8 @@ class SoftwareUpdatePlugin(
             if configured_checks is None:
                 return
 
-            if (
-                "octoprint" in configured_checks
-                and "octoprint" in (configured_checks["octoprint"] or {})
+            if "octoprint" in configured_checks and "octoprint" in (
+                configured_checks["octoprint"] or {}
             ):
                 # that's a circular reference, back to defaults
                 dummy_defaults = {"plugins": {}}
