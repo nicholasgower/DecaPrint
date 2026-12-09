@@ -22,7 +22,9 @@ release, named after the version `_version.py` derives from the checkout
 
 Only the assets of the latest run are kept. The `nightly` tag is force-updated
 to the built commit each night, so the release's source links match its
-artifacts.
+artifacts. It is not a version tag: `_version.py` only considers tags that
+start with a digit (or `v` and a digit), so the presence of `nightly` does not
+change the version a checkout derives.
 
 An installation can follow this release through the bundled Software Update
 plugin. Set `plugins.softwareupdate.checks.octoprint.source: nightly` in
