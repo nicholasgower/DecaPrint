@@ -3,6 +3,10 @@
 The benchmarks on shared runners occasionally stall (disk, CPU steal). A single
 stalled round can multiply the mean while the typical cost is unchanged, so the
 comparator has to use the median - see ``docs/development/performance.rst``.
+
+The ratio printed next to the two medians has to be their quotient. The
+calibration-adjusted ratio is a separate column, so a reader never has to guess
+why a row says 1.10x next to 42.4 us and 46.6 us.
 """
 
 from __future__ import annotations
@@ -13,7 +17,7 @@ import sys
 from pathlib import Path
 
 TOOL = Path(__file__).resolve().parents[1] / "tools" / "ci" / "perf_compare.py"
-CALIBRATION = "tests/performance/test_manifest.py::test_calibration_loop"
+CALIBRATION = "tests/performance/test_calibration.py::test_calibration_loop"
 UPLOAD = "tests/performance/test_perf_rest_api.py::test_rest_api[upload]"
 
 
@@ -74,3 +78,75 @@ def test_a_real_median_regression_still_fails_in_blocking_mode(
     out = capsys.readouterr().out
     assert "2.00x" in out
     assert "1 regression(s) detected" in out
+
+
+def test_ratio_is_the_quotient_of_the_printed_medians_with_calibration_drift(
+    tmp_path, monkeypatch, capsys
+):
+    # PR #4: the run's calibration loop was 31% faster than the baseline's while
+    # the upload benchmark was 10% slower. Dividing both medians by their run's
+    # calibration turned 1.10x into 1.59x; the table printed the raw medians, so
+    # the ratio looked wrong. It must match the columns and the drift must show.
+    baseline = _write(tmp_path, "baseline.json", _report(1.355e-3, 42.4e-6, 48e-6))
+    current = _write(tmp_path, "current.json", _report(0.938e-3, 46.6e-6, 53e-6))
+
+    _run(monkeypatch, current, baseline, tmp_path, mode="advisory")
+    out = capsys.readouterr().out
+    assert "| 42.4 us | 46.6 us | 1.10x | 1.59x |" in out
+    assert "Calibration `test_calibration_loop`: baseline 1.35 ms" in out
+    assert "current 938.0 us (0.69x)" in out
+
+
+def test_a_run_without_both_calibrations_compares_raw_medians(
+    tmp_path, monkeypatch, capsys
+):
+    # A baseline recorded before the calibration benchmark existed has no such
+    # entry. Normalizing only the current side would compare unrelated numbers.
+    baseline = _write(
+        tmp_path,
+        "baseline.json",
+        {
+            "benchmarks": [
+                {"fullname": UPLOAD, "stats": {"median": 1.0, "mean": 1.0}},
+            ]
+        },
+    )
+    current = _write(tmp_path, "current.json", _report(1.0, 2.0, 2.0))
+
+    _run(monkeypatch, current, baseline, tmp_path, mode="advisory")
+    out = capsys.readouterr().out
+    assert "Normalized" not in out
+    assert "| 1.00 s | 2.00 s | 2.00x |" in out
+
+
+def test_a_benchmark_name_cannot_break_the_table(tmp_path, monkeypatch, capsys):
+    # The table is posted as a pull request comment. A pipe, backtick or line
+    # break in a parametrized id must stay inside its own cell.
+    hostile = "tests/performance/test_x.py::test_x[a | b`c]"
+    baseline = _write(
+        tmp_path,
+        "baseline.json",
+        {
+            "benchmarks": [
+                {"fullname": hostile, "stats": {"median": 1.0, "mean": 1.0}},
+                {"fullname": CALIBRATION, "stats": {"median": 1.0, "mean": 1.0}},
+            ]
+        },
+    )
+    current = _write(
+        tmp_path,
+        "current.json",
+        {
+            "benchmarks": [
+                {"fullname": hostile, "stats": {"median": 2.0, "mean": 2.0}},
+                {"fullname": CALIBRATION, "stats": {"median": 1.0, "mean": 1.0}},
+            ]
+        },
+    )
+
+    _run(monkeypatch, current, baseline, tmp_path, mode="advisory")
+    out = capsys.readouterr().out
+    row = next(line for line in out.splitlines() if "test_x" in line)
+    assert row.replace("\\|", "").count("|") == 7
+    assert row.count("`") == 2
+    assert "a \\| b'c" in row

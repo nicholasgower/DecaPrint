@@ -63,10 +63,28 @@ and the default marker filter are skipped:
    pytest tests/performance -o addopts="" -m "perf_smoke" --benchmark-only
 
 Absolute timings depend on the machine, so do not compare them between
-computers. The CI comparison uses the calibration benchmark: each median is
-divided by the calibration median from the same run, and those normalized
-values are compared. The median keeps a few CI stalls (disk, CPU steal) from
-turning into a reported regression; the comparator does not use means.
+computers. The median keeps a few CI stalls (disk, CPU steal) from turning into
+a reported regression; the comparator does not use means.
+
+The comparison table prints two ratios, both built from medians:
+
+``Ratio``
+    ``Current / Baseline`` of the medians in the same row. Divide the two
+    columns and the ratio is what the table says.
+
+``Normalized``
+    Each median divided by the calibration median of its own run, then
+    compared. This cancels runner speed differences between the two reports and
+    is what the verdict uses. It is shown only when both reports carry the
+    calibration benchmark, and the run-level drift is printed below the table.
+
+A calibration loop measures CPU speed, so it cannot explain every workload: a
+scheduler- or disk-bound benchmark can move against it. Read ``Normalized``
+next to ``Ratio`` - a row that is faster in both columns is faster. The
+calibration is also a single small loop, and its own median varies by a third
+between runner generations; when ``Normalized`` and ``Ratio`` disagree by that
+much, the drift line names the cause and the row deserves a second run before
+it is treated as a regression.
 
 Continuous integration
 ----------------------
