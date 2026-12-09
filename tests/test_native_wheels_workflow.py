@@ -82,6 +82,8 @@ def test_linux_before_all_exports_rustup_and_installs_curl_only_when_missing():
     before_all = build["env"]["CIBW_BEFORE_ALL_LINUX"]
     assert before_all.startswith('export PATH="$HOME/.cargo/bin:$PATH"')
     assert "if ! command -v curl" in before_all
+    # The runners' resolver has failed mid-build; the download is retried.
+    assert "for attempt in 1 2 3" in before_all
 
 
 def test_pull_requests_do_not_ask_for_macos():
