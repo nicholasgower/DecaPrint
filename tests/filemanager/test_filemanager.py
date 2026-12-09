@@ -76,6 +76,22 @@ def test_full_extension_tree_is_cached(mocked_plugin_manager):
     mocked_plugin_manager.get_hooks.assert_called_once()
 
 
+def test_a_plugin_reload_invalidates_the_extension_tree():
+    from octoprint.plugin import PluginManager
+
+    manager = PluginManager(
+        plugin_folders=[],
+        plugin_bases=[],
+        plugin_entry_points=[],
+        plugin_disabled_list=[],
+    )
+
+    with mock.patch("octoprint.filemanager.invalidate_extension_tree") as invalidate:
+        manager.reload_plugins()
+
+    invalidate.assert_called_once()
+
+
 def test_invalidate_extension_tree(mocked_plugin_manager):
     first = octoprint.filemanager.full_extension_tree()
 
