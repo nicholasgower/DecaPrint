@@ -16,9 +16,13 @@ GCODE = b"G28\nM104 S200\n"
 
 
 def _listing(api_client, path="/api/files", **kwargs):
+    return _listing_response(api_client, path, **kwargs).get_json()
+
+
+def _listing_response(api_client, path="/api/files", **kwargs):
     response = api_client.get(path, **kwargs)
     assert response.status_code == 200
-    return response.get_json()
+    return response
 
 
 def _names(payload):
@@ -160,6 +164,60 @@ def test_file_metadata_missing(api_client):
     response = api_client.get("/api/files/local/missing.gcode")
 
     assert response.status_code == 404
+
+
+def test_file_metadata_for_a_nested_file(api_client):
+    api_client.post("/api/files/local", data={"foldername": "prints"})
+    api_client.upload("cube.gcode", GCODE, path="prints")
+
+    response = api_client.get("/api/files/local/prints/cube.gcode")
+
+    assert response.status_code == 200
+    payload = response.get_json()
+    assert payload["name"] == "cube.gcode"
+    assert payload["path"] == "prints/cube.gcode"
+    assert payload["origin"] == "local"
+
+
+def test_folder_metadata_lists_immediate_children(api_client):
+    api_client.post("/api/files/local", data={"foldername": "prints"})
+    api_client.upload("cube.gcode", GCODE, path="prints")
+
+    response = api_client.get("/api/files/local/prints")
+
+    assert response.status_code == 200
+    payload = response.get_json()
+    assert payload["name"] == "prints"
+    assert payload["type"] == "folder"
+    assert [child["name"] for child in payload["children"]] == ["cube.gcode"]
+
+
+def test_path_parameter_lists_a_subfolder(api_client):
+    api_client.post("/api/files/local", data={"foldername": "prints"})
+    api_client.upload("cube.gcode", GCODE, path="prints")
+    api_client.upload("top.gcode", GCODE)
+
+    payload = _listing(api_client, "/api/files/local?path=prints")
+
+    assert _names(payload) == {"cube.gcode"}
+
+
+def test_files_etag_is_scoped_to_the_subpath(api_client):
+    api_client.post("/api/files/local", data={"foldername": "prints"})
+    api_client.upload("cube.gcode", GCODE, path="prints")
+
+    first = _listing_response(api_client, "/api/files/local?path=prints")
+    etag = first.headers["ETag"]
+
+    cached = api_client.get(
+        "/api/files/local?path=prints", headers={"If-None-Match": etag}
+    )
+    assert cached.status_code == 304
+    assert cached.headers["ETag"] == etag
+
+    api_client.upload("other.gcode", GCODE, path="prints")
+    second = _listing_response(api_client, "/api/files/local?path=prints")
+    assert second.headers["ETag"] != etag
 
 
 def test_file_metadata_does_not_build_the_folder_listing(api_client, monkeypatch):
