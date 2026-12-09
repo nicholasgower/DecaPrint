@@ -151,6 +151,19 @@ QUnit.test(
     }
 );
 
+QUnit.test(
+    "deprecated webcam WebRTC accessor maps to the streamWebrtcIceServers key",
+    function (assert) {
+        const vm = settingsVm(this);
+
+        vm.fromResponse({webcam: {streamWebrtcIceServers: ["stun:example.org"]}});
+        assert.deepEqual(vm.webcam_streamWebrtcIceServers(), ["stun:example.org"]);
+
+        vm.webcam_streamWebrtcIceServers(["stun:other.org"]);
+        assert.deepEqual(vm.settings.webcam.streamWebrtcIceServers(), ["stun:other.org"]);
+    }
+);
+
 QUnit.test("an unknown default language falls back to autodetect", function (assert) {
     const vm = settingsVm(this);
 

@@ -315,7 +315,7 @@ $(function () {
             webcam_streamUrl: "streamUrl",
             webcam_streamRatio: "streamRatio",
             webcam_streamTimeout: "streamTimeout",
-            webcam_streamWebrtcIceServers: "webrtcIceServers",
+            webcam_streamWebrtcIceServers: "streamWebrtcIceServers",
             webcam_snapshotUrl: "snapshotUrl",
             webcam_flipH: "flipH",
             webcam_flipV: "flipV",
