@@ -38,7 +38,7 @@ def _probe():
         return _backend
 
     try:
-        from octoprint.util import _gcode_core as module
+        from octoprint.util import _gcode_core as module  # ty: ignore[unresolved-import]
     except (ImportError, OSError):
         # ImportError: not built. OSError: built for another architecture or ABI.
         _backend = False

@@ -36,7 +36,10 @@ def get_rust_extensions():
         return []
 
     try:
-        from setuptools_rust import Binding, RustExtension
+        from setuptools_rust import (  # ty: ignore[unresolved-import]
+            Binding,
+            RustExtension,
+        )
     except ImportError:
         print(
             "setuptools-rust is not installed, building the pure Python wheel",

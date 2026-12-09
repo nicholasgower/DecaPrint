@@ -149,7 +149,7 @@ def test_api_versions_agree():
     if not _native.available():
         pytest.skip("native G-code backend is not installed")
 
-    from octoprint.util import _gcode_core
+    from octoprint.util import _gcode_core  # ty: ignore[unresolved-import]
 
     assert _gcode_core.API_VERSION == _native.API_VERSION
 
