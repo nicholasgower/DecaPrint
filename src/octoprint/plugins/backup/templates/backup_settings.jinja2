@@ -246,6 +246,21 @@
                 </div>
             </fieldset>
 
+            <fieldset>
+                <legend>{{ _("Restore options") }}</legend>
+
+                <div class="control-group"
+                     title="{{ _('Continue restoring a backup when a single plugin cannot be installed, e.g. because its download times out. The failed plugins and the reasons will be reported after the restore.') |edq }}">
+                    <div class="controls">
+                        <label class="checkbox">
+                            <input type="checkbox"
+                                   data-bind="checked: config_restoreContinueOnInstallError">
+                            {{ _("Continue restore if a plugin fails to install") }}
+                        </label>
+                    </div>
+                </div>
+            </fieldset>
+
         </form>
     </div>
     <div class="modal-footer">

@@ -351,6 +351,41 @@ def download_file(url, folder, max_length=None, connect_timeout=3.05, read_timeo
     return path
 
 
+def describe_download_error(url, exc, timeout=None):
+    """
+    Turns an exception raised while downloading a file into a human readable
+    error message that can be shown to a user without requiring them to read a
+    Python traceback.
+
+    :param url: the URL that was being downloaded
+    :param exc: the exception that was raised, usually a ``requests`` exception
+    :param timeout: the configured timeout in seconds, if known
+    """
+
+    if isinstance(exc, requests.exceptions.Timeout):
+        if timeout is not None:
+            return (
+                f"Download of {url} timed out after {timeout} seconds. Please check "
+                "your network connection and/or increase the configured download "
+                "timeout and try again."
+            )
+        return (
+            f"Download of {url} timed out. Please check your network connection and "
+            "try again."
+        )
+
+    if isinstance(exc, requests.exceptions.HTTPError):
+        return f"Download of {url} failed, the server reported an error ({exc})."
+
+    if isinstance(exc, requests.exceptions.ConnectionError):
+        return (
+            f"Download of {url} failed, could not connect to the server ({exc}). "
+            "Please check your network connection and try again."
+        )
+
+    return f"Download of {url} failed ({exc})."
+
+
 def get_ipset_from_list(addresses) -> netaddr.IPSet:
     if not addresses:
         return netaddr.IPSet()
