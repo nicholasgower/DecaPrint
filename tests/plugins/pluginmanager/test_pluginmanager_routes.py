@@ -177,9 +177,7 @@ def test_retrieve_repository(plugin, routes, monkeypatch):
 
 def test_export_plugin_list_is_an_attachment(plugin, routes, monkeypatch):
     monkeypatch.setattr(
-        pluginmanager_module.PluginManagerPlugin,
-        "generate_plugins_json",
-        staticmethod(lambda *args, **kwargs: [{"key": "foo"}]),
+        plugin, "generate_plugins_json", lambda *args, **kwargs: [{"key": "foo"}]
     )
 
     response = call_route(plugin, "export_plugin_list")
