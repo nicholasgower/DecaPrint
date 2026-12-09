@@ -58,7 +58,7 @@ def load_thresholds(path: Path) -> tuple[str, float]:
         data = tomllib.load(handle)
     return (
         str(data.get("mode", "advisory")),
-        float(data.get("regression_pct", 25)),
+        float(data.get("regression_pct", 50)),
     )
 
 

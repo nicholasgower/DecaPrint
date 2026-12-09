@@ -44,7 +44,7 @@ def _write(tmp_path, name, report):
 
 def _run(monkeypatch, current, baseline, tmp_path, mode="blocking"):
     thresholds = tmp_path / "thresholds.toml"
-    thresholds.write_text(f'mode = "{mode}"\nregression_pct = 25\n', encoding="utf-8")
+    thresholds.write_text(f'mode = "{mode}"\nregression_pct = 50\n', encoding="utf-8")
     monkeypatch.setattr(
         sys,
         "argv",

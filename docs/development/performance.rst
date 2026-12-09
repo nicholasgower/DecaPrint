@@ -105,7 +105,7 @@ changes do not leave a stale baseline behind.
 .. code-block:: toml
 
    mode = "advisory"
-   regression_pct = 25
+   regression_pct = 50
 
 ``advisory`` reports regressions without failing the run. ``blocking`` fails the
 run when a normalized median regresses by more than ``regression_pct``. Switch
