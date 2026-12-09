@@ -345,7 +345,12 @@ Measured on the wave-2 branch: Windows, Python 3.15, 2m47s single process.
 | `plugins/backup/` | 56.7% | **78.5%** | 70% |
 | `plugins/achievements/` | 30.1% | **76.0%** | - |
 
-Phases 19, 20, 21, 22, 23 and 24 are done; 25 is not started. The
+Phases 19-25 are done. `Server.stop()` now stops the HTTP server and its event
+loop, cancels the heartbeat timer and runs the shutdown event and the
+`ShutdownPlugin` implementations; the test harness calls it instead of repeating those
+steps, and `tests/server/test_server_shutdown.py` checks that it is idempotent, fires
+`SHUTDOWN` once and calls the plugins once. The socket test passed 20 consecutive runs,
+and the suite runs in 44 seconds with `-n auto` (2m37s single process). The
 coverage floors were raised to measured minus eight: printer 74, serial 70, server API
 71, file manager 74, plugins 65, pluginmanager 64, softwareupdate 70, backup 70, views
 64, `server/__init__.py` 51 and `server/api/settings.py` 69 (the other areas keep their
@@ -378,12 +383,16 @@ floor).
 
 ### What is left
 
-- **Phase 25** (shutdown, flake rule, suite budget) is untouched: `Server` still has no
-  stop path and the socket test has 5 of the 20 required runs.
 - **`access/` (84.5% vs 88%) and `util/` (81.8% vs 82%)** are close but not at target.
 - **The `/downloads/files` FIXME** is confirmed, not fixed: no ETag, Last-Modified, 304
   or Range on the storage download handler.
 - **Mutation scores were not re-measured** after the serial work.
+- **Start/stop/start in one process** is still not supported by the harness: a second
+  `Server.run` re-registers the Flask blueprint on the process-wide app. The stop path
+  itself is covered; a restart test would need blueprint isolation first.
+- **`StateMonitor` and `AnalysisQueue` workers stay daemon threads.** They do not block
+  exit and no thread is left non-daemon, but a graceful join would need a stop event in
+  each worker.
 
 ## Sequencing
 
