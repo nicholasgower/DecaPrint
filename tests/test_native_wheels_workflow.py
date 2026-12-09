@@ -57,6 +57,29 @@ def test_the_macos_job_follows_the_switch():
     }
 
 
+def test_macos_sets_the_deployment_target_in_the_build_environment():
+    # cibuildwheel only reads it from the build environment; a CIBW_* option
+    # for it does not exist and was silently ignored, which left the build at
+    # 10.9 while rustc emits a 10.12 minimum and delocate refused the wheel.
+    configure = next(
+        step
+        for step in _workflow()["jobs"]["macos"]["steps"]
+        if step.get("name") == "🏗 Configure the build"
+    )
+    assert "CIBW_ENVIRONMENT_MACOS=MACOSX_DEPLOYMENT_TARGET=" in configure["run"]
+
+
+def test_linux_installs_curl_only_when_the_image_has_none():
+    # The i686 manylinux image ships curl, and its dnf repositories point at a
+    # vault host that does not always resolve.
+    build = next(
+        step
+        for step in _workflow()["jobs"]["wheels"]["steps"]
+        if step.get("uses", "").startswith("pypa/cibuildwheel")
+    )
+    assert build["env"]["CIBW_BEFORE_ALL_LINUX"].startswith("if ! command -v curl")
+
+
 def test_pull_requests_do_not_ask_for_macos():
     job = _workflow(BUILD)["jobs"]["native-wheels"]
     assert job["uses"] == "./.github/workflows/native-wheels.yml"
