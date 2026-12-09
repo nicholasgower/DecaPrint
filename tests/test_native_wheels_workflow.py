@@ -82,9 +82,9 @@ def test_linux_before_all_exports_rustup_and_installs_curl_only_when_missing():
     before_all = build["env"]["CIBW_BEFORE_ALL_LINUX"]
     assert before_all.startswith('export PATH="$HOME/.cargo/bin:$PATH"')
     assert "if ! command -v curl" in before_all
-    # The i686 image cannot resolve; the host's resolver is copied in, and the
+    # The i686 image cannot resolve; public resolvers are tried, and the
     # download is checked through curl because an empty `curl | sh` exits 0.
-    assert "cp /host/etc/resolv.conf /etc/resolv.conf" in before_all
+    assert "nameserver 1.1.1.1" in before_all
     assert "for attempt in 1 2 3" in before_all
 
 

@@ -145,18 +145,22 @@ jobs:
         uses: pypa/cibuildwheel@f9b966cfadf4109556cadc5bb39ddb72d0ce664e # v4.3.5
         env:
           # The i686 image cannot resolve anything: dnf failed on
-          # vault.almalinux.org and curl on sh.rustup.rs in three separate runs,
-          # while the x86_64 image on the same runners was fine. When resolution
-          # fails, replace the container's resolver with the host's and say what
-          # both looked like. The download is retried, and checked through curl
-          # rather than the pipeline, because an empty `curl | sh` still exits 0.
+          # vault.almalinux.org and curl on sh.rustup.rs in every run, while the
+          # x86_64 image on the same runners was fine. Its resolver is the host's
+          # Azure address (168.63.129.16), which a bridged container cannot
+          # always reach, and the host's own file points at 127.0.0.53, which is
+          # worse. On failure, log both, check raw connectivity and retry with
+          # public resolvers. The download is checked through curl, not the
+          # pipeline, because an empty `curl | sh` still exits 0.
           CIBW_BEFORE_ALL_LINUX: >-
             export PATH="$HOME/.cargo/bin:$PATH" &&
             if ! getent hosts sh.rustup.rs >/dev/null 2>&1; then
-            echo "cannot resolve sh.rustup.rs in the container, resolver follows" >&2;
-            ls -l /etc/resolv.conf >&2 || true; cat /etc/resolv.conf >&2 || true;
-            rm -f /etc/resolv.conf; cp /host/etc/resolv.conf /etc/resolv.conf 2>/dev/null || true;
-            cat /etc/resolv.conf >&2 || true; fi &&
+            echo "cannot resolve sh.rustup.rs in the container" >&2;
+            cat /etc/resolv.conf >&2 || true;
+            curl -sS --connect-timeout 5 -o /dev/null -w 'https://1.1.1.1 -> %{http_code}\n' https://1.1.1.1 >&2 || echo "1.1.1.1 unreachable" >&2;
+            printf 'nameserver 1.1.1.1\nnameserver 8.8.8.8\n' > /etc/resolv.conf;
+            cat /etc/resolv.conf >&2;
+            getent hosts sh.rustup.rs >&2 || echo "still unresolvable with public resolvers" >&2; fi &&
             if ! command -v curl >/dev/null 2>&1; then
             if command -v dnf >/dev/null 2>&1; then dnf install -y curl;
             elif command -v apt-get >/dev/null 2>&1; then apt-get update && apt-get install -y curl;
