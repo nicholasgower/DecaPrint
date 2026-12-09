@@ -985,12 +985,14 @@ class LocalStorageTest(unittest.TestCase):
         # The exact path, not only its parent, must be resolved again once the
         # cache entry expires. A parent-only test cannot show that.
         os.mkdir(os.path.join(self.basefolder, "escape"))
-        self.storage.sanitize_path("escape/secret.txt")
 
         with (
-            mock.patch.object(LocalFileStorage, "SANITIZE_PATH_TTL", 0),
+            # Negative so the entry is expired even if the clock ticks within
+            # the same resolution as the first call.
+            mock.patch.object(LocalFileStorage, "SANITIZE_PATH_TTL", -1),
             tempfile.TemporaryDirectory() as outside,
         ):
+            self.storage.sanitize_path("escape/secret.txt")
             os.rmdir(os.path.join(self.basefolder, "escape"))
             os.symlink(outside, os.path.join(self.basefolder, "escape"))
 
