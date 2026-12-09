@@ -234,12 +234,14 @@ plugin APIs so that extraction stays mechanical.
   result that differs is a bug in the native backend.
 - `OCTOPRINT_GCODE_BACKEND=python|native|auto` selects the backend for debugging.
 - Wheels are built by the `native-wheels` job (cibuildwheel, `cp311-abi3` for Linux
-  x86-64/x86/ARM64/ARMv7 on glibc and musl, macOS Intel/Apple silicon and Windows
-  x86-64/x86/ARM64). Pull requests build the x86-64 Linux, ARM64 Linux, ARMv7 Linux and
-  Windows x86-64 wheels; the full matrix runs on mainline and release. armv6, Termux
-  and FreeBSD stay source builds. `python tools/ci/check_native_wheels.py wheelhouse`
-  verifies that each wheel's tag matches the machine type of the binary inside it.
-  `task native-test`, `task native-lint` and `task native-build` are the local commands.
+  x86-64/x86/ARM64/ARMv7 on glibc and musl, and Windows x86-64/x86/ARM64) and, on
+  mainline only, the `native-macos` job (macOS Intel and Apple silicon). Pull requests
+  build the x86-64 Linux, ARM64 Linux, ARMv7 Linux and Windows x86-64 wheels; the macOS
+  jobs are not queued on pull requests at all, and the full matrix runs on mainline and
+  release. armv6, Termux and FreeBSD stay source builds.
+  `python tools/ci/check_native_wheels.py wheelhouse` verifies that each wheel's tag
+  matches the machine type of the binary inside it. `task native-test`,
+  `task native-lint` and `task native-build` are the local commands.
 - Changing the returned dict shape means bumping `API_VERSION` on both sides.
   `setup.py` builds the extension with `optional=True`, so a broken toolchain falls
   back to Python instead of failing the install.

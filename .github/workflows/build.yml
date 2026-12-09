@@ -126,18 +126,6 @@ jobs:
             image_var: CIBW_MUSLLINUX_AARCH64_IMAGE
             image: musllinux_1_2
             pr: false
-          - name: macos-x86_64
-            os: macos-15-intel
-            archs: x86_64
-            build: cp311-*
-            deploy: "10.13"
-            pr: false
-          - name: macos-arm64
-            os: macos-15
-            archs: arm64
-            build: cp311-*
-            deploy: "11.0"
-            pr: false
           - name: windows-amd64
             os: windows-latest
             archs: AMD64
@@ -220,6 +208,51 @@ jobs:
         run: python tools/ci/check_native_wheels.py wheelhouse
       - name: ⬆ Upload the wheels
         if: github.event_name != 'pull_request' || matrix.pr
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dist-native-${{ matrix.name }}
+          path: wheelhouse/*.whl
+          if-no-files-found: error
+
+  native-macos:
+    name: 🦀 Native wheels (${{ matrix.name }})
+    # A job-level condition is evaluated before the matrix, so the macOS entries
+    # cannot be filtered out of the job above. macOS runners are scarce, so pull
+    # requests must not queue them at all: these two wheels are built on
+    # mainline, release and workflow_dispatch only.
+    if: github.event_name != 'pull_request'
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: macos-x86_64
+            os: macos-15-intel
+            archs: x86_64
+            build: cp311-*
+            deploy: "10.13"
+          - name: macos-arm64
+            os: macos-15
+            archs: arm64
+            build: cp311-*
+            deploy: "11.0"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: 🏗 Configure the build
+        run: |
+          echo "CIBW_BUILD=${{ matrix.build }}" >> "$GITHUB_ENV"
+          echo "CIBW_ARCHS=${{ matrix.archs }}" >> "$GITHUB_ENV"
+          echo "CIBW_MACOS_DEPLOYMENT_TARGET=${{ matrix.deploy }}" >> "$GITHUB_ENV"
+      - name: 🛠 Build the native wheels
+        uses: pypa/cibuildwheel@f9b966cfadf4109556cadc5bb39ddb72d0ce664e # v4.3.5
+        env:
+          CIBW_TEST_COMMAND: 'python -c "from octoprint.util import _native; assert _native.available()"'
+      - name: 🔍 Verify the wheels
+        run: python tools/ci/check_native_wheels.py wheelhouse
+      - name: ⬆ Upload the wheels
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: dist-native-${{ matrix.name }}
@@ -492,6 +525,7 @@ jobs:
       - test-311-http
       - test-311-install
       - native-wheels
+      - native-macos
     runs-on: ubuntu-latest
     permissions:
       contents: write

@@ -122,7 +122,8 @@ unsupported architectures fall back to the universal wheel.
 
 `abi3-py311` keeps this to one wheel per platform, installable on Python 3.11 through
 3.15. The repository's range stays 3.11–3.15. Pull requests build Linux x86-64, Linux
-ARM64, Linux ARMv7 and Windows x86-64; the full matrix runs on mainline and release.
+ARM64, Linux ARMv7 and Windows x86-64; the two macOS wheels live in their own job, which
+a pull request does not queue, and the full matrix runs on mainline and release.
 
 ## Architecture
 
