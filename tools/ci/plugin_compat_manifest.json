@@ -1,0 +1,1089 @@
+{
+  "criteria": {
+    "org_homepage_prefix": "https://github.com/OctoPrint/OctoPrint-",
+    "popular_min_instances_month": 2000,
+    "python_version": "3.11",
+    "tiers": ["org", "popular"]
+  },
+  "format": 1,
+  "generated_at": "2026-12-10",
+  "latest_upstream_octoprint": "2.0.3",
+  "plugins": [
+    {
+      "abandoned": false,
+      "baseline": {
+        "decaprint": {
+          "status": "unverified"
+        },
+        "upstream": {
+          "status": "unverified"
+        }
+      },
+      "config": {},
+      "homepage": "https://github.com/OctoPrint/OctoPrint-AutoLoginConfig",
+      "id": "autologin_config",
+      "install_url": "https://github.com/OctoPrint/OctoPrint-AutoLoginConfig/archive/refs/tags/0.2.1.zip",
+      "installs_month": 14,
+      "instances_month": 266,
+      "last_push": "2023-03-19",
+      "octoprint_compat_repository": ["1.4.0"],
+      "pinned_ref": "0.2.1",
+      "python_compat_repository": ">=2.7,<4",
+      "reason": null,
+      "repository_archive_url": "https://github.com/OctoPrint/OctoPrint-AutoLoginConfig/releases/latest/download/release.zip",
+      "status": "candidate",
+      "tier": "org"
+    },
+    {
+      "abandoned": false,
+      "baseline": {
+        "decaprint": {
+          "status": "unverified"
+        },
+        "upstream": {
+          "status": "unverified"
+        }
+      },
+      "config": {},
+      "homepage": "https://github.com/OctoPrint/OctoPrint-AutomaticShutdown",
+      "id": "automaticshutdown",
+      "install_url": "https://github.com/OctoPrint/OctoPrint-AutomaticShutdown/archive/refs/tags/0.1.5.zip",
+      "installs_month": 2,
+      "instances_month": 239,
+      "last_push": "2022-01-18",
+      "octoprint_compat_repository": ["1.2.5"],
+      "pinned_ref": "0.1.5",
+      "python_compat_repository": ">=2.7,<4",
+      "reason": null,
+      "repository_archive_url": "https://github.com/OctoPrint/OctoPrint-AutomaticShutdown/archive/master.zip",
+      "status": "candidate",
+      "tier": "org"
+    },
+    {
+      "abandoned": false,
+      "baseline": {
+        "decaprint": {
+          "status": "unverified"
+        },
+        "upstream": {
+          "status": "unverified"
+        }
+      },
+      "config": {},
+      "homepage": "https://github.com/OctoPrint/OctoPrint-Autoselect",
+      "id": "autoselect",
+      "install_url": "https://github.com/OctoPrint/OctoPrint-Autoselect/archive/refs/tags/0.4.0.zip",
+      "installs_month": 3,
+      "instances_month": 322,
+      "last_push": "2026-09-01",
+      "octoprint_compat_repository": [],
+      "pinned_ref": "0.4.0",
+      "python_compat_repository": ">=2.7,<4",
+      "reason": null,
+      "repository_archive_url": "https://github.com/OctoPrint/OctoPrint-Autoselect/archive/master.zip",
+      "status": "candidate",
+      "tier": "org"
+    },
+    {
+      "abandoned": false,
+      "baseline": {
+        "decaprint": {
+          "status": "unverified"
+        },
+        "upstream": {
+          "status": "unverified"
+        }
+      },
+      "config": {},
+      "homepage": "https://github.com/OctoPrint/OctoPrint-CommandSplitter",
+      "id": "commandsplitter",
+      "install_url": "https://github.com/OctoPrint/OctoPrint-CommandSplitter/archive/refs/tags/0.2.3.zip",
+      "installs_month": 1,
+      "instances_month": 12,
+      "last_push": "2022-06-23",
+      "octoprint_compat_repository": [],
+      "pinned_ref": "0.2.3",
+      "python_compat_repository": ">=2.7,<4",
+      "reason": null,
+      "repository_archive_url": "https://github.com/OctoPrint/OctoPrint-CommandSplitter/archive/master.zip",
+      "status": "candidate",
+      "tier": "org"
+    },
+    {
+      "abandoned": false,
+      "baseline": {
+        "decaprint": {
+          "status": "unverified"
+        },
+        "upstream": {
+          "status": "unverified"
+        }
+      },
+      "config": {},
+      "homepage": "https://github.com/OctoPrint/OctoPrint-CuraLegacy",
+      "id": "curalegacy",
+      "install_url": "https://github.com/OctoPrint/OctoPrint-CuraLegacy/archive/refs/tags/1.1.2.zip",
+      "installs_month": 6,
+      "instances_month": 270,
+      "last_push": "2021-03-02",
+      "octoprint_compat_repository": [],
+      "pinned_ref": "1.1.2",
+      "python_compat_repository": ">=2.7,<4",
+      "reason": null,
+      "repository_archive_url": "https://github.com/OctoPrint/OctoPrint-CuraLegacy/archive/master.zip",
+      "status": "candidate",
+      "tier": "org"
+    },
+    {
+      "abandoned": false,
+      "baseline": {
+        "decaprint": {
+          "status": "unverified"
+        },
+        "upstream": {
+          "status": "unverified"
+        }
+      },
+      "config": {},
+      "homepage": "https://github.com/OctoPrint/OctoPrint-DisplayProgress",
+      "id": "displayprogress",
+      "install_url": "https://github.com/OctoPrint/OctoPrint-DisplayProgress/archive/refs/tags/0.1.3.zip",
+      "installs_month": 18,
+      "instances_month": 534,
+      "last_push": "2020-05-20",
+      "octoprint_compat_repository": [],
+      "pinned_ref": "0.1.3",
+      "python_compat_repository": ">=2.7,<4",
+      "reason": null,
+      "repository_archive_url": "https://github.com/OctoPrint/OctoPrint-DisplayProgress/archive/master.zip",
+      "status": "candidate",
+      "tier": "org"
+    },
+    {
+      "abandoned": false,
+      "baseline": {
+        "decaprint": {
+          "status": "unverified"
+        },
+        "upstream": {
+          "status": "unverified"
+        }
+      },
+      "config": {},
+      "homepage": "https://github.com/OctoPrint/OctoPrint-FirmwareUpdater",
+      "id": "firmwareupdater",
+      "install_url": "https://github.com/OctoPrint/OctoPrint-FirmwareUpdater/archive/refs/tags/1.16.0.zip",
+      "installs_month": 321,
+      "instances_month": 9636,
+      "last_push": "2026-11-18",
+      "octoprint_compat_repository": [],
+      "pinned_ref": "1.16.0",
+      "python_compat_repository": ">=2.7,<4",
+      "reason": null,
+      "repository_archive_url": "https://github.com/OctoPrint/OctoPrint-FirmwareUpdater/archive/master.zip",
+      "status": "candidate",
+      "tier": "org"
+    },
+    {
+      "abandoned": false,
+      "baseline": {
+        "decaprint": {
+          "status": "unverified"
+        },
+        "upstream": {
+          "status": "unverified"
+        }
+      },
+      "config": {},
+      "homepage": "https://github.com/OctoPrint/OctoPrint-FixCBDFirmware",
+      "id": "fixcbdfirmware",
+      "install_url": "https://github.com/OctoPrint/OctoPrint-FixCBDFirmware/archive/refs/tags/0.4.0.zip",
+      "installs_month": 12,
+      "instances_month": 153,
+      "last_push": "2026-10-20",
+      "octoprint_compat_repository": [],
+      "pinned_ref": "0.4.0",
+      "python_compat_repository": ">=2.7,<4",
+      "reason": null,
+      "repository_archive_url": "https://github.com/OctoPrint/OctoPrint-FixCBDFirmware/archive/master.zip",
+      "status": "candidate",
+      "tier": "org"
+    },
+    {
+      "abandoned": false,
+      "baseline": {
+        "decaprint": {
+          "status": "unverified"
+        },
+        "upstream": {
+          "status": "unverified"
+        }
+      },
+      "config": {},
+      "homepage": "https://github.com/OctoPrint/OctoPrint-MalyanConnectionFix",
+      "id": "malyan_connection_fix",
+      "install_url": "https://github.com/OctoPrint/OctoPrint-MalyanConnectionFix/archive/refs/tags/0.1.3.zip",
+      "installs_month": 7,
+      "instances_month": 156,
+      "last_push": "2022-06-23",
+      "octoprint_compat_repository": ["1.3.6"],
+      "pinned_ref": "0.1.3",
+      "python_compat_repository": ">=2.7,<4",
+      "reason": null,
+      "repository_archive_url": "https://github.com/OctoPrint/OctoPrint-MalyanConnectionFix/archive/master.zip",
+      "status": "candidate",
+      "tier": "org"
+    },
+    {
+      "abandoned": false,
+      "baseline": {
+        "decaprint": {
+          "status": "unverified"
+        },
+        "upstream": {
+          "status": "unverified"
+        }
+      },
+      "config": {},
+      "homepage": "https://github.com/OctoPrint/OctoPrint-MfaTotp",
+      "id": "mfa_totp",
+      "install_url": "https://github.com/OctoPrint/OctoPrint-MfaTotp/archive/refs/tags/1.1.1.zip",
+      "installs_month": 2,
+      "instances_month": 43,
+      "last_push": "2026-10-22",
+      "octoprint_compat_repository": [">=1.11.0"],
+      "pinned_ref": "1.1.1",
+      "python_compat_repository": ">=3.7,<4",
+      "reason": null,
+      "repository_archive_url": "https://github.com/OctoPrint/OctoPrint-MfaTotp/archive/main.zip",
+      "status": "candidate",
+      "tier": "org"
+    },
+    {
+      "abandoned": false,
+      "baseline": {
+        "decaprint": {
+          "status": "unverified"
+        },
+        "upstream": {
+          "status": "unverified"
+        }
+      },
+      "config": {},
+      "homepage": "https://github.com/OctoPrint/OctoPrint-MoonrakerConnector",
+      "id": "moonraker_connector",
+      "install_url": "https://github.com/OctoPrint/OctoPrint-MoonrakerConnector/archive/refs/tags/0.1.2.zip",
+      "installs_month": 26,
+      "instances_month": 40,
+      "last_push": "2026-12-03",
+      "octoprint_compat_repository": ["2.0.0"],
+      "pinned_ref": "0.1.2",
+      "python_compat_repository": ">=3.9,<4",
+      "reason": null,
+      "repository_archive_url": "https://github.com/OctoPrint/OctoPrint-MoonrakerConnector/archive/main.zip",
+      "status": "candidate",
+      "tier": "org"
+    },
+    {
+      "abandoned": false,
+      "baseline": {
+        "decaprint": {
+          "status": "unverified"
+        },
+        "upstream": {
+          "status": "unverified"
+        }
+      },
+      "config": {},
+      "homepage": "https://github.com/OctoPrint/OctoPrint-MQTT",
+      "id": "mqtt",
+      "install_url": "https://github.com/OctoPrint/OctoPrint-MQTT/archive/refs/tags/0.8.20.zip",
+      "installs_month": 42,
+      "instances_month": 1482,
+      "last_push": "2026-11-05",
+      "octoprint_compat_repository": ["1.3.5"],
+      "pinned_ref": "0.8.20",
+      "python_compat_repository": ">=2.7,<4",
+      "reason": null,
+      "repository_archive_url": "https://github.com/OctoPrint/OctoPrint-MQTT/archive/master.zip",
+      "status": "candidate",
+      "tier": "org"
+    },
+    {
+      "abandoned": false,
+      "baseline": {
+        "decaprint": {
+          "status": "unverified"
+        },
+        "upstream": {
+          "status": "unverified"
+        }
+      },
+      "config": {},
+      "homepage": "https://github.com/OctoPrint/OctoPrint-Pushbullet",
+      "id": "octobullet",
+      "install_url": "https://github.com/OctoPrint/OctoPrint-Pushbullet/archive/refs/tags/0.1.14.zip",
+      "installs_month": 0,
+      "instances_month": 88,
+      "last_push": "2020-10-17",
+      "octoprint_compat_repository": ["1.2.4"],
+      "pinned_ref": "0.1.14",
+      "python_compat_repository": ">=2.7,<4",
+      "reason": null,
+      "repository_archive_url": "https://github.com/OctoPrint/OctoPrint-Pushbullet/archive/master.zip",
+      "status": "candidate",
+      "tier": "org"
+    },
+    {
+      "abandoned": false,
+      "baseline": {
+        "decaprint": {
+          "status": "unverified"
+        },
+        "upstream": {
+          "status": "unverified"
+        }
+      },
+      "config": {},
+      "homepage": "https://github.com/OctoPrint/OctoPrint-Remove-ttyS-Ports",
+      "id": "remove_ttys_ports",
+      "install_url": "https://github.com/OctoPrint/OctoPrint-Remove-ttyS-Ports/archive/refs/tags/0.1.0.zip",
+      "installs_month": 0,
+      "instances_month": 1,
+      "last_push": "2020-03-25",
+      "octoprint_compat_repository": [">=1.4.0,<1.4.1"],
+      "pinned_ref": "0.1.0",
+      "python_compat_repository": ">=2.7,<4",
+      "reason": "octoprint compatibility ['>=1.4.0,<1.4.1'] excludes 2.0.3",
+      "repository_archive_url": "https://github.com/OctoPrint/OctoPrint-Remove-ttyS-Ports/archive/master.zip",
+      "status": "excluded",
+      "tier": "org"
+    },
+    {
+      "abandoned": false,
+      "baseline": {
+        "decaprint": {
+          "status": "unverified"
+        },
+        "upstream": {
+          "status": "unverified"
+        }
+      },
+      "config": {},
+      "homepage": "https://github.com/OctoPrint/OctoPrint-RequestSpinner",
+      "id": "requestspinner",
+      "install_url": "https://github.com/OctoPrint/OctoPrint-RequestSpinner/archive/refs/tags/0.2.0.zip",
+      "installs_month": 1,
+      "instances_month": 61,
+      "last_push": "2020-04-24",
+      "octoprint_compat_repository": [],
+      "pinned_ref": "0.2.0",
+      "python_compat_repository": ">=2.7,<4",
+      "reason": null,
+      "repository_archive_url": "https://github.com/OctoPrint/OctoPrint-RequestSpinner/archive/master.zip",
+      "status": "candidate",
+      "tier": "org"
+    },
+    {
+      "abandoned": false,
+      "baseline": {
+        "decaprint": {
+          "status": "unverified"
+        },
+        "upstream": {
+          "status": "unverified"
+        }
+      },
+      "config": {},
+      "homepage": "https://github.com/OctoPrint/OctoPrint-Slic3r",
+      "id": "slic3r",
+      "install_url": "https://github.com/OctoPrint/OctoPrint-Slic3r/archive/refs/tags/1.3.1.zip",
+      "installs_month": 9,
+      "instances_month": 144,
+      "last_push": "2022-08-29",
+      "octoprint_compat_repository": [],
+      "pinned_ref": "1.3.1",
+      "python_compat_repository": ">=2.7,<4",
+      "reason": null,
+      "repository_archive_url": "https://github.com/OctoPrint/OctoPrint-Slic3r/archive/master.zip",
+      "status": "candidate",
+      "tier": "org"
+    },
+    {
+      "abandoned": false,
+      "baseline": {
+        "decaprint": {
+          "status": "unverified"
+        },
+        "upstream": {
+          "status": "unverified"
+        }
+      },
+      "config": {},
+      "homepage": "https://github.com/OctoPrint/OctoPrint-Updatefix-1.2.7",
+      "id": "updatefix127",
+      "install_url": "https://github.com/OctoPrint/OctoPrint-Updatefix-1.2.7/archive/refs/tags/0.1.0.zip",
+      "installs_month": 0,
+      "instances_month": 0,
+      "last_push": "2015-12-07",
+      "octoprint_compat_repository": [">=1.2.7,<1.2.8"],
+      "pinned_ref": "0.1.0",
+      "python_compat_repository": ">=2.7,<3",
+      "reason": "pythoncompat '>=2.7,<3' excludes Python 3.11",
+      "repository_archive_url": "https://github.com/OctoPrint/OctoPrint-Updatefix-1.2.7/archive/master.zip",
+      "status": "excluded",
+      "tier": "org"
+    },
+    {
+      "abandoned": false,
+      "baseline": {
+        "decaprint": {
+          "status": "unverified"
+        },
+        "upstream": {
+          "status": "unverified"
+        }
+      },
+      "config": {},
+      "homepage": "https://github.com/OctoPrint/OctoPrint-Wrapped",
+      "id": "wrapped",
+      "install_url": "https://github.com/OctoPrint/OctoPrint-Wrapped/archive/refs/tags/1.2.1.zip",
+      "installs_month": 16,
+      "instances_month": 448,
+      "last_push": "2026-10-22",
+      "octoprint_compat_repository": ["1.11.0"],
+      "pinned_ref": "1.2.1",
+      "python_compat_repository": ">=3.9,<4",
+      "reason": null,
+      "repository_archive_url": "https://github.com/OctoPrint/OctoPrint-Wrapped/archive/main.zip",
+      "status": "candidate",
+      "tier": "org"
+    },
+    {
+      "abandoned": false,
+      "baseline": {
+        "decaprint": {
+          "status": "unverified"
+        },
+        "upstream": {
+          "status": "unverified"
+        }
+      },
+      "config": {},
+      "homepage": "https://github.com/jneilliii/OctoPrint-BedLevelVisualizer/",
+      "id": "bedlevelvisualizer",
+      "install_url": "https://github.com/jneilliii/OctoPrint-BedLevelVisualizer/archive/refs/tags/1.1.5.zip",
+      "installs_month": 575,
+      "instances_month": 14597,
+      "last_push": "2026-12-06",
+      "octoprint_compat_repository": ["1.2.0"],
+      "pinned_ref": "1.1.5",
+      "python_compat_repository": ">=2.7,<4",
+      "reason": null,
+      "repository_archive_url": "https://github.com/jneilliii/OctoPrint-BedLevelVisualizer/archive/master.zip",
+      "status": "candidate",
+      "tier": "popular"
+    },
+    {
+      "abandoned": false,
+      "baseline": {
+        "decaprint": {
+          "status": "unverified"
+        },
+        "upstream": {
+          "status": "unverified"
+        }
+      },
+      "config": {},
+      "homepage": "https://github.com/eyal0/OctoPrint-PrintTimeGenius",
+      "id": "PrintTimeGenius",
+      "install_url": "https://github.com/eyal0/OctoPrint-PrintTimeGenius/archive/refs/tags/2.5.3.zip",
+      "installs_month": 435,
+      "instances_month": 12743,
+      "last_push": "2026-11-24",
+      "octoprint_compat_repository": ["1.3.9rc1"],
+      "pinned_ref": "2.5.3",
+      "python_compat_repository": ">=2.7,<4",
+      "reason": null,
+      "repository_archive_url": "https://github.com/eyal0/OctoPrint-PrintTimeGenius/archive/master.zip",
+      "status": "candidate",
+      "tier": "popular"
+    },
+    {
+      "abandoned": false,
+      "baseline": {
+        "decaprint": {
+          "status": "unverified"
+        },
+        "upstream": {
+          "status": "unverified"
+        }
+      },
+      "config": {},
+      "homepage": "https://github.com/j7126/OctoPrint-Dashboard",
+      "id": "dashboard",
+      "install_url": "https://github.com/j7126/OctoPrint-Dashboard/archive/refs/tags/1.19.13.zip",
+      "installs_month": 449,
+      "instances_month": 8160,
+      "last_push": "2026-06-06",
+      "octoprint_compat_repository": [],
+      "pinned_ref": "1.19.13",
+      "python_compat_repository": ">=3.6,<4",
+      "reason": null,
+      "repository_archive_url": "https://github.com/j7126/OctoPrint-Dashboard/archive/master.zip",
+      "status": "candidate",
+      "tier": "popular"
+    },
+    {
+      "abandoned": false,
+      "baseline": {
+        "decaprint": {
+          "status": "unverified"
+        },
+        "upstream": {
+          "status": "unverified"
+        }
+      },
+      "config": {},
+      "homepage": "https://github.com/LazeMSS/OctoPrint-UICustomizer",
+      "id": "uicustomizer",
+      "install_url": "https://github.com/LazeMSS/OctoPrint-UICustomizer/archive/refs/tags/0.1.10.0.zip",
+      "installs_month": 381,
+      "instances_month": 7271,
+      "last_push": "2026-04-28",
+      "octoprint_compat_repository": [],
+      "pinned_ref": "0.1.10.0",
+      "python_compat_repository": ">=2.7,<4",
+      "reason": null,
+      "repository_archive_url": "https://github.com/LazeMSS/OctoPrint-UICustomizer/archive/main.zip",
+      "status": "candidate",
+      "tier": "popular"
+    },
+    {
+      "abandoned": false,
+      "baseline": {
+        "decaprint": {
+          "status": "unverified"
+        },
+        "upstream": {
+          "status": "unverified"
+        }
+      },
+      "config": {},
+      "homepage": "https://github.com/jneilliii/OctoPrint-PrusaSlicerThumbnails",
+      "id": "prusaslicerthumbnails",
+      "install_url": "https://github.com/jneilliii/OctoPrint-PrusaSlicerThumbnails/archive/refs/tags/1.2.4.zip",
+      "installs_month": 305,
+      "instances_month": 6753,
+      "last_push": "2026-10-24",
+      "octoprint_compat_repository": [],
+      "pinned_ref": "1.2.4",
+      "python_compat_repository": ">=2.7,<4",
+      "reason": null,
+      "repository_archive_url": "https://github.com/jneilliii/OctoPrint-PrusaSlicerThumbnails/archive/master.zip",
+      "status": "candidate",
+      "tier": "popular"
+    },
+    {
+      "abandoned": false,
+      "baseline": {
+        "decaprint": {
+          "status": "unverified"
+        },
+        "upstream": {
+          "status": "unverified"
+        }
+      },
+      "config": {},
+      "homepage": "https://github.com/paukstelis/OctoPrint-Cancelobject",
+      "id": "cancelobject",
+      "install_url": "https://github.com/paukstelis/OctoPrint-Cancelobject/archive/refs/tags/0.6.4.zip",
+      "installs_month": 218,
+      "instances_month": 6215,
+      "last_push": "2026-09-01",
+      "octoprint_compat_repository": [],
+      "pinned_ref": "0.6.4",
+      "python_compat_repository": ">=2.7,<4",
+      "reason": null,
+      "repository_archive_url": "https://github.com/paukstelis/OctoPrint-Cancelobject/archive/master.zip",
+      "status": "candidate",
+      "tier": "popular"
+    },
+    {
+      "abandoned": false,
+      "baseline": {
+        "decaprint": {
+          "status": "unverified"
+        },
+        "upstream": {
+          "status": "unverified"
+        }
+      },
+      "config": {},
+      "homepage": "https://github.com/OllisGit/OctoPrint-DisplayLayerProgress",
+      "id": "DisplayLayerProgress",
+      "install_url": "https://github.com/OllisGit/OctoPrint-DisplayLayerProgress/archive/refs/tags/1.28.0.zip",
+      "installs_month": 270,
+      "instances_month": 5684,
+      "last_push": "2022-07-09",
+      "octoprint_compat_repository": ["1.3.10", "1.4.0"],
+      "pinned_ref": "1.28.0",
+      "python_compat_repository": ">=2.7,<4",
+      "reason": null,
+      "repository_archive_url": "https://github.com/OllisGit/OctoPrint-DisplayLayerProgress/releases/latest/download/master.zip",
+      "status": "candidate",
+      "tier": "popular"
+    },
+    {
+      "abandoned": false,
+      "baseline": {
+        "decaprint": {
+          "status": "unverified"
+        },
+        "upstream": {
+          "status": "unverified"
+        }
+      },
+      "config": {},
+      "homepage": "https://github.com/birkbjo/OctoPrint-Themeify",
+      "id": "themeify",
+      "install_url": "https://github.com/birkbjo/OctoPrint-Themeify/archive/refs/tags/v1.2.2.zip",
+      "installs_month": 187,
+      "instances_month": 4606,
+      "last_push": "2020-09-04",
+      "octoprint_compat_repository": ["1.3.5"],
+      "pinned_ref": "v1.2.2",
+      "python_compat_repository": ">=2.7,<4",
+      "reason": null,
+      "repository_archive_url": "https://github.com/birkbjo/OctoPrint-Themeify/archive/master.zip",
+      "status": "candidate",
+      "tier": "popular"
+    },
+    {
+      "abandoned": false,
+      "baseline": {
+        "decaprint": {
+          "status": "unverified"
+        },
+        "upstream": {
+          "status": "unverified"
+        }
+      },
+      "config": {},
+      "homepage": "https://github.com/marian42/octoprint-preheat",
+      "id": "preheat",
+      "install_url": "https://github.com/marian42/octoprint-preheat/archive/refs/tags/0.9.0.zip",
+      "installs_month": 155,
+      "instances_month": 4304,
+      "last_push": "2026-05-12",
+      "octoprint_compat_repository": [],
+      "pinned_ref": "0.9.0",
+      "python_compat_repository": ">=2.7,<4",
+      "reason": null,
+      "repository_archive_url": "https://github.com/marian42/octoprint-preheat/archive/master.zip",
+      "status": "candidate",
+      "tier": "popular"
+    },
+    {
+      "abandoned": false,
+      "baseline": {
+        "decaprint": {
+          "status": "unverified"
+        },
+        "upstream": {
+          "status": "unverified"
+        }
+      },
+      "config": {},
+      "homepage": "https://formerlurker.github.io/Octolapse/",
+      "id": "octolapse",
+      "install_url": "https://github.com/FormerLurker/Octolapse/archive/refs/tags/v0.4.5.zip",
+      "installs_month": 132,
+      "instances_month": 4138,
+      "last_push": "2026-03-24",
+      "octoprint_compat_repository": ["1.3.9"],
+      "pinned_ref": "v0.4.5",
+      "python_compat_repository": ">=2.7,<3.12",
+      "reason": null,
+      "repository_archive_url": "https://github.com/FormerLurker/Octolapse/archive/refs/tags/v0.4.5.zip",
+      "status": "candidate",
+      "tier": "popular"
+    },
+    {
+      "abandoned": false,
+      "baseline": {
+        "decaprint": {
+          "status": "unverified"
+        },
+        "upstream": {
+          "status": "unverified"
+        }
+      },
+      "config": {},
+      "homepage": "https://github.com/pablogventura/OctoPrint-PowerFailure",
+      "id": "powerfailure",
+      "install_url": "https://github.com/pablogventura/OctoPrint-PowerFailure/archive/refs/tags/1.2.2.zip",
+      "installs_month": 151,
+      "instances_month": 3838,
+      "last_push": "2025-02-08",
+      "octoprint_compat_repository": ["1.3.0"],
+      "pinned_ref": "1.2.2",
+      "python_compat_repository": ">=3,<4",
+      "reason": null,
+      "repository_archive_url": "https://github.com/pablogventura/OctoPrint-PowerFailure/archive/master.zip",
+      "status": "candidate",
+      "tier": "popular"
+    },
+    {
+      "abandoned": false,
+      "baseline": {
+        "decaprint": {
+          "status": "unverified"
+        },
+        "upstream": {
+          "status": "unverified"
+        }
+      },
+      "config": {},
+      "homepage": "https://github.com/SimplyPrint/OctoPrint-Creality2xTemperatureReportingFix",
+      "id": "ender3v2tempfix",
+      "install_url": "https://github.com/SimplyPrint/OctoPrint-Creality2xTemperatureReportingFix/archive/refs/tags/0.0.4.zip",
+      "installs_month": 238,
+      "instances_month": 3791,
+      "last_push": "2021-04-26",
+      "octoprint_compat_repository": [],
+      "pinned_ref": "0.0.4",
+      "python_compat_repository": ">=2.7,<4",
+      "reason": null,
+      "repository_archive_url": "https://github.com/SimplyPrint/OctoPrint-Creality2xTemperatureReportingFix/archive/master.zip",
+      "status": "candidate",
+      "tier": "popular"
+    },
+    {
+      "abandoned": false,
+      "baseline": {
+        "decaprint": {
+          "status": "unverified"
+        },
+        "upstream": {
+          "status": "unverified"
+        }
+      },
+      "config": {},
+      "homepage": "https://github.com/imrahil/OctoPrint-NavbarTemp",
+      "id": "navbartemp",
+      "install_url": "https://github.com/imrahil/OctoPrint-NavbarTemp/archive/refs/tags/0.15.zip",
+      "installs_month": 102,
+      "instances_month": 3511,
+      "last_push": "2024-09-04",
+      "octoprint_compat_repository": [],
+      "pinned_ref": "0.15",
+      "python_compat_repository": ">=2.7,<4",
+      "reason": null,
+      "repository_archive_url": "https://github.com/imrahil/OctoPrint-NavbarTemp/archive/master.zip",
+      "status": "candidate",
+      "tier": "popular"
+    },
+    {
+      "abandoned": false,
+      "baseline": {
+        "decaprint": {
+          "status": "unverified"
+        },
+        "upstream": {
+          "status": "unverified"
+        }
+      },
+      "config": {},
+      "homepage": "https://github.com/jacopotediosi/OctoPrint-PrettyGCode",
+      "id": "prettygcode",
+      "install_url": "https://github.com/jacopotediosi/OctoPrint-PrettyGCode/archive/refs/tags/v2.6.0.zip",
+      "installs_month": 214,
+      "instances_month": 3488,
+      "last_push": "2026-11-20",
+      "octoprint_compat_repository": ["1.9.0"],
+      "pinned_ref": "v2.6.0",
+      "python_compat_repository": ">=3.7,<4",
+      "reason": null,
+      "repository_archive_url": "https://github.com/jacopotediosi/OctoPrint-PrettyGCode/archive/master.zip",
+      "status": "candidate",
+      "tier": "popular"
+    },
+    {
+      "abandoned": false,
+      "baseline": {
+        "decaprint": {
+          "status": "unverified"
+        },
+        "upstream": {
+          "status": "unverified"
+        }
+      },
+      "config": {},
+      "homepage": "https://github.com/Sebclem/OctoPrint-SimpleEmergencyStop",
+      "id": "simpleemergencystop",
+      "install_url": "https://github.com/Sebclem/OctoPrint-SimpleEmergencyStop/archive/refs/tags/1.0.7.zip",
+      "installs_month": 102,
+      "instances_month": 3226,
+      "last_push": "2025-05-08",
+      "octoprint_compat_repository": [],
+      "pinned_ref": "1.0.7",
+      "python_compat_repository": ">=2.7,<4",
+      "reason": null,
+      "repository_archive_url": "https://github.com/Sebclem/OctoPrint-SimpleEmergencyStop/archive/master.zip",
+      "status": "candidate",
+      "tier": "popular"
+    },
+    {
+      "abandoned": false,
+      "baseline": {
+        "decaprint": {
+          "status": "unverified"
+        },
+        "upstream": {
+          "status": "unverified"
+        }
+      },
+      "config": {},
+      "homepage": "https://github.com/The-EG/OctoPrint-CameraSettings",
+      "id": "camerasettings",
+      "install_url": "https://github.com/The-EG/OctoPrint-CameraSettings/archive/refs/tags/0.4.3.zip",
+      "installs_month": 144,
+      "instances_month": 3156,
+      "last_push": "2023-07-02",
+      "octoprint_compat_repository": ["1.4.0"],
+      "pinned_ref": "0.4.3",
+      "python_compat_repository": ">=3,<4",
+      "reason": null,
+      "repository_archive_url": "https://github.com/The-EG/OctoPrint-CameraSettings/archive/main.zip",
+      "status": "candidate",
+      "tier": "popular"
+    },
+    {
+      "abandoned": false,
+      "baseline": {
+        "decaprint": {
+          "status": "unverified"
+        },
+        "upstream": {
+          "status": "unverified"
+        }
+      },
+      "config": {},
+      "homepage": "https://github.com/kantlivelong/OctoPrint-PSUControl",
+      "id": "psucontrol",
+      "install_url": "https://github.com/kantlivelong/OctoPrint-PSUControl/archive/refs/tags/1.0.7.zip",
+      "installs_month": 171,
+      "instances_month": 3056,
+      "last_push": "2026-11-24",
+      "octoprint_compat_repository": [],
+      "pinned_ref": "1.0.7",
+      "python_compat_repository": ">=2.7,<4",
+      "reason": null,
+      "repository_archive_url": "https://github.com/kantlivelong/OctoPrint-PSUControl/archive/master.zip",
+      "status": "candidate",
+      "tier": "popular"
+    },
+    {
+      "abandoned": false,
+      "baseline": {
+        "decaprint": {
+          "status": "unverified"
+        },
+        "upstream": {
+          "status": "unverified"
+        }
+      },
+      "config": {},
+      "homepage": "https://github.com/Renaud11232/OctoPrint-Resource-Monitor",
+      "id": "resource_monitor",
+      "install_url": "https://github.com/Renaud11232/OctoPrint-Resource-Monitor/archive/refs/tags/0.5.0.zip",
+      "installs_month": 125,
+      "instances_month": 3002,
+      "last_push": "2026-08-16",
+      "octoprint_compat_repository": ["1.2.0"],
+      "pinned_ref": "0.5.0",
+      "python_compat_repository": ">=2.7,<4",
+      "reason": null,
+      "repository_archive_url": "https://github.com/Renaud11232/OctoPrint-Resource-Monitor/archive/master.zip",
+      "status": "candidate",
+      "tier": "popular"
+    },
+    {
+      "abandoned": false,
+      "baseline": {
+        "decaprint": {
+          "status": "unverified"
+        },
+        "upstream": {
+          "status": "unverified"
+        }
+      },
+      "config": {},
+      "homepage": "https://github.com/bradcfisher/OctoPrint-ExcludeRegionPlugin",
+      "id": "excluderegion",
+      "install_url": "https://github.com/bradcfisher/OctoPrint-ExcludeRegionPlugin/archive/refs/tags/0.3.3.zip",
+      "installs_month": 80,
+      "instances_month": 2923,
+      "last_push": "2026-09-02",
+      "octoprint_compat_repository": ["1.3.8"],
+      "pinned_ref": "0.3.3",
+      "python_compat_repository": ">=2.7,<4",
+      "reason": null,
+      "repository_archive_url": "https://github.com/bradcfisher/OctoPrint-ExcludeRegionPlugin/archive/master.zip",
+      "status": "candidate",
+      "tier": "popular"
+    },
+    {
+      "abandoned": false,
+      "baseline": {
+        "decaprint": {
+          "status": "unverified"
+        },
+        "upstream": {
+          "status": "unverified"
+        }
+      },
+      "config": {},
+      "homepage": "https://github.com/jneilliii/OctoPrint-TerminalCommandsExtended",
+      "id": "terminalcommandsextended",
+      "install_url": "https://github.com/jneilliii/OctoPrint-TerminalCommandsExtended/archive/refs/tags/0.1.7.zip",
+      "installs_month": 41,
+      "instances_month": 2914,
+      "last_push": "2026-04-21",
+      "octoprint_compat_repository": ["1.2.0"],
+      "pinned_ref": "0.1.7",
+      "python_compat_repository": ">=2.7,<4",
+      "reason": null,
+      "repository_archive_url": "https://github.com/jneilliii/OctoPrint-TerminalCommandsExtended/archive/master.zip",
+      "status": "candidate",
+      "tier": "popular"
+    },
+    {
+      "abandoned": false,
+      "baseline": {
+        "decaprint": {
+          "status": "unverified"
+        },
+        "upstream": {
+          "status": "unverified"
+        }
+      },
+      "config": {},
+      "homepage": "https://github.com/jneilliii/OctoPrint-BLTouch",
+      "id": "BLTouch",
+      "install_url": "https://github.com/jneilliii/OctoPrint-BLTouch/archive/refs/tags/0.3.5.zip",
+      "installs_month": 135,
+      "instances_month": 2755,
+      "last_push": "2026-06-20",
+      "octoprint_compat_repository": [],
+      "pinned_ref": "0.3.5",
+      "python_compat_repository": ">=2.7,<4",
+      "reason": null,
+      "repository_archive_url": "https://github.com/jneilliii/OctoPrint-BLTouch/archive/master.zip",
+      "status": "candidate",
+      "tier": "popular"
+    },
+    {
+      "abandoned": false,
+      "baseline": {
+        "decaprint": {
+          "status": "unverified"
+        },
+        "upstream": {
+          "status": "unverified"
+        }
+      },
+      "config": {},
+      "homepage": "https://github.com/jneilliii/OctoPrint-ActiveFiltersExtended",
+      "id": "active_filters_extended",
+      "install_url": "https://github.com/jneilliii/OctoPrint-ActiveFiltersExtended/archive/refs/tags/0.1.0.zip",
+      "installs_month": 17,
+      "instances_month": 2484,
+      "last_push": "2026-06-05",
+      "octoprint_compat_repository": ["1.2.6"],
+      "pinned_ref": "0.1.0",
+      "python_compat_repository": ">=2.7,<4",
+      "reason": null,
+      "repository_archive_url": "https://github.com/jneilliii/OctoPrint-ActiveFiltersExtended/archive/master.zip",
+      "status": "candidate",
+      "tier": "popular"
+    },
+    {
+      "abandoned": false,
+      "baseline": {
+        "decaprint": {
+          "status": "unverified"
+        },
+        "upstream": {
+          "status": "unverified"
+        }
+      },
+      "config": {},
+      "homepage": "https://github.com/MikeRatcliffe/OctoPrint-FullScreen",
+      "id": "fullscreen",
+      "install_url": "https://github.com/MikeRatcliffe/OctoPrint-FullScreen/archive/refs/tags/1.0.0.zip",
+      "installs_month": 79,
+      "instances_month": 2415,
+      "last_push": "2026-08-18",
+      "octoprint_compat_repository": [],
+      "pinned_ref": "1.0.0",
+      "python_compat_repository": ">=2.7,<4",
+      "reason": null,
+      "repository_archive_url": "https://github.com/MikeRatcliffe/OctoPrint-FullScreen/archive/main.zip",
+      "status": "candidate",
+      "tier": "popular"
+    },
+    {
+      "abandoned": false,
+      "baseline": {
+        "decaprint": {
+          "status": "unverified"
+        },
+        "upstream": {
+          "status": "unverified"
+        }
+      },
+      "config": {},
+      "homepage": "https://github.com/gdombiak/OctoPrint-OctoPod",
+      "id": "octopod",
+      "install_url": "https://github.com/gdombiak/OctoPrint-OctoPod/archive/refs/tags/0.3.21.zip",
+      "installs_month": 73,
+      "instances_month": 2214,
+      "last_push": "2026-11-08",
+      "octoprint_compat_repository": [],
+      "pinned_ref": "0.3.21",
+      "python_compat_repository": ">=2.7,<4",
+      "reason": null,
+      "repository_archive_url": "https://github.com/gdombiak/OctoPrint-OctoPod/archive/master.zip",
+      "status": "candidate",
+      "tier": "popular"
+    },
+    {
+      "abandoned": false,
+      "baseline": {
+        "decaprint": {
+          "status": "unverified"
+        },
+        "upstream": {
+          "status": "unverified"
+        }
+      },
+      "config": {},
+      "homepage": "https://github.com/jneilliii/OctoPrint-UltimakerFormatPackage",
+      "id": "UltimakerFormatPackage",
+      "install_url": "https://github.com/jneilliii/OctoPrint-UltimakerFormatPackage/archive/refs/tags/1.2.1.zip",
+      "installs_month": 99,
+      "instances_month": 2102,
+      "last_push": "2026-12-09",
+      "octoprint_compat_repository": [],
+      "pinned_ref": "1.2.1",
+      "python_compat_repository": ">=2.7,<4",
+      "reason": null,
+      "repository_archive_url": "https://github.com/jneilliii/OctoPrint-UltimakerFormatPackage/archive/master.zip",
+      "status": "candidate",
+      "tier": "popular"
+    }
+  ],
+  "source_url": "https://plugins.octoprint.org/plugins.json"
+}
