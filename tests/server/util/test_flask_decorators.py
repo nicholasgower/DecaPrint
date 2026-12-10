@@ -561,7 +561,13 @@ def test_with_revalidation_checking_not_modified_by_lastmodified(app):
     assert second.status_code == 304
 
 
-def test_with_revalidation_checking_requires_both_headers(app):
+def test_with_revalidation_checking_prefers_etag_over_lastmodified(app):
+    """When both headers are present, the entity tag alone decides.
+
+    RFC 9110 section 13.2.2 says a recipient must ignore ``If-Modified-Since``
+    when the request also carries ``If-None-Match``.
+    """
+
     lastmodified = datetime(2020, 1, 1, tzinfo=UTC)
 
     @app.route("/view")
@@ -585,7 +591,7 @@ def test_with_revalidation_checking_requires_both_headers(app):
     )
     assert response.status_code == 200
 
-    # current etag, stale Last-Modified -> not fresh
+    # current etag, stale Last-Modified -> fresh, the etag wins
     response = client.get(
         "/view",
         headers={
@@ -593,7 +599,7 @@ def test_with_revalidation_checking_requires_both_headers(app):
             "If-Modified-Since": "Wed, 01 Jan 2019 00:00:00 GMT",
         },
     )
-    assert response.status_code == 200
+    assert response.status_code == 304
 
     # both current -> not modified
     response = client.get(

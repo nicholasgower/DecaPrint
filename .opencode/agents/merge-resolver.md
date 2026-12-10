@@ -36,3 +36,16 @@ editing the file so both sides are combined sensibly:
 
 The workflow commits the merge after verifying your work. Finish by listing
 the files you changed and any choice a reviewer must confirm.
+
+Before you finish, write the conflict report to the path named in the task. One
+section per conflicted file:
+
+- what this fork's `dev` side changed there and why (name the behaviour, not the
+  diff);
+- what upstream changed there;
+- how you combined them, in one or two sentences;
+- anything a reviewer must confirm, or "no judgement call" when there is none.
+
+The report goes into the pull request description for a reviewer who cannot see
+the merge in progress, so do not describe the conflict markers or the editing
+process, only the two sides and the result.

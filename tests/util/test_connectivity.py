@@ -127,7 +127,8 @@ def test_unreachable_is_offline_after_three_attempts(env):
     assert not checker.check_immediately()
 
     assert len(calls["reachable"]) == 3
-    assert state["sleeps"] == [1.0, 1.0, 1.0]
+    # no sleep after the last attempt: it would only delay the offline verdict
+    assert state["sleeps"] == [1.0, 1.0]
     assert not checker.online
     # the checker starts offline when enabled, so staying offline is no change
     assert changes == []
