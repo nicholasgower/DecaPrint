@@ -90,6 +90,20 @@ def test_the_test_and_benchmark_steps_get_no_opencode_key():
         assert "OPENCODE_API_KEY" not in (_step(name).get("env") or {})
 
 
+def test_a_failing_unit_suite_does_not_stop_the_rest_of_the_job():
+    unit = _step("Run the unit suite on the merged tree")
+    assert unit["continue-on-error"] is True
+
+    # The job continues so the audit and the pull request still happen, but the
+    # pull request is left a draft and the run ends red: a red tree cannot be
+    # presented as ready to merge.
+    fail = _step("Fail the run when the unit suite failed")
+    assert "steps.unit.outcome == 'failure'" in fail["if"]
+
+    pull_request = _step("Create or update pull request")["run"]
+    assert 'UNIT_TESTS}" = "failure"' in pull_request
+
+
 def test_the_agent_denies_everything_by_default():
     permissions = _agent()["permissions"]
     assert permissions[0] == {

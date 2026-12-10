@@ -13,9 +13,12 @@ name: "Upstream sync"
 #     security and performance issues, writes characterization tests under
 #     tests/upstream_sync/, and records the result in docs/security.md section 6.
 # A failed check, a malformed audit or an edit outside the allowed paths stops
-# the job before push. A security finding opens the pull request as a draft and
-# fails the run, so an unresolved merge cannot be merged. A merge that changes
-# OpenCode's own project config or plugins stops before either agent runs.
+# the job before push. A failing unit suite does not: the audit, the commit and
+# the pull request still happen, the pull request is left a draft, and the run
+# fails at the end so the failure is not missed. A security finding opens the
+# pull request as a draft and fails the run, so an unresolved merge cannot be
+# merged. A merge that changes OpenCode's own project config or plugins stops
+# before either agent runs.
 #
 # If the merge conflicts, the `merge-resolver` OpenCode agent in
 # .opencode/agents/ resolves the conflicts first.
@@ -332,7 +335,12 @@ jobs:
           cat "$RUNNER_TEMP/perf.md" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Run the unit suite on the merged tree
+        id: unit
         if: steps.check.outputs.up_to_date == 'false'
+        # The suite is advisory to the rest of the job: a red run must not hide
+        # the audit or the pull request, so the job continues, the pull request
+        # is opened as a draft, and the run still ends red at the end.
+        continue-on-error: true
         timeout-minutes: 45
         run: |
           set +e
@@ -340,6 +348,7 @@ jobs:
           pytest_status=${PIPESTATUS[0]}
           set -e
           if [ "${pytest_status}" -ne 0 ]; then
+            echo "fail" > "${RUNNER_TEMP}/unit-tests-status.txt"
             {
               echo "### Unit suite failed on the merged tree"
               echo
@@ -349,6 +358,7 @@ jobs:
             } >> "$GITHUB_STEP_SUMMARY"
             exit "${pytest_status}"
           fi
+          echo "pass" > "${RUNNER_TEMP}/unit-tests-status.txt"
           echo "Unit suite passed on the merged tree." >> "$GITHUB_STEP_SUMMARY"
 
       - name: Build the audit context
@@ -681,6 +691,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.SYNC_TOKEN || secrets.GITHUB_TOKEN }}
           CONFLICT_RESOLVED: ${{ steps.merge.outputs.conflicted }}
+          UNIT_TESTS: ${{ steps.unit.outcome }}
         run: |
           set -e
           total=$(git rev-list --count "origin/${TARGET_BRANCH}..upstream/${UPSTREAM_BRANCH}")
@@ -694,6 +705,11 @@ jobs:
             if [ "${CONFLICT_RESOLVED}" = "true" ]; then
               echo "> [!WARNING]"
               echo "> This merge had conflicts. The merge-resolver OpenCode agent (${SYNC_MODEL}) resolved them automatically; review the conflicted files before merging."
+              echo
+            fi
+            if [ "${UNIT_TESTS}" = "failure" ]; then
+              echo "> [!CAUTION]"
+              echo "> The unit suite failed on the merged tree. This pull request is a draft until it is green; the failing tests are in the workflow run's step summary, and the run is red for the same reason."
               echo
             fi
             if [ "${AUDIT_STATUS}" = "block" ]; then
@@ -720,7 +736,7 @@ jobs:
             echo
             echo "The report is generated from upstream content and is advisory. The code, the tests and the security-log row in this branch are the reviewable artifact."
             echo
-            echo "Automated checks on the merged tree: pip-audit passed, bandit (high) passed, the unit suite passed, the surface inventory was regenerated, and the audit's new tests are $(cat "${RUNNER_TEMP}/audit-tests-status.txt" 2>/dev/null || echo "unknown")."
+            echo "Automated checks on the merged tree: pip-audit passed, bandit (high) passed, the unit suite $(cat "${RUNNER_TEMP}/unit-tests-status.txt" 2>/dev/null || echo "unknown"), the surface inventory was regenerated, and the audit's new tests are $(cat "${RUNNER_TEMP}/audit-tests-status.txt" 2>/dev/null || echo "unknown")."
             echo
             cat "${RUNNER_TEMP}/perf.md"
             echo
@@ -740,7 +756,7 @@ jobs:
 
           if [ -n "${number}" ]; then
             gh pr edit "${number}" --title "${PR_TITLE}" --body-file pr-body.md
-            if [ "${AUDIT_STATUS}" = "block" ]; then
+            if [ "${AUDIT_STATUS}" = "block" ] || [ "${UNIT_TESTS}" = "failure" ]; then
               gh pr ready "${number}" --undo || true
             else
               gh pr ready "${number}" || true
@@ -748,11 +764,17 @@ jobs:
             echo "Updated pull request #${number}: https://github.com/${REPOSITORY}/pull/${number}" >> "$GITHUB_STEP_SUMMARY"
           else
             create_args=(--base "${TARGET_BRANCH}" --head "${SYNC_BRANCH}" --title "${PR_TITLE}" --body-file pr-body.md)
-            if [ "${AUDIT_STATUS}" = "block" ]; then
+            if [ "${AUDIT_STATUS}" = "block" ] || [ "${UNIT_TESTS}" = "failure" ]; then
               create_args+=(--draft)
             fi
             gh pr create "${create_args[@]}" >> "$GITHUB_STEP_SUMMARY"
           fi
+
+      - name: Fail the run when the unit suite failed
+        if: steps.check.outputs.up_to_date == 'false' && steps.unit.outcome == 'failure'
+        run: |
+          echo "::error::The unit suite failed on the merged tree; the sync pull request is a draft until it is fixed."
+          exit 1
 
       - name: Fail the run when the audit blocked the merge
         if: steps.check.outputs.up_to_date == 'false' && steps.validate.outputs.audit_status == 'block'
