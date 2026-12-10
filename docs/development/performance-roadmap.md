@@ -107,8 +107,9 @@ kept under roughly two seconds so the suite stays usable locally.
 - A calibration workload (a fixed pure-Python loop) runs first. Every result is stored
   as `workload time / calibration time`. This cancels most runner-speed differences
   between the shared CI machines and a developer laptop.
-- Comparisons use the median of several rounds. The default regression threshold is
-  1.5x (50%): shared runners still vary by 5-15% on CPU-bound work and by 25-60% on
+- Comparisons use the median of several rounds. Fixed-round benchmarks take 200 samples
+  (startup 5), set in `tests/performance/policy.py`; automatic benchmarks stop at their
+  time cap. Shared runners still vary by 5-15% on CPU-bound work and by 25-60% on
   I/O-bound benchmarks even after calibration and medians.
 - Memory and wall-clock measurements with known noise are recorded and reported, but
   never fail a pull request.
