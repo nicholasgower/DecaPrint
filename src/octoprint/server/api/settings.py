@@ -3,10 +3,12 @@ __license__ = "GNU Affero General Public License http://www.gnu.org/licenses/agp
 __copyright__ = "Copyright (C) 2014 The OctoPrint Project - Released under terms of the AGPLv3 License"
 
 import logging
+import os
 import re
+import threading
 from typing import Any
 
-from flask import abort, jsonify, request
+from flask import Response, abort, jsonify, request
 from flask_login import current_user
 from pydantic import TypeAdapter, ValidationError
 
@@ -23,6 +25,7 @@ from octoprint.server.util.flask import (
     apply_path_restrictions,
     credentials_checked_recently,
     ensure_credentials_checked_recently,
+    get_api_version_from_request,
     no_firstrun_access,
     with_revalidation_checking,
 )
@@ -94,53 +97,184 @@ def _lastmodified():
     return settings().last_modified
 
 
+# ~~ settings response cache
+#
+# Building the settings payload is expensive: it walks every plugin's
+# ``on_settings_load``, reads and lists the gcode scripts, scans the
+# available serial ports for the legacy API shape and redacts restricted
+# paths for the requesting user. On slow hardware (Raspberry Pi) that adds
+# up to a large fraction of page load time, and it was paid twice per
+# request because the ETag factory rebuilt the plugin settings (and hashed
+# a repr of the whole effective config) before the handler rebuilt them
+# again.
+#
+# The serialized payload is therefore cached and keyed on everything the
+# payload varies by:
+#
+# * the settings generation, which changes on every settings mutation
+#   (including plugin settings stored in the core map);
+# * the SettingsPlugin implementations serving plugin settings, by
+#   identifier, version and instance identity, so enabling, disabling or
+#   reloading a plugin cannot serve a stale payload;
+# * the requesting user's needs set, because path restrictions (core and
+#   per-plugin) are evaluated through ``has_permission``, which is a
+#   function of that set - two users with the same needs set always
+#   receive the same redaction, and users whose needs differ never share
+#   an entry;
+# * the legacy (< 2.0.0) API shape flag, which swaps in the ``serial``
+#   section and renames blocklist keys;
+# * whether the webcam section is included at all;
+# * the gcode script files on disk (name, size, mtime), which the settings
+#   generation does not cover because ``saveScript`` writes files instead
+#   of mutating the settings map.
+#
+# Values a plugin computes in ``on_settings_load`` from outside the
+# settings map, and the legacy serial port list, are consequently frozen
+# until one of the key components changes. Authorization is still checked
+# on every request before the cache is consulted, so a cached payload can
+# never widen a user's access (CWE-524; OWASP Web Cache Security cheat
+# sheet, "Protect application-level caches").
+
+_SETTINGS_CACHE_MAX_ENTRIES = 64
+_settings_cache: dict[tuple, bytes] = {}
+_settings_cache_lock = threading.Lock()
+
+
+def _settings_cache_get(key):
+    with _settings_cache_lock:
+        return _settings_cache.get(key)
+
+
+def _settings_cache_put(key, payload):
+    with _settings_cache_lock:
+        if len(_settings_cache) >= _SETTINGS_CACHE_MAX_ENTRIES:
+            _settings_cache.clear()
+        _settings_cache[key] = payload
+
+
+def _firstrun_access(s):
+    """Whether first-run access applies: ``firstRun`` set or no user customized yet."""
+    return bool(
+        s.getBoolean(["server", "firstRun"]) or not userManager.has_been_customized()
+    )
+
+
+def _user_needs():
+    """The requesting user's needs set, which determines every permission check.
+
+    ``has_permission`` (and therefore every path restriction and
+    ``Permissions.X.can()``) is a subset test against this set, so it is
+    the correct cache dimension for per-user variance.
+    """
+    if current_user is None or current_user.is_anonymous:
+        return frozenset()
+    return frozenset(current_user.needs)
+
+
+def _settings_plugin_fingerprint():
+    """Identifies the SettingsPlugin implementations serving plugin settings."""
+    implementations = octoprint.plugin.plugin_manager().get_implementations(
+        octoprint.plugin.SettingsPlugin
+    )
+    return tuple(
+        sorted(
+            (
+                str(getattr(impl, "_identifier", None)),
+                getattr(impl, "_plugin_version", None) or "",
+                id(impl),
+            )
+            for impl in implementations
+        )
+    )
+
+
+def _gcode_scripts_signature(s):
+    """Change signature of the gcode script files on disk.
+
+    ``listScripts``/``loadScript`` read these files on every build; the
+    settings generation does not change when a script file is written, so
+    their (name, size, mtime) tuples are part of the cache key.
+    """
+    try:
+        base = s.getBaseFolder(
+            "scripts", create=False, allow_fallback=False, check_writable=False
+        )
+    except Exception:
+        return ()
+
+    folder = os.path.join(base, "gcode")
+    if not os.path.isdir(folder):
+        return ()
+
+    entries = []
+    for root, _dirs, files in os.walk(folder):
+        for name in files:
+            path = os.path.join(root, name)
+            try:
+                stat = os.stat(path)
+            except OSError:
+                continue
+            entries.append(
+                (os.path.relpath(path, folder), stat.st_size, stat.st_mtime_ns)
+            )
+    return tuple(sorted(entries))
+
+
+def _settings_cache_key(s, legacy_api, webcam_included):
+    return (
+        s.generation,
+        _settings_plugin_fingerprint(),
+        _user_needs(),
+        legacy_api,
+        webcam_included,
+        _gcode_scripts_signature(s),
+    )
+
+
 def _etag(lm=None):
     if lm is None:
         lm = _lastmodified()
 
-    plugins = sorted(octoprint.plugin.plugin_manager().enabled_plugins)
-    plugin_settings = _get_plugin_settings()
-
-    from collections import OrderedDict
-
-    sorted_plugin_settings = OrderedDict()
-    for key in sorted(plugin_settings.keys()):
-        sorted_plugin_settings[key] = plugin_settings.get(key, {})
-
-    if current_user is not None and not current_user.is_anonymous:
-        roles = sorted(current_user.permissions, key=lambda x: x.key)
-    else:
-        roles = []
+    s = settings()
 
     import hashlib
 
     hash = hashlib.sha1(usedforsecurity=False)
 
     def hash_update(value):
-        value = value.encode("utf-8")
-        hash.update(value)
+        hash.update(str(value).encode("utf-8"))
+        hash.update(b"\x00")
 
-    # last modified timestamp
-    hash_update(str(lm))
+    # last modified timestamp of config.yaml
+    hash_update(lm)
 
-    # effective config from config.yaml + overlays
-    hash_update(repr(settings().effective))
+    # settings generation: changes on every settings mutation, replacing
+    # the repr of the whole effective config hashed here previously
+    hash_update(s.generation)
 
-    # might duplicate settings().effective, but plugins might also inject additional keys into the settings
-    # output that are not stored in config.yaml
-    hash_update(repr(sorted_plugin_settings))
+    # gcode script files on disk (not covered by the generation)
+    hash_update(repr(_gcode_scripts_signature(s)))
 
-    # if the list of plugins changes, the settings structure changes too
-    hash_update(repr(plugins))
+    # if the serving plugins change, the settings structure changes too;
+    # plugin settings values themselves are covered by the generation
+    # because plugins persist them through the settings map
+    hash_update(repr(_settings_plugin_fingerprint()))
 
-    # and likewise if the role of the user changes
-    hash_update(repr(roles))
+    # and likewise if the permissions of the user change: restrictions are
+    # a function of the needs set
+    hash_update(repr(sorted(_user_needs())))
 
     # or if the user reauthenticates
     hash_update(repr(credentials_checked_recently()))
 
+    # first-run access changes which sections are visible
+    hash_update(repr(_firstrun_access(s)))
+
+    # the requested API version selects the legacy or current payload shape
+    hash_update(get_api_version_from_request() or "")
+
     # also if the settings api version changes
-    hash_update(str(SETTINGS_API_VERSION))
+    hash_update(SETTINGS_API_VERSION)
 
     return hash.hexdigest()
 
@@ -154,14 +288,30 @@ def _etag(lm=None):
     or not userManager.has_been_customized(),
 )
 def getSettings():
-    if not Permissions.SETTINGS_READ.can() and not (
-        settings().getBoolean(["server", "firstRun"])
-        or not userManager.has_been_customized()
-    ):
-        abort(403)
-
     s = settings()
 
+    # The permission gate runs on every request, before the cache is
+    # consulted, so a cached payload can never be served to a user who is
+    # not allowed to see settings at all.
+    if not Permissions.SETTINGS_READ.can() and not _firstrun_access(s):
+        abort(403)
+
+    legacy_api = not api_version_matches(">=2.0.0")
+    webcam_included = Permissions.WEBCAM.can() or (
+        s.getBoolean(["server", "firstRun"]) and not userManager.has_been_customized()
+    )
+
+    key = _settings_cache_key(s, legacy_api, webcam_included)
+    payload = _settings_cache_get(key)
+    if payload is None:
+        data = _build_settings_data(s, legacy_api, webcam_included)
+        payload = jsonify(data).get_data()
+        _settings_cache_put(key, payload)
+
+    return Response(payload, mimetype="application/json")
+
+
+def _build_settings_data(s, legacy_api, webcam_included):
     # NOTE: Remember to adjust the docs of the data model on the Settings API if anything
     # is changed, added or removed here
 
@@ -308,7 +458,7 @@ def getSettings():
     if len(plugin_settings):
         data["plugins"] = plugin_settings
 
-    if api_version_matches(">=2.0.0"):
+    if not legacy_api:
         data["printerConnection"] = {
             "autoconnect": s.getBoolean(["printerConnection", "autoconnect"])
         }
@@ -320,10 +470,7 @@ def getSettings():
         data["server"]["pluginBlacklist"] = data["server"].pop("pluginBlocklist")
         data["system"]["events"] = s.get(["events"])
 
-    if Permissions.WEBCAM.can() or (
-        settings().getBoolean(["server", "firstRun"])
-        and not userManager.has_been_customized()
-    ):
+    if webcam_included:
         webcamsDict = get_webcams_as_dicts()
         data["webcam"] = {
             "webcamEnabled": s.getBoolean(["webcam", "webcamEnabled"]),
@@ -385,7 +532,7 @@ def getSettings():
         data, PATH_RESTRICTIONS, current_user, keep_leaves=True
     )  # redact all restricted leaves
 
-    return jsonify(data)
+    return data
 
 
 def _get_plugin_settings():

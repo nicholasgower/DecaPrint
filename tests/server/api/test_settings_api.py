@@ -34,6 +34,7 @@ import yaml
 from _fakes.app import ApiClient
 
 import octoprint.plugin
+from octoprint.access.permissions import Permissions
 from octoprint.events import Events
 from octoprint.plugin import PluginSettings, SettingsPlugin
 from octoprint.schema.config import Config
@@ -1473,3 +1474,161 @@ def test_save_checks_reauth_for_a_different_plugin(
         settings_api._saveSettings({"plugins": {"good_reauth": {"count": 2}}})
 
     assert calls == [True]
+
+
+# ~~ settings payload cache
+#
+# The serialized GET /api/settings payload is cached per settings
+# generation and request variant. These tests pin the invalidation and
+# isolation rules: a hit must never serve a payload built for different
+# settings, a different API shape, different script files or a user with
+# different permissions.
+
+
+class CountingSettingsPlugin(SettingsPlugin):
+    """Counts how often the API rebuilds the payload through this plugin."""
+
+    def __init__(self):
+        super().__init__()
+        self._identifier = "counting_settings"
+        self._plugin_name = "Counting settings"
+        self._plugin_version = "0.0.1"
+        self.loads = 0
+
+    def get_settings_defaults(self):
+        return {}
+
+    def on_settings_load(self):
+        self.loads += 1
+        return {"loads": self.loads}
+
+
+@pytest.fixture
+def counting_settings_plugin(api_client):
+    manager = api_client.application.plugin_manager
+    plugin = CountingSettingsPlugin()
+    entry = (plugin._identifier, plugin)
+    manager.plugin_implementations_by_type[SettingsPlugin].append(entry)
+    manager.plugin_implementations[plugin._identifier] = plugin
+
+    try:
+        yield plugin
+    finally:
+        manager.plugin_implementations_by_type[SettingsPlugin].remove(entry)
+        manager.plugin_implementations.pop(plugin._identifier, None)
+
+
+def test_settings_payload_is_cached_until_settings_change(
+    api_client, config_file, counting_settings_plugin
+):
+    first = api_client.get("/api/settings")
+    assert first.status_code == 200
+    assert counting_settings_plugin.loads == 1
+
+    second = api_client.get("/api/settings")
+    assert second.status_code == 200
+    assert second.get_json() == first.get_json()
+    assert counting_settings_plugin.loads == 1
+
+    # a conditional request must be answered from the cache as well: the
+    # ETag factory used to rebuild the plugin settings on every request
+    etag = first.get_etag()[0]
+    conditional = api_client.get("/api/settings", headers={"If-None-Match": f'"{etag}"'})
+    assert conditional.status_code == 304
+    assert counting_settings_plugin.loads == 1
+
+    # a settings change invalidates the cached payload
+    saved = _post(api_client, {"appearance": {"name": "Cached settings"}})
+    assert saved.status_code == 200
+    assert counting_settings_plugin.loads == 2
+
+    third = _settings(api_client)
+    assert third["appearance"]["name"] == "Cached settings"
+    assert third["plugins"]["counting_settings"]["loads"] == 2
+    assert counting_settings_plugin.loads == 2
+
+
+def test_settings_cache_separates_api_shapes(api_client, config_file):
+    legacy = _settings(api_client)
+    assert "serial" in legacy
+    assert "printerConnection" not in legacy
+
+    current = _settings(api_client, headers=V2)
+    assert current["printerConnection"] == {"autoconnect": False}
+    assert "serial" not in current
+
+    # and the legacy shape is still intact afterwards
+    assert _settings(api_client)["serial"] == legacy["serial"]
+
+
+def test_settings_cache_does_not_bypass_the_permission_gate(api_client):
+    assert api_client.get("/api/settings").status_code == 200
+
+    # the payload is cached now; a user without SETTINGS_READ still gets 403
+    assert api_client.get("/api/settings", user="limited").status_code == 403
+    assert api_client.get("/api/settings", user="nobody").status_code == 403
+    assert api_client.get("/api/settings", user=None).status_code == 403
+
+
+def test_settings_cache_separates_permission_variants(api_client):
+    admin = _settings(api_client)
+    assert isinstance(admin["server"]["diskspace"]["warning"], int)
+    assert admin["webcam"]["webcamEnabled"] is True
+
+    # a user with only SETTINGS_READ: restricted leaves are redacted and
+    # the webcam section is omitted, exactly as without the cache
+    api_client.application.user_manager.add_user(
+        "settings-reader",
+        "secret-password",
+        True,
+        permissions=[Permissions.SETTINGS_READ],
+        groups=[],
+        apikey="settings-reader-key",
+    )
+    try:
+        reader = api_client.get(
+            "/api/settings", user=None, headers={"X-Api-Key": "settings-reader-key"}
+        )
+        assert reader.status_code == 200
+        data = reader.get_json()
+        assert data["server"]["diskspace"]["warning"] is None
+        assert data["webcam"] == {}
+
+        # the admin payload is unaffected by the reader variant
+        assert _settings(api_client)["server"] == admin["server"]
+    finally:
+        api_client.delete("/api/access/users/settings-reader")
+
+
+def test_settings_cache_picks_up_script_file_changes(
+    api_client, config_file, gcode_scripts_dir
+):
+    _settings(api_client)  # prime the cache
+
+    gcode_scripts_dir.mkdir(parents=True, exist_ok=True)
+    target = gcode_scripts_dir / "cacheprobe"
+    target.write_text("M84\n", encoding="utf-8")
+    try:
+        assert _settings(api_client)["scripts"]["gcode"]["cacheprobe"] == "M84\n"
+
+        # same size, newer mtime: the signature must still notice
+        target.write_text("M105", encoding="utf-8")
+        assert _settings(api_client)["scripts"]["gcode"]["cacheprobe"] == "M105"
+    finally:
+        target.unlink(missing_ok=True)
+
+
+def test_settings_post_with_only_scripts_returns_fresh_payload(
+    api_client, config_file, gcode_scripts_dir
+):
+    _settings(api_client)  # prime the cache
+
+    # a scripts-only POST does not mutate the settings map, so only the
+    # script file signature can invalidate the cached payload
+    response = _post(
+        api_client,
+        {"scripts": {"gcode": {"cacheprobe": "M84\n"}}},
+    )
+    assert response.status_code == 200
+    assert response.get_json()["scripts"]["gcode"]["cacheprobe"] == "M84\n"
+    assert _settings(api_client)["scripts"]["gcode"]["cacheprobe"] == "M84\n"

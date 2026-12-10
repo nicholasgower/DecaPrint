@@ -87,6 +87,23 @@ now invalidate unconditionally. The file type tree (`full_extension_tree`) is ca
 per plugin manager as well, which removes a plugin hook round trip from every
 `get_file_type` and `valid_file_type` call during a listing.
 
+Update 2026-12-10 (issue #39): the leaf cache made individual settings gets cheap,
+but `GET /api/settings` still rebuilt everything per request - and paid for the
+plugin settings twice, once in the ETag factory (full `on_settings_load` walk plus
+a `repr` hash of the whole effective config) and once in the handler (serial port
+scan for the legacy shape, script listing/loading, ~90 permission checks in path
+redaction, plugin settings again). The serialized payload is now cached, keyed on
+the settings generation, the serving SettingsPlugin implementations, the requesting
+user's needs set, the API shape, webcam inclusion and the gcode script files'
+name/size/mtime signature; the ETag hashes the same dimensions and no longer
+rebuilds plugin settings. The response body is byte-identical to the uncached one
+for both API shapes. Benchmark (`test_rest_api[settings]`, this machine):
+**2.48 ms -> 0.59 ms mean**. On the Raspberry Pi 4 from issue #39 the uncached
+request took 0.6 s during page load, most of it plugin settings, the serial scan
+and redaction, all of which now run once per settings change instead of once per
+request; the first request after a change still pays the full build. The security
+shape of the cache is audit row V29 in `docs/security.md`.
+
 ### 2. File storage canonicalizes the same paths repeatedly
 
 `LocalFileStorage` calls `sanitize`/`canonicalize` for each entry and each

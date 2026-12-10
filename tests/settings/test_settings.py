@@ -462,6 +462,14 @@ class SettingsTest(unittest.TestCase):
         chain.top_map = {"d": 4}
         self.assertNotEqual(generation, chain.generation)
 
+    def test_settings_generation_property_tracks_the_map(self):
+        with self.settings() as settings:
+            generation = settings.generation
+            self.assertEqual(generation, settings._map.generation)
+
+            settings.set(["server", "port"], 5001)
+            self.assertGreater(settings.generation, generation)
+
     def test_get_custom_config(self):
         with self.settings() as settings:
             server_port = settings.getInt(
