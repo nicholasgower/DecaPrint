@@ -24,5 +24,6 @@ REST API
    access.rst
    util.rst
    wizard.rst
+   plugins.rst
    push.rst
    datamodel.rst

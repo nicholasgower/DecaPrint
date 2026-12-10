@@ -29,6 +29,7 @@ from octoprint.plugins.health_check.checks.octoprint_freshness import (
     _latest_per_minor,
     _newer_versions,
 )
+from octoprint.plugins.health_check.checks.plugin_timings import PluginTimingsCheck
 
 
 class FakeSettings:
@@ -193,6 +194,65 @@ def test_gtt_unusable_reports_ok_when_tool_is_installed(monkeypatch):
     assert result.context == {}
 
 
+class FakeTimingsManager:
+    def __init__(self, timings):
+        self._timings = timings
+
+    def get_plugin_timings(self):
+        return {"window": {}, "timings": self._timings}
+
+
+def test_plugin_timings_check_reports_slow_plugin_as_info(monkeypatch):
+    slow = {
+        "plugin": "slow_plugin",
+        "name": "some.hook",
+        "count": 3,
+        "last_ms": 150.0,
+        "p50_ms": 140.0,
+        "p95_ms": 150.0,
+        "max_ms": 150.0,
+    }
+    monkeypatch.setattr(
+        "octoprint.plugin.plugin_manager", lambda: FakeTimingsManager([slow])
+    )
+
+    result = PluginTimingsCheck({"threshold_ms": 100}).perform_check()
+
+    assert result.result == Result.INFO.value
+    assert result.context == {"threshold_ms": 100.0, "plugins": [slow]}
+
+
+def test_plugin_timings_check_is_ok_below_threshold(monkeypatch):
+    fast = {
+        "plugin": "fast_plugin",
+        "name": "some.hook",
+        "count": 3,
+        "last_ms": 1.0,
+        "p50_ms": 1.0,
+        "p95_ms": 2.0,
+        "max_ms": 2.0,
+    }
+    monkeypatch.setattr(
+        "octoprint.plugin.plugin_manager", lambda: FakeTimingsManager([fast])
+    )
+
+    result = PluginTimingsCheck({"threshold_ms": 100}).perform_check()
+
+    assert result.result == Result.OK.value
+    assert result.context == {}
+
+
+def test_plugin_timings_check_is_ok_without_plugin_manager(monkeypatch):
+    def no_manager():
+        raise ValueError("not initialized")
+
+    monkeypatch.setattr("octoprint.plugin.plugin_manager", no_manager)
+
+    result = PluginTimingsCheck().perform_check()
+
+    assert result.result == Result.OK.value
+
+
 # ~~ registration and filtering
 
 
@@ -206,6 +266,7 @@ def test_initialize_registers_default_checks(plugin):
         "only_admins",
         "gtt_unusable",
         "event_handlers_shell",
+        "plugin_timings",
     }
     assert plugin._checks["filesystem_storage"]._settings == {
         "issue_threshold": 95,
@@ -416,6 +477,7 @@ def test_settings_defaults_and_restricted_paths(plugin):
     assert defaults["check_interval"] == 60
     assert defaults["disabled"] == []
     assert defaults["checks"]["filesystem_storage"]["issue_threshold"] == 95
+    assert defaults["checks"]["plugin_timings"]["threshold_ms"] == 100
 
     restricted = plugin.get_settings_restricted_paths()
     assert ["disabled"] in restricted["never"]

@@ -212,6 +212,18 @@ The first three are worth doing; the fourth is a small cleanup. The benchmark
 manifest already covers each path, so the before/after runs use the same tests
 that guard the change.
 
+## Plugin timing recorder overhead (issue 36)
+
+Replacing the `time_this` plugin wrappers with the recording wrapper from
+`octoprint.plugin.timings` was measured with a targeted `timeit`
+microbenchmark (200,000 calls of a trivial function, recorder on, on
+2026-12-10): the plain call took 0.022 us, the old `time_this` wrapper
+0.267 us and the recording wrapper 0.490 us per call. The recorder therefore
+adds about 0.22 us per call on top of the wrapper that already existed,
+well inside the low-microsecond budget, so the sampling fallback
+(`PluginTimingsRecorder(sample_every=N)`) is not enabled. The full
+performance harness was not run for this change.
+
 ## Reproducing
 
 ```bash

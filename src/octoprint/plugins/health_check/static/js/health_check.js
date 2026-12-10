@@ -358,6 +358,45 @@ $(function () {
             };
         };
 
+        self._fromResponse_plugin_timings = (result, context) => {
+            if (result === "ok") return;
+
+            const title = gettext("Slow plugin detected");
+            const slow = _.map(context.plugins || [], (entry) => {
+                return (
+                    "<li><code>" +
+                    _.escape(entry.plugin) +
+                    "</code> <code>" +
+                    _.escape(entry.name) +
+                    "</code>: " +
+                    _.sprintf(gettext("p95 %(p95)s ms"), {
+                        p95: Number(entry.p95_ms || 0).toFixed(2)
+                    }) +
+                    "</li>"
+                );
+            });
+            const html =
+                "<p>" +
+                gettext(
+                    "One or more plugins are taking a long time to run their hooks or methods. Slow plugins can make OctoPrint feel unresponsive."
+                ) +
+                "</p>" +
+                "<p><ul>" +
+                slow.join("") +
+                "</ul></p>" +
+                "<p>" +
+                '<a href="#settings_plugin_pluginmanager_timings">' +
+                gettext("View plugin timings in the Plugin Manager settings") +
+                "</a>" +
+                "</p>";
+
+            return {
+                title: title,
+                html: html,
+                result: result
+            };
+        };
+
         self._fromResponse_gtt_unusable = (result, context) => {
             if (result === "ok") return;
 
