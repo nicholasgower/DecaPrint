@@ -7831,6 +7831,16 @@ msgstr ""
 msgid "Based on information received from your printer (best accuracy)"
 msgstr ""
 
+#: src/octoprint/static/js/app/viewmodels/printerstate.js:351
+msgid "Progress provided by the printer"
+msgstr ""
+
+#: src/octoprint/static/js/app/viewmodels/printerstate.js:354
+#, python-format
+msgid "Progress provided by plugin %(id)s"
+msgstr ""
+
+
 #: src/octoprint/static/js/app/viewmodels/printerstate.js:346
 #: src/octoprint/static/js/app/viewmodels/temperature.js:598
 #: src/octoprint/templates/sidebar/state.jinja2:72

@@ -1200,6 +1200,14 @@ class MachineCom:
             return None
         return self._currentFile.getProgress()
 
+    def getPrintProgressSource(self):
+        if self._currentFile is None:
+            return None
+        get_progress_source = getattr(self._currentFile, "getProgressSource", None)
+        if not callable(get_progress_source):
+            return None
+        return get_progress_source()
+
     def getPrintFilepos(self):
         if self._currentFile is None:
             return None
@@ -6392,6 +6400,9 @@ class PrintingFileInformation:
     def getUser(self):
         return self._user
 
+    def getProgressSource(self):
+        return "file"
+
     def getProgress(self):
         """
         The current progress of the file, calculated as relation between file position and absolute size. Returns -1
@@ -6514,6 +6525,9 @@ class PrintingGcodeFileInformation(PrintingFileInformation):
 
         self._progress_m73 = None
         self._print_time_left_m73 = None
+
+    def getProgressSource(self):
+        return "printer" if self._progress_m73 is not None else "file"
 
     def getProgress(self) -> float:
         """

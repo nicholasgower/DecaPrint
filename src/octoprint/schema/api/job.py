@@ -57,6 +57,18 @@ class ApiProgressInfo(BaseModel):
     * ``mixed-average``: mixture of ``estimate`` and ``average``
     * ``printer``: estimate by printer
     """
+    source: str | None = None
+    """
+    Origin of the ``completion`` value:
+
+    * ``file``: derived from the current position in the printed file
+    * ``printer``: supplied by the printer/connector (e.g. via M73)
+    * ``plugin:<identifier>``: supplied by the plugin with that identifier via the
+      ``octoprint.printer.progress`` hook
+
+    ``completion`` is the value clients should display; ``filepos`` is for file-relative
+    work only and may not agree with ``completion`` when the source is not ``file``.
+    """
 
 
 class ApiJobResponse(BaseModel):

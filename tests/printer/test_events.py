@@ -258,6 +258,7 @@ def test_upload_start_marks_the_job_as_uploading(printer, events):
         "printTime": 0,
         "printTimeLeft": None,
         "printTimeLeftOrigin": None,
+        "source": None,
     }
 
 

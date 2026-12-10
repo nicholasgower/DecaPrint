@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from octoprint.printer.job import JobProgress
+
 GCODE = b"G28\nM104 S200\n"
 
 
@@ -155,6 +157,54 @@ def test_job_control_requires_print_permission(api_client, connected):
     response = api_client.post_json("/api/job", {"command": "start"}, user="limited")
 
     assert response.status_code == 403
+
+
+def test_job_progress_source_names_file_printer_and_plugin(api_client, connected):
+    upload = api_client.upload("job.gcode", GCODE, select="true")
+    assert upload.status_code == 201
+    response = api_client.post_json("/api/job", {"command": "start"})
+    assert response.status_code == 204
+
+    printer = api_client.application.printer
+    plugin_manager = api_client.application.plugin_manager
+    job = printer._selected_job
+    assert job is not None
+
+    def report(progress, source=None, position=100):
+        connected.job_progress = JobProgress(
+            job=job,
+            progress=progress,
+            pos=position,
+            elapsed=10.0,
+            cleaned_elapsed=9.0,
+            source=source,
+        )
+        printer.on_printer_job_progress()
+        return _job(api_client)["progress"]
+
+    try:
+        progress = report(0.25, source="file")
+        assert progress["completion"] == 25.0
+        assert progress["source"] == "file"
+        assert progress["filepos"] == 100
+
+        progress = report(0.5, source="printer", position=200)
+        assert progress["completion"] == 50.0
+        assert progress["source"] == "printer"
+        assert progress["filepos"] == 200
+
+        # register as _activate_plugin would: (order, name, callback) tuples
+        plugin_manager._plugin_hooks["octoprint.printer.progress"] = [
+            (0, "sourceplugin", lambda job_, filepos, progress_, elapsed, left: 66.0)
+        ]
+        progress = report(0.9, source="file", position=300)
+        assert progress["completion"] == 66.0
+        assert progress["source"] == "plugin:sourceplugin"
+        assert progress["filepos"] == 300
+    finally:
+        plugin_manager._plugin_hooks.pop("octoprint.printer.progress", None)
+        connected.job_progress = None
+        api_client.post_json("/api/job", {"command": "cancel"})
 
 
 def test_job_state_requires_status_permission(api_client):

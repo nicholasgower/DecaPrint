@@ -176,6 +176,14 @@ Issue a job command
 Retrieve information about the current job
 ==========================================
 
+``progress.completion`` is the percentage clients should display to users. It may be
+derived from the position in the file (``progress.source`` is ``file``), supplied by the
+printer/connector (``printer``) or supplied by a plugin
+(``plugin:<identifier>``). ``progress.filepos`` always remains the raw position in the
+printed file and is only suitable for file-relative work (such as positioning the
+G-code viewer); it may not agree with ``completion`` when the source is not ``file``.
+See also :ref:`Job progress <sec-api-datamodel-printer-progress>`.
+
 .. md-tab-set::
 
    .. md-tab-item:: API version 2.0.0+
@@ -223,11 +231,12 @@ Retrieve information about the current job
                  "filepos": 337942,
                  "printTime": 276,
                  "printTimeLeft": 912,
-                 "printTimeLeftOrigin": "linear"
+                 "printTimeLeftOrigin": "linear",
+                 "source": "file"
                },
                "state": "Printing"
              }
- 
+
          :statuscode 200: No error
 
    .. md-tab-item:: API version pre 2.0.0
@@ -276,7 +285,8 @@ Retrieve information about the current job
                  "filepos": 337942,
                  "printTime": 276,
                  "printTimeLeft": 912,
-                 "printTimeLeftOrigin": "linear"
+                 "printTimeLeftOrigin": "linear",
+                 "source": "file"
                },
                "state": "Printing"
              }
