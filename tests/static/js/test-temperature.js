@@ -329,6 +329,136 @@ QUnit.test("enableOffsetSupport follows the connector capabilities", function (a
     assert.ok(vm.enableOffsetSupport(), "offsets supported");
 });
 
+function feedFanData(vm) {
+    const fanState = state();
+    fanState.fanSpeed = 80;
+    vm._processStateData(fanState);
+    vm.temperatures = vm._processTemperatureData(
+        1000,
+        [
+            {
+                time: 999,
+                tool0: {actual: 200, target: 200},
+                fanSpeed: 80
+            },
+            {
+                time: 1000,
+                tool0: {actual: 201, target: 200},
+                fanSpeed: 0
+            }
+        ],
+        vm.temperatures
+    );
+}
+
+QUnit.test("fan speed is off by default and hidden without data", function (assert) {
+    const vm = prepare(this, {extruders: 1, heatedBed: true});
+
+    assert.notOk(vm.showFanSpeed(), "fan series is off by default");
+
+    feedFanData(vm);
+    assert.strictEqual(vm.currentFanSpeed(), 80, "current fan speed from state");
+
+    let plotInfo = vm._getPlotInfo();
+    assert.notOk(plotInfo.fanAxis, "no fan axis while disabled");
+    assert.notOk(
+        plotInfo.data.some((series) => series.fanSpeed),
+        "no fan series while disabled"
+    );
+
+    vm.temperatures = vm._processTemperatureData(
+        1000,
+        [{time: 1000, tool0: {actual: 200, target: 200}}],
+        {}
+    );
+    vm.toggleFanSpeed();
+    plotInfo = vm._getPlotInfo();
+    assert.ok(vm.showFanSpeed(), "toggle enables the fan series");
+    assert.notOk(plotInfo.fanAxis, "no fan axis without fan data");
+    assert.notOk(
+        plotInfo.data.some((series) => series.fanSpeed),
+        "empty fan data does not add a series"
+    );
+});
+
+QUnit.test("fan series uses its own axis with percent values", function (assert) {
+    const vm = prepare(this, {extruders: 1, heatedBed: true});
+    feedFanData(vm);
+    vm.toggleFanSpeed();
+
+    const plotInfo = vm._getPlotInfo();
+    assert.ok(plotInfo.fanAxis, "fan axis requested");
+
+    const fanSeries = plotInfo.data[plotInfo.data.length - 1];
+    assert.ok(fanSeries.fanSpeed, "fan series flagged");
+    assert.strictEqual(fanSeries.yaxis, 2, "fan series on the second y-axis");
+    assert.ok(
+        fanSeries.label.indexOf("Fan (set): 80%") === 0,
+        "fan legend label: " + fanSeries.label
+    );
+    assert.deepEqual(
+        fanSeries.data.map((point) => point[1]),
+        [80, 0],
+        "fan points converted"
+    );
+    assert.deepEqual(
+        plotInfo.max,
+        [310 / 1.1, 201, 0],
+        "fan values do not raise the temperature maximum"
+    );
+});
+
+QUnit.test(
+    "fan speed state updates the current value and tolerates missing data",
+    function (assert) {
+        const vm = prepare(this, {});
+
+        const withFan = state();
+        withFan.fanSpeed = 0;
+        vm._processStateData(withFan);
+        assert.strictEqual(vm.currentFanSpeed(), 0, "M107 state is 0 percent");
+
+        vm._processStateData(state());
+        assert.strictEqual(
+            vm.currentFanSpeed(),
+            0,
+            "a state without fanSpeed leaves the value alone"
+        );
+    }
+);
+
+QUnit.test("fan preference loads from local storage", function (assert) {
+    window.Modernizr.localstorage = true;
+    try {
+        localStorage.setItem("temperatureGraph.showFanSpeed", "true");
+        const registration = OCTOPRINT_VIEWMODELS.find(
+            (entry) => entry.construct.name === "TemperatureViewModel"
+        );
+        const vm = new registration.construct([
+            {hasPermission: () => true},
+            this.settings,
+            {permissions: {}},
+            {isOperational: ko.observable(false)},
+            this.connection
+        ]);
+        assert.ok(vm.showFanSpeed(), "stored preference is loaded");
+    } finally {
+        localStorage.removeItem("temperatureGraph.showFanSpeed");
+        window.Modernizr.localstorage = false;
+    }
+});
+
+QUnit.test("fan legend label is formatted as a percent", function (assert) {
+    const vm = prepare(this, {});
+    const series = {fanSpeed: true, label: "Fan (set): -"};
+
+    vm._replaceLegendLabel(4, series, 42);
+    assert.strictEqual(series.label, "Fan (set): 42%");
+
+    vm._replaceLegendLabel(4, series, undefined);
+    assert.strictEqual(series.label, "Fan (set): -");
+});
+
 QUnit.test("getMaxTemp returns the highest actual or target", function (assert) {
     const vm = this.vm;
 

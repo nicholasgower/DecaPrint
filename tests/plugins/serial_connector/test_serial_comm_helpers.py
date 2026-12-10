@@ -588,3 +588,91 @@ class TestTemperatureRecord(unittest.TestCase):
 
     def _create_temperature(self, **kwargs):
         return comm.TemperatureRecord(**kwargs)
+
+
+class _RecordingFanCallback(comm.MachineComPrintCallback):
+    def __init__(self):
+        self.fan_speeds = []
+
+    def on_comm_fan_speed_update(self, fan_speed):
+        self.fan_speeds.append(fan_speed)
+
+
+class _FanTestComm(comm.MachineCom):
+    # partial instances for handler tests only; skip the serial teardown
+    def __del__(self):
+        pass
+
+
+class TestFanSpeedCommands(unittest.TestCase):
+    def _create_comm(self, last_fanspeed=None):
+        instance = _FanTestComm.__new__(_FanTestComm)
+        instance.last_fanspeed = last_fanspeed
+        instance._callback = _RecordingFanCallback()
+        return instance
+
+    def test_m106_reports_percent_and_updates_last_fanspeed(self):
+        instance = self._create_comm()
+
+        instance._gcode_M106_sent("M106 S255")
+        self.assertEqual(255, instance.last_fanspeed)
+        self.assertEqual([100], instance._callback.fan_speeds)
+
+        instance._gcode_M106_sent("M106 S128")
+        self.assertEqual(128, instance.last_fanspeed)
+        self.assertEqual([100, 50], instance._callback.fan_speeds)
+
+    def test_m106_clamps_to_100_percent(self):
+        instance = self._create_comm()
+
+        instance._gcode_M106_sent("M106 S300")
+
+        self.assertEqual([100], instance._callback.fan_speeds)
+
+    def test_m106_without_speed_turns_the_fan_off(self):
+        instance = self._create_comm(last_fanspeed=200)
+
+        instance._gcode_M106_sent("M106")
+
+        self.assertEqual(0, instance.last_fanspeed)
+        self.assertEqual([0], instance._callback.fan_speeds)
+
+    def test_m106_for_fan_zero_updates_the_reported_fan(self):
+        instance = self._create_comm()
+
+        instance._gcode_M106_sent("M106 P0 S64")
+
+        self.assertEqual(64, instance.last_fanspeed)
+        self.assertEqual([25], instance._callback.fan_speeds)
+
+    def test_m106_for_another_fan_leaves_the_reported_fan_unchanged(self):
+        instance = self._create_comm(last_fanspeed=10)
+
+        instance._gcode_M106_sent("M106 P1 S255")
+
+        self.assertEqual(10, instance.last_fanspeed)
+        self.assertEqual([], instance._callback.fan_speeds)
+
+    def test_m107_reports_zero(self):
+        instance = self._create_comm(last_fanspeed=255)
+
+        instance._gcode_M107_sent("M107")
+
+        self.assertEqual(0, instance.last_fanspeed)
+        self.assertEqual([0], instance._callback.fan_speeds)
+
+    def test_m107_for_another_fan_leaves_the_reported_fan_unchanged(self):
+        instance = self._create_comm(last_fanspeed=255)
+
+        instance._gcode_M107_sent("M107 P1")
+
+        self.assertEqual(255, instance.last_fanspeed)
+        self.assertEqual([], instance._callback.fan_speeds)
+
+    def test_default_callback_accepts_fan_speed_updates(self):
+        instance = self._create_comm()
+        instance._callback = comm.MachineComPrintCallback()
+
+        # must not raise
+        instance._gcode_M106_sent("M106 S255")
+        self.assertEqual(255, instance.last_fanspeed)

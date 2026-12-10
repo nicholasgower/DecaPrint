@@ -57,6 +57,8 @@ class RecordingListener(ConnectedPrinterListenerMixin):
         self.position_event = threading.Event()
         self.temperatures: list[dict] = []
         self.temperature_event = threading.Event()
+        self.fan_speeds: list = []
+        self.fan_speed_event = threading.Event()
         self.errors: list = []
         self.error_event = threading.Event()
         self.firmware: list = []
@@ -136,6 +138,10 @@ class RecordingListener(ConnectedPrinterListenerMixin):
     def on_printer_temperature_update(self, temperatures):
         self.temperatures.append(temperatures)
         self.temperature_event.set()
+
+    def on_printer_fan_speed_update(self, fan_speed):
+        self.fan_speeds.append(fan_speed)
+        self.fan_speed_event.set()
 
     def on_printer_error(self, info):
         self.errors.append(info)
@@ -889,6 +895,28 @@ def test_connection_preconditions_and_options(monkeypatch):
     assert ConnectedSerialPrinter.connection_preconditions_met({"port": "AUTO"}) is True
     assert ConnectedSerialPrinter.connection_preconditions_met({"port": "A"}) is True
     assert ConnectedSerialPrinter.connection_preconditions_met({"port": "Z"}) is False
+
+
+def test_fan_speed_commands_are_forwarded(serial_factory):
+    machine = serial_factory().connect()
+
+    machine.printer.commands("M106 S128")
+    assert machine.wait_for_written("M106 S128")
+    assert machine.listener._wait(
+        lambda: machine.listener.fan_speeds == [50],
+        machine.listener.fan_speed_event,
+        5,
+    )
+    assert machine.printer._comm.last_fanspeed == 128
+
+    machine.printer.commands("M107")
+    assert machine.wait_for_written("M107")
+    assert machine.listener._wait(
+        lambda: machine.listener.fan_speeds == [50, 0],
+        machine.listener.fan_speed_event,
+        5,
+    )
+    assert machine.printer._comm.last_fanspeed == 0
 
 
 def test_position_and_recovery_updates_are_forwarded(serial_factory):

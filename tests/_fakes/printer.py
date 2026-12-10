@@ -521,6 +521,7 @@ def build_printer(
                 text=printer.get_state_string(),
                 flags=printer._get_state_flags(),
                 error=printer.get_error(),
+                fanSpeed=printer._fan_speed,
             )
         )
 
