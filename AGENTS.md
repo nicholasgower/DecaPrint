@@ -144,11 +144,69 @@ so a UI change is only done once someone has looked at it in a browser.
   `tools/dev/ui-shot.py` logs in, opens a named scenario and writes the PNG plus a JSON
   sidecar recording the URL, browser and viewport.
 - Capture a screenshot **before** and **after** the change.
-- Include both screenshots in the pull request description (paste them into the body; do
-  not commit image binaries to the repository unless the change is itself an image asset).
+- Include both screenshots in the pull request description as embedded images (upload them
+  as GitHub user attachments per "Uploading screenshots to a pull request" below; do not
+  commit image binaries to the repository unless the change is itself an image asset).
+  Listing a local temp path does not count: reviewers cannot open it.
 - State the browser and viewport used, and list any state you could not reach.
 - If the UI could not be run at all, say so explicitly in the PR and do not describe the
   change as visually verified.
+
+### Uploading screenshots to a pull request (user attachments)
+
+GitHub has no documented REST or GraphQL endpoint for uploading images to an issue or PR,
+and `gh pr create` cannot attach them, so screenshots used to be left as local paths in PR
+bodies — invisible to reviewers. The endpoint behind drag-and-drop in the web UI accepts a
+single authenticated request for images and video and returns a permanent
+`https://github.com/user-attachments/assets/<uuid>` URL (verified against this repository
+on 2026-12-10). It is undocumented and may change without notice; attachments follow the
+repository's visibility. Use it directly rather than relying on `gh` alone:
+
+1. **Authenticate as a user with push access.** `gh auth token` (an OAuth user token or a
+   PAT) works; never print, echo or commit the token — read it into a variable inside the
+   upload script/command only. GitHub App tokens and Actions' `GITHUB_TOKEN` are refused
+   with 404. Only images and video are accepted (PNG, JPEG, GIF, WebP, SVG, MP4, MOV,
+   WebM; images up to 10 MB).
+2. **Get the numeric repository id:**
+   `gh api repos/nicholasgower/DecaPrint --jq .id` (name the repository explicitly, as
+   everywhere in this repo).
+3. **POST the raw bytes** to
+   `https://uploads.github.com/user-attachments/assets` with query parameters
+   `name=<file name>`, `content_type=<mime type>` and `repository_id=<id>`, URL-encoded
+   (e.g. `content_type=image%2Fpng`; an unencoded `+`, as in `image/svg+xml`, arrives as a
+   space and is rejected). Headers: `Authorization: Bearer <token>`,
+   `Accept: application/json`, and `Content-Type: <mime type>` — the last is mandatory,
+   omitting it is a 400. For example:
+
+   ```bash
+   TOKEN=$(gh auth token)   # never echo it
+   REPO_ID=$(gh api repos/nicholasgower/DecaPrint --jq .id)
+   curl -s -X POST "https://uploads.github.com/user-attachments/assets?name=screenshot-before.png&content_type=image%2Fpng&repository_id=$REPO_ID" \
+     -H "Authorization: Bearer $TOKEN" -H "Accept: application/json" \
+     -H "Content-Type: image/png" --data-binary "@screenshot-before.png"
+   ```
+
+   On Windows, the equivalent is `curl.exe` with `$env:GH_TOKEN = gh auth token` set for
+   the session only, or any HTTP client that sends the same request. Keep throwaway upload
+   scripts outside the repository.
+4. **Embed the result.** Success is `201` with
+   `{"url": "https://github.com/user-attachments/assets/<uuid>"}`. A 404 means no push
+   access, a wrong `repository_id`, or a non-user token; a 422 means the content type is
+   not an accepted image/video type. Put `![before](<url>)` / `![after](<url>)` in the PR
+   body (edit it with `gh pr edit --repo nicholasgower/DecaPrint --body-file <file>`) and
+   verify with `gh pr view` that the URLs are in the stored body.
+5. `gh` 2.99 and later wraps the same endpoint via `--attach` on `gh pr comment`,
+   `gh pr edit` and `gh pr create`. That is fine for appending an attachment comment, but
+   to place images inside an existing PR body at the right spot, use the steps above.
+6. Anything that is not an image or video (PDFs, logs, archives) is rejected by this
+   endpoint with 422. The only fallback is the web UI's three-step cookie flow: take the
+   `user_session` cookie for github.com, extract `uploadToken` from the repository page
+   HTML, `POST /upload/policies/assets`, upload the file to the returned presigned S3 URL
+   (form fields in order, file last), then `PUT` the returned finalize URL. Screenshots
+   never need this path.
+
+If the endpoint stops working, say so explicitly in the PR (with the status code you got)
+instead of silently falling back to local paths.
 
 ## Quick start
 
