@@ -540,6 +540,224 @@ def test_timed_timelapse_timer_task_captures(harness):
     assert timelapse._timer_active() is True
 
 
+# -- low disk space ---------------------------------------------------------
+
+
+def mock_disk_usage(monkeypatch, free, calls=None):
+    def fake_disk_usage(path):
+        if calls is not None:
+            calls.append(path)
+        if isinstance(free, BaseException):
+            raise free
+        return SimpleNamespace(total=10000, used=10000 - free, free=free)
+
+    monkeypatch.setattr(tl.shutil, "disk_usage", fake_disk_usage)
+
+
+def set_disk_thresholds(harness, warning=2000, critical=1000):
+    harness.settings.values[("server", "diskspace", "warning")] = warning
+    harness.settings.values[("server", "diskspace", "critical")] = critical
+
+
+def expire_disk_cache(timelapse):
+    timelapse._cached_free_disk_space_at = None
+
+
+def test_capture_stops_at_critical_threshold_and_fires_once(harness, monkeypatch):
+    set_disk_thresholds(harness)
+    free = {"value": 5000}
+    monkeypatch.setattr(
+        tl.shutil,
+        "disk_usage",
+        lambda path: SimpleNamespace(total=10000, used=0, free=free["value"]),
+    )
+    timelapse = harness.make()
+    timelapse.start_timelapse("benchy.gcode")
+    timelapse.capture_image()
+    timelapse.capture_image()
+    harness.drain(timelapse)
+
+    free["value"] = 999
+    expire_disk_cache(timelapse)
+
+    assert timelapse.capture_image() is None
+    assert timelapse.disk_full_stopped is True
+    assert timelapse._image_number == 2
+
+    payloads = harness.events.payloads(Events.CAPTURE_DISK_FULL)
+    assert len(payloads) == 1
+    assert payloads[0]["gcode"] == "benchy.gcode"
+    assert payloads[0]["free"] == 999
+    assert payloads[0]["critical"] == 1000
+    assert payloads[0]["frames"] == 2
+    assert "/" not in payloads[0]["gcode"] and "\\" not in payloads[0]["gcode"]
+
+    # further ticks (including a pause/resume cycle) neither capture nor refire
+    assert timelapse._check_disk_space() is False
+    assert timelapse.capture_image() is None
+    timelapse.on_print_resumed(Events.PRINT_RESUMED, {"name": "benchy.gcode"})
+    assert timelapse.capture_image() is None
+    harness.drain(timelapse)
+
+    assert len(harness.events.payloads(Events.CAPTURE_DISK_FULL)) == 1
+    assert timelapse._image_number == 2
+    assert sorted(p.name for p in harness.capture_dir.iterdir()) == [
+        f"{timelapse.prefix}-0.jpg",
+        f"{timelapse.prefix}-1.jpg",
+    ]
+
+
+def test_disk_full_stop_skips_post_roll_and_renders_partial_frames(harness, monkeypatch):
+    set_disk_thresholds(harness)
+    mock_disk_usage(monkeypatch, 5000)
+    timelapse = harness.make(post_roll=1, fps=3)
+    timelapse.start_timelapse("benchy.gcode")
+    prefix = timelapse.prefix
+    timelapse.capture_image()
+    timelapse.capture_image()
+    harness.drain(timelapse)
+
+    mock_disk_usage(monkeypatch, 1)
+    expire_disk_cache(timelapse)
+    assert timelapse.capture_image() is None
+
+    # the copying post roll is a no-op once stopped for low disk space
+    timelapse._copying_postroll()
+    assert len(list(harness.capture_dir.iterdir())) == 2
+
+    timelapse.stop_timelapse(success=True)
+
+    assert harness.wait_for_render()
+    call = harness._render_calls[0]
+    assert call.name == prefix
+    assert call.gcode == "benchy.gcode"
+    assert call.postfix is None
+    assert Events.POSTROLL_START not in harness.events.names()
+    assert Events.CAPTURE_DISK_FULL in harness.events.names()
+
+    # only the two frames captured before the stop exist: a valid,
+    # gapless series for the render job, and no post roll frames
+    assert sorted(p.name for p in harness.capture_dir.iterdir()) == [
+        f"{prefix}-0.jpg",
+        f"{prefix}-1.jpg",
+    ]
+
+
+def test_warning_threshold_warns_once_and_keeps_capturing(harness, monkeypatch, caplog):
+    set_disk_thresholds(harness, warning=2000, critical=1000)
+    mock_disk_usage(monkeypatch, 1500)
+    timelapse = harness.make()
+    timelapse.start_timelapse("benchy.gcode")
+
+    assert timelapse.capture_image() is not None
+    expire_disk_cache(timelapse)
+    assert timelapse.capture_image() is not None
+    harness.drain(timelapse)
+
+    assert caplog.text.count("reached the warning threshold") == 1
+    assert timelapse.disk_full_stopped is False
+    assert harness.events.payloads(Events.CAPTURE_DISK_FULL) == []
+    assert len(list(harness.capture_dir.iterdir())) == 2
+
+
+def test_capture_continues_at_critical_when_stop_on_low_disk_disabled(
+    harness, monkeypatch
+):
+    set_disk_thresholds(harness)
+    mock_disk_usage(monkeypatch, 0)
+    timelapse = harness.make(stop_on_low_disk=False)
+    timelapse.start_timelapse("benchy.gcode")
+
+    assert timelapse.capture_image() is not None
+    harness.drain(timelapse)
+
+    assert timelapse.disk_full_stopped is False
+    assert harness.events.payloads(Events.CAPTURE_DISK_FULL) == []
+    assert len(list(harness.capture_dir.iterdir())) == 1
+
+
+def test_disk_space_check_is_cached(harness, monkeypatch):
+    set_disk_thresholds(harness)
+    calls = []
+    mock_disk_usage(monkeypatch, 5000, calls=calls)
+    timelapse = harness.make()
+    timelapse.start_timelapse("benchy.gcode")
+
+    timelapse.capture_image()
+    timelapse.capture_image()
+    timelapse.capture_image()
+
+    assert len(calls) == 1
+
+    expire_disk_cache(timelapse)
+    timelapse.capture_image()
+
+    assert len(calls) == 2
+
+
+def test_disk_usage_failure_does_not_stop_capture(harness, monkeypatch):
+    set_disk_thresholds(harness)
+    mock_disk_usage(monkeypatch, OSError("cannot stat"))
+    timelapse = harness.make()
+    timelapse.start_timelapse("benchy.gcode")
+
+    assert timelapse.capture_image() is not None
+    harness.drain(timelapse)
+
+    assert timelapse.disk_full_stopped is False
+    assert harness.events.payloads(Events.CAPTURE_DISK_FULL) == []
+    assert len(list(harness.capture_dir.iterdir())) == 1
+
+
+def test_timed_timer_task_stops_capturing_on_low_disk(harness, monkeypatch):
+    set_disk_thresholds(harness)
+    mock_disk_usage(monkeypatch, 1)
+    timelapse = tl.TimedTimelapse(interval=10)
+    harness._timelapses.append(timelapse)
+    timelapse.start_timelapse("benchy.gcode")
+
+    timelapse._timer_task()
+
+    assert timelapse._image_number == 0
+    assert timelapse.disk_full_stopped is True
+    assert len(harness.events.payloads(Events.CAPTURE_DISK_FULL)) == 1
+
+
+def test_disk_full_stop_resets_on_the_next_print(harness, monkeypatch):
+    set_disk_thresholds(harness)
+    free = {"value": 1}
+    monkeypatch.setattr(
+        tl.shutil,
+        "disk_usage",
+        lambda path: SimpleNamespace(total=10000, used=0, free=free["value"]),
+    )
+    timelapse = harness.make()
+    timelapse.start_timelapse("benchy.gcode")
+    assert timelapse.capture_image() is None
+    assert timelapse.disk_full_stopped is True
+
+    timelapse._capture_success = 1
+    timelapse.stop_timelapse(success=True)
+    assert harness.wait_for_render()
+
+    free["value"] = 5000
+    timelapse.start_timelapse("benchy.gcode")
+
+    assert timelapse.disk_full_stopped is False
+    assert timelapse.capture_image() is not None
+
+
+def test_configure_timelapse_passes_stop_on_low_disk(harness):
+    configure(
+        harness,
+        {"type": "timed", "options": {"interval": 2}, "stopOnLowDisk": False},
+    )
+    assert tl.current.stop_on_low_disk is False
+
+    configure(harness, {"type": "timed", "options": {"interval": 2}})
+    assert tl.current.stop_on_low_disk is True
+
+
 # -- configure_timelapse ----------------------------------------------------
 
 

@@ -50,6 +50,9 @@ class TimelapseConfig(BaseModel):
     renderAfterPrint: RenderAfterPrintEnum = RenderAfterPrintEnum.always
     """Determines whether rendering the timelapse should be done automatically after the print is finished. This can be done always, only after successful prints, only after failed prints, or never."""
 
+    stopOnLowDisk: bool = True
+    """Whether to stop capturing timelapse frames when the free disk space reaches the ``server.diskspace.critical`` threshold. The ``server.diskspace.warning`` threshold is used to warn once per print while capturing continues. Frames captured up to that point are kept and can still be rendered; the post roll is skipped. Disable to always keep capturing regardless of free disk space."""
+
     options: TimelapseOptions = TimelapseOptions()
     """Additional options depending on the timelapse type."""
 

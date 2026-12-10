@@ -851,6 +851,19 @@ CaptureFailed
 
    .. versionadded:: 1.3.0
 
+CaptureDiskFull
+   Timelapse capture has been stopped for the current print because the free disk space reached the
+   ``server.diskspace.critical`` threshold and ``webcam.timelapse.stopOnLowDisk`` is enabled. The
+   print continues, the frames captured so far are kept and can still be rendered, and the post
+   roll is skipped. This event fires once per print and capture does not resume for that print.
+
+   Payload:
+
+   * ``gcode``: the GCODE file for which the timelapse was being captured (only the filename without the path)
+   * ``free``: the free disk space in bytes when capture stopped
+   * ``critical``: the critical disk space threshold in bytes that was reached
+   * ``frames``: the number of frames captured up to that point
+
 MovieRendering
    The timelapse movie has started rendering.
 

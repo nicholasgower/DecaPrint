@@ -112,6 +112,7 @@ class Events:
     CAPTURE_START = "CaptureStart"
     CAPTURE_DONE = "CaptureDone"
     CAPTURE_FAILED = "CaptureFailed"
+    CAPTURE_DISK_FULL = "CaptureDiskFull"
     POSTROLL_START = "PostRollStart"
     POSTROLL_END = "PostRollEnd"
     MOVIE_RENDERING = "MovieRendering"

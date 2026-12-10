@@ -159,6 +159,7 @@ QUnit.test("saving a timed timelapse sends the interval", function (assert) {
         postRoll: 1,
         fps: 30,
         renderAfterPrint: "success",
+        stopOnLowDisk: true,
         save: true,
         interval: 20
     });
@@ -286,6 +287,39 @@ QUnit.test("removing a file asks first and refreshes the list", function (assert
     vm.removeFile("b.mp4");
     assert.strictEqual(timelapseCalls.length, 0, "no permission, no delete");
 });
+
+QUnit.test(
+    "stopOnLowDisk defaults on and survives a config round trip",
+    function (assert) {
+        const vm = this.vm;
+
+        vm.fromConfig({type: "off"});
+        assert.ok(vm.timelapseStopOnLowDisk(), "missing value defaults to stopping");
+
+        vm.fromConfig(timedConfig({stopOnLowDisk: false}));
+        assert.notOk(vm.timelapseStopOnLowDisk());
+        assert.notOk(vm.isDirty(), "loading a config is not a change");
+    }
+);
+
+QUnit.test(
+    "a disk full capture shows the notice until the next print",
+    function (assert) {
+        const vm = this.vm;
+
+        assert.notOk(vm.captureDiskFull());
+
+        vm.onEventCaptureDiskFull({gcode: "benchy.gcode", free: 1, critical: 1000});
+
+        assert.ok(vm.captureDiskFull(), "tab notice is visible");
+        assert.strictEqual(notices.length, 1);
+        assert.strictEqual(notices[0].title, "Timelapse capture stopped - disk full");
+        assert.strictEqual(notices[0].type, "error");
+
+        vm.onEventPrintStarted({});
+        assert.notOk(vm.captureDiskFull(), "next print clears the notice");
+    }
+);
 
 QUnit.test("a failed movie render clears the progress and notifies", function (assert) {
     const vm = this.vm;

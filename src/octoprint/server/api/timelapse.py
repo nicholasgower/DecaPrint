@@ -40,6 +40,7 @@ def _config_for_timelapse(timelapse):
             "postRoll": timelapse.post_roll,
             "fps": timelapse.fps,
             "renderAfterPrint": timelapse.render_after_print,
+            "stopOnLowDisk": getattr(timelapse, "stop_on_low_disk", True),
         }
 
         if isinstance(timelapse, octoprint.timelapse.ZTimelapse):
@@ -62,7 +63,10 @@ def _config_for_timelapse(timelapse):
             )
             return config
 
-    return {"type": "off"}
+    return {
+        "type": "off",
+        "stopOnLowDisk": settings().getBoolean(["webcam", "timelapse", "stopOnLowDisk"]),
+    }
 
 
 def _lastmodified(unrendered):
@@ -264,6 +268,7 @@ def setTimelapseConfig():
             "postRoll": 0,
             "fps": 25,
             "renderAfterPrint": "always",
+            "stopOnLowDisk": True,
             "options": {},
         }
 
@@ -332,6 +337,22 @@ def setTimelapseConfig():
                     config["renderAfterPrint"] = renderAfterPrint
                 else:
                     abort(400, description="renderAfterPrint is invalid")
+
+        if "stopOnLowDisk" in data:
+            stopOnLowDisk = data["stopOnLowDisk"]
+            if isinstance(stopOnLowDisk, bool):
+                config["stopOnLowDisk"] = stopOnLowDisk
+            elif isinstance(stopOnLowDisk, str) and stopOnLowDisk.lower() in (
+                "true",
+                "false",
+                "1",
+                "0",
+                "yes",
+                "no",
+            ):
+                config["stopOnLowDisk"] = stopOnLowDisk in valid_boolean_trues
+            else:
+                abort(400, description="stopOnLowDisk is invalid")
 
         if (
             Permissions.ADMIN.can()
