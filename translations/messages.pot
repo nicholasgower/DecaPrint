@@ -10777,12 +10777,20 @@ msgstr ""
 msgid "Temperature graph options"
 msgstr ""
 
+#: src/octoprint/static/js/app/viewmodels/temperature.js:812
+msgid "Fan (set)"
+msgstr ""
+
 #: src/octoprint/templates/tabs/temperature.jinja2:14
 msgid "Show state marks"
 msgstr ""
 
 #: src/octoprint/templates/tabs/temperature.jinja2:18
 msgid "Show non-stock state marks"
+msgstr ""
+
+#: src/octoprint/templates/tabs/temperature.jinja2:22
+msgid "Show fan speed"
 msgstr ""
 
 #: src/octoprint/templates/tabs/temperature.jinja2:36

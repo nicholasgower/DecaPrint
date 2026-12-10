@@ -12494,6 +12494,10 @@ msgstr "Lüfter aus"
 msgid "Temperature graph options"
 msgstr "Temperaturgraph aktivieren"
 
+#: src/octoprint/static/js/app/viewmodels/temperature.js:812
+msgid "Fan (set)"
+msgstr "Lüfter (gesetzt)"
+
 #: src/octoprint/templates/tabs/temperature.jinja2:14
 msgid "Show state marks"
 msgstr "Statusmarker anzeigen"
@@ -12501,6 +12505,10 @@ msgstr "Statusmarker anzeigen"
 #: src/octoprint/templates/tabs/temperature.jinja2:18
 msgid "Show non-stock state marks"
 msgstr "3rd-party Statusmarker anzeigen"
+
+#: src/octoprint/templates/tabs/temperature.jinja2:22
+msgid "Show fan speed"
+msgstr "Lüftergeschwindigkeit anzeigen"
 
 #: src/octoprint/templates/tabs/temperature.jinja2:36
 msgid "Current actual temperature as reported by your printer"
