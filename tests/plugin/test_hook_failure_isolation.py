@@ -12,6 +12,7 @@ import threading
 import types
 
 import flask
+import jinja2
 import pytest
 
 import octoprint.plugin
@@ -50,11 +51,20 @@ def load_manager(folder, monkeypatch):
 
 
 @pytest.fixture
-def app_context():
+def app_context(monkeypatch):
     from flask_babel import Babel
 
     app = flask.Flask(__name__)
     Babel(app)
+    # Server._setup_jinja_environment installs a prefix loader on the app's
+    # environment, and the template collector's early-bail check reads it. Give
+    # the process-wide app the same shape so this runs without a full server.
+    monkeypatch.setattr(
+        views.app.jinja_env,
+        "prefix_loader",
+        jinja2.PrefixLoader({}),
+        raising=False,
+    )
     with app.app_context():
         flask.g.locale = "en"
         yield app
@@ -300,6 +310,42 @@ def test_template_plugin_failure_does_not_stop_other_plugins(
     assert "plugin_b_good_template" in navbar_keys
     assert "plugin_a_bad_template" not in navbar_keys
     assert "Error while retrieving template data for plugin a_bad_template" in caplog.text
+
+
+def test_template_config_failure_does_not_stop_other_plugins(
+    plugin_folder, monkeypatch, app_context, settings_manager, caplog
+):
+    """A plugin whose configs blow up while they are processed is skipped.
+
+    ``get_template_configs`` succeeds here, so the failure happens inside the
+    config processing itself and must not leave the per-plugin collection
+    unbound for the rest of the render.
+    """
+
+    write_plugin(plugin_folder, "a_bad_configs", TEMPLATE_PLUGIN)
+    write_plugin(plugin_folder, "b_good_configs", TEMPLATE_PLUGIN)
+    manager = load_manager(plugin_folder, monkeypatch)
+    monkeypatch.setattr(views, "pluginManager", manager)
+    monkeypatch.setattr(views, "settings", lambda: settings_manager)
+
+    process = views._process_template_configs
+
+    def exploding_process(name, implementation, configs, rules):
+        if name == "a_bad_configs":
+            raise RuntimeError("configs exploded")
+        return process(name, implementation, configs, rules)
+
+    monkeypatch.setattr(views, "_process_template_configs", exploding_process)
+
+    with caplog.at_level(logging.ERROR):
+        templates, _, _ = views.fetch_template_data(refresh=True)
+
+    navbar_keys = list(templates["navbar"]["entries"])
+    assert "plugin_b_good_configs" in navbar_keys
+    assert "plugin_a_bad_configs" not in navbar_keys
+    assert "Error while processing template configs for plugin a_bad_configs" in (
+        caplog.text
+    )
 
 
 def test_template_type_hook_failure_does_not_stop_other_plugins(

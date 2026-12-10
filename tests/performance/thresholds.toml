@@ -3,10 +3,11 @@
 # "advisory": regressions are reported but do not fail a pull request.
 # "blocking": a median regression above regression_pct fails the run.
 #
-# The threshold is 1.5x (50%). Shared runners still vary by 25-60% on
-# I/O-bound benchmarks (storage listing, upload) even after the CPU
-# calibration and the median, and a tighter threshold reports that noise as a
-# regression.
+# The threshold is 1.5x (50%). The fixed-round benchmarks now take 200 samples
+# (policy.py), which removes their sampling error, but three runs of the same
+# commit still moved the normalized medians by 5-23%. That is run-to-run
+# machine state on the shared runners, and a tighter threshold would report it
+# as a regression.
 #
 # Stay advisory until the nightly baseline has collected data for about a week,
 # then switch to "blocking" (see docs/development/performance-roadmap.md).
