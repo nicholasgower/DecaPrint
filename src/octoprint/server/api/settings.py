@@ -338,6 +338,7 @@ def _build_settings_data(s, legacy_api, webcam_included):
             "fuzzyTimes": s.getBoolean(["appearance", "fuzzyTimes"]),
             "closeModalsWithClick": s.getBoolean(["appearance", "closeModalsWithClick"]),
             "showInternalFilename": s.getBoolean(["appearance", "showInternalFilename"]),
+            "desktopNotifications": s.getBoolean(["appearance", "desktopNotifications"]),
             "thumbnails": {
                 "filelistEnabled": s.getBoolean(
                     ["appearance", "thumbnails", "filelistEnabled"]
@@ -938,6 +939,11 @@ def _apply_settings(s, data):
             s.setBoolean(
                 ["appearance", "showInternalFilename"],
                 data["appearance"]["showInternalFilename"],
+            )
+        if "desktopNotifications" in data["appearance"]:
+            s.setBoolean(
+                ["appearance", "desktopNotifications"],
+                data["appearance"]["desktopNotifications"],
             )
 
         if "thumbnails" in data["appearance"]:
