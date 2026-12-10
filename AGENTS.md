@@ -73,6 +73,11 @@ gh pr checks <number> --repo nicholasgower/DecaPrint --watch
 If any check fails — a test, a hook, a build — push the correction as a follow-up commit
 on the same branch and watch again. Do not leave a red PR open for review.
 
+When a performance regression is found by GitHub's testing, investigate whether your code
+is the reason why. Only change code in response to the regression if it's demonstrable
+that you made a mistake that was not a design decision that left you no choice but to
+increase response time.
+
 ## Security
 
 Every feature gets a security audit before it lands. The rule, the risk register and the
