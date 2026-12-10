@@ -1440,6 +1440,7 @@ def fetch_template_data(refresh=False):
                 ),
                 extra={"plugin": name},
             )
+            continue
 
         if not wizard_required or wizard_ignored:
             includes["wizard"] = []

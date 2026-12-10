@@ -12,6 +12,7 @@ import threading
 import types
 
 import flask
+import jinja2
 import pytest
 
 import octoprint.plugin
@@ -50,11 +51,20 @@ def load_manager(folder, monkeypatch):
 
 
 @pytest.fixture
-def app_context():
+def app_context(monkeypatch):
     from flask_babel import Babel
 
     app = flask.Flask(__name__)
     Babel(app)
+    # Server._setup_jinja_environment installs a prefix loader on the app's
+    # environment, and the template collector's early-bail check reads it. Give
+    # the process-wide app the same shape so this runs without a full server.
+    monkeypatch.setattr(
+        views.app.jinja_env,
+        "prefix_loader",
+        jinja2.PrefixLoader({}),
+        raising=False,
+    )
     with app.app_context():
         flask.g.locale = "en"
         yield app
