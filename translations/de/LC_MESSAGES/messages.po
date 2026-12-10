@@ -8668,6 +8668,15 @@ msgstr "Basiert auf der berechneten Schätzung (beste Genauigkeit)"
 msgid "Based on information received from your printer (best accuracy)"
 msgstr "Basiert auf Informationen von deinem Drucker (beste Genauigkeit)"
 
+#: src/octoprint/static/js/app/viewmodels/printerstate.js:305
+msgid "Progress provided by the printer"
+msgstr ""
+
+#: src/octoprint/static/js/app/viewmodels/printerstate.js:308
+#, python-format
+msgid "Progress provided by plugin %(id)s"
+msgstr ""
+
 #: src/octoprint/static/js/app/viewmodels/printerstate.js:300
 #: src/octoprint/static/js/app/viewmodels/temperature.js:569
 #: src/octoprint/templates/sidebar/state.jinja2:72
@@ -12319,4 +12328,3 @@ msgstr "Zeitrafferaufnahme rendern"
 
 #~ msgid "Configure timezone..."
 #~ msgstr "Zeitzone konfigurieren..."
-

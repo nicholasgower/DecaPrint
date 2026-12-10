@@ -581,6 +581,23 @@ def test_select_local_file_creates_a_job_and_reports_progress(serial_factory, tm
     assert machine.printer.job_progress is not None
 
 
+def test_job_progress_reports_the_comm_progress_source(serial_factory, tmp_path):
+    machine = serial_factory().connect()
+    path = write_gcode(tmp_path, ["G1 X1", "G1 X2", "G1 X3"])
+    machine.printer._comm.selectFile(str(path), False)
+    assert machine.listener.job_event.wait(2)
+
+    # file-position based progress by default
+    assert machine.printer.job_progress.source == "file"
+
+    machine.printer._comm.getPrintProgressSource = lambda: "printer"
+    assert machine.printer.job_progress.source == "printer"
+
+    # a comm reporting a non-string source must not break JobProgress validation
+    machine.printer._comm.getPrintProgressSource = lambda: 123
+    assert machine.printer.job_progress.source is None
+
+
 def test_file_selected_falls_back_to_a_print_job_without_file_manager(
     serial_factory, tmp_path
 ):

@@ -2323,6 +2323,7 @@
     "octoprint.printer.estimation.factory",
     "octoprint.printer.factory",
     "octoprint.printer.handle_connect",
+    "octoprint.printer.progress",
     "octoprint.printer.sdcardupload",
     "octoprint.server.api.after_request",
     "octoprint.server.api.before_request",

@@ -5,7 +5,9 @@ tests drive it with ``on_printer_job_progress`` and read the observable
 ``get_current_data`` result instead of the worker thread.
 """
 
+import logging
 from types import SimpleNamespace
+from unittest.mock import Mock
 
 import pytest
 from _fakes.printer import make_job
@@ -155,6 +157,7 @@ def test_progress_without_a_connection_or_job_is_empty(printer):
         "printTime": None,
         "printTimeLeft": None,
         "printTimeLeftOrigin": None,
+        "source": None,
     }
 
 
@@ -244,3 +247,268 @@ def test_health_is_unknown_without_a_connection(printer):
         "ratio": 0,
         "critical": False,
     }
+
+
+# ~~ octoprint.printer.progress hook
+
+
+def with_progress_hook(plugin_manager, hook, name="myplugin"):
+    plugin_manager.hooks["octoprint.printer.progress"] = {name: hook}
+
+
+def test_plugin_hook_overrides_completion_and_keeps_filepos(
+    build_printer, plugin_manager
+):
+    calls = []
+
+    def hook(job, filepos, progress, elapsed, left_estimate):
+        calls.append((job, filepos, progress, elapsed, left_estimate))
+        return 75.0
+
+    with_progress_hook(plugin_manager, hook)
+    printer = build_printer(plugin_manager=plugin_manager)
+    connection = printer.current_connection
+    job = make_job()
+    printer.set_job(job)
+    with_progress(printer, connection, job, 0.25, left_estimate=10)
+
+    printer.on_printer_job_progress()
+
+    progress = printer.get_current_data()["progress"]
+    assert progress["completion"] == pytest.approx(75.0)
+    assert progress["source"] == "plugin:myplugin"
+    assert progress["filepos"] == 100
+    assert calls == [(job, 100, 0.25, 50.0, 10)]
+
+
+@pytest.mark.parametrize(
+    ("returned", "expected"),
+    [(-10, 0), (0, 0), (42.5, 42.5), (100, 100), (150, 100)],
+)
+def test_plugin_hook_values_are_clamped(
+    build_printer, plugin_manager, returned, expected
+):
+    with_progress_hook(plugin_manager, lambda *args: returned)
+    printer = build_printer(plugin_manager=plugin_manager)
+    connection = printer.current_connection
+    job = make_job()
+    printer.set_job(job)
+    with_progress(printer, connection, job, 0.25, left_estimate=10)
+
+    printer.on_printer_job_progress()
+
+    progress = printer.get_current_data()["progress"]
+    assert progress["completion"] == pytest.approx(expected)
+    assert progress["source"] == "plugin:myplugin"
+    assert progress["filepos"] == 100
+
+
+@pytest.mark.parametrize("returned", ["50", True, float("nan"), float("inf"), object()])
+def test_plugin_hook_invalid_values_are_logged_and_ignored(
+    build_printer, plugin_manager, caplog, returned
+):
+    with_progress_hook(plugin_manager, lambda *args: returned)
+    printer = build_printer(plugin_manager=plugin_manager)
+    connection = printer.current_connection
+    job = make_job()
+    printer.set_job(job)
+    with_progress(printer, connection, job, 0.25, left_estimate=10)
+
+    with caplog.at_level(logging.WARNING, logger="octoprint.printer.standard"):
+        printer.on_printer_job_progress()
+        progress = printer.get_current_data()["progress"]
+
+    assert progress["completion"] == pytest.approx(25.0)
+    assert progress["source"] == "printer"
+    assert "invalid progress" in caplog.text
+    assert "myplugin" in caplog.text
+
+
+def test_plugin_hook_none_falls_back_and_estimator_still_runs(
+    build_printer, plugin_manager
+):
+    estimator = FakeEstimator(left=321.7, origin="linear")
+    with_progress_hook(plugin_manager, lambda *args: None)
+    printer = build_with_estimator(build_printer, plugin_manager, estimator)
+    connection = printer.current_connection
+    job = make_job(duration_estimate=DurationEstimate(estimate=600, source="analysis"))
+    printer.set_job(job)
+    with_progress(printer, connection, job, 0.4)
+
+    printer.on_printer_job_progress()
+
+    progress = printer.get_current_data()["progress"]
+    assert progress["completion"] == pytest.approx(40.0)
+    assert progress["source"] == "file"
+    assert progress["printTimeLeft"] == 321
+    assert estimator.calls == [(0.4, 50.0, 45.0, 600, "analysis")]
+
+
+def test_estimator_receives_the_plugin_progress(build_printer, plugin_manager):
+    estimator = FakeEstimator(left=321.7, origin="linear")
+    with_progress_hook(plugin_manager, lambda *args: 80.0)
+    printer = build_with_estimator(build_printer, plugin_manager, estimator)
+    connection = printer.current_connection
+    job = make_job(duration_estimate=DurationEstimate(estimate=600, source="analysis"))
+    printer.set_job(job)
+    with_progress(printer, connection, job, 0.4)
+
+    printer.on_printer_job_progress()
+
+    progress = printer.get_current_data()["progress"]
+    assert progress["completion"] == pytest.approx(80.0)
+    assert progress["source"] == "plugin:myplugin"
+    assert estimator.calls == [(pytest.approx(0.8), 50.0, 45.0, 600, "analysis")]
+
+
+def test_plugin_hook_exception_is_logged_and_next_hook_wins(
+    build_printer, plugin_manager, caplog
+):
+    def broken(*args):
+        raise RuntimeError("hook broke")
+
+    plugin_manager.hooks["octoprint.printer.progress"] = {
+        "brokenplugin": broken,
+        "goodplugin": lambda *args: 66.0,
+    }
+    printer = build_printer(plugin_manager=plugin_manager)
+    connection = printer.current_connection
+    job = make_job()
+    printer.set_job(job)
+    with_progress(printer, connection, job, 0.25, left_estimate=10)
+
+    with caplog.at_level(logging.WARNING, logger="octoprint.printer.standard"):
+        printer.on_printer_job_progress()
+        progress = printer.get_current_data()["progress"]
+
+    assert progress["completion"] == pytest.approx(66.0)
+    assert progress["source"] == "plugin:goodplugin"
+    assert "brokenplugin" in caplog.text
+
+
+def test_plugin_hook_invalid_value_does_not_block_later_hooks(
+    build_printer, plugin_manager
+):
+    plugin_manager.hooks["octoprint.printer.progress"] = {
+        "firstplugin": lambda *args: "nope",
+        "secondplugin": lambda *args: 42.0,
+    }
+    printer = build_printer(plugin_manager=plugin_manager)
+    connection = printer.current_connection
+    job = make_job()
+    printer.set_job(job)
+    with_progress(printer, connection, job, 0.25, left_estimate=10)
+
+    printer.on_printer_job_progress()
+
+    progress = printer.get_current_data()["progress"]
+    assert progress["completion"] == pytest.approx(42.0)
+    assert progress["source"] == "plugin:secondplugin"
+
+
+def test_plugin_hook_first_valid_result_wins(build_printer, plugin_manager):
+    second = Mock(return_value=20.0)
+    plugin_manager.hooks["octoprint.printer.progress"] = {
+        "firstplugin": lambda *args: 10.0,
+        "secondplugin": second,
+    }
+    printer = build_printer(plugin_manager=plugin_manager)
+    connection = printer.current_connection
+    job = make_job()
+    printer.set_job(job)
+    with_progress(printer, connection, job, 0.25, left_estimate=10)
+
+    printer.on_printer_job_progress()
+
+    progress = printer.get_current_data()["progress"]
+    assert progress["completion"] == pytest.approx(10.0)
+    assert progress["source"] == "plugin:firstplugin"
+    second.assert_not_called()
+
+
+def test_plugin_hook_lookup_failure_falls_back(build_printer, plugin_manager, caplog):
+    printer = build_printer(plugin_manager=plugin_manager)
+    connection = printer.current_connection
+    job = make_job()
+    printer.set_job(job)
+    with_progress(printer, connection, job, 0.25, left_estimate=10)
+    plugin_manager.get_hooks = Mock(side_effect=RuntimeError("manager broke"))
+
+    with caplog.at_level(logging.WARNING, logger="octoprint.printer.standard"):
+        printer.on_printer_job_progress()
+        progress = printer.get_current_data()["progress"]
+
+    assert progress["completion"] == pytest.approx(25.0)
+    assert progress["source"] == "printer"
+    assert "retrieving octoprint.printer.progress hooks" in caplog.text
+
+
+@pytest.mark.parametrize(
+    ("job_progress_source", "left_estimate", "expected"),
+    [
+        ("printer", None, "printer"),
+        ("file", 10, "file"),
+        ("bogus", 10, "printer"),
+        ("bogus", None, "file"),
+        (None, 10, "printer"),
+        (None, None, "file"),
+    ],
+)
+def test_connector_progress_source_resolution(
+    printer, connection, job_progress_source, left_estimate, expected
+):
+    job = make_job()
+    printer.set_job(job)
+    connection.job_progress = JobProgress(
+        job=job,
+        progress=0.25,
+        pos=100,
+        elapsed=50.0,
+        cleaned_elapsed=45.0,
+        left_estimate=left_estimate,
+        source=job_progress_source,
+    )
+
+    printer.on_printer_job_progress()
+
+    progress = printer.get_current_data()["progress"]
+    assert progress["completion"] == pytest.approx(25.0)
+    assert progress["source"] == expected
+
+
+def test_plugin_override_is_reported_to_progress_plugins_once_per_step(
+    build_printer, plugin_manager, fake_threads
+):
+    override = {"value": 75.0}
+    with_progress_hook(plugin_manager, lambda *args: override["value"])
+    plugin = RecordingProgressPlugin()
+    plugin_manager.implementations[(ProgressPlugin,)] = [plugin]
+    printer = build_printer(plugin_manager=plugin_manager)
+    connection = printer.current_connection
+    job = make_job()
+    printer.set_job(job)
+    with_progress(printer, connection, job, 0.25, left_estimate=10)
+
+    printer.on_printer_job_progress()
+    printer.get_current_data()
+    fake_threads[-1].run()
+    reported_threads = list(fake_threads)
+
+    # same override again: no new report
+    printer.on_printer_job_progress()
+    printer.get_current_data()
+    assert fake_threads == reported_threads
+
+    # next 1% step: reported exactly once more
+    override["value"] = 76.0
+    printer.on_printer_job_progress()
+    printer.get_current_data()
+    fake_threads[-1].run()
+
+    printer.on_printer_job_progress()
+    printer.get_current_data()
+
+    assert plugin.progress == [
+        ("local", "folder/benchy.gcode", 75),
+        ("local", "folder/benchy.gcode", 76),
+    ]

@@ -34,6 +34,7 @@ def test_current_data_has_the_expected_shape(printer):
         "printTime": None,
         "printTimeLeft": None,
         "printTimeLeftOrigin": None,
+        "source": None,
     }
     assert data["offsets"] == {}
     assert data["health"] == {"count": 0, "transmitted": 0, "ratio": 0}
@@ -101,6 +102,7 @@ def test_update_progress_data_converts_units(printer):
         printTime=120.9,
         printTimeLeft=60.2,
         printTimeLeftOrigin="analysis",
+        source="file",
     )
 
     assert printer.get_current_data()["progress"] == {
@@ -109,6 +111,7 @@ def test_update_progress_data_converts_units(printer):
         "printTime": 120,
         "printTimeLeft": 60,
         "printTimeLeftOrigin": "analysis",
+        "source": "file",
     }
 
 
@@ -123,6 +126,7 @@ def test_update_progress_data_can_reset(printer):
         "printTime": None,
         "printTimeLeft": None,
         "printTimeLeftOrigin": None,
+        "source": None,
     }
 
 
@@ -146,6 +150,7 @@ def test_progress_comes_from_the_connection(printer, connection):
         "printTime": 42,
         "printTimeLeft": 123,
         "printTimeLeftOrigin": "printer",
+        "source": "printer",
     }
 
 

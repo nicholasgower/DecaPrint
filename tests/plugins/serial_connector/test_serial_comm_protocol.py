@@ -663,6 +663,28 @@ def test_short_print_streams_and_finishes(machine_factory, tmp_path):
     assert machine.comm.getPrintProgress() == 1.0
 
 
+def test_print_progress_source_tracks_m73(machine_factory, tmp_path):
+    machine = machine_factory()
+    path = write_gcode(tmp_path, ["G1 X10"])
+    comm_instance = machine.comm
+
+    assert comm_instance.getPrintProgressSource() is None
+
+    # a current file without a source accessor does not claim one
+    comm_instance._currentFile = object()
+    assert comm_instance.getPrintProgressSource() is None
+
+    comm_instance._currentFile = comm.PrintingGcodeFileInformation(str(path))
+    assert comm_instance.getPrintProgressSource() == "file"
+
+    comm_instance._currentFile.fromM73(progress=0.5, time_left=600)
+    assert comm_instance.getPrintProgressSource() == "printer"
+    assert comm_instance.getPrintProgress() == 0.5
+
+    comm_instance._currentFile = comm.PrintingSdFileInformation("sd.gcode", 1000)
+    assert comm_instance.getPrintProgressSource() == "file"
+
+
 def test_print_applies_temperature_offsets(machine_factory, tmp_path):
     machine = machine_factory()
     connect(machine)
