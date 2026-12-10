@@ -12237,4 +12237,3 @@ msgstr "Zeitrafferaufnahme rendern"
 
 #~ msgid "Currently configured path to FFMPEG"
 #~ msgstr "Aktuell konfigurierter FFMPEG-Pfad"
-
