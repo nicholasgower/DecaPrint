@@ -97,6 +97,8 @@ tasks:
         npx node-qunit-puppeteer test-client-base.html
         npx node-qunit-puppeteer test-install-queue.html
         npx node-qunit-puppeteer test-printerstate.html
+        npx node-qunit-puppeteer test-control.html
+        npx node-qunit-puppeteer test-classicwebcam.html
 
   test-qunit-install:
     desc: Install QUnit test dependencies

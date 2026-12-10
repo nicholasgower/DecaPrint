@@ -301,6 +301,8 @@ onWizardFinish()
 
 onWebcamVisibilityChange(visible)
    Called when the webcam stream visibility changes, with the new visibility state as parameter.
+   The stream is reported as not visible while its tab, the control tab or the browser tab is
+   hidden, so implementations should release their stream on ``false``.
 
 onWebcamRefresh()
    Called when the webcam refresh button in the UI is clicked. Implement this to allow refreshing the webcam stream on demand.
