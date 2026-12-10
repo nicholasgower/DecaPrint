@@ -90,6 +90,28 @@ def test_the_test_and_benchmark_steps_get_no_opencode_key():
         assert "OPENCODE_API_KEY" not in (_step(name).get("env") or {})
 
 
+def test_the_pull_request_says_where_the_merge_conflicted_and_how_it_was_resolved():
+    resolver = _step("Resolve conflicts with OpenCode")["run"]
+    assert "conflict-resolutions.md" in resolver
+
+    context = _step("Build the audit context")["run"]
+    assert "overlaps.txt" in context
+    assert "merge-overlaps.md" in context
+
+    pull_request = _step("Create or update pull request")["run"]
+    assert "conflict-resolutions.md" in pull_request
+    assert "merge-overlaps.md" in pull_request
+    assert "changed on both sides" in pull_request
+
+
+def test_the_resolver_is_asked_for_a_report_for_the_pull_request():
+    text = (ROOT / ".opencode" / "agents" / "merge-resolver.md").read_text(
+        encoding="utf-8"
+    )
+    assert "conflict report" in text.lower()
+    assert "pull request" in text.lower()
+
+
 def test_a_failing_unit_suite_does_not_stop_the_rest_of_the_job():
     unit = _step("Run the unit suite on the merged tree")
     assert unit["continue-on-error"] is True

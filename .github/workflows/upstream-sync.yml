@@ -12,6 +12,9 @@ name: "Upstream sync"
 #   - the `upstream-auditor` OpenCode agent audits the incoming commits for
 #     security and performance issues, writes characterization tests under
 #     tests/upstream_sync/, and records the result in docs/security.md section 6.
+# The pull request always says where upstream and this fork changed the same
+# code: the merge-resolver's notes on every textual conflict, and a table of the
+# files both sides changed that git merged without a conflict.
 # A failed check, a malformed audit or an edit outside the allowed paths stops
 # the job before push. A failing unit suite does not: the audit, the commit and
 # the pull request still happen, the pull request is left a draft, and the run
@@ -161,6 +164,7 @@ jobs:
           OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
         run: |
           CONFLICT_FILE="${RUNNER_TEMP}/conflicted-files.txt"
+          CONFLICT_REPORT="${RUNNER_TEMP}/conflict-resolutions.md"
           if [ -z "${OPENCODE_API_KEY}" ]; then
             git merge --abort
             echo "::error::OPENCODE_API_KEY is not set, cannot resolve merge conflicts automatically."
@@ -174,7 +178,7 @@ jobs:
             --auto \
             --archived \
             --title "Resolve upstream sync conflicts" \
-            "Resolve the merge conflicts in these files: ${files} Follow the repository policy in your system prompt. Leave the resolved files in the working tree and do not commit."
+            "Resolve the merge conflicts in these files: ${files} Follow the repository policy in your system prompt. Leave the resolved files in the working tree and do not commit. Write the conflict report to ${CONFLICT_REPORT}."
 
       - name: Verify and commit the merge
         if: steps.merge.outputs.conflicted == 'true'
@@ -388,6 +392,47 @@ jobs:
             ':(exclude)src/octoprint/static/vendor/**' \
             > "${AUDIT_DIR}/diff.patch"
 
+          # Provenance for the audit and for the pull request: which files the
+          # merge had to combine by hand, which ones both sides changed and git
+          # merged without a conflict, and how each of the latter came out.
+          if [ -s "${RUNNER_TEMP}/conflicted-files.txt" ]; then
+            cp "${RUNNER_TEMP}/conflicted-files.txt" "${AUDIT_DIR}/conflicts.txt"
+          fi
+          if [ -s "${RUNNER_TEMP}/conflict-resolutions.md" ]; then
+            cp "${RUNNER_TEMP}/conflict-resolutions.md" "${AUDIT_DIR}/conflicts.md"
+          fi
+
+          merge_base=$(git merge-base "origin/${TARGET_BRANCH}" "upstream/${UPSTREAM_BRANCH}")
+          comm -12 \
+            <(git diff --name-only "${merge_base}" "origin/${TARGET_BRANCH}" \
+                | sed '/^$/d' | sort) \
+            <(git diff --name-only "${merge_base}" "upstream/${UPSTREAM_BRANCH}" \
+                | sed '/^$/d' | sort) \
+            | grep -vE '^(translations/|src/octoprint/vendor/|src/octoprint/static/js/lib/|src/octoprint/static/vendor/)' \
+            > "${AUDIT_DIR}/overlaps.txt" || true
+
+          if [ -s "${AUDIT_DIR}/overlaps.txt" ]; then
+            {
+              echo "| File | Merge result |"
+              echo "| --- | --- |"
+              while IFS= read -r file; do
+                if [ -s "${RUNNER_TEMP}/conflicted-files.txt" ] && \
+                    grep -qxF "${file}" "${RUNNER_TEMP}/conflicted-files.txt"; then
+                  result="had a textual conflict, resolved by hand"
+                elif git diff --quiet "origin/${TARGET_BRANCH}" HEAD -- "${file}"; then
+                  result="this fork's version kept"
+                elif git diff --quiet "upstream/${UPSTREAM_BRANCH}" HEAD -- "${file}"; then
+                  result="upstream's version kept"
+                else
+                  result="this fork's and upstream's changes, merged hunk by hunk"
+                fi
+                echo "| \`${file}\` | ${result} |"
+              done < "${AUDIT_DIR}/overlaps.txt"
+            } > "${RUNNER_TEMP}/merge-overlaps.md"
+          else
+            rm -f "${RUNNER_TEMP}/merge-overlaps.md"
+          fi
+
           cat > "${AUDIT_DIR}/meta.json" <<EOF
           {
             "date": "${audit_date}",
@@ -399,7 +444,9 @@ jobs:
             "head": "$(git rev-parse HEAD)",
             "upstream_head": "$(git rev-parse "upstream/${UPSTREAM_BRANCH}")",
             "commit_count": $(git rev-list --count "origin/${TARGET_BRANCH}..upstream/${UPSTREAM_BRANCH}"),
-            "conflicts": ${CONFLICT_RESOLVED}
+            "conflicts": ${CONFLICT_RESOLVED},
+            "conflicted_files": $(wc -l < "${RUNNER_TEMP}/conflicted-files.txt" 2>/dev/null || echo 0),
+            "overlapping_files": $(wc -l < "${AUDIT_DIR}/overlaps.txt" 2>/dev/null || echo 0)
           }
           EOF
 
@@ -432,7 +479,7 @@ jobs:
             --auto \
             --archived \
             --title "Audit upstream sync ${AUDIT_DATE}" \
-            "Audit the upstream OctoPrint merge in this working tree for the DecaPrint sync pull request dated ${AUDIT_DATE}. Follow your system prompt. The context is in ${AUDIT_DIR}/: meta.json, commits.txt, files.txt, diff.patch, checks.md and perf.md. Write ${AUDIT_DIR}/report.md and ${AUDIT_DIR}/summary.json before you finish." \
+            "Audit the upstream OctoPrint merge in this working tree for the DecaPrint sync pull request dated ${AUDIT_DATE}. Follow your system prompt. The context is in ${AUDIT_DIR}/: meta.json, commits.txt, files.txt, diff.patch, checks.md, perf.md, conflicts.txt, conflicts.md and overlaps.txt. overlaps.txt lists the files both sides changed; check what the merge did to each of them before you report. Write ${AUDIT_DIR}/report.md and ${AUDIT_DIR}/summary.json before you finish." \
             2>&1 | tee "${RUNNER_TEMP}/opencode-audit.log"
           status=${PIPESTATUS[0]}
           set -e
@@ -705,6 +752,36 @@ jobs:
             if [ "${CONFLICT_RESOLVED}" = "true" ]; then
               echo "> [!WARNING]"
               echo "> This merge had conflicts. The merge-resolver OpenCode agent (${SYNC_MODEL}) resolved them automatically; review the conflicted files before merging."
+              echo
+            fi
+            echo "### Where upstream and this fork changed the same code"
+            echo
+            if [ "${CONFLICT_RESOLVED}" = "true" ]; then
+              echo "These files were changed on both sides and git could not combine them:"
+              echo
+              sed 's/^/- \`/; s/$/\`/' "${RUNNER_TEMP}/conflicted-files.txt"
+              echo
+              if [ -s "${RUNNER_TEMP}/conflict-resolutions.md" ]; then
+                cat "${RUNNER_TEMP}/conflict-resolutions.md"
+              else
+                echo "_The resolver wrote no notes for these files; read the merge commit against both parents before merging._"
+              fi
+              echo
+            else
+              echo "No file had a textual conflict in this merge."
+              echo
+            fi
+            if [ -s "${RUNNER_TEMP}/merge-overlaps.md" ]; then
+              echo "<details>"
+              echo "<summary>Files both sides changed, merged without a conflict</summary>"
+              echo
+              cat "${RUNNER_TEMP}/merge-overlaps.md"
+              echo
+              echo "Git combined these hunk by hunk. The merge commit is the reviewable"
+              echo "artifact: when a file touches safety, security or the plugin API,"
+              echo "compare its diff against both parents, not just against ${TARGET_BRANCH}."
+              echo
+              echo "</details>"
               echo
             fi
             if [ "${UNIT_TESTS}" = "failure" ]; then
