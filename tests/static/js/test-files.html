@@ -71,7 +71,8 @@
                     refreshThumbnails: function () {
                         return $.Deferred().resolve().promise();
                     },
-                    select: function () {
+                    select: function (origin, path, parameters) {
+                        fileCalls.push(["select", [origin, path, parameters]]);
                         return $.Deferred().resolve().promise();
                     }
                 },

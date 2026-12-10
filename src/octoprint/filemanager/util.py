@@ -268,3 +268,114 @@ class LineProcessorStream(io.RawIOBase):
 
     def writable(self, *args, **kwargs):
         return False
+
+
+def read_file_tail(file_object, max_bytes, max_prefix_bytes=4096):
+    """
+    Reads at most ``max_bytes`` from the end of ``file_object``.
+
+    Only the tail is read, never the whole file, so a large G-code file costs the
+    same as a small one. When the window starts in the middle of a line, up to
+    ``max_prefix_bytes`` before it are read as well and the result starts at the
+    beginning of that line, so a marker split across the boundary is still seen.
+
+    Arguments:
+        file_object (io.IOBase): the stream to read, positioned anywhere
+        max_bytes (int): size of the tail window in bytes
+        max_prefix_bytes (int): how far back to look for the start of the first
+            line in the window
+
+    Returns:
+        bytes or None: the tail, ``b""`` for an empty file, or ``None`` when the
+        tail cannot be determined (a non-seekable stream, a read error, or a
+        single line longer than the window plus the prefix)
+    """
+    if max_bytes is None or max_bytes <= 0:
+        return None
+
+    try:
+        if not file_object.seekable():
+            return None
+
+        file_object.seek(0, io.SEEK_END)
+        size = file_object.tell()
+        if size <= 0:
+            return b""
+
+        start = max(0, size - max_bytes)
+        file_object.seek(start)
+        data = file_object.read(max_bytes)
+        if data is None:
+            return None
+
+        if start == 0:
+            return data
+
+        prefix_length = min(start, max(0, max_prefix_bytes))
+        if prefix_length <= 0:
+            return None
+
+        file_object.seek(start - prefix_length)
+        prefix = file_object.read(prefix_length)
+        if not prefix:
+            return None
+
+        combined = prefix + data
+        # The window starts in the middle of combined. Drop the line that the
+        # window starts in by cutting at the last newline before it, so a
+        # marker split across the boundary is still a complete line.
+        cut = prefix.rfind(b"\n")
+        if cut >= 0:
+            return combined[cut + 1 :]
+
+        # No line break in the prefix: the line that the window starts in is
+        # longer than we were allowed to look back. Drop it up to its own end.
+        cut = data.find(b"\n")
+        if cut < 0:
+            return None
+        return data[cut + 1 :]
+    except (OSError, ValueError, TypeError, AttributeError, io.UnsupportedOperation):
+        return None
+
+
+def find_end_of_file_markers(data, markers):
+    """
+    Returns the configured G-code markers found as commands in ``data``.
+
+    A marker only matches a line that starts with it as a complete command, so
+    ``M84`` matches ``M84``, ``M84 X0`` and ``M84 ; disable steppers`` but not
+    ``M840``. Comparisons are case-insensitive and comments are ignored. The
+    result keeps the order of ``markers`` and contains no duplicates.
+
+    Arguments:
+        data (bytes): the file tail to search
+        markers (list of str): the commands to look for
+
+    Returns:
+        list of str: the markers that were found
+    """
+    if not data or not markers:
+        return []
+
+    wanted = {}
+    for marker in markers:
+        if not isinstance(marker, str):
+            continue
+        command = marker.strip().upper()
+        if command:
+            wanted[command] = marker
+
+    found = set()
+    for line in data.splitlines():
+        line = line.split(b";", 1)[0].strip()
+        if not line:
+            continue
+        command = line.split(None, 1)[0].decode("ascii", "ignore").upper()
+        if command in wanted:
+            found.add(command)
+
+    return [
+        marker
+        for marker in markers
+        if isinstance(marker, str) and marker.strip().upper() in found
+    ]

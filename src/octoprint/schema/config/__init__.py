@@ -11,6 +11,7 @@ from .devel import DevelConfig
 from .estimation import EstimationConfig
 from .events import EventsConfig
 from .feature import FeatureConfig
+from .files import FilesConfig
 from .folder import FolderConfig
 from .gcode_analysis import GcodeAnalysisConfig
 from .plugins import PluginsConfig
@@ -35,6 +36,7 @@ class Config(BaseModel):
     estimation: EstimationConfig = EstimationConfig()
     events: EventsConfig = EventsConfig()
     feature: FeatureConfig = FeatureConfig()
+    files: FilesConfig = FilesConfig()
     folder: FolderConfig = FolderConfig()
     gcodeAnalysis: GcodeAnalysisConfig = GcodeAnalysisConfig()
     plugins: PluginsConfig = PluginsConfig()

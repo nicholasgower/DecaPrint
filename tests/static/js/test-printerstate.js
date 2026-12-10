@@ -287,3 +287,61 @@ QUnit.test("thumbnailLink uses the plate and needs thumbnail refs", function (as
     vm.plate(2);
     assert.strictEqual(vm.thumbnailLink(), "http://example.com/thumb.png?plate=2");
 });
+
+QUnit.test("job data carries the completeness validation", function (assert) {
+    const vm = this.vm;
+
+    vm._processJobData({validation: {state: "incomplete", markers: []}});
+
+    assert.deepEqual(vm.jobValidation(), {state: "incomplete", markers: []});
+});
+
+QUnit.test("print asks before forcing an incomplete file", function (assert) {
+    const vm = this.vm;
+    jobStarts.length = 0;
+    vm.settings.feature_printStartConfirmation = () => false;
+    vm.jobValidation({state: "incomplete", markers: []});
+
+    const original = window.showConfirmationDialog;
+    let options;
+    window.showConfirmationDialog = (o) => {
+        options = o;
+    };
+    try {
+        vm.print();
+    } finally {
+        window.showConfirmationDialog = original;
+    }
+
+    assert.ok(options, "the warning dialog is shown");
+    assert.strictEqual(jobStarts.length, 0, "nothing starts before the answer");
+
+    options.onproceed();
+
+    assert.strictEqual(jobStarts.length, 1);
+    assert.strictEqual(jobStarts[0].force, true, "the start is forced");
+});
+
+QUnit.test("print starts a complete file without forcing", function (assert) {
+    const vm = this.vm;
+    jobStarts.length = 0;
+    vm.settings.feature_printStartConfirmation = () => false;
+    vm.jobValidation({state: "ok", markers: ["M84"]});
+
+    vm.print();
+
+    assert.strictEqual(jobStarts.length, 1);
+    assert.notOk(jobStarts[0].force, "a complete file is not forced");
+});
+
+QUnit.test("print does not gate an unverifiable file", function (assert) {
+    const vm = this.vm;
+    jobStarts.length = 0;
+    vm.settings.feature_printStartConfirmation = () => false;
+    vm.jobValidation({state: "unverifiable", markers: []});
+
+    vm.print();
+
+    assert.strictEqual(jobStarts.length, 1);
+    assert.notOk(jobStarts[0].force, "an unverifiable file starts normally");
+});

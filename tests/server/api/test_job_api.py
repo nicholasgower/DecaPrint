@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
-GCODE = b"G28\nM104 S200\n"
+from octoprint.printer import INCOMPLETE_GCODE_FILE_MESSAGE
+
+GCODE = b"G28\nM104 S200\nM84\n"
+INCOMPLETE_GCODE = b"G28\nM104 S200\n"
 
 
 def _job(api_client, headers=None):
@@ -161,3 +164,67 @@ def test_job_state_requires_status_permission(api_client):
     response = api_client.get("/api/job", user="nobody")
 
     assert response.status_code == 403
+
+
+def test_job_state_reports_a_complete_file(api_client, connected):
+    api_client.upload("complete.gcode", GCODE, select="true")
+
+    payload = _job(api_client, headers={"X-OctoPrint-Api-Version": "2.0.0"})
+
+    assert payload["job"]["validation"] == {"state": "ok", "markers": ["M84"]}
+
+
+def test_job_state_reports_an_incomplete_file(api_client, connected):
+    api_client.upload("incomplete.gcode", INCOMPLETE_GCODE, select="true")
+
+    payload = _job(api_client, headers={"X-OctoPrint-Api-Version": "2.0.0"})
+
+    assert payload["job"]["validation"] == {"state": "incomplete", "markers": []}
+
+
+def test_job_state_pre_2_does_not_include_validation(api_client, connected):
+    api_client.upload("complete.gcode", GCODE, select="true")
+
+    payload = _job(api_client)
+
+    assert "validation" not in payload["job"]
+
+
+def test_start_refuses_an_incomplete_file(api_client, connected):
+    api_client.upload("incomplete.gcode", INCOMPLETE_GCODE, select="true")
+
+    response = api_client.post_json("/api/job", {"command": "start"})
+
+    assert response.status_code == 409
+    assert response.get_json()["error"] == INCOMPLETE_GCODE_FILE_MESSAGE
+    assert connected.started == 0
+
+
+def test_start_can_force_an_incomplete_file(api_client, connected):
+    api_client.upload("incomplete.gcode", INCOMPLETE_GCODE, select="true")
+
+    response = api_client.post_json("/api/job", {"command": "start", "force": True})
+
+    assert response.status_code == 204
+    assert connected.started == 1
+
+
+def test_force_must_be_a_boolean(api_client, connected):
+    api_client.upload("incomplete.gcode", INCOMPLETE_GCODE, select="true")
+
+    response = api_client.post_json("/api/job", {"command": "start", "force": "true"})
+
+    assert response.status_code == 409
+    assert response.get_json()["error"] == INCOMPLETE_GCODE_FILE_MESSAGE
+    assert connected.started == 0
+
+
+def test_restart_is_not_gated_by_the_completeness_check(api_client, connected):
+    api_client.upload("incomplete.gcode", INCOMPLETE_GCODE, select="true")
+    api_client.post_json("/api/job", {"command": "start", "force": True})
+    api_client.post_json("/api/job", {"command": "pause"})
+
+    response = api_client.post_json("/api/job", {"command": "restart"})
+
+    assert response.status_code == 204
+    assert connected.started == 2

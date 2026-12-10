@@ -12,6 +12,7 @@ QUnit.module("FilesViewModel", {
         this.vm = makeVm(this);
         this.originalListForLocation = OctoPrint.files.listForLocation;
         fileCalls.length = 0;
+        this.printCalls = [];
 
         // the viewmodel would wire the dropzone and the upload button on the
         // real page; neither exists here and neither is under test
@@ -63,7 +64,8 @@ function makeVm(context) {
     const printerState = {
         busyFiles: ko.observableArray([]),
         isSdReady: ko.observable(true),
-        print: () => context.printCalls.push("print")
+        refreshJobValidation: () => $.Deferred().resolve().promise(),
+        print: (fileData) => context.printCalls.push(fileData)
     };
     const slicing = {
         show: () => {},
@@ -560,4 +562,31 @@ QUnit.test("_cancelAllPreloads clears pending timers", function (assert) {
         assert.notOk(called, "the cancelled timer never fired");
         done();
     }, 30);
+});
+
+QUnit.test("loadFile without a print only selects the file", function (assert) {
+    const vm = this.vm;
+    const gcode = file("a.gcode");
+
+    vm.loadFile(gcode, false);
+
+    assert.deepEqual(fileCalls[0], [
+        "select",
+        ["local", "a.gcode", {print: false, params: undefined}]
+    ]);
+    assert.strictEqual(this.printCalls.length, 0, "no print was started");
+});
+
+QUnit.test("loadFile with a print selects first, then starts it", function (assert) {
+    const vm = this.vm;
+    const gcode = file("a.gcode");
+
+    vm.loadFile(gcode, true);
+
+    assert.deepEqual(fileCalls[0], [
+        "select",
+        ["local", "a.gcode", {print: false, params: undefined}]
+    ]);
+    assert.strictEqual(this.printCalls.length, 1, "the print starts after selection");
+    assert.strictEqual(this.printCalls[0], gcode, "the clicked file data is used");
 });

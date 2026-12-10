@@ -6,6 +6,7 @@ when it is operational and not printing, and forwards everything else with a
 the guard and the forwarded call.
 """
 
+import io
 import sys
 import types
 from unittest.mock import MagicMock
@@ -15,6 +16,7 @@ from _fakes.printer import make_job
 
 from octoprint.events import Events
 from octoprint.filemanager import FileDestinations
+from octoprint.printer import IncompleteGcodeFileError
 from octoprint.printer.connection import ConnectedPrinterState
 
 
@@ -364,3 +366,133 @@ def test_select_file_creates_and_selects_a_job(
     assert call.args == (created,)
     assert call.kwargs["pos"] == {"x": 1}
     assert printer.current_job is created
+
+
+def test_selecting_a_file_records_a_complete_validation(printer, file_manager):
+    job = select_job(printer)
+
+    assert job.validation is not None
+    assert job.validation.state == "ok"
+    assert job.validation.markers == ["M84"]
+    assert printer.get_current_data()["job"]["validation"] == {
+        "state": "ok",
+        "markers": ["M84"],
+    }
+
+
+def test_selecting_a_file_without_a_marker_is_incomplete(printer, file_manager):
+    file_manager.read_file.side_effect = lambda storage, path: io.BytesIO(b"G1 X0 Y0\n")
+
+    job = select_job(printer)
+
+    assert job.validation.state == "incomplete"
+    assert job.validation.markers == []
+    assert printer.get_current_data()["job"]["validation"]["state"] == "incomplete"
+
+
+def test_validation_reads_through_the_file_manager(printer, file_manager):
+    select_job(printer, path="/folder/benchy.gcode")
+
+    file_manager.read_file.assert_called_with(
+        FileDestinations.LOCAL, "folder/benchy.gcode"
+    )
+
+
+def test_unreadable_storage_is_unverifiable(printer, file_manager):
+    file_manager.capabilities.return_value = MagicMock(
+        path_on_disk=False, read_file=False
+    )
+
+    job = select_job(printer)
+
+    assert job.validation.state == "unverifiable"
+
+
+def test_a_read_error_is_unverifiable(printer, file_manager):
+    file_manager.read_file.side_effect = OSError("gone")
+
+    job = select_job(printer)
+
+    assert job.validation.state == "unverifiable"
+
+
+def test_an_unseekable_stream_is_unverifiable(printer, file_manager):
+    class Unseekable:
+        def seekable(self):
+            return False
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+    file_manager.read_file.side_effect = lambda storage, path: Unseekable()
+
+    job = select_job(printer)
+
+    assert job.validation.state == "unverifiable"
+
+
+def test_an_empty_marker_list_does_not_flag_the_file(printer, printer_settings):
+    printer_settings.values[("files", "endOfFileMarkers")] = []
+
+    job = select_job(printer)
+
+    assert job.validation.state == "unverifiable"
+
+
+def test_the_check_can_be_disabled(printer, printer_settings, connection):
+    printer_settings.values[("files", "completenessCheck")] = False
+
+    job = select_job(printer)
+
+    assert job.validation is None
+    connection.clear_calls()
+    printer.start_print()
+    assert len(connection.calls_named("start_print")) == 1
+
+
+def test_start_print_refuses_an_incomplete_job(printer, file_manager, connection):
+    file_manager.read_file.side_effect = lambda storage, path: io.BytesIO(b"G1 X0 Y0\n")
+    select_job(printer)
+    connection.clear_calls()
+    file_manager.delete_recovery_data.reset_mock()
+
+    with pytest.raises(IncompleteGcodeFileError):
+        printer.start_print()
+
+    assert connection.calls_named("start_print") == []
+    file_manager.delete_recovery_data.assert_not_called()
+
+
+def test_start_print_can_force_an_incomplete_job(printer, file_manager, connection):
+    file_manager.read_file.side_effect = lambda storage, path: io.BytesIO(b"G1 X0 Y0\n")
+    select_job(printer)
+    connection.clear_calls()
+
+    printer.start_print(force=True)
+
+    assert len(connection.calls_named("start_print")) == 1
+
+
+def test_unverifiable_never_blocks_a_start(printer, file_manager, connection):
+    file_manager.read_file.side_effect = OSError("gone")
+    job = select_job(printer)
+    assert job.validation.state == "unverifiable"
+    connection.clear_calls()
+
+    printer.start_print()
+
+    assert len(connection.calls_named("start_print")) == 1
+
+
+def test_a_restart_from_pause_is_not_gated(printer, file_manager, connection):
+    file_manager.read_file.side_effect = lambda storage, path: io.BytesIO(b"G1 X0 Y0\n")
+    select_job(printer)
+    connection.force_state(ConnectedPrinterState.PAUSED)
+    connection.clear_calls()
+
+    printer.start_print()
+
+    assert len(connection.calls_named("start_print")) == 1
