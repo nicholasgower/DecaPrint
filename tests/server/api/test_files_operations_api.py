@@ -11,8 +11,8 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-GCODE = b"G28\nM104 S200\n"
-GCODE_2 = b"G28\nM104 S210\n"
+GCODE = b"G28\nM104 S200\nM84\n"
+GCODE_2 = b"G28\nM104 S210\nM84\n"
 BOX_STL = b"solid box\nendsolid box\n"
 
 

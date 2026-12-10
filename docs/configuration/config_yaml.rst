@@ -270,6 +270,25 @@ Data model
 
 .. pydantic-table:: octoprint.schema.config.feature.FeatureConfig
 
+.. _sec-configuration-config_yaml-files:
+
+Files
+-----
+
+Use the following settings to control the check that runs when a G-code file is
+selected for printing.
+
+Defaults
+........
+
+.. pydantic-example:: octoprint.schema.config.files.FilesConfig
+   :key: files
+
+Data model
+..........
+
+.. pydantic-table:: octoprint.schema.config.files.FilesConfig
+
 .. _sec-configuration-config_yaml-folder:
 
 Folder

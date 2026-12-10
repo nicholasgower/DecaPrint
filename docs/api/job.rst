@@ -24,6 +24,12 @@ Issue a job command
      Starts the print of the currently selected file. For selecting a file, see :ref:`Issue a file command <sec-api-fileops-filecommand>`.
      If a print job is already active, a :http:statuscode:`409` will be returned.
 
+     If the selected file failed the completeness check (its tail contains none of
+     the configured end-of-file markers, see :ref:`the files configuration <sec-configuration-config_yaml-files>`),
+     a :http:statuscode:`409` with the incomplete-file description is returned and
+     nothing is started. Pass ``"force": true`` along with the command to start it
+     anyway. An ``unverifiable`` file never blocks.
+
    cancel
      Cancels the current print job.  If no print job is active (either paused or printing), a :http:statuscode:`409`
      will be returned.
@@ -167,6 +173,7 @@ Issue a job command
       HTTP/1.1 204 No Content
 
    :json string command: The command to issue, either ``start``, ``restart``, ``pause`` or ``cancel``
+   :json boolean force:  Only for ``start``: start the file even if the completeness check reported it as incomplete
    :statuscode 204:      No error
    :statuscode 409:      If the printer is not operational or the current print job state does not match the preconditions
                          for the command.
@@ -216,7 +223,8 @@ Retrieve information about the current job
                      "volume": 5.36
                    }
                  },
-                 "user": "someone"
+                 "user": "someone",
+                 "validation": {"state": "ok", "markers": ["M84"]}
                },
                "progress": {
                  "completion": 0.2298468264184775,
