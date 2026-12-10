@@ -73,10 +73,38 @@ gh pr checks <number> --repo nicholasgower/DecaPrint --watch
 If any check fails — a test, a hook, a build — push the correction as a follow-up commit
 on the same branch and watch again. Do not leave a red PR open for review.
 
-When a performance regression is found by GitHub's testing, investigate whether your code
-is the reason why. Only change code in response to the regression if it's demonstrable
-that you made a mistake that was not a design decision that left you no choice but to
-increase response time.
+**When GitHub's testing reports a performance regression, investigate before changing
+code.** The reported number is a hint, not a verdict. Establish two things first: whether
+the regression comes from your change at all, and if it does, whether the cost is a
+mistake you made or a price the change deliberately pays.
+
+- **Find the path.** Read the benchmark and the code it exercises, then check whether any
+  of your changed code runs on that path. If none of it does, the regression cannot be
+  yours: say so with the evidence and leave the code alone.
+- **Measure it yourself.** Run the same benchmark on your branch and on the parent commit,
+  on one machine, with one interpreter. Check the run's calibration figure and whether
+  unrelated benchmarks moved the same way; a shared runner is noisy, and a microbenchmark
+  worth a microsecond is the first to show it. A spike that does not reproduce is not a
+  regression.
+- **Judge the cause.** A regression that reproduces is yours to fix only when it is
+  demonstrable that you made a mistake — a redundant lookup, an accidental quadratic, a
+  copy nobody needs, a cache that exists but is not consulted, work that moved onto a
+  hot path by accident.
+
+**Keep the cost when it is a design decision.** A feature may genuinely cost more: a
+safety check, validation a bug taught you to add, a schema, an extra round trip that is
+the point of the change. Keep it and pay it. Do not drop the check, weaken the feature or
+trade correctness for a number to make the table green. Explain the trade-off and its
+measured size in the pull request instead, and record before/after numbers in
+[`docs/development/performance-audit.md`](docs/development/performance-audit.md) when the
+change itself was made for performance.
+
+Never answer a flagged regression by editing the benchmark, its tolerance, the thresholds
+file or the work the benchmark measures. That hides a cost instead of accounting for it.
+
+When the cause is not yours — noise, the runner, existing slowness — no code changes.
+Record what you checked, with the numbers and the A/B comparison, in the pull request, so
+the next person does not investigate it again.
 
 ## Security
 
