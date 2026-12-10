@@ -204,9 +204,63 @@ def test_find_plugin_errors_flags_this_plugin_only():
     assert all("other" not in error for error in errors)
 
 
-def test_find_plugin_errors_ignores_benign_warnings():
-    log = "2026-12-10 WARNING octoprint_mqtt broker unreachable, retrying\nINFO online"
+def test_find_plugin_errors_flags_core_load_and_init_failures():
+    log = "\n".join(
+        [
+            "2026-12-10 ERROR octoprint.plugin.core Error loading plugin mqtt",
+            "2026-12-10 ERROR octoprint.plugin.core Exception while initializing plugin mqtt, disabling it",
+            "2026-12-10 ERROR octoprint.plugin.core Exception while initializing plugin other, disabling it",
+        ]
+    )
+    errors = harness.find_plugin_errors(log, "mqtt", "octoprint_mqtt")
+    assert len(errors) == 2
+
+
+def test_find_plugin_errors_ignores_log_lines_after_an_unrelated_traceback():
+    log = "\n".join(
+        [
+            "Traceback (most recent call last):",
+            '  File "sarge/__init__.py", line 747, in run',
+            "    self.process = p = Popen(self.args, **self.kwargs)",
+            "ValueError: Command not found: grep",
+            "2026-12-10 ERROR octoprint.plugins.mqtt No broker URL defined",
+        ]
+    )
     assert harness.find_plugin_errors(log, "mqtt", "octoprint_mqtt") == []
+
+
+def test_find_plugin_errors_ignores_plugin_operational_errors():
+    # A plugin that loaded and enabled but logs about its own runtime state
+    # (here: no MQTT broker configured in the throwaway basedir) is not a
+    # compatibility failure.
+    log = "\n".join(
+        [
+            "2026-12-10 WARNING octoprint_mqtt broker unreachable, retrying",
+            "2026-12-10 ERROR octoprint.plugins.mqtt No broker URL defined, MQTT plugin won't be able to work",
+            "INFO online",
+        ]
+    )
+    assert harness.find_plugin_errors(log, "mqtt", "octoprint_mqtt") == []
+
+
+def test_probe_components_mirror_the_server_component_keys():
+    from pathlib import Path as _Path
+
+    manager = object()
+    components = harness._probe_components(_Path("basedir"), manager)
+    for key in (
+        "plugin_manager",
+        "event_bus",
+        "printer",
+        "printer_profile_manager",
+        "slicing_manager",
+        "file_manager",
+    ):
+        assert key in components
+    assert components["plugin_manager"] is manager
+    assert components["printer"].register_callback(object()) is None
+    assert components["slicing_manager"]._profile_path.endswith("slicing_profiles")
+    assert components["file_manager"].anything_at_all("x") is None
 
 
 def test_default_basedir_config_disables_discovery_and_keeps_the_probe_plugin_on():

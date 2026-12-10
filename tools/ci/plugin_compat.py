@@ -423,12 +423,15 @@ def write_basedir_config(
 def find_plugin_errors(
     log_text: str, plugin_id: str, module_name: str | None = None
 ) -> list[str]:
-    """Lines that mean *this* plugin failed, as opposed to general noise.
+    """Lines that mean *this* plugin failed to load, as opposed to noise.
 
-    OctoPrint isolates plugin failures (an enable error is logged and the
-    server carries on), so a booted server is not proof. We fail on the
-    enable-failure message for this plugin, ERROR/CRITICAL lines naming the
-    plugin or its module, and tracebacks that pass through its module.
+    OctoPrint isolates plugin failures (a load/enable/init error is logged
+    by the plugin core and the server carries on), so a booted server is not
+    proof. We fail on the core's failure messages for this plugin and on
+    tracebacks passing through its module. Operational errors a plugin logs
+    about its own runtime state (MQTT reporting that no broker is
+    configured, say) are not compatibility failures: the plugin loaded and
+    enabled, which is what this probe measures.
     """
     needles = [plugin_id] + ([module_name] if module_name else [])
     errors: list[str] = []
@@ -436,12 +439,24 @@ def find_plugin_errors(
     for index, line in enumerate(lines):
         if f"error while enabling plugin {plugin_id}" in line:
             errors.append(line.strip())
-        elif (" ERROR " in line or " CRITICAL " in line) and any(
-            needle in line for needle in needles
+        elif (
+            (" ERROR " in line or " CRITICAL " in line)
+            and "octoprint.plugin.core" in line
+            and any(needle in line for needle in needles)
         ):
             errors.append(line.strip())
         elif "Traceback (most recent call last):" in line:
-            frame_lines = lines[index + 1 : index + 12]
+            # Only actual traceback frames count. Reading a fixed number of
+            # following lines would also match ordinary log lines that happen
+            # to follow an unrelated traceback and mention this plugin.
+            frame_lines = []
+            for frame in lines[index + 1 :]:
+                stripped = frame.strip()
+                if stripped.startswith('File "') or stripped.startswith("~"):
+                    frame_lines.append(frame)
+                elif frame_lines and stripped and not frame[:1].isspace():
+                    frame_lines.append(frame)
+                    break
             if any(needle in frame for frame in frame_lines for needle in needles):
                 errors.append(line.strip())
     return errors
@@ -528,6 +543,65 @@ def import_probe(basedir: Path, plugin_id: str, workdir: Path) -> tuple[dict, bo
     return result, bool(ok and result.get("ok"))
 
 
+class _StubComponent:
+    """Stand-in for a server component the probe does not run.
+
+    Any attribute access returns a no-op callable, so ``initialize()`` code
+    that merely registers callbacks or queries state gets a benign answer.
+    Attributes a plugin does arithmetic on (paths, counts) still need real
+    values — see ``_ProbeSlicingManager``.
+    """
+
+    def __getattr__(self, name):
+        return lambda *args, **kwargs: None
+
+
+class _ProbePrinter(_StubComponent):
+    def register_callback(self, callback):
+        return None
+
+
+class _ProbeSlicingManager(_StubComponent):
+    def __init__(self, basedir):
+        self._profile_path = str(Path(basedir) / "slicing_profiles")
+
+
+def _probe_components(basedir, plugin_manager) -> dict:
+    """Server components for the import probe, mirroring ``Server``.
+
+    ``Server._setup_plugin_manager`` injects these into every plugin
+    implementation; a probe that passes ``{}`` instead makes plugins whose
+    ``initialize()`` touches ``_printer``/``_slicing_manager``/
+    ``_plugin_manager``/``_event_bus`` fail with ``AttributeError`` while
+    working fine under a real server. The plugin manager and event bus are
+    the real objects; the rest are stubs, because the boot stage already
+    covers initialization under a real server — this stage only needs the
+    target plugin initialized well enough to exercise its getters.
+    """
+    try:
+        from octoprint.events import eventManager
+
+        event_bus = eventManager()
+    except Exception:  # noqa: BLE001 - a stub bus is enough for the getters
+        event_bus = _StubComponent()
+    return {
+        "plugin_manager": plugin_manager,
+        "event_bus": event_bus,
+        "printer": _ProbePrinter(),
+        "printer_profile_manager": _StubComponent(),
+        "slicing_manager": _ProbeSlicingManager(basedir),
+        "file_manager": _StubComponent(),
+        "analysis_queue": _StubComponent(),
+        "plugin_lifecycle_manager": _StubComponent(),
+        "preemptive_cache": _StubComponent(),
+        "connectivity_checker": _StubComponent(),
+        "environment_detector": _StubComponent(),
+        "system_commands": _StubComponent(),
+        "json_encoder": _StubComponent(),
+        "json_decoder": _StubComponent(),
+    }
+
+
 def _import_probe_main(basedir: str, plugin_id: str) -> int:
     """Body of the ``_import-probe`` subprocess; prints one RESULT_JSON line."""
     result: dict = {
@@ -548,21 +622,27 @@ def _import_probe_main(basedir: str, plugin_id: str) -> int:
         # which is what injects _identifier/_basefolder/_logger and calls
         # implementation.initialize(). Without it, plugins that rely on those
         # injections fail here while working fine under a real server.
-        # Mirror Server._setup_plugin_manager's inject factories (minus the
-        # printer/file-manager components a probe has no use for) so
-        # SettingsPlugins also receive their _settings.
+        # Mirror Server._setup_plugin_manager's inject factories, with probe
+        # components (see _probe_components), so SettingsPlugins receive
+        # their _settings and initialize() finds the components a real
+        # server would inject.
         from octoprint import (
             octoprint_plugin_inject_factory,
             settings_plugin_inject_factory,
         )
 
         plugin_manager.implementation_inject_factories = [
-            octoprint_plugin_inject_factory(settings, {}),
+            octoprint_plugin_inject_factory(
+                settings, _probe_components(basedir, plugin_manager)
+            ),
             settings_plugin_inject_factory(settings),
         ]
-        plugin_manager.initialize_implementations()
-
+        # Initialize only the probed plugin: the boot stage initializes
+        # everything under a real server, and initializing every bundled
+        # plugin against stub components here only adds noise.
         plugin = plugin_manager.enabled_plugins.get(plugin_id)
+        if plugin is not None:
+            plugin_manager.initialize_implementation_of_plugin(plugin_id, plugin)
         if plugin is not None and not plugin.enabled:
             result["failures"].append(
                 f"plugin {plugin_id!r} was disabled during implementation initialization"

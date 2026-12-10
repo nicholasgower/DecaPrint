@@ -32,14 +32,20 @@ For one plugin, in the current environment (`task test-plugin-compat -- <id>`):
 2. Writes a throwaway basedir config (discovery disabled, virtual printer on,
    update/tracking/health network checks off) and merges the entry's `config`
    overrides.
-3. In a fresh interpreter, initialises settings and the plugin system and
-   asserts the plugin is enabled with an implementation, then calls the
-   read-only mixin getters (`get_settings_defaults`, `get_template_configs`,
-   `get_assets`, `get_blueprint`, `get_api_commands`, `is_wizard_required`).
-4. Boots a real server on `127.0.0.1` (this is what covers `on_startup`),
-   waits for `/online.txt`, stops it, and scans the logs for failures naming
-   this plugin. A server that merely comes up is not a pass: OctoPrint logs
-   plugin enable failures and carries on.
+3. In a fresh interpreter, initialises settings and the plugin system the
+   way the server does (same inject factories, with probe components for
+   the printer/slicing manager/file manager a headless probe does not run;
+   the plugin manager and event bus are the real objects), asserts the
+   plugin is enabled with an implementation, then calls the read-only mixin
+   getters (`get_settings_defaults`, `get_template_configs`, `get_assets`,
+   `get_blueprint`, `get_api_commands`, `is_wizard_required`).
+4. Boots a real server on `127.0.0.1` (this is what covers `on_startup` and
+   full initialization under a real server), waits for `/online.txt`, stops
+   it, and scans the logs for this plugin's core load/enable/init failures
+   and tracebacks through its module. A server that merely comes up is not
+   a pass: OctoPrint logs plugin failures and carries on. Operational
+   errors a plugin logs about its own state (an unconfigured MQTT broker,
+   say) are not failures — the plugin loaded and enabled.
 
 The result JSON records per-stage outcomes plus the detected target
 (`decaprint` when `octoprint.__decaprint__` is set, else `upstream`).
