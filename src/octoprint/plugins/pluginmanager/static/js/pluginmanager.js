@@ -184,6 +184,59 @@ $(function () {
             0
         );
 
+        self.pluginTimings = ko.observableArray([]);
+        self.pluginTimingsWindow = ko.observable();
+        self.pluginTimingsError = ko.observable(false);
+        self.pluginTimingsSortKey = ko.observable("p95_ms");
+        self.pluginTimingsSortAsc = ko.observable(false);
+
+        self.sortedPluginTimings = ko.pureComputed(function () {
+            var key = self.pluginTimingsSortKey();
+            var asc = self.pluginTimingsSortAsc();
+            var sorted = _.sortBy(self.pluginTimings(), function (entry) {
+                return entry[key];
+            });
+            if (!asc) {
+                sorted = sorted.slice().reverse();
+            }
+            return sorted;
+        });
+
+        self.changePluginTimingsSorting = function (key) {
+            if (self.pluginTimingsSortKey() === key) {
+                self.pluginTimingsSortAsc(!self.pluginTimingsSortAsc());
+            } else {
+                self.pluginTimingsSortKey(key);
+                self.pluginTimingsSortAsc(["plugin", "name"].indexOf(key) !== -1);
+            }
+        };
+
+        self.formatTiming = function (value) {
+            return Number(value || 0).toFixed(2);
+        };
+
+        self.fromTimingsResponse = function (data) {
+            self.pluginTimingsError(false);
+            self.pluginTimingsWindow(data && data.window ? data.window : undefined);
+            self.pluginTimings(data && data.timings ? data.timings : []);
+        };
+
+        self.requestPluginTimings = function () {
+            if (
+                !self.loginState.hasPermission(
+                    self.access.permissions.PLUGIN_PLUGINMANAGER_MANAGE
+                )
+            ) {
+                return $.Deferred().reject().promise();
+            }
+            return OctoPrint.plugins.pluginmanager
+                .getTimings()
+                .done(self.fromTimingsResponse)
+                .fail(function () {
+                    self.pluginTimingsError(true);
+                });
+        };
+
         self.selectedPlugins = ko.observableArray([]);
 
         self.uploadElement = $("#settings_plugin_pluginmanager_repositorydialog_upload");
@@ -2515,6 +2568,7 @@ $(function () {
             ) {
                 self.requestRepositoryData();
                 self.requestOrphanData();
+                self.requestPluginTimings();
             }
         };
 
