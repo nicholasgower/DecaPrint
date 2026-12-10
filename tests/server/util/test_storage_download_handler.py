@@ -160,6 +160,35 @@ class DownloadHandlerTest(AsyncHTTPTestCase):
         assert response.body == GCODE
         assert "Content-Range" not in response.headers
 
+    def test_suffix_range_returns_the_tail(self):
+        response = self._get(headers={"Range": "bytes=-4"})
+
+        assert response.code == 206
+        assert response.body == GCODE[-4:]
+        assert response.headers["Content-Range"] == (
+            f"bytes {len(GCODE) - 4}-{len(GCODE) - 1}/{len(GCODE)}"
+        )
+
+    def test_range_longer_than_the_file_returns_the_whole_file(self):
+        response = self._get(headers={"Range": "bytes=0-999"})
+
+        assert response.code == 200
+        assert response.body == GCODE
+        assert response.headers["Content-Length"] == str(len(GCODE))
+
+    def test_suffix_range_longer_than_the_file_returns_the_whole_file(self):
+        response = self._get(headers={"Range": "bytes=-999"})
+
+        assert response.code == 200
+        assert response.body == GCODE
+
+    def test_unsatisfiable_range_is_416(self):
+        response = self._get(headers={"Range": "bytes=999-"})
+
+        assert response.code == 416
+        assert response.body == b""
+        assert response.headers["Content-Range"] == f"bytes */{len(GCODE)}"
+
     def test_head_has_headers_but_no_body(self):
         response = self._get(method="HEAD")
 
