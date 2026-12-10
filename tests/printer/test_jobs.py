@@ -167,6 +167,7 @@ def test_set_job_none_clears_the_selection(printer, connection, events):
         "printTime": None,
         "printTimeLeft": None,
         "printTimeLeftOrigin": None,
+        "source": None,
     }
 
 

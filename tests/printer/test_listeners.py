@@ -173,6 +173,7 @@ def test_job_done_reports_time_and_completes_progress(
         "printTime": 300,
         "printTimeLeft": 0,
         "printTimeLeftOrigin": None,
+        "source": "printer",
     }
     file_manager.delete_recovery_data.assert_called_once()
 

@@ -150,6 +150,7 @@ $(function () {
         };
 
         self.progress = ko.observable(undefined);
+        self.progressSource = ko.observable(undefined);
         self.printTime = ko.observable(undefined);
         self.printTimeLeft = ko.observable(undefined);
         self.printTimeLeftOrigin = ko.observable(undefined);
@@ -294,6 +295,21 @@ $(function () {
                 return "";
             }
             return _.sprintf("%d%%", self.progress());
+        });
+        self.progressSourceTitle = ko.pureComputed(function () {
+            var source = self.progressSource();
+            if (!source || source === "file") {
+                return "";
+            }
+            if (source === "printer") {
+                return gettext("Progress provided by the printer");
+            }
+            if (source.indexOf("plugin:") === 0) {
+                return _.sprintf(gettext("Progress provided by plugin %(id)s"), {
+                    id: source.substring("plugin:".length)
+                });
+            }
+            return "";
         });
         self.pauseString = ko.pureComputed(function () {
             if (self.isPaused()) return gettext("Continue");
@@ -490,6 +506,7 @@ $(function () {
                 self.progress(undefined);
             }
             self.filepos(data.filepos);
+            self.progressSource(data.source);
             self.printTime(data.printTime);
             self.printTimeLeft(data.printTimeLeft);
             self.printTimeLeftOrigin(data.printTimeLeftOrigin);

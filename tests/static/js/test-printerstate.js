@@ -260,6 +260,39 @@ QUnit.test("fromCurrentData maps job, progress and health data", function (asser
     assert.strictEqual(vm.healthRatio(), 1);
 });
 
+QUnit.test("progress source title names printer and plugin sources", function (assert) {
+    const vm = this.vm;
+
+    vm.fromCurrentData({
+        progress: {completion: 10, filepos: 1, source: "file"}
+    });
+    assert.strictEqual(vm.progressSource(), "file");
+    assert.strictEqual(vm.progressSourceTitle(), "", "no tooltip for file progress");
+
+    vm.fromCurrentData({
+        progress: {completion: 20, filepos: 2, source: "printer"}
+    });
+    assert.strictEqual(vm.progressSource(), "printer");
+    assert.strictEqual(vm.progressSourceTitle(), "Progress provided by the printer");
+
+    vm.fromCurrentData({
+        progress: {completion: 30, filepos: 3, source: "plugin:acme-widgets"}
+    });
+    assert.strictEqual(vm.progressSource(), "plugin:acme-widgets");
+    assert.strictEqual(
+        vm.progressSourceTitle(),
+        "Progress provided by plugin acme-widgets"
+    );
+
+    vm.fromCurrentData({
+        progress: {completion: 40, filepos: 4, source: "something-else"}
+    });
+    assert.strictEqual(vm.progressSourceTitle(), "", "no tooltip for unknown sources");
+
+    vm.fromCurrentData({progress: {completion: null, filepos: null}});
+    assert.strictEqual(vm.progressSourceTitle(), "", "no tooltip without a source");
+});
+
 QUnit.test("a job without progress clears the progress", function (assert) {
     const vm = this.vm;
     vm.progress(50);

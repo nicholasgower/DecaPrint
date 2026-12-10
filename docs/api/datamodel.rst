@@ -169,6 +169,35 @@ Resend stats
      - int
      - Percentage of resend requests vs transmitted lines. Value between 0 and 100.
 
+.. _sec-api-datamodel-printer-progress:
+
+Job progress
+------------
+
+.. list-table::
+   :widths: 15 5 10 30
+   :header-rows: 1
+
+   * - Name
+     - Multiplicity
+     - Type
+     - Description
+   * - ``completion``
+     - 0..1
+     - Number
+     - Current completion in percentage, if known. This is the value clients should display to users.
+   * - ``filepos``
+     - 0..1
+     - Number
+     - Current position in the printed file in bytes, if known. For file-relative work only (such as positioning
+       the G-code viewer); it may not agree with ``completion`` when the source is not ``file``.
+   * - ``source``
+     - 0..1
+     - String
+     - Origin of ``completion``: ``file`` if derived from the file position, ``printer`` if supplied by the
+       printer/connector, or ``plugin:<identifier>`` if supplied by the plugin with that identifier via the
+       ``octoprint.printer.progress`` hook.
+
 .. _sec-api-datamodel-access:
 
 Access control

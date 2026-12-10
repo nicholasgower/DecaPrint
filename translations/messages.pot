@@ -7431,6 +7431,15 @@ msgstr ""
 msgid "Based on information received from your printer (best accuracy)"
 msgstr ""
 
+#: src/octoprint/static/js/app/viewmodels/printerstate.js:305
+msgid "Progress provided by the printer"
+msgstr ""
+
+#: src/octoprint/static/js/app/viewmodels/printerstate.js:308
+#, python-format
+msgid "Progress provided by plugin %(id)s"
+msgstr ""
+
 #: src/octoprint/static/js/app/viewmodels/printerstate.js:300
 #: src/octoprint/static/js/app/viewmodels/temperature.js:569
 #: src/octoprint/templates/sidebar/state.jinja2:72
@@ -10428,4 +10437,3 @@ msgstr ""
 #: src/octoprint/templates/tabs/timelapse.jinja2:365
 msgid "Render timelapse"
 msgstr ""
-

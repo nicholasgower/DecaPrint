@@ -388,6 +388,10 @@ class ConnectedSerialPrinter(ConnectedPrinter, PrinterFilesMixin):
             elapsed = self._comm.getPrintTime()
             cleaned_elapsed = self._comm.getCleanedPrintTime()
             left_estimate = self._comm.getPrintTimeLeft()
+            get_progress_source = getattr(self._comm, "getPrintProgressSource", None)
+            source = get_progress_source() if callable(get_progress_source) else None
+            if not isinstance(source, str):
+                source = None
         except AttributeError:
             # self._comm is None
             return None
@@ -403,6 +407,7 @@ class ConnectedSerialPrinter(ConnectedPrinter, PrinterFilesMixin):
             elapsed=elapsed,
             cleaned_elapsed=cleaned_elapsed,
             left_estimate=left_estimate,
+            source=source,
         )
 
     def get_file_position(self):
