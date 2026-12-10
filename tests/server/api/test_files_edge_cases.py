@@ -17,8 +17,8 @@ import pytest
 
 from octoprint.events import Events
 
-GCODE = b"G28\nM104 S200\n"
-GCODE_2 = b"G28\nM104 S210\n"
+GCODE = b"G28\nM104 S200\nM84\n"
+GCODE_2 = b"G28\nM104 S210\nM84\n"
 
 
 def _names(api_client, path="/api/files"):

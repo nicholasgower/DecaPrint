@@ -1034,10 +1034,23 @@ $(function () {
                 let prevented = false;
 
                 const callback = (params) => {
-                    OctoPrint.files.select(data.origin, data.path, {
-                        print: print,
+                    const selection = OctoPrint.files.select(data.origin, data.path, {
+                        print: false,
                         params: params
                     });
+
+                    if (print) {
+                        // select first, then let the printer state view model
+                        // confirm the start: it knows whether the file looks
+                        // complete and asks before forcing an incomplete one
+                        selection.done(() => {
+                            self.printerState
+                                .refreshJobValidation()
+                                .always(() => self.printerState.print(data));
+                        });
+                    }
+
+                    return selection;
                 };
 
                 callViewModels(self.allViewModels, "onBeforeFileLoad", (method) => {
@@ -1047,18 +1060,7 @@ $(function () {
                     return;
                 }
 
-                if (print) {
-                    callViewModels(
-                        self.allViewModels,
-                        "onBeforePrintStart",
-                        function (method) {
-                            prevented = prevented || method(callback, data) === false;
-                        }
-                    );
-                    if (!prevented) callback();
-                } else {
-                    callback();
-                }
+                callback();
             };
 
             if (
@@ -1075,24 +1077,7 @@ $(function () {
             } else {
                 // select file, start print job (if requested and within dimensions)
                 const withinPrintDimensions = self.evaluatePrintDimensions(data, true);
-                const print = printAfterLoad && withinPrintDimensions;
-
-                if (print && self.settingsViewModel.feature_printStartConfirmation()) {
-                    showConfirmationDialog({
-                        message: gettext(
-                            "This will start a new print job. Please ensure that the print bed is clear."
-                        ),
-                        question: gettext("Do you want to start the print job now?"),
-                        cancel: gettext("No"),
-                        proceed: gettext("Yes"),
-                        onproceed: function () {
-                            proceed(print);
-                        },
-                        nofade: true
-                    });
-                } else {
-                    proceed(print);
-                }
+                proceed(printAfterLoad && withinPrintDimensions);
             }
         };
 

@@ -48,6 +48,7 @@ PRE_2_TOP_LEVEL = {
     "controls",
     "devel",
     "feature",
+    "files",
     "folder",
     "gcodeAnalysis",
     "scripts",
@@ -201,6 +202,14 @@ def _read_feature(client):
     section = _settings(client)["feature"]
     assert section["temperatureGraph"] is True
     assert section["sdSupport"] is True
+
+
+def _read_files(client):
+    assert _settings(client)["files"] == {
+        "completenessCheck": True,
+        "endOfFileMarkers": ["M2", "M30", "M84"],
+        "tailWindowBytes": 4096,
+    }
 
 
 def _read_folder(client):
@@ -372,6 +381,15 @@ def _invalid_feature(client, config_path):
     )
 
 
+def _invalid_files(client, config_path):
+    _expect_rejected(
+        client,
+        config_path,
+        {"files": {"tailWindowBytes": "not-a-number"}},
+        "tailWindowBytes",
+    )
+
+
 def _invalid_folder(client, config_path):
     folders = _settings(client)["folder"]
     _expect_rejected(
@@ -488,6 +506,7 @@ SECTION_CASES = {
     "devel": SectionCase(_read_devel, _invalid_devel),
     "events": SectionCase(_read_events),
     "feature": SectionCase(_read_feature, _invalid_feature),
+    "files": SectionCase(_read_files, _invalid_files),
     "folder": SectionCase(_read_folder, _invalid_folder),
     "gcodeAnalysis": SectionCase(_read_gcode_analysis, _invalid_gcode_analysis),
     "plugins": SectionCase(_read_plugins),
@@ -624,6 +643,7 @@ SECTION_SHAPES = {
     },
     "folder": {"uploads", "timelapse", "watched"},
     "gcodeAnalysis": {"runAt", "bedZ"},
+    "files": {"completenessCheck", "endOfFileMarkers", "tailWindowBytes"},
     "scripts": {"gcode"},
     "server": {"commands", "diskspace", "onlineCheck", "pluginBlacklist", "allowFraming"},
     "slicing": {"defaultSlicer"},

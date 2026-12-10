@@ -58,6 +58,7 @@ def test_current_job_without_a_selection(printer):
         "filament": None,
         "user": None,
         "plate": None,
+        "validation": None,
     }
 
 
@@ -91,6 +92,7 @@ def test_job_data_for_a_selected_job(printer):
         "filament": {"tool0": {"length": 1000.0, "volume": 2.5, "weight": 3.0}},
         "user": "alice",
         "plate": 1,
+        "validation": {"state": "ok", "markers": ["M84"]},
     }
 
 

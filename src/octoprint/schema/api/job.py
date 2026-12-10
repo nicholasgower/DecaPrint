@@ -1,3 +1,5 @@
+from typing import Literal
+
 from octoprint.schema import BaseModel
 
 
@@ -18,6 +20,17 @@ class ApiJobFile(BaseModel):
     """Whether this file is currently being uploaded (true) or already available on the storage (false)"""
 
 
+class ApiJobValidation(BaseModel):
+    state: Literal["ok", "incomplete", "unverifiable"]
+    """
+    Completeness verdict for the selected file: ``ok`` when an end-of-file marker
+    was found in the tail, ``incomplete`` when none was found, and
+    ``unverifiable`` when the tail could not be read.
+    """
+    markers: list[str] = []
+    """The configured end-of-file markers that were found in the tail."""
+
+
 class ApiJobInfo(BaseModel):
     file: ApiJobFile
     """File being printed"""
@@ -27,6 +40,8 @@ class ApiJobInfo(BaseModel):
     """Filament usage information as mapping from printer profile to mappings from tool to used length, if known"""
     user: str | None = None
     """The user who started the job, if known"""
+    validation: ApiJobValidation | None = None
+    """Completeness check result for the selected file, if available"""
 
 
 class ApiJobInfo_pre_2_0_0(ApiJobInfo):

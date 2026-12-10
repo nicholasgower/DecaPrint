@@ -138,7 +138,9 @@ def test_slice_refuses_a_wrong_source_type(api_client, slice_env, monkeypatch):
 
 
 def test_slice_while_printing_into_the_current_file(api_client, slice_env, connected):
-    assert api_client.upload("model.gcode", b"G28\n", print="true").status_code == 201
+    assert (
+        api_client.upload("model.gcode", b"G28\nM84\n", print="true").status_code == 201
+    )
 
     response = _slice(
         api_client,
