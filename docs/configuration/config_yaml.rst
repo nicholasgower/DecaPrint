@@ -546,6 +546,24 @@ The individual temperature profiles are defined like this:
 
 .. pydantic-table:: octoprint.schema.config.temperature.TemperatureProfile
 
+.. _sec-configuration-config_yaml-terminal:
+
+Terminal
+--------
+
+Use the following settings to configure the terminal tab:
+
+Defaults
+........
+
+.. pydantic-example:: octoprint.schema.config.terminal.TerminalConfig
+   :key: terminal
+
+Data model
+..........
+
+.. pydantic-table:: octoprint.schema.config.terminal.TerminalConfig
+
 .. _sec-configuration-config_yaml-terminalfilters:
 
 Terminal Filters

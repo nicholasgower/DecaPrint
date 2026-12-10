@@ -55,6 +55,11 @@ $(function () {
             );
         });
 
+        self.showTimestamps = ko.pureComputed(function () {
+            var setting = self.settings.terminal_showTimestamps;
+            return !!setting && !!setting();
+        });
+
         self.displayedLines = ko.pureComputed(function () {
             if (!self.enableFancyFunctionality()) {
                 return self.log();
@@ -224,6 +229,35 @@ $(function () {
             self._processHistoryLogData(data.logs);
         };
 
+        self._formatTimestamp = function (date) {
+            var pad = function (value) {
+                return ("0" + value).slice(-2);
+            };
+            return (
+                date.getFullYear() +
+                "-" +
+                pad(date.getMonth() + 1) +
+                "-" +
+                pad(date.getDate()) +
+                " " +
+                pad(date.getHours()) +
+                ":" +
+                pad(date.getMinutes()) +
+                ":" +
+                pad(date.getSeconds())
+            );
+        };
+
+        self._stampLines = function (lines, date) {
+            if (!self.showTimestamps()) {
+                return lines;
+            }
+            var stamp = self._formatTimestamp(date || new Date());
+            return _.map(lines, function (line) {
+                return stamp + " " + line;
+            });
+        };
+
         self._processCurrentLogData = function (data) {
             if (!data) return;
 
@@ -249,6 +283,8 @@ $(function () {
             if (!newData) {
                 return;
             }
+
+            newData = self._stampLines(newData);
 
             if (!self.fancyFunctionality()) {
                 // lite version of the terminal - text output only
@@ -291,11 +327,12 @@ $(function () {
             }
 
             if (type === undefined || typeof type != "string") {
-                if (line.startsWith("Recv:")) {
+                var content = line.replace(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2} /, "");
+                if (content.startsWith("Recv:")) {
                     type = "recv";
-                } else if (line.startsWith("Send:")) {
+                } else if (content.startsWith("Send:")) {
                     type = "send";
-                } else if (line.startsWith("Warn:")) {
+                } else if (content.startsWith("Warn:")) {
                     type = "warn";
                 }
             }
