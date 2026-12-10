@@ -689,6 +689,9 @@ class ConnectedSerialPrinter(ConnectedPrinter, PrinterFilesMixin):
 
         self._listener.on_printer_temperature_update(temperatures)
 
+    def on_comm_fan_speed_update(self, fan_speed):
+        self._listener.on_printer_fan_speed_update(fan_speed)
+
     def on_comm_position_update(self, position, reason=None):
         self._listener.on_printer_position_changed(position, reason=reason)
 

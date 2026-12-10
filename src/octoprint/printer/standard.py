@@ -115,6 +115,7 @@ class Printer(PrinterMixin, ConnectedPrinterListenerMixin):
 
         self._last_z = None
         self._last_t = None
+        self._fan_speed = None
 
         self._state: ConnectedPrinterState = ConnectedPrinterState.CLOSED
 
@@ -184,11 +185,7 @@ class Printer(PrinterMixin, ConnectedPrinterListenerMixin):
             on_get_health=self._update_health_data_callback,
         )
         self._stateMonitor.reset(
-            state=self._dict(
-                text=self.get_state_string(),
-                flags=self._get_state_flags(),
-                error=self.get_error(),
-            ),
+            state=self._state_dict(),
             job_data=self._dict(
                 file=self._dict(name=None, path=None, size=None, origin=None, date=None),
                 estimatedPrintTime=None,
@@ -1040,7 +1037,7 @@ class Printer(PrinterMixin, ConnectedPrinterListenerMixin):
                 "offset": offsets[key] if offsets.get(key) is not None else 0,
             }
             for key, value in last.items()
-            if key != "time"
+            if key not in ("time", "fanSpeed")
         }
 
     def get_temperature_history(self, *args, **kwargs):
@@ -1326,6 +1323,8 @@ class Printer(PrinterMixin, ConnectedPrinterListenerMixin):
                 connector = self._connection.connector
                 self._connection = None
 
+            self._fan_speed = None
+
             self.on_printer_job_changed(None)
 
             self._update_progress_data()
@@ -1366,13 +1365,7 @@ class Printer(PrinterMixin, ConnectedPrinterListenerMixin):
             user=user,
             data=data,
         )
-        self._stateMonitor.set_state(
-            self._dict(
-                text=self.get_state_string(),
-                flags=self._get_state_flags(),
-                error=self.get_error(),
-            )
-        )
+        self._stateMonitor.set_state(self._state_dict())
 
         self._create_estimator()
 
@@ -1494,13 +1487,7 @@ class Printer(PrinterMixin, ConnectedPrinterListenerMixin):
                 printTime=payload["time"],
                 printTimeLeft=0,
             )
-            self._stateMonitor.set_state(
-                self._dict(
-                    text=self.get_state_string(),
-                    flags=self._get_state_flags(),
-                    error=self.get_error(),
-                )
-            )
+            self._stateMonitor.set_state(self._state_dict())
 
             eventManager().fire(Events.PRINT_DONE, payload)
             self._logger_job.info(
@@ -1535,13 +1522,7 @@ class Printer(PrinterMixin, ConnectedPrinterListenerMixin):
 
         else:
             self._update_progress_data()
-            self._stateMonitor.set_state(
-                self._dict(
-                    text=self.get_state_string(),
-                    flags=self._get_state_flags(),
-                    error=self.get_error(),
-                )
-            )
+            self._stateMonitor.set_state(self._state_dict())
 
     def on_printer_job_cancelled(self, suppress_script=False, user=None):
         self._update_progress_data()
@@ -1623,6 +1604,18 @@ class Printer(PrinterMixin, ConnectedPrinterListenerMixin):
     def on_printer_temperature_update(self, temperatures):
         self._add_temperature_data(temperatures)
 
+    def on_printer_fan_speed_update(self, fan_speed: int | None):
+        if fan_speed is None:
+            cleaned = None
+        else:
+            cleaned = max(0, min(100, int(fan_speed)))
+
+        if cleaned == self._fan_speed:
+            return
+
+        self._fan_speed = cleaned
+        self._stateMonitor.set_state(self._state_dict())
+
     def on_printer_controls_updated(self, controls: list[dict[str, Any]]):
         payload = {"connector": self._last_connected_connector}
         if self._connection and self._connection.connector:
@@ -1650,13 +1643,7 @@ class Printer(PrinterMixin, ConnectedPrinterListenerMixin):
         else:
             self._file_manager.remove_storage(FileDestinations.PRINTER)
 
-        self._stateMonitor.set_state(
-            self._dict(
-                text=self.get_state_string(),
-                flags=self._get_state_flags(),
-                error=self.get_error(),
-            )
-        )
+        self._stateMonitor.set_state(self._state_dict())
 
         eventManager().fire(Events.UPDATED_FILES, {"type": "printables"})
 
@@ -1676,13 +1663,7 @@ class Printer(PrinterMixin, ConnectedPrinterListenerMixin):
 
         self._set_job_data(job)
         self._update_progress_data(completion=0.0, filepos=0, printTime=0)
-        self._stateMonitor.set_state(
-            self._dict(
-                text=self.get_state_string(),
-                flags=self._get_state_flags(),
-                error=self.get_error(),
-            )
-        )
+        self._stateMonitor.set_state(self._state_dict())
 
     def on_printer_files_upload_done(
         self, job: UploadJob, elapsed: float, failed: bool = False
@@ -1712,13 +1693,7 @@ class Printer(PrinterMixin, ConnectedPrinterListenerMixin):
 
         self._set_job_data(None)
         self._update_progress_data()
-        self._stateMonitor.set_state(
-            self._dict(
-                text=self.get_state_string(),
-                flags=self._get_state_flags(),
-                error=self.get_error(),
-            )
-        )
+        self._stateMonitor.set_state(self._state_dict())
 
     def trigger_printjob_event(
         self,
@@ -1761,9 +1736,7 @@ class Printer(PrinterMixin, ConnectedPrinterListenerMixin):
             self._last_error = error_string
 
         self._stateMonitor.set_state(
-            self._dict(
-                text=state_string, flags=self._get_state_flags(), error=error_string
-            )
+            self._state_dict(state_string=state_string, error_string=error_string)
         )
 
         payload = {
@@ -1896,6 +1869,8 @@ class Printer(PrinterMixin, ConnectedPrinterListenerMixin):
 
     def _add_temperature_data(self, temperatures=None):
         data = {"time": int(time.time())}
+        if self._fan_speed is not None:
+            data["fanSpeed"] = self._fan_speed
         if temperatures:
             for key, value in temperatures.items():
                 if not isinstance(value, tuple) or not len(value) == 2:
@@ -2011,6 +1986,19 @@ class Printer(PrinterMixin, ConnectedPrinterListenerMixin):
                 ),
                 extra={"callback": fqcn(callback)},
             )
+
+    def _state_dict(self, state_string=None, error_string=None):
+        if state_string is None:
+            state_string = self.get_state_string()
+        if error_string is None:
+            error_string = self.get_error()
+
+        return self._dict(
+            text=state_string,
+            flags=self._get_state_flags(),
+            error=error_string,
+            fanSpeed=self._fan_speed,
+        )
 
     def _get_state_flags(self):
         return self._dict(

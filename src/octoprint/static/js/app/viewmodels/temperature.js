@@ -248,6 +248,20 @@ $(function () {
             self.showNonStockStateMarks(!self.showNonStockStateMarks());
         };
 
+        self.showFanSpeed = ko.observable(
+            loadFromLocalStorage("temperatureGraph.showFanSpeed", false)
+        );
+        self.showFanSpeed.subscribe(function (newValue) {
+            saveToLocalStorage("temperatureGraph.showFanSpeed", newValue);
+            self.updatePlot();
+        });
+        self.toggleFanSpeed = function () {
+            self.showFanSpeed(!self.showFanSpeed());
+        };
+
+        self.currentFanSpeed = ko.observable(null);
+        self._fanAxisShown = false;
+
         self.temperatures = [];
 
         self.plot = undefined;
@@ -296,6 +310,9 @@ $(function () {
             self.isError(data.flags.error);
             self.isReady(data.flags.ready);
             self.isLoading(data.flags.loading);
+            if (data.fanSpeed !== undefined) {
+                self.currentFanSpeed(data.fanSpeed);
+            }
         };
 
         self._processTemperatureUpdateData = function (serverTime, data) {
@@ -376,6 +393,9 @@ $(function () {
             if (!result) {
                 result = {};
             }
+            if (!result.hasOwnProperty("fanSpeed")) {
+                result["fanSpeed"] = [];
+            }
 
             _.each(types, function (type) {
                 if (!result.hasOwnProperty(type)) {
@@ -394,6 +414,9 @@ $(function () {
                     result[type].actual.push([time, d[type].actual]);
                     result[type].target.push([time, d[type].target]);
                 });
+                if (typeof d.fanSpeed === "number") {
+                    result["fanSpeed"].push([time, d.fanSpeed]);
+                }
             });
 
             var temperature_cutoff = self.temperature_cutoff();
@@ -417,6 +440,18 @@ $(function () {
                         result[d].target.unshift([minTime, undefined]);
                     }
                 });
+
+                if (result["fanSpeed"]) {
+                    const fanLen = result["fanSpeed"].length;
+                    result["fanSpeed"] = _.filter(result["fanSpeed"], filterOld);
+                    if (
+                        fanLen &&
+                        (!result["fanSpeed"].length ||
+                            result["fanSpeed"][0][0] !== minTime)
+                    ) {
+                        result["fanSpeed"].unshift([minTime, undefined]);
+                    }
+                }
             }
 
             return result;
@@ -470,7 +505,10 @@ $(function () {
             if (plotInfo === undefined) return;
 
             var newMax = Math.max(Math.max.apply(null, plotInfo.max) * 1.1, 310);
-            if (newMax !== self.plot.getAxes().yaxis.max) {
+            if (
+                newMax !== self.plot.getAxes().yaxis.max ||
+                !!plotInfo.fanAxis !== !!self._fanAxisShown
+            ) {
                 // re-init (because flot apparently has NO way to change the max value of an axes :/)
                 self._initializePlot(true, plotInfo);
             } else {
@@ -640,6 +678,19 @@ $(function () {
                 }
             };
 
+            if (plotInfo.fanAxis) {
+                options.y2axis = {
+                    min: 0,
+                    max: 100,
+                    ticks: 5,
+                    tickFormatter: (val, axis) => {
+                        if (val === undefined) return "";
+                        return val + "%";
+                    }
+                };
+            }
+            self._fanAxisShown = !!plotInfo.fanAxis;
+
             if (!OctoPrint.coreui.browser.mobile) {
                 options["crosshair"] = {mode: "x"};
                 options["grid"] = {
@@ -716,7 +767,32 @@ $(function () {
                 maxTemps.push(self.getMaxTemp(actuals, targets));
             });
 
-            return {max: maxTemps, data: data};
+            var fanData =
+                self.temperatures && self.temperatures["fanSpeed"]
+                    ? self.temperatures["fanSpeed"]
+                    : [];
+            var hasFanData = _.some(fanData, function (point) {
+                return typeof point[1] === "number";
+            });
+            var fanAxis = !!(self.showFanSpeed() && hasFanData);
+
+            if (fanAxis) {
+                var currentFanSpeed = self.currentFanSpeed();
+                data.push({
+                    label:
+                        gettext("Fan (set)") +
+                        ": " +
+                        (currentFanSpeed === null || currentFanSpeed === undefined
+                            ? "-"
+                            : currentFanSpeed + "%"),
+                    color: "teal",
+                    data: fanData,
+                    yaxis: 2,
+                    fanSpeed: true
+                });
+            }
+
+            return {max: maxTemps, data: data, fanAxis: fanAxis};
         };
 
         self.updateLegend = function (replaceLegendLabel) {
@@ -1077,7 +1153,9 @@ $(function () {
             var showFahrenheit = self._shallShowFahrenheit();
 
             var temp;
-            if (index % 2 === 0) {
+            if (series.fanSpeed) {
+                temp = value === undefined || value === null ? "-" : value + "%";
+            } else if (index % 2 === 0) {
                 // actual series
                 temp = formatTemperature(value, showFahrenheit);
             } else {

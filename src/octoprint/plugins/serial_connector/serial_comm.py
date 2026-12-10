@@ -5759,6 +5759,13 @@ class MachineCom:
     def _gcode_M106_sent(
         self, cmd, cmd_type=None, gcode=None, subcode=None, *args, **kwargs
     ):
+        # Only the default fan (no ``P`` parameter, or ``P0``) is the part
+        # cooling fan that is tracked and reported; commands addressing
+        # other fans leave it unchanged.
+        p_match = regexes_parameters["intP"].search(cmd)
+        if p_match and int(p_match.group("value")) != 0:
+            return
+
         s_match = regexes_parameters["intS"].search(cmd)
 
         fanspeed = 0
@@ -5766,11 +5773,18 @@ class MachineCom:
             fanspeed = int(s_match.group("value"))
 
         self.last_fanspeed = fanspeed
+        fan_percent = max(0, min(100, round(fanspeed / 255 * 100)))
+        self._callback.on_comm_fan_speed_update(fan_percent)
 
     def _gcode_M107_sent(
         self, cmd, cmd_type=None, gcode=None, subcode=None, *args, **kwargs
     ):
+        p_match = regexes_parameters["intP"].search(cmd)
+        if p_match and int(p_match.group("value")) != 0:
+            return
+
         self.last_fanspeed = 0
+        self._callback.on_comm_fan_speed_update(0)
 
     def _gcode_M73_sent(
         self, cmd, cmd_type=None, gcode=None, subcode=None, *args, **kwargs
@@ -5924,6 +5938,9 @@ class MachineComPrintCallback:
         pass
 
     def on_comm_temperature_update(self, temp, bedTemp, chamberTemp, customTemp):
+        pass
+
+    def on_comm_fan_speed_update(self, fan_speed):
         pass
 
     def on_comm_position_update(self, position, reason=None):
