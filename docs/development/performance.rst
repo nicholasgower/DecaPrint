@@ -93,7 +93,7 @@ pytest-benchmark chooses the rounds for a normal ``benchmark(...)`` call itself:
 it keeps adding rounds until the run reaches ``--benchmark-max-time`` (1.5 s in
 ``performance.yml``, 1.0 s in the smoke job), with ``--benchmark-min-rounds`` as
 a floor. The CPU-bound workloads therefore use hundreds or thousands of rounds
-and have a within-run standard error well below 1%.
+and have a within-run standard error of about 0.03-1.2%.
 
 ``benchmark.pedantic`` calls do not use those options. Their counts live in
 ``tests/performance/policy.py``: 200 rounds for the sub-millisecond dispatches,
