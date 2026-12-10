@@ -86,6 +86,29 @@ between runner generations; when ``Normalized`` and ``Ratio`` disagree by that
 much, the drift line names the cause and the row deserves a second run before
 it is treated as a regression.
 
+Sample counts
+-------------
+
+pytest-benchmark chooses the rounds for a normal ``benchmark(...)`` call itself:
+it keeps adding rounds until the run reaches ``--benchmark-max-time`` (1.5 s in
+``performance.yml``, 1.0 s in the smoke job), with ``--benchmark-min-rounds`` as
+a floor. The CPU-bound workloads therefore use hundreds or thousands of rounds
+and have a within-run standard error of about 0.03-1.2%.
+
+``benchmark.pedantic`` calls do not use those options. Their counts live in
+``tests/performance/policy.py``: 200 rounds for the sub-millisecond dispatches,
+and 5 rounds for startup, which costs about a second per round in a child
+process. ``test_manifest.py`` fails if a pedantic call goes back to a literal
+count.
+
+The increase from 20 to 200 rounds lowers the within-run standard error of the
+median from roughly 0.6-1.0% to 0.2-0.3% and adds under 0.1 s to the pull
+request job; the nightly startup benchmark pays about two seconds. It does not
+remove the larger run-to-run term: three runs of the same commit moved the
+calibration median from 0.71 to 1.35 ms and the normalized medians by 5-23%.
+That residual is machine state, not sample count, which is why
+``thresholds.toml`` still stays advisory at 50%.
+
 Continuous integration
 ----------------------
 

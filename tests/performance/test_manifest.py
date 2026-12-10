@@ -50,6 +50,29 @@ def test_benchmarks_listed_in_the_manifest_exist():
         )
 
 
+def test_fixed_round_benchmarks_use_the_sample_policy():
+    # A literal count is easy to let drift; keep every pedantic call on a
+    # constant from policy.py, which is where the sample budget is reviewed.
+    for path in sorted(PERFORMANCE_DIR.glob("test_perf_*.py")):
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        for node in ast.walk(tree):
+            if not (
+                isinstance(node, ast.Call)
+                and isinstance(node.func, ast.Attribute)
+                and node.func.attr == "pedantic"
+            ):
+                continue
+
+            rounds = next(
+                (keyword.value for keyword in node.keywords if keyword.arg == "rounds"),
+                None,
+            )
+            assert isinstance(rounds, ast.Name) and rounds.id.isupper(), (
+                f"{path.name}: pedantic rounds must be a policy.py constant, "
+                "not a literal"
+            )
+
+
 def test_every_benchmark_is_claimed_by_the_manifest():
     listed = {
         entry["benchmark"] for entry in load_manifest().values() if entry.get("benchmark")
