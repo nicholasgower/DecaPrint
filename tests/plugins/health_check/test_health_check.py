@@ -205,6 +205,7 @@ def test_initialize_registers_default_checks(plugin):
         "filesystem_storage",
         "only_admins",
         "gtt_unusable",
+        "event_handlers_shell",
     }
     assert plugin._checks["filesystem_storage"]._settings == {
         "issue_threshold": 95,

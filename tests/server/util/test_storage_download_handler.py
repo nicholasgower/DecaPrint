@@ -2,9 +2,9 @@
 
 ``/downloads/files/<storage>/<path>`` is served by a plain Tornado request
 handler, not by a static file handler: it streams the storage's file object.
-It emits a weak ``ETag`` derived from the entry's modification time and size and
-answers ``If-None-Match`` with a 304, but it has no ``Last-Modified``, does not
-honour ``If-Modified-Since`` and does not support byte ranges.
+It emits a weak ``ETag`` derived from the entry's modification time and size,
+answers ``If-None-Match`` with a 304, and honours byte ranges with a 206. It
+has no ``Last-Modified`` and does not honour ``If-Modified-Since``.
 
 ``/downloads/timelapse`` uses :class:`LargeResponseHandler` instead and does
 support ranges, ETags and 304s; that behaviour is covered in
@@ -145,8 +145,16 @@ class DownloadHandlerTest(AsyncHTTPTestCase):
         assert response.code == 200
         assert response.body == GCODE
 
-    def test_range_is_ignored_and_the_full_body_is_returned(self):
+    def test_range_returns_partial_content(self):
         response = self._get(headers={"Range": "bytes=0-3"})
+
+        assert response.code == 206
+        assert response.body == GCODE[:4]
+        assert response.headers["Content-Range"] == f"bytes 0-3/{len(GCODE)}"
+        assert response.headers["Content-Length"] == "4"
+
+    def test_open_ended_range_returns_the_full_body(self):
+        response = self._get(headers={"Range": "bytes=0-"})
 
         assert response.code == 200
         assert response.body == GCODE
