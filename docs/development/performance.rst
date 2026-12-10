@@ -149,3 +149,11 @@ Adding a benchmark
 
 Keep each benchmark under roughly two seconds and generate fixtures at test
 time instead of committing large files.
+
+Comparing against upstream
+--------------------------
+
+``PERFORMANCE.md`` in the repository root records a measured comparison with
+upstream OctoPrint. It is produced with ``tools/perf/upstream_compare.py``,
+which runs the same in-process workloads and HTTP requests against whichever
+source tree ``PYTHONPATH`` points at, so both sides execute identical code.
