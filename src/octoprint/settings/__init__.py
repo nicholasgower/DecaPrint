@@ -1042,6 +1042,17 @@ class Settings:
             self._forget_hashes()
 
     @property
+    def generation(self):
+        """A counter that changes whenever the settings map is mutated.
+
+        Consumers that cache a value derived from the whole settings tree
+        (for example the serialized settings API response) can key their
+        cache on this counter: an unchanged generation means the tree is
+        unchanged since the value was computed.
+        """
+        return self._map.generation
+
+    @property
     def effective(self):
         return self._map.deep_dict()
 
