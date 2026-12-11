@@ -12,6 +12,7 @@ from __future__ import annotations
 import argparse
 import cProfile
 import io
+import os
 import pstats
 import sys
 import tempfile
@@ -35,6 +36,9 @@ from octoprint.util.gcodeInterpreter import GcodeInterpreter
 
 
 def profile_gcode(directory: Path) -> None:
+    # Profile the Python interpreter, which is still the reference and the
+    # fallback; the native backend is measured by tests/performance.
+    os.environ["OCTOPRINT_GCODE_BACKEND"] = "python"
     path = workloads.write_gcode(directory / "performance.gcode")
     for _ in range(3):
         interpreter = GcodeInterpreter(incl_layers=True)

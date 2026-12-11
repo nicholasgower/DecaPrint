@@ -874,18 +874,29 @@ $(function () {
                 },
                 "ready"
             );
-            self.requestData();
-
             self.renderProgress(0);
             self.renderTarget(undefined);
             self.renderAnimation(false);
+        };
+
+        // The timelapse tab is not the default one, so its data is fetched when
+        // the tab is shown instead of during startup.
+        self._tabShown = false;
+
+        self.onTabChange = function (current) {
+            if (current === "#timelapse") {
+                self._tabShown = true;
+                self.requestData();
+            }
         };
 
         self.onUserPermissionsChanged =
             self.onUserLoggedIn =
             self.onUserLoggedOut =
                 function () {
-                    self.requestData();
+                    if (self._tabShown) {
+                        self.requestData();
+                    }
                 };
     }
 

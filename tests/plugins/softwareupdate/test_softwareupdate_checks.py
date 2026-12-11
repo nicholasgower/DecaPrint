@@ -5,6 +5,7 @@ import datetime as dt
 import pytest
 import requests
 import responses
+from _doubles import FakeSettings
 
 import octoprint.plugins.softwareupdate as softwareupdate_module
 from octoprint.plugins.softwareupdate import exceptions
@@ -258,6 +259,40 @@ def test_check_overlay_failure_is_empty(make_update_plugin):
     assert plugin._get_check_overlay(None) == {}
 
 
+def test_a_check_can_override_the_version_cache_ttl(make_update_plugin, monkeypatch):
+    plugin = make_update_plugin()
+    plugin._version_cache_ttl = 3600
+    calls = []
+
+    class Checker:
+        def get_latest(self, target, check, online=True, credentials=None):
+            calls.append(target)
+            return {
+                "local": {"name": "1.0.0", "value": "1.0.0"},
+                "remote": {"name": "1.0.0", "value": "1.0.0"},
+            }, True
+
+    class Updater:
+        @staticmethod
+        def can_perform_update(target, check, online=True):
+            return True
+
+    monkeypatch.setattr(plugin, "_get_version_checker", lambda t, c: Checker())
+    monkeypatch.setattr(plugin, "_get_updater", lambda t, c: Updater())
+
+    # The default TTL would cache this for an hour.
+    cached = {"type": "always_current", "current": "1.0.0", "cache_ttl": 30}
+    plugin._get_current_version("cachedplugin", cached, online=True)
+    plugin._get_current_version("cachedplugin", cached, online=True)
+    assert calls == ["cachedplugin"]
+
+    # Zero disables reuse, which is what the nightly profile needs.
+    uncached = {"type": "always_current", "current": "1.0.0", "cache_ttl": 0}
+    plugin._get_current_version("uncachedplugin", uncached, online=True)
+    plugin._get_current_version("uncachedplugin", uncached, online=True)
+    assert calls == ["cachedplugin", "uncachedplugin", "uncachedplugin"]
+
+
 def test_after_startup_reconciles_source_and_starts_a_check(
     make_update_plugin, monkeypatch
 ):
@@ -275,3 +310,26 @@ def test_after_startup_reconciles_source_and_starts_a_check(
     plugin.on_after_startup()
 
     assert calls == ["env", "storage", "reconcile", "versions"]
+
+
+def test_an_overlay_cannot_change_the_core_source(make_update_plugin):
+    plugin = make_update_plugin(
+        settings=FakeSettings(
+            {
+                "check_overlay_url": "https://example.invalid/overlay.json",
+                "checks": {"octoprint": {"source": "decaprint"}},
+            }
+        )
+    )
+    plugin._get_check_overlay = lambda url: {
+        "octoprint": {"source": "octoprint"},
+        "someplugin": {"repo": "overlay"},
+    }
+
+    fetched = plugin._get_check_overlays(force=True)
+
+    # The fetched data may contain the core key, but it must not become a
+    # settings overlay that could pin the source back to OctoPrint.
+    assert fetched["octoprint"]["source"] == "octoprint"
+    assert plugin.CHECK_OVERLAY_KEY not in plugin._settings.overlays
+    assert plugin._get_configured_checks()["octoprint"]["source"] == "decaprint"

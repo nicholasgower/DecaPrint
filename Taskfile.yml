@@ -95,7 +95,10 @@ tasks:
         cd tests/static/js
         npx node-qunit-puppeteer test-helpers.html
         npx node-qunit-puppeteer test-client-base.html
+        npx node-qunit-puppeteer test-install-queue.html
         npx node-qunit-puppeteer test-printerstate.html
+        npx node-qunit-puppeteer test-control.html
+        npx node-qunit-puppeteer test-classicwebcam.html
 
   test-qunit-install:
     desc: Install QUnit test dependencies
@@ -112,10 +115,43 @@ tasks:
     cmds:
       - pytest tests/performance -o addopts="" -m "perf_smoke" --benchmark-only --benchmark-sort=mean
 
+  test-plugin-compat:
+    desc: Probe one plugin from the compatibility manifest in the current environment, e.g. task test-plugin-compat -- bedlevelvisualizer
+    cmds:
+      - python tools/ci/plugin_compat.py probe --id {{.CLI_ARGS}} --keep
+
+  plugin-compat-generate:
+    desc: Regenerate the plugin compatibility manifest from plugins.octoprint.org
+    cmds:
+      - python tools/ci/plugin_compat.py generate
+
   profile:
     desc: Profile the performance workloads with pyinstrument
     cmds:
       - python tools/perf/audit.py
+
+  ### Native (Rust) G-code backend
+
+  native-build:
+    desc: Build the native G-code backend in release mode
+    cmds:
+      - cargo build --manifest-path rust/Cargo.toml --release --locked -p gcode-py
+
+  native-test:
+    desc: Test the Rust G-code core
+    cmds:
+      - cargo test --manifest-path rust/Cargo.toml --locked
+
+  native-lint:
+    desc: Format and lint the Rust sources
+    cmds:
+      - cargo fmt --manifest-path rust/Cargo.toml --all -- --check
+      - cargo clippy --manifest-path rust/Cargo.toml --locked --all-targets -- -D warnings
+
+  native-example:
+    desc: Analyze a file with the Rust core, e.g. task native-example -- tests/filemanager/_files/bp_case.gcode
+    cmds:
+      - cargo run --manifest-path rust/Cargo.toml --locked --release -p gcode-core --example analyze -- {{.CLI_ARGS}}
 
   ### Build related
 

@@ -3,6 +3,7 @@ from __future__ import annotations
 import threading
 
 import pytest
+from policy import FIXED_ROUNDS
 
 import octoprint.plugin
 from octoprint.events import EventManager, Events
@@ -43,4 +44,4 @@ def test_fire_to_subscribers(benchmark, event_manager):
         event_manager.fire("bench", {"value": 1})
         assert done.wait(5)
 
-    benchmark.pedantic(dispatch, rounds=20, iterations=1)
+    benchmark.pedantic(dispatch, rounds=FIXED_ROUNDS, iterations=1)

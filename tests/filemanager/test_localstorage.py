@@ -822,6 +822,183 @@ class LocalStorageTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 self.storage.sanitize_path("escape/secret.txt")
 
+    def test_sanitize_name_is_cached(self):
+        from octoprint.util.files import sanitize_filename
+
+        with mock.patch(
+            "octoprint.filemanager.storage.local.sanitize_filename",
+            wraps=sanitize_filename,
+        ) as patched:
+            first = self.storage.sanitize_name("some file.gco")
+            second = self.storage.sanitize_name("some file.gco")
+
+        self.assertEqual(first, second)
+        self.assertEqual(1, patched.call_count)
+
+    def test_sanitize_path_is_cached(self):
+        with mock.patch(
+            "octoprint.filemanager.storage.local.os.path.realpath",
+            wraps=os.path.realpath,
+        ) as patched:
+            first = self.storage.sanitize_path("folder/with/subfolder")
+            second = self.storage.sanitize_path("folder/with/subfolder")
+
+        self.assertEqual(first, second)
+        self.assertEqual(1, patched.call_count)
+
+    def test_sanitize_is_cached(self):
+        with mock.patch(
+            "octoprint.filemanager.storage.local.os.path.realpath",
+            wraps=os.path.realpath,
+        ) as patched:
+            first = self.storage.sanitize("folder/with/some file.gco")
+            second = self.storage.sanitize("folder/with/some file.gco")
+
+        self.assertEqual(first, second)
+        self.assertEqual(1, patched.call_count)
+
+    def test_sanitize_path_cache_is_dropped_on_mutation(self):
+        with mock.patch(
+            "octoprint.filemanager.storage.local.os.path.realpath",
+            wraps=os.path.realpath,
+        ) as patched:
+            self.storage.sanitize_path("folder/with/subfolder")
+            patched.reset_mock()
+
+            self.storage.add_folder("new_folder")
+            patched.reset_mock()
+
+            self.storage.sanitize_path("folder/with/subfolder")
+
+        # A cache hit would not resolve the path again.
+        self.assertEqual(1, patched.call_count)
+
+    def test_sanitize_path_cache_is_dropped_when_a_file_is_removed(self):
+        self._add_and_verify_file("bp_case.stl", "bp_case.stl", FILE_BP_CASE_STL)
+
+        with mock.patch(
+            "octoprint.filemanager.storage.local.os.path.realpath",
+            wraps=os.path.realpath,
+        ) as patched:
+            self.storage.sanitize_path("bp_case.stl")
+            patched.reset_mock()
+
+            self.storage.remove_file("bp_case.stl")
+            patched.reset_mock()
+
+            self.storage.sanitize_path("bp_case.stl")
+
+        self.assertEqual(1, patched.call_count)
+
+    def test_sanitize_path_cache_is_dropped_when_a_folder_is_removed(self):
+        self._add_and_verify_folder("content", "content")
+
+        with mock.patch(
+            "octoprint.filemanager.storage.local.os.path.realpath",
+            wraps=os.path.realpath,
+        ) as patched:
+            self.storage.sanitize_path("content")
+            patched.reset_mock()
+
+            self.storage.remove_folder("content")
+            patched.reset_mock()
+
+            self.storage.sanitize_path("content")
+
+        self.assertEqual(1, patched.call_count)
+
+    def test_sanitize_path_cache_is_dropped_by_copy_and_move(self):
+        self._add_and_verify_file("bp_case.stl", "bp_case.stl", FILE_BP_CASE_STL)
+
+        with mock.patch(
+            "octoprint.filemanager.storage.local.os.path.realpath",
+            wraps=os.path.realpath,
+        ) as patched:
+            self.storage.sanitize_path("bp_case.stl")
+            patched.reset_mock()
+
+            self.storage.copy_file("bp_case.stl", "copy.stl")
+            patched.reset_mock()
+            self.storage.sanitize_path("bp_case.stl")
+            self.assertEqual(1, patched.call_count)
+
+            self.storage.move_file("copy.stl", "moved.stl")
+            patched.reset_mock()
+            self.storage.sanitize_path("bp_case.stl")
+            self.assertEqual(1, patched.call_count)
+
+    def test_sanitize_path_cache_is_dropped_by_a_metadata_write(self):
+        self._add_and_verify_file("bp_case.stl", "bp_case.stl", FILE_BP_CASE_STL)
+        # Seed the metadata entry the write updates.
+        self.storage._save_metadata(self.basefolder, {"bp_case.stl": {}})
+
+        with mock.patch(
+            "octoprint.filemanager.storage.local.os.path.realpath",
+            wraps=os.path.realpath,
+        ) as patched:
+            self.storage.sanitize_path("bp_case.stl")
+            patched.reset_mock()
+
+            self.storage.set_additional_metadata(
+                "bp_case.stl", "notes", {"text": "checked"}
+            )
+            patched.reset_mock()
+
+            self.storage.sanitize_path("bp_case.stl")
+
+        self.assertEqual(1, patched.call_count)
+
+    def test_sanitize_path_cache_expires(self):
+        with (
+            mock.patch.object(LocalFileStorage, "SANITIZE_PATH_TTL", 0),
+            mock.patch(
+                "octoprint.filemanager.storage.local.os.path.realpath",
+                wraps=os.path.realpath,
+            ) as patched,
+        ):
+            self.storage.sanitize_path("folder/with/subfolder")
+            self.storage.sanitize_path("folder/with/subfolder")
+
+        self.assertEqual(2, patched.call_count)
+
+    def test_sanitize_name_cache_respects_really_universal(self):
+        plain = self.storage.sanitize_name("some file.gco")
+        with _set_really_universal(self.storage, True):
+            universal = self.storage.sanitize_name("some file.gco")
+
+        self.assertNotEqual(plain, universal)
+        self.assertEqual(plain, self.storage.sanitize_name("some file.gco"))
+
+    @unittest.skipIf(os.name == "nt", "symlinks need privileges on Windows")
+    def test_sanitize_path_still_rejects_a_symlink_escape_after_caching(self):
+        os.mkdir(os.path.join(self.basefolder, "escape"))
+        self.storage.sanitize_path("escape")
+
+        with tempfile.TemporaryDirectory() as outside:
+            os.rmdir(os.path.join(self.basefolder, "escape"))
+            os.symlink(outside, os.path.join(self.basefolder, "escape"))
+            with self.assertRaises(ValueError):
+                self.storage.sanitize_path("escape/secret.txt")
+
+    @unittest.skipIf(os.name == "nt", "symlinks need privileges on Windows")
+    def test_a_cached_child_is_revalidated_after_the_ttl(self):
+        # The exact path, not only its parent, must be resolved again once the
+        # cache entry expires. A parent-only test cannot show that.
+        os.mkdir(os.path.join(self.basefolder, "escape"))
+
+        with (
+            # Negative so the entry is expired even if the clock ticks within
+            # the same resolution as the first call.
+            mock.patch.object(LocalFileStorage, "SANITIZE_PATH_TTL", -1),
+            tempfile.TemporaryDirectory() as outside,
+        ):
+            self.storage.sanitize_path("escape/secret.txt")
+            os.rmdir(os.path.join(self.basefolder, "escape"))
+            os.symlink(outside, os.path.join(self.basefolder, "escape"))
+
+            with self.assertRaises(ValueError):
+                self.storage.sanitize_path("escape/secret.txt")
+
     @data(
         ("", "/", "", False),
         (

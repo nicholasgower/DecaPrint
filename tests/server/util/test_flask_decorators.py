@@ -6,6 +6,7 @@ Every test builds its own tiny Flask app and uses ``app.test_client()``, so
 none of this needs OctoPrint's server.
 """
 
+import time
 from datetime import UTC, datetime
 from unittest import mock
 
@@ -539,6 +540,8 @@ def test_with_revalidation_checking_not_modified_by_etag(app):
     second = client.get("/view", headers={"If-None-Match": first.headers["ETag"]})
 
     assert second.status_code == 304
+    assert second.headers["ETag"] == '"abc"'
+    assert "Last-Modified" not in second.headers
 
 
 def test_with_revalidation_checking_not_modified_by_lastmodified(app):
@@ -558,7 +561,13 @@ def test_with_revalidation_checking_not_modified_by_lastmodified(app):
     assert second.status_code == 304
 
 
-def test_with_revalidation_checking_requires_both_headers(app):
+def test_with_revalidation_checking_prefers_etag_over_lastmodified(app):
+    """When both headers are present, the entity tag alone decides.
+
+    RFC 9110 section 13.2.2 says a recipient must ignore ``If-Modified-Since``
+    when the request also carries ``If-None-Match``.
+    """
+
     lastmodified = datetime(2020, 1, 1, tzinfo=UTC)
 
     @app.route("/view")
@@ -582,7 +591,7 @@ def test_with_revalidation_checking_requires_both_headers(app):
     )
     assert response.status_code == 200
 
-    # current etag, stale Last-Modified -> not fresh
+    # current etag, stale Last-Modified -> fresh, the etag wins
     response = client.get(
         "/view",
         headers={
@@ -590,7 +599,7 @@ def test_with_revalidation_checking_requires_both_headers(app):
             "If-Modified-Since": "Wed, 01 Jan 2019 00:00:00 GMT",
         },
     )
-    assert response.status_code == 200
+    assert response.status_code == 304
 
     # both current -> not modified
     response = client.get(
@@ -601,6 +610,55 @@ def test_with_revalidation_checking_requires_both_headers(app):
         },
     )
     assert response.status_code == 304
+
+
+def test_with_revalidation_checking_not_modified_by_weak_etag(app):
+    @app.route("/view")
+    @flask_util.with_revalidation_checking(etag_factory=lambda lm=None: "abc")
+    def view():
+        response = flask.make_response("content")
+        response.set_etag("abc", weak=True)
+        return response
+
+    client = app.test_client()
+    first = client.get("/view")
+
+    assert first.headers["ETag"] == 'W/"abc"'
+
+    second = client.get("/view", headers={"If-None-Match": first.headers["ETag"]})
+
+    assert second.status_code == 304
+    assert second.headers["Cache-Control"] == "private, max-age=0, must-revalidate"
+
+
+def test_with_revalidation_checking_skips_etag_factory_for_lastmodified(app):
+    lastmodified = datetime(2020, 1, 1, tzinfo=UTC)
+    calls = []
+
+    def etag_factory(lm=None):
+        calls.append(lm)
+        return "abc"
+
+    @app.route("/view")
+    @flask_util.with_revalidation_checking(
+        etag_factory=etag_factory, lastmodified_factory=lambda: lastmodified
+    )
+    def view():
+        return flask.make_response("content")
+
+    client = app.test_client()
+    first = client.get("/view")
+    assert len(calls) == 1
+
+    second = client.get(
+        "/view", headers={"If-Modified-Since": first.headers["Last-Modified"]}
+    )
+
+    assert second.status_code == 304
+    assert len(calls) == 1
+    # the etag factory was skipped, so the 304 cannot repeat an etag
+    assert "ETag" not in second.headers
+    assert second.headers["Cache-Control"] == "private, max-age=0, must-revalidate"
 
 
 def test_with_revalidation_checking_unless_forces_response(app):
@@ -663,8 +721,21 @@ def test_with_revalidation_checking_keeps_existing_headers(app):
 def test_check_etag(app):
     with app.test_request_context(headers={"If-None-Match": '"abc"'}):
         assert flask_util.check_etag("abc") is True
+        assert flask_util.check_etag('"abc"') is True
         assert flask_util.check_etag("other") is False
         assert flask_util.check_etag(None) is False
+
+    # a validator that was handed out as weak must still match: RFC 9110
+    # requires the weak comparison function for If-None-Match
+    with app.test_request_context(headers={"If-None-Match": 'W/"abc"'}):
+        assert flask_util.check_etag("abc") is True
+        assert flask_util.check_etag("other") is False
+
+    with app.test_request_context(headers={"If-None-Match": '"other", W/"abc"'}):
+        assert flask_util.check_etag("abc") is True
+
+    with app.test_request_context(headers={"If-None-Match": "*"}):
+        assert flask_util.check_etag("abc") is True
 
     with app.test_request_context():
         assert flask_util.check_etag("abc") is False
@@ -901,3 +972,22 @@ def test_collect_plugin_assets_prefers_available_stylesheet(tmp_path):
         assets = flask_util.collect_plugin_assets(preferred_stylesheet="css")
 
     assert dict(assets["bundled"]["less"]) == {"plugin": ["plugin/plugin/less/a.less"]}
+
+
+##~~ outbound request timing
+
+
+def test_measure_outbound_request_accumulates(app):
+    with app.test_request_context():
+        with flask_util.measure_outbound_request():
+            time.sleep(0.01)
+        with flask_util.measure_outbound_request():
+            time.sleep(0.01)
+
+        assert flask.g.outbound_request_ms >= 20
+
+
+def test_measure_outbound_request_without_request_context():
+    # a background thread has no g, the helper must not raise
+    with flask_util.measure_outbound_request():
+        time.sleep(0.001)

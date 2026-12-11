@@ -23,10 +23,11 @@ to work, you should configure the restart commands for OctoPrint and the whole s
 
 Out of the box the plugin tracks the DecaPrint development branch. You can also switch to one of
 the available upstream OctoPrint release channels or outright git commit tracking via the plugin's
-configuration dialog. To open this dialog, fire up OctoPrint's Settings Dialog, navigate to the
-Software Update section therein and once you are there click on the little wrench icon in the upper
-right corner. See :ref:`sec-bundledplugins-softwareupdate-switching` for switching between the two
-core sources.
+configuration dialog. A third source, ``nightly``, follows the rolling nightly pre-release and is
+selected in ``config.yaml``. To open this dialog, fire up OctoPrint's Settings Dialog, navigate to
+the Software Update section therein and once you are there click on the little wrench icon in the
+upper right corner. See :ref:`sec-bundledplugins-softwareupdate-switching` for switching between
+the core sources and :ref:`sec-bundledplugins-softwareupdate-nightly` for the nightly channel.
 
 .. _fig-bundledplugins-softwareupdate-plugin-configuration:
 .. figure:: ../images/bundledplugins-softwareupdate-configuration.png
@@ -92,6 +93,31 @@ The selected source is stored in
 ``plugins.softwareupdate.checks.octoprint.source``. Set it to ``custom`` to
 manage the complete check manually as before; the version tracking controls in
 the settings dialog reappear in that case.
+
+.. _sec-bundledplugins-softwareupdate-nightly:
+
+Tracking nightly builds
+~~~~~~~~~~~~~~~~~~~~~~~
+
+The ``nightly`` source follows the rolling pre-release published at
+https://github.com/nicholasgower/DecaPrint/releases/tag/nightly. It is not
+offered by the source switch button; select it in ``config.yaml``:
+
+.. code-block:: yaml
+
+   plugins:
+     softwareupdate:
+       checks:
+         octoprint:
+           source: nightly
+
+The check reads the version from the release's wheel assets and installs the
+best wheel for the running platform: the native wheel when one matches, the
+universal wheel otherwise. Nightlies are built from the head of ``dev`` and are
+not supported releases; they can be broken. Only the assets of the latest run
+are kept, so force a check before updating if the nightly has just rotated.
+Set ``source`` back to ``decaprint`` to follow the development branch again, or
+use the source switch button to move to upstream OctoPrint.
 
 .. _sec-bundledplugins-softwareupdate-cli:
 
@@ -289,6 +315,24 @@ types are currently recognized:
   * ``branch``: Branch of the Github repository to check, defaults to
     ``master`` if not set.
   * ``current``: Current commit hash. Will be updated automatically.
+
+* ``github_nightly``: Checks a rolling GitHub pre-release whose tag stays
+  stable, such as a nightly build. The version is read from the release's
+  wheel asset names, and the update installs the best wheel for the running
+  platform (the native wheel when one matches, the universal wheel otherwise).
+  Additional config parameters:
+
+  * ``user``: (mandatory) Github user the repository to check belongs to
+  * ``repo``: (mandatory) Github repository to check
+  * ``tag``: Release tag, defaults to ``nightly``.
+  * ``package``: Distribution name to look for among the release wheels,
+    defaults to ``octoprint``.
+  * ``release_compare``: As for ``github_release``. Defaults to ``unequal``, so
+    selecting the nightly installs its current snapshot even when the running
+    commit is newer.
+  * ``cache_ttl``: Minutes to reuse the resolved check, overriding the
+    plugin-wide ``cache_ttl``. The nightly profile uses 30 minutes because the
+    release's assets are replaced every day.
 
 * ``forgejo_release``: Checks against releases published on a (reachable) `Forgejo instance <https://forgejo.org/>`_ (e.g. Codeberg). Additional
   config parameters:

@@ -55,6 +55,14 @@ $(function () {
         });
 
         self._visibleWebcam = undefined;
+        self._webcamTargets = [];
+        self._webcamVisibility = new WeakMap();
+
+        var coreui = window.OctoPrint && window.OctoPrint.coreui;
+        self._currentTab =
+            (coreui && coreui.selectedTab) || window.location.hash || "#control";
+        self._browserTabVisible =
+            coreui && typeof coreui.isVisible === "function" ? coreui.isVisible() : true;
 
         self._dispatchWebcamRefresh = function (target) {
             log.debug(`Webcam refresh triggered for #${target.id}`);
@@ -92,6 +100,32 @@ $(function () {
             }
         };
 
+        self._webcamTab = function (target) {
+            // The webcam lives in the control tab. A plugin may move it elsewhere,
+            // in which case the nearest main tab wins; a detached widget (e.g. one
+            // moved into a sidebar by a UI plugin) still belongs to control.
+            var pane = target.closest("#tabs_content > .tab-pane");
+            return pane !== null && pane.id ? `#${pane.id}` : "#control";
+        };
+
+        self._isWebcamVisible = function (target) {
+            if (target !== self._visibleWebcam || !self._browserTabVisible) {
+                return false;
+            }
+            return self._webcamTab(target) === self._currentTab;
+        };
+
+        self._updateWebcamVisibility = function () {
+            self._webcamTargets.forEach(function (target) {
+                var visible = self._isWebcamVisible(target);
+                if (self._webcamVisibility.get(target) === visible) {
+                    return;
+                }
+                self._webcamVisibility.set(target, visible);
+                self._dispatchWebcamVisibilityChange(target, visible);
+            });
+        };
+
         const selectedCameraStorageKey = "core.control.selectedCamera";
         self.selectDefaultWebcam = function () {
             if (!document.querySelector("#webcam_plugins_container .nav")) {
@@ -117,6 +151,16 @@ $(function () {
             $("#webcam_plugins_container .nav a[data-toggle='tab']").on("shown", (e) => {
                 localStorage[selectedCameraStorageKey] = e.target.hash;
             });
+            if (window.OctoPrint && OctoPrint.coreui && OctoPrint.coreui.selectedTab) {
+                self._currentTab = OctoPrint.coreui.selectedTab;
+            }
+            if (
+                window.OctoPrint &&
+                OctoPrint.coreui &&
+                typeof OctoPrint.coreui.isVisible === "function"
+            ) {
+                self._browserTabVisible = OctoPrint.coreui.isVisible();
+            }
             self.selectDefaultWebcam();
             self.recreateIntersectionObservers();
         };
@@ -132,6 +176,8 @@ $(function () {
                 observer.disconnect();
             });
             self.intersectionObservers = [];
+            self._webcamTargets = [];
+            self._webcamVisibility = new WeakMap();
 
             document
                 .querySelectorAll("#webcam-group .tab-pane")
@@ -143,32 +189,42 @@ $(function () {
                     };
                     var callback = function (entries) {
                         var visible = entries[0].isIntersecting;
-                        self._dispatchWebcamVisibilityChange(target, visible);
 
                         // Keep track which webcam is currently visible (if any)
                         if (visible) {
                             self._visibleWebcam = target;
-                        } else if (self._visibleWebcam === target && !visible) {
+                        } else if (self._visibleWebcam === target) {
                             self._visibleWebcam = undefined;
                         }
+
+                        self._updateWebcamVisibility();
                     };
 
                     var observer = new IntersectionObserver(callback, options);
                     observer.observe(target);
                     self.intersectionObservers.push(observer);
+                    self._webcamTargets.push(target);
                 });
         };
 
+        self.onTabChange = function (current) {
+            // The intersection observer already covers the usual case, but a plugin
+            // may keep the webcam inside a main tab that is hidden in another way.
+            // Track the active tab explicitly so leaving it always unloads the stream.
+            self._currentTab = current;
+            self._updateWebcamVisibility();
+        };
+
         self.onBrowserTabVisibilityChange = function (tabVisible) {
-            // We also observe the browser tab. If any webcam is currently visible, we will update
-            // it with the tab status as well.
-            if (self._visibleWebcam !== undefined) {
-                self._dispatchWebcamVisibilityChange(self._visibleWebcam, tabVisible);
-            }
+            self._browserTabVisible = tabVisible;
+            self._updateWebcamVisibility();
         };
 
         self.refreshWebcam = function () {
-            if (self._visibleWebcam !== undefined) {
+            if (
+                self._visibleWebcam !== undefined &&
+                self._isWebcamVisible(self._visibleWebcam)
+            ) {
                 self._dispatchWebcamRefresh(self._visibleWebcam);
             }
         };

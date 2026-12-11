@@ -12,6 +12,8 @@ import os
 import re
 import zlib
 
+from . import _native
+
 
 class Vector3D:
     """
@@ -312,6 +314,20 @@ class GcodeInterpreter:
             self.filename = filename
             self._fileSize = os.stat(filename).st_size
 
+            # The native backend has no per-line throttle. A caller that asks
+            # for one (the analysis CLI does, to keep the host responsive) must
+            # stay on the Python reference implementation.
+            if throttle is None and self._load_native(
+                filename,
+                speedx=speedx,
+                speedy=speedy,
+                offsets=offsets,
+                max_extruders=max_extruders,
+                g90_extruder=g90_extruder,
+                bed_z=bed_z,
+            ):
+                return
+
             with open(filename, encoding="utf-8", errors="replace", newline="") as f:
                 self._load(
                     f,
@@ -322,6 +338,108 @@ class GcodeInterpreter:
                     max_extruders=max_extruders,
                     g90_extruder=g90_extruder,
                 )
+
+    def _load_native(
+        self,
+        filename,
+        *,
+        speedx,
+        speedy,
+        offsets,
+        max_extruders,
+        g90_extruder,
+        bed_z,
+    ):
+        """
+        Runs the native backend over ``filename`` and adopts its result.
+
+        Returns ``False`` when the native backend is unavailable or failed, in
+        which case the caller runs the Python interpreter instead. Never leaves
+        the instance in a half-populated state.
+        """
+        if not _native.enabled():
+            return False
+
+        try:
+            result = _native.analyze(
+                filename,
+                speed_x=speedx,
+                speed_y=speedy,
+                offsets=offsets,
+                max_extruders=max_extruders,
+                g90_extruder=g90_extruder,
+                bed_z=bed_z,
+                incl_layers=self._incl_layers,
+                progress=self._native_progress
+                if self._progress_callback is not None
+                else None,
+                abort=lambda: self._abort,
+            )
+        except _native.Aborted as exc:
+            raise AnalysisAborted(reenqueue=self._reenqueue) from exc
+        except (KeyboardInterrupt, SystemExit, GeneratorExit):
+            raise
+        except BaseException:
+            # A broken native backend must not cost the analysis. The Python
+            # interpreter takes over for this file.
+            self._logger.warning(
+                "Native G-code backend failed for %s, falling back to Python",
+                filename,
+                exc_info=True,
+            )
+            return False
+
+        self._apply_native_result(result)
+        return True
+
+    def _native_progress(self, percentage):
+        try:
+            self._progress_callback(percentage)
+        except Exception as exc:
+            self._logger.debug(
+                "Progress callback %r error: %s", self._progress_callback, exc
+            )
+
+    def _apply_native_result(self, result):
+        self._filamentDiameter = result["filament_diameter"]
+        self._print_minMax = self._minmax_from(result["print"])
+        self._travel_minMax = self._minmax_from(result["travel"])
+        self.extrusionAmount = list(result["extrusion_length"])
+
+        radius = self._filamentDiameter / 2
+        self.extrusionVolume = [
+            amount * (math.pi * radius * radius) / 1000 for amount in self.extrusionAmount
+        ]
+        self.totalMoveTimeMinute = result["total_time"]
+
+        self._layers = [
+            {
+                "z": layer["z"],
+                "commands": layer["commands"],
+                "minmax": self._minmax_from(layer["bounds"]),
+            }
+            for layer in result.get("layers", ())
+        ]
+        self._current_layer = self._layers[-1] if self._layers else None
+
+        try:
+            if self._progress_callback is not None:
+                self._progress_callback(100.0)
+        except Exception as exc:
+            self._logger.debug(
+                "Progress callback %r error: %s", self._progress_callback, exc
+            )
+
+    @staticmethod
+    def _minmax_from(bounds):
+        return MinMax3D(
+            min_x=bounds[0],
+            min_y=bounds[1],
+            min_z=bounds[2],
+            max_x=bounds[3],
+            max_y=bounds[4],
+            max_z=bounds[5],
+        )
 
     def abort(self, reenqueue=True):
         self._abort = True

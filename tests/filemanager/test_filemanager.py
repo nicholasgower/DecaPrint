@@ -68,6 +68,39 @@ def test_full_extension_tree(mocked_plugin_manager):
     assert {"amf"} == set(full["model"]["amf"])
 
 
+def test_full_extension_tree_is_cached(mocked_plugin_manager):
+    first = octoprint.filemanager.full_extension_tree()
+    second = octoprint.filemanager.full_extension_tree()
+
+    assert first is second
+    mocked_plugin_manager.get_hooks.assert_called_once()
+
+
+def test_a_plugin_reload_invalidates_the_extension_tree():
+    from octoprint.plugin import PluginManager
+
+    manager = PluginManager(
+        plugin_folders=[],
+        plugin_bases=[],
+        plugin_entry_points=[],
+        plugin_disabled_list=[],
+    )
+
+    with mock.patch("octoprint.filemanager.invalidate_extension_tree") as invalidate:
+        manager.reload_plugins()
+
+    invalidate.assert_called_once()
+
+
+def test_invalidate_extension_tree(mocked_plugin_manager):
+    first = octoprint.filemanager.full_extension_tree()
+
+    octoprint.filemanager.invalidate_extension_tree()
+
+    second = octoprint.filemanager.full_extension_tree()
+    assert first is not second
+
+
 @pytest.mark.parametrize(
     "filename,expected",
     [
@@ -676,8 +709,7 @@ class FileManagerTest(unittest.TestCase):
         mocked_tempfile.return_value = temp_file
 
         # mock metadata on local storage
-        metadata = {"hash": "aabbccddeeff"}
-        self.local_storage.get_metadata.return_value = metadata
+        self.local_storage.get_metadata.return_value = None
 
         # mock printer profile
         expected_printer_profile = {"id": "_default", "name": "My Default Profile"}

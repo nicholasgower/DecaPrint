@@ -108,6 +108,62 @@ QUnit.test("fromResponse maps nested settings onto observables", function (asser
     assert.strictEqual(vm.terminalFilters()[0].regex(), "^ok$");
 });
 
+QUnit.test(
+    "deprecated webcam accessors warn once and keep a single accessor",
+    function (assert) {
+        const vm = settingsVm(this);
+        const originalWarn = window.log.warn;
+        const warnings = [];
+        window.log.warn = (...args) => warnings.push(args);
+
+        try {
+            vm.fromResponse({webcam: {streamUrl: "http://cam/stream"}});
+            assert.strictEqual(
+                warnings.length,
+                0,
+                "nothing is logged until the value is read"
+            );
+
+            const accessor = vm.webcam_streamUrl;
+            assert.strictEqual(vm.webcam_streamUrl(), "http://cam/stream");
+            assert.strictEqual(vm.webcam_streamUrl(), "http://cam/stream");
+            vm.webcam_streamUrl("http://cam/other");
+            assert.strictEqual(vm.settings.webcam.streamUrl(), "http://cam/other");
+
+            // A refresh must neither rebuild the accessor nor warn again.
+            vm.fromResponse({webcam: {streamUrl: "http://cam/third"}});
+            assert.strictEqual(vm.webcam_streamUrl, accessor);
+            assert.strictEqual(vm.webcam_streamUrl(), "http://cam/third");
+
+            assert.strictEqual(warnings.length, 1, "one warning for one deprecated key");
+            assert.strictEqual(
+                warnings[0].length,
+                1,
+                "the warning carries no stack trace"
+            );
+            assert.ok(
+                warnings[0][0].includes("webcam_streamUrl"),
+                "the warning names the deprecated setting"
+            );
+        } finally {
+            window.log.warn = originalWarn;
+        }
+    }
+);
+
+QUnit.test(
+    "deprecated webcam WebRTC accessor maps to the streamWebrtcIceServers key",
+    function (assert) {
+        const vm = settingsVm(this);
+
+        vm.fromResponse({webcam: {streamWebrtcIceServers: ["stun:example.org"]}});
+        assert.deepEqual(vm.webcam_streamWebrtcIceServers(), ["stun:example.org"]);
+
+        vm.webcam_streamWebrtcIceServers(["stun:other.org"]);
+        assert.deepEqual(vm.settings.webcam.streamWebrtcIceServers(), ["stun:other.org"]);
+    }
+);
+
 QUnit.test("an unknown default language falls back to autodetect", function (assert) {
     const vm = settingsVm(this);
 

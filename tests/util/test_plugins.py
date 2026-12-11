@@ -5,6 +5,7 @@ import pytest
 from octoprint.util.plugins import (
     has_legacy_octoprint_setuptools_dependency,
     is_pre_pep517_plugin_package,
+    prepare_install,
 )
 
 LEGACY_SETUP_PY_SNIPPET = b"""
@@ -87,3 +88,46 @@ def test_has_legacy_octoprint_setuptools_dependency(content, expected):
     actual = has_legacy_octoprint_setuptools_dependency(content)
 
     assert actual == expected
+
+
+def test_prepare_install_passes_download_timeouts(monkeypatch, tmp_path):
+    calls = {}
+
+    def fake_download(url, folder, **kwargs):
+        calls["url"] = url
+        calls.update(kwargs)
+        path = tmp_path / "plugin.zip"
+        path.write_bytes(b"")
+        return str(path)
+
+    monkeypatch.setattr("octoprint.util.net.download_file", fake_download)
+
+    with prepare_install(
+        "https://example.com/plugin.zip",
+        connect_timeout=15,
+        read_timeout=30,
+    ) as prep:
+        assert prep.path == str(tmp_path / "plugin.zip")
+
+    assert calls == {
+        "url": "https://example.com/plugin.zip",
+        "connect_timeout": 15,
+        "read_timeout": 30,
+    }
+
+
+def test_prepare_install_keeps_default_timeouts(monkeypatch, tmp_path):
+    calls = {}
+
+    def fake_download(url, folder, **kwargs):
+        calls.update(kwargs)
+        path = tmp_path / "plugin.zip"
+        path.write_bytes(b"")
+        return str(path)
+
+    monkeypatch.setattr("octoprint.util.net.download_file", fake_download)
+
+    with prepare_install("https://example.com/plugin.zip"):
+        pass
+
+    assert calls == {}

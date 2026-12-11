@@ -32,6 +32,19 @@ class VersionUtilTest(unittest.TestCase):
         else:
             self.assertEqual(actual, parse_version(expected))
 
+    def test_get_tag_ignores_non_version_tags(self):
+        import os
+
+        from octoprint import _version
+
+        with mock.patch.dict(os.environ, {}, clear=False):
+            os.environ.pop("GIT_VERSION_TAG", None)
+            with mock.patch.object(_version, "_git", return_value="2.0.2") as git:
+                self.assertEqual(_version._get_tag(), "2.0.2")
+                self.assertIn("--match", git.call_args.args)
+                self.assertIn("[0-9]*", git.call_args.args)
+                self.assertIn("v[0-9]*", git.call_args.args)
+
     def test_get_comparable_version_base(self):
         from octoprint.util.version import get_comparable_version
 

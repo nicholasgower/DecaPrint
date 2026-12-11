@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import pytest
 from _fakes.printer import build_printer
+from policy import FIXED_ROUNDS
 
 pytestmark = [pytest.mark.performance, pytest.mark.perf_smoke]
 
@@ -27,4 +28,4 @@ def test_commands_dispatch(benchmark, printer):
         assert len(connection.calls_named("commands")) == COMMANDS
         connection.clear_calls()
 
-    benchmark.pedantic(dispatch, rounds=20, iterations=1)
+    benchmark.pedantic(dispatch, rounds=FIXED_ROUNDS, iterations=1)

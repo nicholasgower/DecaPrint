@@ -222,6 +222,33 @@
         return headers;
     };
 
+    var pendingRequests = {};
+    var cachedRequests = {};
+    var cachedRequestsCount = 0;
+    var cachedRequestsLimit = 200;
+
+    var coalescableOptions = [
+        "success",
+        "error",
+        "complete",
+        "beforeSend",
+        "context",
+        "xhr",
+        "xhrFields"
+    ];
+
+    var coalescingKey = function (url, params) {
+        return [
+            url,
+            params.dataType || "",
+            JSON.stringify(params.data || null),
+            JSON.stringify(params.headers || {}),
+            params.contentType || "",
+            params.processData === undefined ? "" : params.processData,
+            params.traditional === undefined ? "" : params.traditional
+        ].join("|");
+    };
+
     OctoPrintClient.prototype.ajax = function (method, url, opts) {
         opts = opts || {};
 
@@ -241,7 +268,63 @@
         params.headers = headers;
         params.dataType = params.dataType || "json";
 
-        return $.ajax(urlToCall, params);
+        // A numeric ``cache`` is a TTL in milliseconds and must not reach
+        // jQuery, where ``cache`` is a boolean.
+        var cacheTtl = 0;
+        if (typeof params.cache === "number") {
+            cacheTtl = params.cache;
+            delete params.cache;
+        }
+
+        // Identical GETs that are in flight at the same time share one request.
+        // Callers with their own callbacks are excluded, and every caller gets
+        // the same jqXHR back, so aborting one aborts all of them.
+        var key = null;
+        if (
+            method === "GET" &&
+            _.every(coalescableOptions, function (name) {
+                return !params[name];
+            })
+        ) {
+            key = coalescingKey(urlToCall, params);
+
+            if (cacheTtl > 0) {
+                var cached = cachedRequests[key];
+                if (cached && Date.now() - cached.at < cacheTtl) {
+                    return cached.request;
+                }
+            }
+
+            if (pendingRequests[key]) {
+                return pendingRequests[key];
+            }
+        }
+
+        var request = $.ajax(urlToCall, params);
+
+        if (key) {
+            pendingRequests[key] = request;
+            request.always(function () {
+                if (pendingRequests[key] === request) {
+                    delete pendingRequests[key];
+                }
+            });
+
+            if (cacheTtl > 0) {
+                request.done(function () {
+                    if (!cachedRequests[key]) {
+                        cachedRequestsCount += 1;
+                    }
+                    cachedRequests[key] = {at: Date.now(), request: request};
+                    if (cachedRequestsCount > cachedRequestsLimit) {
+                        cachedRequests = {};
+                        cachedRequestsCount = 0;
+                    }
+                });
+            }
+        }
+
+        return request;
     };
 
     OctoPrintClient.prototype.ajaxWithData = function (method, url, data, opts) {

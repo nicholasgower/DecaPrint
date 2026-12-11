@@ -114,7 +114,10 @@ class InstallPreparationResult:
 
 @contextlib.contextmanager
 def prepare_install(
-    install_arg: str, log: Callable | None = None
+    install_arg: str,
+    log: Callable | None = None,
+    connect_timeout: float | None = None,
+    read_timeout: float | None = None,
 ) -> Generator[InstallPreparationResult, None, None]:
     from octoprint.util.net import download_file
 
@@ -125,13 +128,18 @@ def prepare_install(
 
     folder = None
     pip_args = []
+    download_kwargs = {}
+    if connect_timeout is not None:
+        download_kwargs["connect_timeout"] = connect_timeout
+    if read_timeout is not None:
+        download_kwargs["read_timeout"] = read_timeout
 
     try:
         if install_arg.startswith("https://") or install_arg.startswith("http://"):
             # we download this first and check if we need to add --no-build-isolation
             log(f"Downloading {install_arg}...")
             folder = tempfile.TemporaryDirectory()
-            install_arg = download_file(install_arg, folder.name)
+            install_arg = download_file(install_arg, folder.name, **download_kwargs)
 
             if is_pre_pep517_plugin_package(install_arg):
                 pip_args += PRE_PEP517_PIP_ARGS

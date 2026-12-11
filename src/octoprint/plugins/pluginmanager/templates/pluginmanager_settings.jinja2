@@ -61,6 +61,9 @@
     <li>
         <a href="#settings_plugin_pluginmanager_cleanup" data-toggle="tab">{{ _("Cleanup") }}</a>
     </li>
+    <li>
+        <a href="#settings_plugin_pluginmanager_timings" data-toggle="tab">{{ _("Timings") }}</a>
+    </li>
 </ul>
 
 <div class="tab-content">
@@ -334,6 +337,99 @@
         </div>
         <div data-bind="visible: orphans.paginatedItems().length == 0">
             {{ _("Nothing to cleanup! There are no settings or data left over from plugins which are no longer installed.") }}
+        </div>
+    </div>
+    <div class="tab-pane" id="settings_plugin_pluginmanager_timings">
+        <div class="pull-right">
+            <button class="btn btn-small"
+                    data-bind="click: function() { $root.requestPluginTimings(); }"
+                    title="{{ _('Refresh') |edq }}"
+                    aria-label="{{ _('Refresh') |edq }}">
+                <i class="fas fa-sync"></i>
+            </button>
+        </div>
+
+        <h3>{{ _("Plugin Timings") }}</h3>
+
+        <p>
+            {{ _("Values are server-side hook and mixin method time only, in milliseconds.") }}
+            <span data-bind="visible: pluginTimingsWindow">
+                {{ _("Window: last") }}
+                <span data-bind="text: pluginTimingsWindow() ? pluginTimingsWindow().max_calls_per_entry : ''"></span>
+                {{ _("calls per entry or") }}
+                <span data-bind="text: pluginTimingsWindow() ? pluginTimingsWindow().window_seconds : ''"></span>
+                {{ _("seconds, whichever is smaller.") }}
+            </span>
+        </p>
+
+        <div class="alert alert-error" data-bind="visible: pluginTimingsError">
+            {{ _("There appears to have been an error retrieving the plugin timings from the backend.") }}
+        </div>
+
+        <div data-bind="visible: !pluginTimingsError() && pluginTimings().length == 0">
+            {{ _("No plugin timings recorded yet.") }}
+        </div>
+
+        <div data-bind="visible: pluginTimings().length > 0">
+            <table class="table table-striped table-hover table-condensed">
+                <thead>
+                    <tr>
+                        <th>
+                            <a href="javascript:void(0)"
+                               data-bind="click: function() { changePluginTimingsSorting('plugin'); }">{{ _("Plugin") }}</a>
+                        </th>
+                        <th>
+                            <a href="javascript:void(0)"
+                               data-bind="click: function() { changePluginTimingsSorting('name'); }">{{ _("Hook / Method") }}</a>
+                        </th>
+                        <th>
+                            <a href="javascript:void(0)"
+                               data-bind="click: function() { changePluginTimingsSorting('count'); }">{{ _("Count") }}</a>
+                        </th>
+                        <th>
+                            <a href="javascript:void(0)"
+                               data-bind="click: function() { changePluginTimingsSorting('last_ms'); }">{{ _("Last (ms)") }}</a>
+                        </th>
+                        <th>
+                            <a href="javascript:void(0)"
+                               data-bind="click: function() { changePluginTimingsSorting('p50_ms'); }">{{ _("p50 (ms)") }}</a>
+                        </th>
+                        <th>
+                            <a href="javascript:void(0)"
+                               data-bind="click: function() { changePluginTimingsSorting('p95_ms'); }">{{ _("p95 (ms)") }}</a>
+                        </th>
+                        <th>
+                            <a href="javascript:void(0)"
+                               data-bind="click: function() { changePluginTimingsSorting('max_ms'); }">{{ _("Max (ms)") }}</a>
+                        </th>
+                    </tr>
+                </thead>
+                <tbody data-bind="foreach: sortedPluginTimings">
+                    <tr>
+                        <td>
+                            <span data-bind="text: plugin"></span>
+                        </td>
+                        <td>
+                            <span data-bind="text: name"></span>
+                        </td>
+                        <td>
+                            <span data-bind="text: count"></span>
+                        </td>
+                        <td>
+                            <span data-bind="text: $root.formatTiming(last_ms)"></span>
+                        </td>
+                        <td>
+                            <span data-bind="text: $root.formatTiming(p50_ms)"></span>
+                        </td>
+                        <td>
+                            <span data-bind="text: $root.formatTiming(p95_ms)"></span>
+                        </td>
+                        <td>
+                            <span data-bind="text: $root.formatTiming(max_ms)"></span>
+                        </td>
+                    </tr>
+                </tbody>
+            </table>
         </div>
     </div>
 </div>
@@ -779,6 +875,19 @@
                         <input type="text"
                                class="input-block-level"
                                data-bind="value: config_pipAdditionalArgs">
+                    </div>
+                </div>
+                <div class="control-group"
+                     title="{{ _('Timeout in seconds when downloading plugin archives. Increase this if plugin downloads repeatedly time out on a slow connection.') |edq }}">
+                    <label class="control-label">{{ _("Download timeout") }}</label>
+                    <div class="controls">
+                        <div class="input-append">
+                            <input type="number"
+                                   class="input-mini"
+                                   min="1"
+                                   data-bind="value: config_downloadTimeout">
+                            <span class="add-on">sec</span>
+                        </div>
                     </div>
                 </div>
                 <div class="control-group">

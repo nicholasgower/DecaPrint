@@ -48,3 +48,8 @@ testconf*
 
 # local UI captures
 .openchamber/screenshots/
+# native G-code backend
+rust/target
+src/octoprint/util/_gcode_core*.pyd
+src/octoprint/util/_gcode_core*.so
+src/octoprint/util/_gcode_core*.dylib

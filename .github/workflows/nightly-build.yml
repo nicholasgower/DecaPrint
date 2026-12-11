@@ -1,0 +1,206 @@
+name: Nightly build
+
+# Builds the assets of a regular release from the head of `dev` once a day and
+# publishes them to a prerelease tagged `nightly`.
+#
+# A regular release is built by `build.yml` from a published release tag and
+# uploaded to that release. This workflow runs the same build action and the
+# same native wheel workflow, so a nightly has the release layout: the universal
+# wheel, one `cp311-abi3` wheel per platform, an sdist, a source tarball and
+# `sha512sums.txt`, all named after the version `_version.py` derives from the
+# checkout.
+#
+# The tag `nightly` is the one moving part: it is force-updated to every built
+# commit so the release's source links match its assets. Treat the release as
+# ephemeral; only the assets of the latest run are kept.
+#
+# Every push to `dev` already runs the full Build matrix, so this workflow does
+# not repeat the tests. It proves that the current head can still be packaged.
+
+on:
+  schedule:
+    # Not on the hour: GitHub delays scheduled runs started at peak times.
+    - cron: "23 3 * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  DEFAULT_PYTHON: "3.12"
+
+jobs:
+  build:
+    name: 🔨 Build nightly distribution
+    runs-on: ubuntu-latest
+    env:
+      # Same layout as a release: the wheel is the pure Python fallback, not an
+      # unrepaired linux_x86_64 build of the runner's glibc.
+      OCTOPRINT_BUILD_NATIVE: "0"
+    outputs:
+      sha: ${{ steps.commit.outputs.sha }}
+    steps:
+      - name: ⬇ Checkout dev
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: dev
+          fetch-depth: 0
+          persist-credentials: false
+      - name: 🏗 Set up Python ${{ env.DEFAULT_PYTHON }}
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ env.DEFAULT_PYTHON }}
+      - name: 🔎 Record the built commit
+        id: commit
+        run: |
+          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+      - name: 🔨 Build distribution
+        uses: OctoPrint/actions/build-dist@main
+        with:
+          artifact: dist
+
+  native-wheels:
+    uses: ./.github/workflows/native-wheels.yml
+    with:
+      # A manual run still builds `dev`, not the branch it was dispatched from.
+      ref: dev
+
+  publish:
+    name: 📦 Publish nightly release
+    needs: [build, native-wheels]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: ⬇ Download build result
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          # The universal wheel and the sdist live in "dist", the platform wheels
+          # in "dist-native-*"; merge them so the release carries all of them.
+          pattern: dist*
+          merge-multiple: true
+          path: dist
+      - name: 📦 Publish nightly release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          SERVER_URL: ${{ github.server_url }}
+          RUN_ID: ${{ github.run_id }}
+          COMMIT: ${{ needs.build.outputs.sha }}
+        run: |
+          set -euo pipefail
+
+          cd dist
+
+          # The publish job holds the write token and executes nothing from the
+          # build. Check that the artifact is the four files of a release before
+          # any of it can reach the release page.
+          version=$(python - <<'PY'
+          import email
+          import sys
+          import zipfile
+          from pathlib import Path
+
+          # Every platform wheel the nightly ships.
+          PLATFORMS = {
+              "manylinux_2_28_x86_64",
+              "manylinux_2_28_aarch64",
+              "manylinux_2_31_armv7l",
+              "musllinux_1_2_x86_64",
+              "musllinux_1_2_aarch64",
+              "win_amd64",
+              "win32",
+              "win_arm64",
+          }
+
+          wheels = list(Path(".").glob("*.whl"))
+          universal = [
+              wheel for wheel in wheels if wheel.name.endswith("-py3-none-any.whl")
+          ]
+          if len(universal) != 1:
+              sys.exit(f"expected one py3-none-any wheel, found {len(universal)}")
+
+          with zipfile.ZipFile(universal[0]) as archive:
+              metadata = archive.read(
+                  next(
+                      name
+                      for name in archive.namelist()
+                      if name.endswith(".dist-info/METADATA")
+                  )
+              )
+          version = email.message_from_bytes(metadata)["Version"]
+
+          expected = {
+              universal[0].name,
+              f"octoprint-{version}.tar.gz",
+              f"octoprint-{version}.source.tar.gz",
+              "sha512sums.txt",
+          }
+          expected |= {
+              f"octoprint-{version}-cp311-abi3-{platform}.whl"
+              for platform in PLATFORMS
+          }
+          actual = {path.name for path in Path(".").iterdir() if path.is_file()}
+          if actual != expected:
+              sys.exit(
+                  "unexpected release layout: "
+                  f"expected {sorted(expected)}, found {sorted(actual)}"
+              )
+
+          print(version)
+          PY
+          )
+
+          sha512sum --check sha512sums.txt
+
+          # The build only sums what it built. Cover the platform wheels too, so
+          # every asset on the release can be verified after download.
+          sha512sum ./*.whl ./*.tar.gz > sha512sums.txt
+
+          short=${COMMIT:0:7}
+          notes="$RUNNER_TEMP/notes.md"
+          cat > "$notes" <<EOF
+          Automated nightly build of \`dev\` at commit [\`${short}\`](${SERVER_URL}/${GH_REPO}/commit/${COMMIT}), built by [workflow run ${RUN_ID}](${SERVER_URL}/${GH_REPO}/actions/runs/${RUN_ID}).
+
+          **This is a pre-release and is not supported.** It is built from whatever is on \`dev\` at the time of the run and can be broken.
+
+          The assets use the same layout as a regular release:
+
+          - \`octoprint-${version}-py3-none-any.whl\`
+          - one \`octoprint-${version}-cp311-abi3-<platform>.whl\` for each of manylinux x86-64, ARM64 and ARMv7, musllinux x86-64 and ARM64, and Windows x86-64, x86 and ARM64
+          - \`octoprint-${version}.tar.gz\`
+          - \`octoprint-${version}.source.tar.gz\`
+          - \`sha512sums.txt\`
+          EOF
+
+          # Move the rolling tag to the commit this build came from, so the
+          # release's source links match the assets.
+          if gh api "repos/${GH_REPO}/git/ref/tags/nightly" >/dev/null 2>&1; then
+            gh api --method PATCH "repos/${GH_REPO}/git/refs/tags/nightly" \
+              -f sha="$COMMIT" -F force=true >/dev/null
+          else
+            gh api --method POST "repos/${GH_REPO}/git/refs" \
+              -f ref="refs/tags/nightly" -f sha="$COMMIT" >/dev/null
+          fi
+
+          if gh release view nightly >/dev/null 2>&1; then
+            # Keep only the current build's assets: a nightly is a snapshot,
+            # not an archive of every night.
+            while IFS= read -r asset; do
+              if [ -n "$asset" ]; then
+                gh release delete-asset nightly "$asset" --yes
+              fi
+            done < <(gh release view nightly --json assets --jq '.assets[].name')
+
+            gh release edit nightly --prerelease --title "Nightly build ${version}" \
+              --notes-file "$notes"
+          else
+            gh release create nightly --target "$COMMIT" --prerelease \
+              --title "Nightly build ${version}" --notes-file "$notes"
+          fi
+
+          gh release upload nightly ./* --clobber

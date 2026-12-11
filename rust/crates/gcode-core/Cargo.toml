@@ -1,0 +1,18 @@
+[package]
+name = "gcode-core"
+description = "G-code analysis core for DecaPrint: parse once, aggregate the same values as the Python interpreter"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+base64 = "0.22"
+miniz_oxide = "0.8"
+
+[lints.rust]
+unsafe_code = "forbid"
+
+[lints.clippy]
+all = "warn"

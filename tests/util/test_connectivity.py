@@ -1,4 +1,6 @@
 import logging
+import time
+from types import SimpleNamespace
 
 import pytest
 
@@ -50,7 +52,11 @@ def env(monkeypatch):
     monkeypatch.setattr(octoprint.util, "RepeatedTimer", FakeRepeatedTimer)
     monkeypatch.setattr(connectivity, "server_reachable", server_reachable)
     monkeypatch.setattr(connectivity, "resolve_host", resolve_host)
-    monkeypatch.setattr(connectivity.time, "sleep", state["sleeps"].append)
+    # Patch the module's reference, not time.sleep itself: patching the global
+    # function would also record sleeps from unrelated threads in this process.
+    monkeypatch.setattr(
+        connectivity, "time", SimpleNamespace(sleep=state["sleeps"].append)
+    )
     return state, calls
 
 
@@ -58,6 +64,15 @@ def make_checker(**kwargs):
     params = {"interval": 10, "host": "example.com", "port": 443}
     params.update(kwargs)
     return connectivity.ConnectivityChecker(**params)
+
+
+def test_unrelated_sleeps_are_not_recorded(env):
+    state, _ = env
+
+    # the checker's sleeps are fake, everyone else's are real and unrecorded
+    time.sleep(0.01)
+
+    assert state["sleeps"] == []
 
 
 def test_disabled_means_online_without_checking(env):
@@ -112,7 +127,8 @@ def test_unreachable_is_offline_after_three_attempts(env):
     assert not checker.check_immediately()
 
     assert len(calls["reachable"]) == 3
-    assert state["sleeps"] == [1.0, 1.0, 1.0]
+    # no sleep after the last attempt: it would only delay the offline verdict
+    assert state["sleeps"] == [1.0, 1.0]
     assert not checker.online
     # the checker starts offline when enabled, so staying offline is no change
     assert changes == []

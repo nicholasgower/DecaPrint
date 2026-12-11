@@ -4,11 +4,13 @@ __author__ = "Gina Häußge <osd@foosel.net>"
 __license__ = "GNU Affero General Public License http://www.gnu.org/licenses/agpl.html"
 __copyright__ = "Copyright (C) 2014 The OctoPrint Project - Released under terms of the AGPLv3 License"
 
+import contextlib
 import functools
 import hashlib
 import hmac
 import logging
 import os
+import re
 import threading
 import time
 from datetime import datetime, timedelta, timezone
@@ -347,7 +349,7 @@ class ReverseProxiedEnvironment:
 
                 else:
                     # ipv4 address with port
-                    server, port = host.rsplit(":", 1)
+                    server, _, port = host.rpartition(":")
 
             else:
                 server = host
@@ -369,7 +371,7 @@ class ReverseProxiedEnvironment:
             # Scheme might be something like "https,https" if doubly-reverse-proxied
             # without stripping original scheme header first, make sure to only use
             # the first entry in such a case. See #1391.
-            scheme, _ = (x.strip() for x in scheme.split(",", 1))
+            scheme = scheme.partition(",")[0].strip()
         if scheme is not None:
             environ["wsgi.url_scheme"] = scheme
 
@@ -435,7 +437,7 @@ class ReverseProxiedEnvironment:
 def encode_remember_me_cookie(value):
     from octoprint.server import userManager
 
-    name = value.split("|")[0]
+    name = value.partition("|")[0]
     try:
         remember_key = userManager.signature_key_for_user(
             name, current_app.config["SECRET_KEY"]
@@ -586,7 +588,11 @@ class OctoPrintFlaskResponse(flask.Response):
 
 class OctoPrintSessionInterface(flask.sessions.SecureCookieSessionInterface):
     def should_set_cookie(self, app, session):
-        return flask.request.endpoint != "static"
+        # Static assets must never carry the session cookie: a slow asset
+        # response overtaking a login is the race this guard exists for. A
+        # request that did not change the session has nothing to persist
+        # either, and writing the cookie anyway made every response rotate it.
+        return flask.request.endpoint != "static" and session.modified
 
     def save_session(self, app, session, response):
         from octoprint.server.util import LoginMechanism
@@ -607,7 +613,7 @@ class PrefixAwareJinjaEnvironment(flask.templating.Environment):
 
     def join_path(self, template, parent):
         if parent and "/" in parent:
-            prefix, _ = parent.split("/", 1)
+            prefix = parent.partition("/")[0]
             if template in self._templates_for_prefix(prefix) and not template.startswith(
                 prefix + "/"
             ):
@@ -709,16 +715,25 @@ def passive_login():
                 )
             u = octoprint.server.userManager.login_user(u)
 
-        flask_login.login_user(u)
+        current = flask_login.current_user
+        if not current.is_authenticated or current.get_id() != u.get_id():
+            # a request that already runs as this user must not rewrite the
+            # session on every permission check
+            flask_login.login_user(u)
         flask_principal.identity_changed.send(
             flask.current_app._get_current_object(),
             identity=flask_principal.Identity(u.get_id()),
         )
         if hasattr(u, "session"):
-            flask.session["usersession.id"] = u.session
-            flask.session["usersession.signature"] = session_signature(
-                u.get_id(), u.session
-            )
+            signature = session_signature(u.get_id(), u.session)
+            if (
+                flask.session.get("usersession.id") != u.session
+                or flask.session.get("usersession.signature") != signature
+            ):
+                # only write when the values change, otherwise every request
+                # would mark the session modified and rotate its cookie
+                flask.session["usersession.id"] = u.session
+                flask.session["usersession.signature"] = signature
         flask.g.user = u
 
         eventManager().fire(Events.USER_LOGGED_IN, payload={"username": u.get_id()})
@@ -1363,11 +1378,8 @@ def with_revalidation_checking(
             if etag is None:
                 etag = etag_factory(lm=lm)
 
-            if flask.request.if_none_match and flask.request.if_modified_since:
-                # use both
-                return check_lastmodified(lm) and check_etag(etag)
-            elif flask.request.if_none_match:
-                # use only ETag
+            if flask.request.if_none_match:
+                # If-None-Match takes precedence over If-Modified-Since, see RFC 9110 section 13.2.2
                 return check_etag(etag)
             elif flask.request.if_modified_since:
                 # use only Last-Modified
@@ -1386,11 +1398,37 @@ def with_revalidation_checking(
         def decorated_function(*args, **kwargs):
             from octoprint.server import NOT_MODIFIED
 
+            force = unless()
             lm = lastmodified_factory()
+
+            def not_modified(etag=None):
+                # RFC 9110 15.4.5: a 304 has to repeat the validators and the
+                # cache directives it would have sent with a 200.
+                response = make_response(NOT_MODIFIED)
+                if etag:
+                    response.set_etag(etag)
+                if lm is not None:
+                    # Werkzeug drops entity headers from a 304 on the way out,
+                    # so Last-Modified is best effort here; ETag always survives.
+                    value = lm
+                    if not isinstance(value, str):
+                        from werkzeug.http import http_date
+
+                        value = http_date(value)
+                    response.headers["Last-Modified"] = value
+                return response
+
+            if not force and "If-None-Match" not in flask.request.headers:
+                # There is no entity tag to compare against, so If-Modified-Since
+                # alone decides. Skipping the etag factory here keeps a fresh
+                # client from paying for a hash it will not use.
+                if check_lastmodified(lm):
+                    return not_modified()
+
             etag = etag_factory(lm)
 
-            if condition(lm, etag) and not unless():
-                return NOT_MODIFIED
+            if not force and condition(lm, etag):
+                return not_modified(etag)
 
             # generate response
             response = f(*args, **kwargs)
@@ -1415,15 +1453,48 @@ def with_revalidation_checking(
     return decorator
 
 
+_ETAG_TAG_PATTERN = re.compile(r'(?:W/)?"([^"]*)"')
+
+
+def _normalize_etag(value):
+    value = str(value).strip()
+    if value.startswith("W/"):
+        value = value[2:].strip()
+    return value.strip('"')
+
+
+def _parse_etag_header(value):
+    """Return the opaque tags of an ``If-None-Match`` header, weak or strong.
+
+    Werkzeug's :class:`~werkzeug.datastructures.ETags` only yields strong tags,
+    so a validator that was handed out as weak could never match. RFC 9110
+    requires the weak comparison function for ``If-None-Match`` on GET and HEAD,
+    so the header is parsed here instead.
+    """
+    tags = {_normalize_etag(tag) for tag in _ETAG_TAG_PATTERN.findall(value)}
+    if not tags:
+        # tolerate unquoted tags from non-conforming clients
+        tags = {_normalize_etag(tag) for tag in value.split(",") if tag.strip()}
+    return tags
+
+
 def check_etag(etag):
+    """Check a response entity tag against the request's ``If-None-Match`` header."""
+
     if etag is None:
         return False
 
-    return (
-        flask.request.method in ("GET", "HEAD")
-        and flask.request.if_none_match is not None
-        and etag in flask.request.if_none_match
-    )
+    if flask.request.method not in ("GET", "HEAD"):
+        return False
+
+    if_none_match = flask.request.headers.get("If-None-Match")
+    if not if_none_match:
+        return False
+
+    if if_none_match.strip() == "*":
+        return True
+
+    return _normalize_etag(etag) in _parse_etag_header(if_none_match)
 
 
 def check_lastmodified(lastmodified: int | float | datetime) -> bool:
@@ -1525,6 +1596,27 @@ def add_no_max_age_response_headers(response):
     response.headers["Cache-Control"] = werkzeug.http.dump_header(cache_control)
 
     return response
+
+
+@contextlib.contextmanager
+def measure_outbound_request():
+    """Accumulate the time a handler spends in outbound requests.
+
+    The total is reported as a ``net;dur`` entry in ``Server-Timing``, so a slow
+    plugin endpoint can be told apart from a slow upstream service. Called
+    outside a request (for example from a background thread) it does nothing.
+    """
+    start = time.monotonic()
+    try:
+        yield
+    finally:
+        duration_ms = (time.monotonic() - start) * 1000
+        try:
+            flask.g.outbound_request_ms = (
+                getattr(flask.g, "outbound_request_ms", 0.0) + duration_ms
+            )
+        except RuntimeError:
+            pass
 
 
 # ~~ access validators for use with tornado

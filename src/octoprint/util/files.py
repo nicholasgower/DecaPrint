@@ -77,6 +77,18 @@ def sanitize_filename(name, really_universal=False, safe_chars="-_.()[] "):
     return result.lstrip(".")
 
 
+def sanitize_pathnames(path, really_universal=False, safe_chars="-_.()[] "):
+    if "\\" in path:
+        raise ValueError("name must not contain \\")
+
+    return "/".join(
+        [
+            sanitize_filename(x, really_universal=really_universal, safe_chars=safe_chars)
+            for x in path.split("/")
+        ]
+    )
+
+
 def get_dos_filename(
     input,
     existing_filenames=None,
@@ -317,7 +329,38 @@ def silent_remove(file):
         pass
 
 
+#: Bounded cache for :func:`search_through_file`. Results are keyed by the file's
+#: modification time and size, so a changed file is scanned again.
+_SEARCH_CACHE_SIZE = 64
+_search_cache = {}
+
+
 def search_through_file(path, term, regex=False):
+    key = _search_cache_key(path, term, regex)
+    if key is not None:
+        cached = _search_cache.get(key)
+        if cached is not None:
+            return cached
+
+    result = _search_through_file(path, term, regex)
+
+    if key is not None:
+        if len(_search_cache) >= _SEARCH_CACHE_SIZE:
+            _search_cache.clear()
+        _search_cache[key] = result
+
+    return result
+
+
+def _search_cache_key(path, term, regex):
+    try:
+        stat = os.stat(path)
+    except OSError:
+        return None
+    return (os.path.abspath(path), term, bool(regex), stat.st_mtime_ns, stat.st_size)
+
+
+def _search_through_file(path, term, regex=False):
     if regex:
         pattern = term
     else:

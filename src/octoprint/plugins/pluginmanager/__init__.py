@@ -37,7 +37,7 @@ from octoprint.server.util.flask import (
 )
 from octoprint.settings import valid_boolean_trues
 from octoprint.util import RepeatedTimer, to_bytes
-from octoprint.util.net import download_file
+from octoprint.util.net import describe_download_error, download_file
 from octoprint.util.pip import (
     OUTPUT_SUCCESS,
     create_pip_caller,
@@ -210,6 +210,7 @@ class PluginManagerPlugin(
         self._notices_cache_path = None
         self._notices_cache_ttl = 0
         self._notices_mtime = None
+        self._notices_refreshing = False
 
         self._orphans = None
 
@@ -351,6 +352,7 @@ class PluginManagerPlugin(
             "pip_force_user": False,
             "confirm_disable": False,
             "dependency_links": False,
+            "download_timeout": 60,
             "hidden": [],
             "ignore_throttled": False,
         }
@@ -372,6 +374,7 @@ class PluginManagerPlugin(
                 ["pip_args"],
                 ["pip_force_user"],
                 ["confirm_disable"],
+                ["download_timeout"],
             ],
             "never": [["hidden"], ["dependency_links"]],
         }
@@ -380,7 +383,7 @@ class PluginManagerPlugin(
 
     def get_assets(self):
         return {
-            "js": ["js/pluginmanager.js"],
+            "js": ["js/installqueue.js", "js/pluginmanager.js"],
             "clientjs": ["clientjs/pluginmanager.js"],
             "css": ["css/pluginmanager.css"],
             "less": ["less/pluginmanager.less"],
@@ -545,8 +548,16 @@ class PluginManagerPlugin(
     @Permissions.PLUGIN_PLUGINMANAGER_MANAGE.require(403)
     def retrieve_plugins(self):
         refresh = request.values.get("refresh", "false") in valid_boolean_trues
-        if refresh or not self._is_notices_cache_valid():
+        if refresh:
+            # An explicit refresh may wait for the network.
             self._notices_available = self._refresh_notices()
+        elif not self._is_notices_cache_valid() and not self._notices_refreshing:
+            # Stale notices must not make a client wait: serve what we have and
+            # refresh in the background, the next read sees the result.
+            self._notices_refreshing = True
+            thread = threading.Thread(target=self._refresh_notices_in_background)
+            thread.daemon = True
+            thread.start()
 
         def view():
             return jsonify(**self._plugin_response())
@@ -947,6 +958,12 @@ class PluginManagerPlugin(
             and scheme not in PluginManagerPlugin.DOWNLOAD_SCHEMES
         )
 
+    def _get_download_timeout(self):
+        timeout = self._settings.get_int(["download_timeout"])
+        if timeout is not None and timeout > 0:
+            return timeout
+        return None
+
     def command_install(
         self,
         url=None,
@@ -960,6 +977,7 @@ class PluginManagerPlugin(
         from_repo=False,
     ):
         folder = None
+        download_timeout = self._get_download_timeout()
 
         with self._install_lock:
             try:
@@ -974,7 +992,13 @@ class PluginManagerPlugin(
                     else:
                         # fetch URL
                         folder = tempfile.TemporaryDirectory()
-                        path = download_file(url, folder.name)
+                        download_kwargs = {}
+                        if download_timeout is not None:
+                            download_kwargs = {
+                                "connect_timeout": download_timeout,
+                                "read_timeout": download_timeout,
+                            }
+                        path = download_file(url, folder.name, **download_kwargs)
 
                 # determine type of path
                 if source_type == "url" or self._is_archive(path):
@@ -1013,13 +1037,14 @@ class PluginManagerPlugin(
                 else:
                     raise exceptions.InvalidPackageFormat()
 
-            except requests.exceptions.HTTPError as e:
-                self._logger.error(f"Could not fetch plugin from server, got {e}")
+            except requests.exceptions.RequestException as e:
+                reason = describe_download_error(source, e, download_timeout)
+                self._logger.error(reason)
                 result = {
                     "result": False,
                     "source": source,
                     "source_type": source_type,
-                    "reason": f"Could not fetch plugin from server, got {e}",
+                    "reason": reason,
                 }
                 self._send_result_notification("install", result, partial=partial)
 
@@ -2248,6 +2273,14 @@ class PluginManagerPlugin(
 
         self._notices = notices
         return True
+
+    def _refresh_notices_in_background(self):
+        try:
+            self._notices_available = self._refresh_notices()
+        except Exception:
+            self._logger.exception("Error while refreshing plugin notices in background")
+        finally:
+            self._notices_refreshing = False
 
     def _get_orphans(self, refresh=False):
         from collections import defaultdict
