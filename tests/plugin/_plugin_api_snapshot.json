@@ -2108,6 +2108,7 @@
   "entry_point_group": "octoprint.plugin",
   "events": {
     "ALERT": "Alert",
+    "CAPTURE_DISK_FULL": "CaptureDiskFull",
     "CAPTURE_DONE": "CaptureDone",
     "CAPTURE_FAILED": "CaptureFailed",
     "CAPTURE_START": "CaptureStart",

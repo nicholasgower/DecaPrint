@@ -9116,6 +9116,19 @@ msgstr ""
 msgid "Could not capture snapshots"
 msgstr "Konnte keine Snapshots aufnehmen"
 
+#: src/octoprint/static/js/app/viewmodels/timelapse.js:741
+#: src/octoprint/templates/tabs/timelapse.jinja2:2
+msgid "Timelapse capture stopped - disk full"
+msgstr ""
+
+#: src/octoprint/static/js/app/viewmodels/timelapse.js:744
+#: src/octoprint/templates/tabs/timelapse.jinja2:3
+msgid ""
+"Timelapse capture was stopped because free disk space reached the "
+"critical threshold. The print continues and the frames captured so far "
+"will still be rendered."
+msgstr ""
+
 #: src/octoprint/static/js/app/viewmodels/timelapse.js:777
 msgid "Rendering timelapse"
 msgstr "Zeitrafferaufnahme wird gerendert"
@@ -12031,6 +12044,17 @@ msgstr "Bei Erfolg"
 #: src/octoprint/templates/tabs/timelapse.jinja2:110
 msgid "On failure"
 msgstr "Bei Fehlschlag"
+
+#: src/octoprint/templates/tabs/timelapse.jinja2:126
+msgid "Stop capturing when disk space is critically low"
+msgstr ""
+
+#: src/octoprint/templates/tabs/timelapse.jinja2:127
+msgid ""
+"Uses the critical disk space threshold from the server settings. The "
+"frames captured so far are kept and still rendered, the post roll is "
+"skipped."
+msgstr ""
 
 #: src/octoprint/templates/tabs/timelapse.jinja2:120
 msgid "Save as default"
