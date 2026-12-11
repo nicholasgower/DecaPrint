@@ -16,13 +16,22 @@
             timeouts: [0, 1, 1, 2, 3, 5, 8, 13, 20, 40, 100],
             connectTimeout: 5000,
             transportTimeout: 4000,
-            rateSlidingWindowSize: 20
+            rateSlidingWindowSize: 20,
+            visibilityResyncThreshold: 15000
         };
 
         this.socket = undefined;
         this.reconnecting = false;
         this.reconnectTrial = 0;
         this.registeredHandlers = {};
+
+        // Incremented on every connection attempt. Messages that belong to an
+        // already replaced connection are discarded instead of being delivered,
+        // so a stale backlog can never be replayed into the UI.
+        this.generation = 0;
+
+        // Timestamp of when the page became hidden, undefined while it is visible.
+        this.hiddenSince = undefined;
 
         this.rateThrottleFactor = 1;
         this.rateBase = 500;
@@ -37,6 +46,85 @@
                 self.connectTimeout = undefined;
             }
         });
+
+        self._registerVisibilityListener();
+    };
+
+    OctoPrintSocketClient.prototype._registerVisibilityListener = function () {
+        var self = this;
+
+        if (
+            typeof document === "undefined" ||
+            typeof document.addEventListener !== "function" ||
+            !("hidden" in document)
+        ) {
+            // Page Visibility API not supported, nothing we can do
+            return;
+        }
+
+        document.addEventListener("visibilitychange", function () {
+            self.handleVisibilityChange();
+        });
+    };
+
+    OctoPrintSocketClient.prototype.isPageHidden = function () {
+        return typeof document !== "undefined" && document.hidden === true;
+    };
+
+    /**
+     * Handles a change of the page's visibility.
+     *
+     * While the page is hidden, the point in time is recorded. If it becomes
+     * visible again after having been hidden for longer than
+     * ``options.visibilityResyncThreshold``, the connection is re-established
+     * instead of processing whatever messages piled up in the meantime. That
+     * way the UI resynchronizes with the server instead of replaying a stale
+     * backlog, which is especially relevant for sleeping background tabs.
+     *
+     * Returns ``true`` if a resync has been triggered.
+     */
+    OctoPrintSocketClient.prototype.handleVisibilityChange = function (hidden) {
+        var self = this;
+
+        if (hidden === undefined) {
+            hidden = self.isPageHidden();
+        }
+
+        if (hidden) {
+            if (self.hiddenSince === undefined) {
+                self.hiddenSince = new Date().getTime();
+            }
+            return false;
+        }
+
+        var hiddenSince = self.hiddenSince;
+        self.hiddenSince = undefined;
+
+        if (hiddenSince === undefined || self.socket === undefined) {
+            return false;
+        }
+
+        var hiddenFor = new Date().getTime() - hiddenSince;
+        if (hiddenFor < self.options.visibilityResyncThreshold) {
+            // Short switch, no need to resync, the regular message flow is fine.
+            return false;
+        }
+
+        self.resync("tab was hidden for " + Math.round(hiddenFor / 1000) + " seconds");
+        return true;
+    };
+
+    /**
+     * Discards the current connection and establishes a new one.
+     *
+     * Messages which are still queued for the discarded connection are ignored,
+     * the new connection starts with fresh state from the server. ``onResync``
+     * is called beforehand so consumers can react to the fact that messages
+     * might have been skipped.
+     */
+    OctoPrintSocketClient.prototype.resync = function (reason) {
+        this.onResync(reason);
+        this.reconnect();
     };
 
     OctoPrintSocketClient.prototype.propagateMessage = function (event, data) {
@@ -115,6 +203,9 @@
 
         self.disconnect();
 
+        self.generation++;
+        var generation = self.generation;
+
         var url = self.base.options.baseurl;
         if (!_.endsWith(url, "/")) {
             url += "/";
@@ -127,12 +218,23 @@
         }
 
         var onOpen = function () {
+            if (generation !== self.generation) {
+                // this connection has already been replaced
+                return;
+            }
+
             self.reconnecting = false;
             self.reconnectTrial = 0;
             self.onConnected();
         };
 
         var onClose = function (e) {
+            if (generation !== self.generation) {
+                // a connection that has already been replaced closed, ignore
+                // this so it cannot tear down the connection that replaced it
+                return;
+            }
+
             if (e.code === normalClose) {
                 return;
             }
@@ -155,6 +257,23 @@
         };
 
         var onMessage = function (msg) {
+            if (generation !== self.generation) {
+                // This message belongs to a connection that has been replaced
+                // in the meantime (e.g. after a resync), it is stale.
+                return;
+            }
+
+            if (self.hiddenSince !== undefined && !self.isPageHidden()) {
+                // The page became visible again but the visibilitychange event
+                // has not been processed yet, e.g. because the tab has been
+                // frozen and is now waking up with a backlog of messages.
+                // Resync instead of replaying that backlog.
+                if (self.handleVisibilityChange(false)) {
+                    // The frame belongs to the connection we just discarded.
+                    return;
+                }
+            }
+
             _.each(msg.data, function (data, key) {
                 self.propagateMessage(key, data);
             });
@@ -237,6 +356,7 @@
     OctoPrintSocketClient.prototype.onConnected = function () {};
     OctoPrintSocketClient.prototype.onDisconnected = function (code) {};
     OctoPrintSocketClient.prototype.onConnectTimeout = function () {};
+    OctoPrintSocketClient.prototype.onResync = function (reason) {};
 
     OctoPrintSocketClient.prototype.onRateTooLow = function (measured, minimum) {
         this.increaseRate();

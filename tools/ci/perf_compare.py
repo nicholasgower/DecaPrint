@@ -1,5 +1,16 @@
 #!/usr/bin/env python3
-"""Compare two pytest-benchmark JSON reports and apply the regression policy."""
+"""Compare two pytest-benchmark JSON reports and apply the regression policy.
+
+Two ratios are reported. ``Ratio`` is ``Current / Baseline`` of the medians
+printed in the table, so a reader can reproduce it by dividing the two columns.
+``Normalized`` divides each median by the calibration loop of the same run
+first, which cancels runner speed differences between the two reports; the
+verdict uses it when both runs carry a calibration.
+
+A benchmark that exists in only one of the two runs is listed too, as ``new`` or
+``gone``, so a benchmark added by the change under review appears in the table
+instead of being dropped because the baseline predates it.
+"""
 
 from __future__ import annotations
 
@@ -22,6 +33,16 @@ def format_duration(seconds: float) -> str:
 
 def load_report(path: Path) -> dict:
     return json.loads(path.read_text(encoding="utf-8-sig"))
+
+
+def format_name(name: str) -> str:
+    # The table is posted as a pull request comment by the workflow token. A
+    # benchmark id is repository content, but a stray pipe, backtick or newline
+    # still must not break the row or inject Markdown into the comment.
+    name = name.replace("tests/performance/", "")
+    name = name.replace("\\", "\\\\").replace("`", "'")
+    name = name.replace("|", "\\|")
+    return " ".join(name.splitlines())
 
 
 def collect_medians(report: dict) -> dict[str, float]:
@@ -63,25 +84,63 @@ def load_thresholds(path: Path) -> tuple[str, float]:
 
 
 def render(
-    rows: list[tuple[str, float, float, float, bool]], mode: str, regression_pct: float
+    rows: list[
+        tuple[
+            str,
+            float | None,
+            float | None,
+            float | None,
+            float | None,
+            bool,
+        ]
+    ],
+    mode: str,
+    regression_pct: float,
+    calibration: tuple[float, float] | None = None,
 ) -> str:
-    lines = [
-        "### Performance comparison",
-        "",
-        "| Benchmark | Baseline | Current | Ratio | Verdict |",
-        "| --- | ---: | ---: | ---: | --- |",
-    ]
-    for name, baseline, current, ratio, regression in sorted(rows):
-        verdict = "regression" if regression else "ok"
+    calibrated = calibration is not None
+    header = "| Benchmark | Baseline | Current | Ratio |"
+    divider = "| --- | ---: | ---: | ---: |"
+    if calibrated:
+        header += " Normalized |"
+        divider += " ---: |"
+    header += " Verdict |"
+    divider += " --- |"
+
+    lines = ["### Performance comparison", "", header, divider]
+    for name, baseline, current, ratio, normalized, regression in sorted(
+        rows, key=lambda row: row[0]
+    ):
+        if regression:
+            verdict = "regression"
+        elif baseline is None:
+            verdict = "new"
+        elif current is None:
+            verdict = "gone"
+        else:
+            verdict = "ok"
+        cells = [
+            f"`{format_name(name)}`",
+            format_duration(baseline) if baseline is not None else "—",
+            format_duration(current) if current is not None else "—",
+            f"{ratio:.2f}x" if ratio is not None else "—",
+        ]
+        if calibrated:
+            cells.append(f"{normalized:.2f}x" if normalized is not None else "—")
+        cells.append(verdict)
+        lines.append("| " + " | ".join(cells) + " |")
+
+    if calibration is not None:
+        baseline_cal, current_cal = calibration
+        lines.append("")
         lines.append(
-            f"| `{name.replace('tests/performance/', '')}` "
-            f"| {format_duration(baseline)} "
-            f"| {format_duration(current)} "
-            f"| {ratio:.2f}x "
-            f"| {verdict} |"
+            f"Calibration `{CALIBRATION}`: baseline {format_duration(baseline_cal)}, "
+            f"current {format_duration(current_cal)} "
+            f"({current_cal / baseline_cal:.2f}x). `Normalized` divides each median "
+            "by its run's calibration; the verdict uses it."
         )
 
-    regressions = sum(1 for row in rows if row[4])
+    regressions = sum(1 for row in rows if row[5])
     lines.append("")
     lines.append(
         f"Policy: `{mode}` at {regression_pct:g}% threshold; "
@@ -120,30 +179,63 @@ def main() -> int:
     current_medians = collect_medians(load_report(args.current))
     baseline_medians = collect_medians(load_report(args.baseline))
 
-    current_norm = normalize(current_medians, find_calibration(current_medians))
-    baseline_norm = normalize(baseline_medians, find_calibration(baseline_medians))
+    # The calibration only helps when both reports carry one; normalizing a
+    # single side would compare normalized microseconds with raw microseconds.
+    current_cal = find_calibration(current_medians)
+    baseline_cal = find_calibration(baseline_medians)
+    calibration = (baseline_cal, current_cal) if current_cal and baseline_cal else None
+    current_norm = normalize(current_medians, current_cal if calibration else None)
+    baseline_norm = normalize(baseline_medians, baseline_cal if calibration else None)
 
-    rows: list[tuple[str, float, float, float, bool]] = []
-    for name, baseline in baseline_norm.items():
+    rows: list[
+        tuple[
+            str,
+            float | None,
+            float | None,
+            float | None,
+            float | None,
+            bool,
+        ]
+    ] = []
+    for name in sorted(set(baseline_norm) | set(current_norm)):
         if name.split("::")[-1] == CALIBRATION:
             continue
+
+        baseline = baseline_norm.get(name)
         current = current_norm.get(name)
-        if current is None or baseline <= 0:
+
+        if baseline is None:
+            # New in this run (for example a benchmark added by the change under
+            # review): show it so it is not silently dropped from the table.
+            rows.append((name, None, current_medians.get(name), None, None, False))
             continue
-        ratio = current / baseline
+
+        if current is None:
+            # Gone from this run; worth showing, but not a regression.
+            rows.append((name, baseline_medians.get(name), None, None, None, False))
+            continue
+
+        if baseline <= 0:
+            continue
+        raw_baseline = baseline_medians[name]
+        raw_current = current_medians[name]
+        if raw_baseline <= 0:
+            continue
+        normalized_ratio = current / baseline
         rows.append(
             (
                 name,
-                baseline_medians[name],
-                current_medians[name],
-                ratio,
-                ratio > 1 + regression_pct / 100,
+                raw_baseline,
+                raw_current,
+                raw_current / raw_baseline,
+                normalized_ratio,
+                normalized_ratio > 1 + regression_pct / 100,
             )
         )
 
-    print(render(rows, mode, regression_pct))
+    print(render(rows, mode, regression_pct, calibration))
 
-    if mode == "blocking" and any(row[4] for row in rows):
+    if mode == "blocking" and any(row[5] for row in rows):
         return 1
     return 0
 

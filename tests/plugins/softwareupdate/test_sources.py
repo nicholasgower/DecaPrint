@@ -26,6 +26,22 @@ def test_expand_decaprint_check():
     assert check["update_script"] == "update-octoprint.py"
 
 
+def test_expand_nightly_check():
+    check = sources.expand_check({"source": "nightly"})
+
+    assert check["source"] == "nightly"
+    assert check["type"] == "github_nightly"
+    assert check["user"] == "nicholasgower"
+    assert check["repo"] == "DecaPrint"
+    assert check["package"] == "octoprint"
+    assert check["tag"] == "nightly"
+    assert check["method"] == "pip"
+    assert check["pip"] == sources.CORE_SOURCES["nightly"]["pip"]
+    assert check["restart"] == "octoprint"
+    assert check["release_compare"] == "unequal"
+    assert check["cache_ttl"] == 30
+
+
 def test_expand_octoprint_check():
     check = sources.expand_check({"source": "octoprint"})
 
@@ -35,6 +51,12 @@ def test_expand_octoprint_check():
     assert check["repo"] == "OctoPrint"
     assert check["stable_branch"]["branch"] == "stable"
     assert check["prerelease_branches"][0]["branch"] == "prerelease"
+    assert check["method"] == "pip"
+    assert (
+        check["pip"]
+        == "https://github.com/OctoPrint/OctoPrint/archive/{target_version}.zip"
+    )
+    assert check["restart"] == "octoprint"
 
 
 def test_expand_check_keeps_overrides():
@@ -63,6 +85,16 @@ def test_switch_target():
     assert sources.switch_target("decaprint") == "octoprint"
     assert sources.switch_target("octoprint") == "decaprint"
     assert sources.switch_target("unknown") is None
+
+
+def test_same_core_source():
+    assert sources.same_core_source("decaprint", "nightly")
+    assert sources.same_core_source("nightly", "decaprint")
+    assert sources.same_core_source("decaprint", "decaprint")
+    assert not sources.same_core_source("decaprint", "octoprint")
+    assert not sources.same_core_source("nightly", "octoprint")
+    assert not sources.same_core_source("custom", "decaprint")
+    assert not sources.same_core_source(None, "decaprint")
 
 
 def test_ensure_switch_plugin(tmp_path):

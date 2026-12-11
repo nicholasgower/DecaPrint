@@ -56,6 +56,10 @@ _old_capture_format_re = re.compile(r"^tmp_\d{5}.jpg$")
 # valid timelapses
 _valid_timelapse_types = ["off", "timed", "zchange"]
 
+# how long a free disk space check is considered current; a 1s capture
+# interval must not stat the filesystem on every tick
+_disk_space_cache_seconds = 5
+
 # callbacks for timelapse config updates
 _update_callbacks = []
 
@@ -529,6 +533,7 @@ def configure_timelapse(config=None, persist=False):
         postRoll = config.get("postRoll", 0)
         fps = config.get("fps", 25)
         renderAfterPrint = config.get("renderAfterPrint", RenderAfterPrintEnum.always)
+        stopOnLowDisk = config.get("stopOnLowDisk", True)
 
         if type == TimelapseTypeEnum.zchange:
             retractionZHop = 0
@@ -553,6 +558,7 @@ def configure_timelapse(config=None, persist=False):
                 min_delay=minDelay,
                 fps=fps,
                 render_after_print=renderAfterPrint,
+                stop_on_low_disk=stopOnLowDisk,
             )
 
         elif type == TimelapseTypeEnum.timed:
@@ -569,6 +575,7 @@ def configure_timelapse(config=None, persist=False):
                 interval=interval,
                 fps=fps,
                 render_after_print=renderAfterPrint,
+                stop_on_low_disk=stopOnLowDisk,
             )
 
     notify_callbacks(current)
@@ -587,6 +594,7 @@ class Timelapse:
         post_roll=0,
         fps=25,
         render_after_print=RenderAfterPrintEnum.always,
+        stop_on_low_disk=True,
     ):
         self._logger = logger
         self._image_number = None
@@ -596,6 +604,12 @@ class Timelapse:
 
         self._capture_errors = 0
         self._capture_success = 0
+
+        self._stop_on_low_disk = bool(stop_on_low_disk)
+        self._disk_full_stopped = False
+        self._warned_low_disk = False
+        self._cached_free_disk_space = None
+        self._cached_free_disk_space_at = None
 
         self._post_roll = post_roll
         self._on_post_roll_done = None
@@ -652,6 +666,14 @@ class Timelapse:
     @property
     def render_after_print(self):
         return self._render_after_print
+
+    @property
+    def stop_on_low_disk(self):
+        return self._stop_on_low_disk
+
+    @property
+    def disk_full_stopped(self):
+        return self._disk_full_stopped
 
     def unload(self):
         if self._in_timelapse:
@@ -726,12 +748,21 @@ class Timelapse:
         self._capture_errors = 0
         self._capture_success = 0
 
+        self._disk_full_stopped = False
+        self._warned_low_disk = False
+        self._cached_free_disk_space = None
+        self._cached_free_disk_space_at = None
+
     def start_timelapse(self, gcode_file):
         self._logger.debug(f"Starting timelapse for {gcode_file}")
 
         self._image_number = 0
         self._capture_errors = 0
         self._capture_success = 0
+        self._disk_full_stopped = False
+        self._warned_low_disk = False
+        self._cached_free_disk_space = None
+        self._cached_free_disk_space_at = None
         self._in_timelapse = True
         self._gcode_file = os.path.basename(gcode_file)
         self._file_prefix = "{}_{}".format(
@@ -782,8 +813,10 @@ class Timelapse:
                 # in any case, don't continue
                 return
 
-            # check if we have post roll configured
-            if self._post_roll > 0:
+            # check if we have post roll configured; a capture stopped for
+            # low disk space must not write post roll frames either, the
+            # frames captured so far are rendered as they are
+            if self._post_roll > 0 and not self._disk_full_stopped:
                 # capture post roll, wait for THAT to finish, THEN render
                 eventManager().fire(
                     Events.POSTROLL_START,
@@ -820,14 +853,103 @@ class Timelapse:
             if self._on_post_roll_done is not None:
                 self._on_post_roll_done()
 
+    def _free_disk_space(self):
+        now = time.monotonic()
+        if (
+            self._cached_free_disk_space is not None
+            and self._cached_free_disk_space_at is not None
+            and now - self._cached_free_disk_space_at < _disk_space_cache_seconds
+        ):
+            return self._cached_free_disk_space
+
+        try:
+            free = shutil.disk_usage(self._capture_dir).free
+        except Exception:
+            self._logger.debug(
+                "Could not determine free disk space for timelapse capture directory",
+                exc_info=True,
+            )
+            return None
+
+        self._cached_free_disk_space = free
+        self._cached_free_disk_space_at = now
+        return free
+
+    def _check_disk_space(self):
+        """
+        Returns True if capturing may continue.
+
+        At the ``warning`` threshold this only warns, once per print. At the
+        ``critical`` threshold it stops capturing for the rest of the print
+        and fires ``CAPTURE_DISK_FULL`` once; the frames captured so far are
+        kept (and the post roll is skipped when the print ends). Unknown free
+        space (the check itself failed) never stops a capture.
+        """
+        if self._disk_full_stopped:
+            return False
+
+        if not self._stop_on_low_disk:
+            return True
+
+        free = self._free_disk_space()
+        if free is None:
+            return True
+
+        critical = settings().getInt(["server", "diskspace", "critical"]) or 0
+        if free <= critical:
+            self._disk_full_stopped = True
+            self._logger.warning(
+                f"Stopping timelapse capture for {self._gcode_file}: "
+                f"free disk space ({free} bytes) reached the critical "
+                f"threshold ({critical} bytes). Frames captured so far "
+                "will still be rendered."
+            )
+            eventManager().fire(
+                Events.CAPTURE_DISK_FULL,
+                {
+                    "gcode": self._gcode_file,
+                    "free": free,
+                    "critical": critical,
+                    "frames": self._image_number or 0,
+                },
+            )
+            return False
+
+        warning = settings().getInt(["server", "diskspace", "warning"]) or 0
+        if free <= warning and not self._warned_low_disk:
+            self._warned_low_disk = True
+            self._logger.warning(
+                f"Low disk space during timelapse capture for "
+                f"{self._gcode_file}: free disk space ({free} bytes) "
+                f"reached the warning threshold ({warning} bytes). "
+                "Continuing to capture."
+            )
+
+        return True
+
     def capture_image(self):
         if self._capture_dir is None:
             self._logger.warning("Cannot capture image, capture directory is unset")
             return
 
+        if self._disk_full_stopped:
+            # stopped for this print already; checked before anything else
+            # so later ticks neither stat the filesystem nor fire again
+            return
+
+        if self._image_number is None:
+            self._logger.warning("Cannot capture image, image number is unset")
+            return
+
+        if not self._check_disk_space():
+            return
+
         with self._capture_mutex:
             if self._image_number is None:
                 self._logger.warning("Cannot capture image, image number is unset")
+                return
+
+            if self._disk_full_stopped:
                 return
 
             filename = os.path.join(
@@ -939,6 +1061,10 @@ class Timelapse:
             return False
 
     def _copying_postroll(self):
+        if self._disk_full_stopped:
+            # no post roll frames when capture was stopped for low disk space
+            return
+
         with self._capture_mutex:
             filename = os.path.join(
                 self._capture_dir,
@@ -974,9 +1100,14 @@ class ZTimelapse(Timelapse):
         post_roll=0,
         fps=25,
         render_after_print="always",
+        stop_on_low_disk=True,
     ):
         Timelapse.__init__(
-            self, post_roll=post_roll, fps=fps, render_after_print=render_after_print
+            self,
+            post_roll=post_roll,
+            fps=fps,
+            render_after_print=render_after_print,
+            stop_on_low_disk=stop_on_low_disk,
         )
 
         if min_delay < 0:
@@ -1034,9 +1165,20 @@ class ZTimelapse(Timelapse):
 
 
 class TimedTimelapse(Timelapse):
-    def __init__(self, interval=1, post_roll=0, fps=25, render_after_print="always"):
+    def __init__(
+        self,
+        interval=1,
+        post_roll=0,
+        fps=25,
+        render_after_print="always",
+        stop_on_low_disk=True,
+    ):
         Timelapse.__init__(
-            self, post_roll=post_roll, fps=fps, render_after_print=render_after_print
+            self,
+            post_roll=post_roll,
+            fps=fps,
+            render_after_print=render_after_print,
+            stop_on_low_disk=stop_on_low_disk,
         )
         self._interval = interval
         if self._interval < 1:

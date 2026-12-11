@@ -26,6 +26,7 @@ from octoprint.access.permissions import Permissions
 from octoprint.server import BRANCH, NO_CONTENT, REVISION, VERSION
 from octoprint.server.util.flask import (
     check_etag,
+    measure_outbound_request,
     no_firstrun_access,
     with_revalidation_checking,
 )
@@ -68,6 +69,7 @@ class SoftwareUpdatePlugin(
     CURRENT_TRACKING_TYPES = COMMIT_TRACKING_TYPES + ("httpheader", "jsondata")
     RELEASE_TRACKING_TYPES = (
         "github_release",
+        "github_nightly",
         "forgejo_release",
     )
 
@@ -256,7 +258,7 @@ class SoftwareUpdatePlugin(
         if (
             octoprint_check
             and sources.selected_source(octoprint_check) is not None
-            and octoprint_check.get("source") != "decaprint"
+            and not sources.same_core_source(octoprint_check.get("source"), "decaprint")
         ):
             self._settings.set(
                 ["checks", "octoprint"], {"source": "decaprint"}, force=True
@@ -1264,11 +1266,14 @@ class SoftwareUpdatePlugin(
             self._environment_ready.wait(timeout=10.0)
 
             try:
-                (
-                    information,
-                    update_available,
-                    update_possible,
-                ) = self.get_current_versions(check_targets=check_targets, force=force)
+                with measure_outbound_request():
+                    (
+                        information,
+                        update_available,
+                        update_possible,
+                    ) = self.get_current_versions(
+                        check_targets=check_targets, force=force
+                    )
 
                 storage = []
                 for key, name in (
@@ -1864,7 +1869,7 @@ class SoftwareUpdatePlugin(
                             selected = sources.selected_source(populated_check)
                             if (
                                 selected is not None
-                                and selected != installed
+                                and not sources.same_core_source(selected, installed)
                                 and target_information["remote"]["value"] is not None
                             ):
                                 # the configured source differs from what is
@@ -2028,13 +2033,21 @@ class SoftwareUpdatePlugin(
             current_hash += ":" + sources.installed_source()
         if online is None:
             online = self._connectivity_checker.online
+
+        cache_ttl = self._version_cache_ttl
+        if "cache_ttl" in check:
+            try:
+                cache_ttl = int(check["cache_ttl"]) * 60
+            except (TypeError, ValueError):
+                self._logger.debug(
+                    f"Ignoring invalid cache_ttl for {target}: {check['cache_ttl']!r}"
+                )
+
         if target in self._version_cache and not force:
             data = self._version_cache[target]
             if (
                 data["hash"] == current_hash
-                and data["timestamp"] + self._version_cache_ttl
-                >= time.time()
-                > data["timestamp"]
+                and data["timestamp"] + cache_ttl >= time.time() > data["timestamp"]
                 and data.get("online", None) == online
             ):
                 # we also check that timestamp < now to not get confused too much by clock changes
@@ -2338,7 +2351,9 @@ class SoftwareUpdatePlugin(
 
         if target == "octoprint":
             selected = sources.selected_source(populated_check)
-            if selected is not None and selected != sources.installed_source():
+            if selected is not None and not sources.same_core_source(
+                selected, sources.installed_source()
+            ):
                 # switching sources must reinstall even when the versions
                 # compare equal or the running one is newer
                 force = True
@@ -2379,6 +2394,11 @@ class SoftwareUpdatePlugin(
 
         # determine the target version to update to
         target_version = information["remote"]["value"]
+        # A check may resolve the exact artifact to install (the nightly check
+        # selects the platform wheel). The displayed version stays target_version.
+        target_asset = information["remote"].get("asset")
+        if not isinstance(target_asset, str):
+            target_asset = None
         target_error = False
         target_result = None
 
@@ -2419,9 +2439,14 @@ class SoftwareUpdatePlugin(
             if updater is None:
                 raise exceptions.UnknownUpdateType()
 
+            updater_check = populated_check
+            if target_asset:
+                updater_check = dict(populated_check)
+                updater_check["pip"] = target_asset
+
             update_result = updater.perform_update(
                 target,
-                populated_check,
+                updater_check,
                 target_version,
                 log_cb=self._log,
                 online=online,

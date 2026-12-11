@@ -29,6 +29,13 @@
        communication throttling. See :ref:`Communication Throttling <sec-jsclient-socket-throttling>`
        below.
 
+   ``OctoPrintClient.socket.options.visibilityResyncThreshold``
+       Time in milliseconds the page has to be hidden before the connection is
+       discarded and reestablished when it becomes visible again, so the client
+       resynchronizes with the server state instead of replaying a stale backlog
+       of messages (e.g. after a sleeping background tab). Defaults to ``15000``.
+       Requires support for the `Page Visibility API <https://developer.mozilla.org/en-US/docs/Web/API/Page_Visibility_API>`_.
+
 .. js:function:: connect(opts)
 
    Connects the socket client to OctoPrint's `SockJS <http://sockjs.org/>`_ socket.
@@ -41,6 +48,25 @@
 .. js:function:: reconnect()
 
    Reconnects the socket client. If the socket is currently connected it will be disconnected first.
+
+.. js:function:: resync(reason)
+
+   Discards the current connection and establishes a new one in order to
+   resynchronize the client with the server state. Messages still queued for the
+   discarded connection are ignored.
+
+   :param string reason: Human readable reason, passed on to :js:func:`onResync`
+
+.. js:function:: onResync(reason)
+
+   Called before the socket client resynchronizes with the server, e.g. because
+   the page was hidden for a while and would otherwise have to replay a stale
+   backlog of messages. Messages sent by the server before the resync may have
+   been skipped.
+
+   Can be overwritten with a custom handler method.
+
+   :param string reason: Human readable reason for the resync
 
 .. js:function:: disconnect()
 

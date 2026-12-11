@@ -1036,6 +1036,92 @@ Upload file or create folder
                            is disabled)
          :statuscode 500:  If the upload failed internally
 
+.. _sec-api-fileops-uploadfile-compressed:
+
+Compressed uploads
+------------------
+
+Both API versions accept compressed uploads. If the ``file`` part's filename ends in
+``.gz``, ``.xz`` or ``.zip``, the payload is decompressed while it is being stored and
+everything downstream (file listing, analysis, printing) sees a regular gcode file.
+
+* ``.gz`` and ``.xz`` uploads must decompress to a ``.gcode``, ``.gco`` or ``.g`` file;
+  the compression suffix is stripped from the stored name (``model.gcode.gz`` is stored
+  as ``model.gcode``).
+* ``.zip`` uploads have to contain exactly one gcode file (directory entries are
+  ignored). The stored name is derived from the upload's own name, using the ``.gcode``
+  extension if the name without ``.zip`` has no gcode extension (``model.zip`` is stored
+  as ``model.gcode``).
+* Archive members with absolute paths, path traversal (``..``) or symlinks are rejected,
+  as are archives with more than one file.
+* Decompression is streamed and capped at ``server.uploads.decompressMaxSize``
+  (``2GB`` by default) to protect against decompression bombs.
+
+The response is the same as for an uncompressed upload, with ``name``/``path`` referring
+to the decompressed file.
+
+.. _sec-api-fileops-uploadfile-chunked:
+
+Chunked uploads
+---------------
+
+Both API versions also accept chunked, resumable uploads, which allows retrying
+individual chunks of a large file instead of restarting the whole transfer when the
+connection drops. This is opt-in: a request without an ``upload_id`` form field is
+handled exactly like a regular single request upload described above.
+
+To upload a file in chunks, send the usual multipart request, with the ``file`` part
+containing the chunk instead of the whole file, for every chunk:
+
+* ``upload_id``: A client chosen id for this upload, 8 to 64 characters of ``a-z``,
+  ``A-Z``, ``0-9``, ``_`` or ``-``. It identifies the upload for all following
+  requests and should be random enough to not collide with other clients.
+* ``chunk_offset``: Byte offset of this chunk in the resulting file. Has to match the
+  number of bytes already received, otherwise a :http:statuscode:`409` is returned.
+* ``chunk_size``: Optional length of the chunk in bytes. If set, it has to match the
+  size of the uploaded chunk.
+* ``upload_size``: Optional total size of the file in bytes. Chunks that would exceed
+  it are rejected, and the finalize request verifies that the assembled file has
+  exactly this size.
+* ``upload_finalize``: Set to ``true`` on the last request. The assembled file is then
+  stored like a regular upload and the normal upload response is returned.
+
+The ``file`` part's filename has to stay the same for all chunks and determines the
+name of the stored file. Each chunk is acknowledged with a :http:statuscode:`202` and a
+body of the form:
+
+.. sourcecode:: http
+
+   HTTP/1.1 202 Accepted
+   Content-Type: application/json
+
+   {
+     "uploadId": "e3b0c44298fc1c14",
+     "offset": 1048576,
+     "done": false
+   }
+
+``offset`` is the offset at which the next chunk is expected. An upload that is not
+finished within ``server.uploads.chunkedUploads.ttl`` seconds is removed by a periodic
+cleanup, and all incomplete uploads are removed on server startup. Chunked uploads can
+be disabled with ``server.uploads.chunkedUploads.enabled``.
+
+Chunks are staged in OctoPrint's temporary upload folder. The total size of a chunked
+upload is bounded by ``server.uploads.maxSize``, the same setting that limits the size
+of a single request body.
+
+Errors are reported as follows:
+
+* ``202``: A chunk was accepted, more chunks are expected
+* ``400``: A chunk field is missing or invalid, the upload id is malformed or chunked
+  uploads are disabled
+* ``403``: The chunked upload belongs to a different user
+* ``404``: No chunked upload with the given ``upload_id`` exists
+* ``409``: A chunk was sent out of order or twice, the chunk metadata does not match
+  the existing upload, or the final size does not match
+* ``413``: The upload exceeds the declared total size or the configured maximum upload
+  size
+
 .. _sec-api-fileops-retrievefileinfo:
 
 Retrieve a specific file's or folder's information

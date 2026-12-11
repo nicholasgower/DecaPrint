@@ -37,7 +37,13 @@ from os import scandir
 
 from packaging.specifiers import SpecifierSet
 
-from octoprint.util import deprecated, sv, time_this, to_unicode
+from octoprint.plugin.timings import PluginTimingsRecorder, wrap_timed
+from octoprint.util import (
+    deprecated,
+    sv,
+    time_this,  # noqa: F401  (kept as a re-export)
+    to_unicode,
+)
 from octoprint.util.paths import is_sub_path_of
 from octoprint.util.version import get_python_version_string, is_python_compatible
 
@@ -913,6 +919,7 @@ class PluginManager:
 
         self.enabled_plugins = {}
         self.disabled_plugins = {}
+        self.plugin_timings_recorder = PluginTimingsRecorder()
         self.plugin_implementations = {}
         self.plugin_implementations_by_type = defaultdict(list)
 
@@ -1175,7 +1182,7 @@ class PluginManager:
                             kwargs["url"] = metadata["Home-page"]
                         elif "Project-URL" in metadata:
                             for entry in metadata.get_all("Project-URL"):
-                                label, url = map(str.strip, entry.split(",", 1))
+                                label, _, url = map(str.strip, entry.partition(","))
                                 label = normalize_project_url_label(label)
                                 if label == "homepage":
                                     kwargs["url"] = url
@@ -1491,6 +1498,12 @@ class PluginManager:
                 )
             )
 
+        # The file manager caches the extension tree per plugin manager; a
+        # reload changes the hooks it is built from.
+        from octoprint.filemanager import invalidate_extension_tree
+
+        invalidate_extension_tree()
+
     def mark_plugin(self, name, **flags):
         """
         Mark plugin ``name`` with an arbitrary number of flags.
@@ -1715,15 +1728,19 @@ class PluginManager:
                         lambda a: not a.startswith("_") and callable(getattr(mixin, a)),
                         dir(mixin),
                     ):
-                        # wrap method with time_this
+                        # wrap method so its duration is recorded (and logged
+                        # to PLUGIN_TIMINGS when that logger is at DEBUG)
                         setattr(
                             plugin.implementation,
                             method,
-                            time_this(
+                            wrap_timed(
+                                getattr(plugin.implementation, method),
+                                plugin=name,
+                                name=method,
+                                recorder=self.plugin_timings_recorder,
                                 logtarget=self.plugin_timings_logtarget,
-                                expand_logtarget=True,
                                 message=self.plugin_timings_message,
-                            )(getattr(plugin.implementation, method)),
+                            ),
                         )
 
             self.plugin_implementations[name] = plugin.implementation
@@ -2149,12 +2166,32 @@ class PluginManager:
 
         result = OrderedDict()
         for h in self.plugin_hooks[hook]:
-            result[h[0]] = time_this(
+            result[h[0]] = wrap_timed(
+                h[1],
+                plugin=h[0],
+                name=hook,
+                recorder=self.plugin_timings_recorder,
                 logtarget=self.plugin_timings_logtarget,
-                expand_logtarget=True,
                 message=self.plugin_timings_message,
-            )(h[1])
+            )
         return result
+
+    def get_plugin_timings(self):
+        """
+        Retrieves the bounded rolling plugin timing statistics recorded for
+        every wrapped mixin method and hook call.
+
+        Returns:
+            dict: A dict with ``window`` (measurement window description)
+            and ``timings`` (list of per-entry statistics with ``plugin``,
+            ``name``, ``count``, ``last_ms``, ``p50_ms``, ``p95_ms`` and
+            ``max_ms``, sorted by descending ``p95_ms``).
+        """
+
+        recorder = getattr(self, "plugin_timings_recorder", None)
+        if recorder is None:
+            return PluginTimingsRecorder().snapshot()
+        return recorder.snapshot()
 
     def get_implementations(self, *types, **kwargs):
         """

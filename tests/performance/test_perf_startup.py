@@ -7,6 +7,7 @@ import sys
 from pathlib import Path
 
 import pytest
+from policy import STARTUP_ROUNDS
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
@@ -114,4 +115,4 @@ def _run(basedir: Path) -> dict[str, float]:
 def test_startup(benchmark, tmp_path_factory):
     basedir = tmp_path_factory.mktemp("startup-basedir")
     assert _run(basedir)["total"] > 0
-    benchmark.pedantic(lambda: _run(basedir), rounds=3, iterations=1)
+    benchmark.pedantic(lambda: _run(basedir), rounds=STARTUP_ROUNDS, iterations=1)

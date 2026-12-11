@@ -63,10 +63,51 @@ and the default marker filter are skipped:
    pytest tests/performance -o addopts="" -m "perf_smoke" --benchmark-only
 
 Absolute timings depend on the machine, so do not compare them between
-computers. The CI comparison uses the calibration benchmark: each median is
-divided by the calibration median from the same run, and those normalized
-values are compared. The median keeps a few CI stalls (disk, CPU steal) from
-turning into a reported regression; the comparator does not use means.
+computers. The median keeps a few CI stalls (disk, CPU steal) from turning into
+a reported regression; the comparator does not use means.
+
+The comparison table prints two ratios, both built from medians:
+
+``Ratio``
+    ``Current / Baseline`` of the medians in the same row. Divide the two
+    columns and the ratio is what the table says.
+
+``Normalized``
+    Each median divided by the calibration median of its own run, then
+    compared. This cancels runner speed differences between the two reports and
+    is what the verdict uses. It is shown only when both reports carry the
+    calibration benchmark, and the run-level drift is printed below the table.
+
+A calibration loop measures CPU speed, so it cannot explain every workload: a
+scheduler- or disk-bound benchmark can move against it. Read ``Normalized``
+next to ``Ratio`` - a row that is faster in both columns is faster. The
+calibration is also a single small loop, and its own median varies by a third
+between runner generations; when ``Normalized`` and ``Ratio`` disagree by that
+much, the drift line names the cause and the row deserves a second run before
+it is treated as a regression.
+
+Sample counts
+-------------
+
+pytest-benchmark chooses the rounds for a normal ``benchmark(...)`` call itself:
+it keeps adding rounds until the run reaches ``--benchmark-max-time`` (1.5 s in
+``performance.yml``, 1.0 s in the smoke job), with ``--benchmark-min-rounds`` as
+a floor. The CPU-bound workloads therefore use hundreds or thousands of rounds
+and have a within-run standard error of about 0.03-1.2%.
+
+``benchmark.pedantic`` calls do not use those options. Their counts live in
+``tests/performance/policy.py``: 200 rounds for the sub-millisecond dispatches,
+and 5 rounds for startup, which costs about a second per round in a child
+process. ``test_manifest.py`` fails if a pedantic call goes back to a literal
+count.
+
+The increase from 20 to 200 rounds lowers the within-run standard error of the
+median from roughly 0.6-1.0% to 0.2-0.3% and adds under 0.1 s to the pull
+request job; the nightly startup benchmark pays about two seconds. It does not
+remove the larger run-to-run term: three runs of the same commit moved the
+calibration median from 0.71 to 1.35 ms and the normalized medians by 5-23%.
+That residual is machine state, not sample count, which is why
+``thresholds.toml`` still stays advisory at 50%.
 
 Continuous integration
 ----------------------
@@ -86,6 +127,12 @@ keeps benchmarks out of them.
     baseline from ``dev``, writes the comparison table to the job summary,
     updates the pull request comment, and uploads the JSON report. On nightly
     runs it also profiles the workloads and uploads the HTML reports.
+
+The weekly upstream sync runs the ``perf_smoke`` subset against the latest
+nightly ``dev`` baseline before it opens its pull request, and places the
+advisory comparison in the pull request body (``upstream-sync.yml``). It does not
+fail the sync on a regression; the comparison and the audit report are there for
+the reviewer.
 
 The startup benchmark measures a fresh child process (imports, ``init_platform``
 and ``Server`` construction) and is skipped on pull-request runs. Run it locally
@@ -125,3 +172,11 @@ Adding a benchmark
 
 Keep each benchmark under roughly two seconds and generate fixtures at test
 time instead of committing large files.
+
+Comparing against upstream
+--------------------------
+
+``PERFORMANCE.md`` in the repository root records a measured comparison with
+upstream OctoPrint. It is produced with ``tools/perf/upstream_compare.py``,
+which runs the same in-process workloads and HTTP requests against whichever
+source tree ``PYTHONPATH`` points at, so both sides execute identical code.

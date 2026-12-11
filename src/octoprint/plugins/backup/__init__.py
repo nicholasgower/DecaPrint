@@ -9,6 +9,7 @@ from octoprint.server import NO_CONTENT
 from octoprint.server.util.flask import no_firstrun_access
 from octoprint.settings import default_settings
 from octoprint.util import is_hidden_path, to_bytes, yaml
+from octoprint.util.net import describe_download_error
 from octoprint.util.paths import is_sub_path_of
 from octoprint.util.pip import (
     create_pip_caller,
@@ -119,7 +120,11 @@ class BackupPlugin(
     ##~~ SettingsPlugin
 
     def get_settings_defaults(self):
-        return {"path": None, "restore_unsupported": False}
+        return {
+            "path": None,
+            "restore_unsupported": False,
+            "restore_continue_on_install_error": True,
+        }
 
     def on_settings_load(self):
         config = super().on_settings_load()
@@ -132,7 +137,13 @@ class BackupPlugin(
         super().on_settings_save(data)
 
     def get_settings_restricted_paths(self):
-        return {"admin": [["path"], ["restore_unsupported"]]}
+        return {
+            "admin": [
+                ["path"],
+                ["restore_unsupported"],
+                ["restore_continue_on_install_error"],
+            ]
+        }
 
     ##~~ AssetPlugin
 
@@ -302,11 +313,15 @@ class BackupPlugin(
                 ["plugins", "pluginmanager", "pip_force_user"]
             )
             pip_args = self._settings.global_get(["plugins", "pluginmanager", "pip_args"])
+            download_timeout = self._settings.global_get_int(
+                ["plugins", "pluginmanager", "download_timeout"]
+            )
 
             def on_log(line):
                 self._logger.info(line)
                 self._send_client_message("logline", {"line": line, "type": "stdout"})
 
+            failed_plugins = []
             for plugin in plugins:
                 octoprint_compatible = is_octoprint_compatible(
                     *plugin["compatibility"]["octoprint"]
@@ -343,7 +358,7 @@ class BackupPlugin(
 
                 self._logger.info("Installing plugin {}".format(plugin["id"]))
                 self._send_client_message("installing_plugin", {"plugin": plugin["id"]})
-                self.__class__._install_plugin(
+                result = self.__class__._install_plugin(
                     plugin,
                     force_user=force_user,
                     pip_command=self._settings.global_get(
@@ -351,10 +366,24 @@ class BackupPlugin(
                     ),
                     pip_args=pip_args,
                     on_log=on_log,
+                    download_timeout=download_timeout,
                 )
+                if not result["result"]:
+                    failed_plugins.append(
+                        {
+                            "id": plugin["id"],
+                            "name": plugin.get("title") or plugin["id"],
+                            "reason": result.get("reason") or "unknown error",
+                        }
+                    )
+
+            return failed_plugins
 
         def on_report_unknown_plugins(plugins):
             self._send_client_message("unknown_plugins", payload={"plugins": plugins})
+
+        def on_report_failed_plugins(plugins):
+            self._send_client_message("failed_plugins", payload={"plugins": plugins})
 
         def on_log_progress(line):
             self._logger.info(line)
@@ -398,6 +427,10 @@ class BackupPlugin(
                 "datafolder": self.backups_path,
                 "on_install_plugins": on_install_plugins,
                 "on_report_unknown_plugins": on_report_unknown_plugins,
+                "on_report_failed_plugins": on_report_failed_plugins,
+                "continue_on_plugin_error": self._settings.get_boolean(
+                    ["restore_continue_on_install_error"]
+                ),
                 "on_invalid_backup": on_invalid_backup,
                 "on_log_progress": on_log_progress,
                 "on_log_error": on_log_error,
@@ -622,8 +655,15 @@ class BackupPlugin(
             default=None,
             help="Specify full path to temporary directory to use for unpacking (defaults to system temp)",
         )
+        @click.option(
+            "--continue-on-plugin-error/--abort-on-plugin-error",
+            default=None,
+            help="Continue the restore if a single plugin fails to install "
+            "(default: value of plugins.backup.restore_continue_on_install_error, "
+            "which itself defaults to true).",
+        )
         @click.argument("path")
-        def restore_command(tmp, path):
+        def restore_command(tmp, continue_on_plugin_error, path):
             """
             Restores an existing backup from the backup zip provided as argument.
 
@@ -633,6 +673,11 @@ class BackupPlugin(
                 "backup", self, settings=cli_group.settings
             )
             plugin_manager = cli_group.plugin_manager
+
+            if continue_on_plugin_error is None:
+                continue_on_plugin_error = settings.get_boolean(
+                    ["restore_continue_on_install_error"]
+                )
 
             datafolder = BackupPlugin._backups_path(settings)
 
@@ -654,16 +699,20 @@ class BackupPlugin(
 
             def on_install_plugins(plugins):
                 if not plugins:
-                    return
+                    return []
 
                 force_user = settings.global_get_boolean(
                     ["plugins", "pluginmanager", "pip_force_user"]
                 )
                 pip_args = settings.global_get(["plugins", "pluginmanager", "pip_args"])
+                download_timeout = settings.global_get_int(
+                    ["plugins", "pluginmanager", "download_timeout"]
+                )
 
                 def log(line):
                     click.echo(f"\t{line}")
 
+                failed_plugins = []
                 for plugin in plugins:
                     octoprint_compatible = is_octoprint_compatible(
                         *plugin["compatibility"]["octoprint"]
@@ -691,7 +740,7 @@ class BackupPlugin(
                         continue
 
                     click.echo("Installing plugin {}".format(plugin["id"]))
-                    self.__class__._install_plugin(
+                    result = self.__class__._install_plugin(
                         plugin,
                         force_user=force_user,
                         pip_command=settings.global_get(
@@ -699,6 +748,31 @@ class BackupPlugin(
                         ),
                         pip_args=pip_args,
                         on_log=log,
+                        download_timeout=download_timeout,
+                    )
+                    if not result["result"]:
+                        failed_plugins.append(
+                            {
+                                "id": plugin["id"],
+                                "name": plugin.get("title") or plugin["id"],
+                                "reason": result.get("reason") or "unknown error",
+                            }
+                        )
+
+                return failed_plugins
+
+            def on_report_failed_plugins(plugins):
+                if not plugins:
+                    return
+
+                click.echo("The following plugins could not be installed:", err=True)
+                for plugin in plugins:
+                    click.echo(
+                        "\t{}: {}".format(
+                            plugin.get("name") or plugin.get("id"),
+                            plugin.get("reason"),
+                        ),
+                        err=True,
                     )
 
             def on_report_unknown_plugins(plugins):
@@ -735,6 +809,8 @@ class BackupPlugin(
                 tmpfolder=tmp,
                 on_install_plugins=on_install_plugins,
                 on_report_unknown_plugins=on_report_unknown_plugins,
+                on_report_failed_plugins=on_report_failed_plugins,
+                continue_on_plugin_error=continue_on_plugin_error,
                 on_log_progress=on_log_progress,
                 on_log_error=on_log_error,
                 on_invalid_backup=on_log_error,
@@ -968,13 +1044,32 @@ class BackupPlugin(
 
     @classmethod
     def _install_plugin(
-        cls, plugin, force_user=False, pip_command=None, pip_args=None, on_log=None
+        cls,
+        plugin,
+        force_user=False,
+        pip_command=None,
+        pip_args=None,
+        on_log=None,
+        download_timeout=None,
     ):
+        """
+        Install a single plugin as part of a restore.
+
+        Returns a result dict with ``result`` (bool), ``id`` and ``name`` of the
+        plugin and, on failure, a human readable ``reason``.
+
+        Expected failures such as a plugin archive download timing out are
+        reported through the return value instead of raising, so that a restore
+        can decide to continue with the remaining plugins.
+        """
         if pip_args is None:
             pip_args = []
 
         if on_log is None:
             on_log = logging.getLogger(__name__).info
+
+        name = plugin.get("title") or plugin.get("id") or "unknown plugin"
+        result = {"result": False, "id": plugin.get("id"), "name": name}
 
         # prepare pip caller
         def log(prefix, *lines):
@@ -990,37 +1085,73 @@ class BackupPlugin(
         def log_stderr(*lines):
             log("!", *lines)
 
-        if cls._pip_caller is None:
-            cls._pip_caller = create_pip_caller(
-                command=pip_command, force_user=force_user
+        try:
+            if cls._pip_caller is None:
+                cls._pip_caller = create_pip_caller(
+                    command=pip_command, force_user=force_user
+                )
+
+            cls._pip_caller.on_log_call = log_call
+            cls._pip_caller.on_log_stdout = log_stdout
+            cls._pip_caller.on_log_stderr = log_stderr
+
+            with prepare_install(
+                plugin["archive"],
+                log=log,
+                connect_timeout=download_timeout,
+                read_timeout=download_timeout,
+            ) as prep:
+                install_arg = prep.path
+                if prep.args:
+                    pip_args += prep.args
+
+                # install plugin
+                pip = [
+                    "install",
+                    sarge.shell_quote(install_arg),
+                    "--no-cache-dir",
+                ]
+
+                if plugin.get("follow_dependency_links"):
+                    pip.append("--process-dependency-links")
+
+                if force_user:
+                    pip.append("--user")
+
+                if pip_args:
+                    pip += pip_args
+
+                returncode, _, stderr = cls._pip_caller.execute(*pip)
+                if returncode is not None and returncode != 0:
+                    reason = cls._pip_failure_reason(stderr)
+                    on_log(f"! Installing {name} failed: {reason}")
+                    result["reason"] = reason
+                    return result
+
+            result["result"] = True
+            return result
+
+        except requests.exceptions.RequestException as exc:
+            reason = describe_download_error(plugin.get("archive"), exc, download_timeout)
+            on_log(f"! {reason}")
+            result["reason"] = reason
+            return result
+
+        except Exception as exc:
+            logging.getLogger(__name__).exception(
+                f"Unexpected error while installing plugin {name}",
+                extra={"plugin": plugin.get("id")},
             )
+            result["reason"] = f"Unexpected error while installing plugin {name}: {exc}"
+            return result
 
-        cls._pip_caller.on_log_call = log_call
-        cls._pip_caller.on_log_stdout = log_stdout
-        cls._pip_caller.on_log_stderr = log_stderr
-
-        with prepare_install(plugin["archive"], log=log) as prep:
-            install_arg = prep.path
-            if prep.args:
-                pip_args += prep.args
-
-            # install plugin
-            pip = [
-                "install",
-                sarge.shell_quote(install_arg),
-                "--no-cache-dir",
-            ]
-
-            if plugin.get("follow_dependency_links"):
-                pip.append("--process-dependency-links")
-
-            if force_user:
-                pip.append("--user")
-
-            if pip_args:
-                pip += pip_args
-
-            cls._pip_caller.execute(*pip)
+    @classmethod
+    def _pip_failure_reason(cls, stderr):
+        for line in reversed(stderr or []):
+            line = line.strip()
+            if line:
+                return line
+        return "pip reported an error, see the log for details"
 
     @classmethod
     def _create_backup(
@@ -1263,6 +1394,8 @@ class BackupPlugin(
         on_restore_start=None,
         on_restore_done=None,
         on_restore_failed=None,
+        continue_on_plugin_error=False,
+        on_report_failed_plugins=None,
     ):
         def log_progress(line):
             if callable(on_log_progress):
@@ -1472,8 +1605,55 @@ class BackupPlugin(
                                             )
                                         )
 
+                                    failed_plugins = []
                                     if callable(on_install_plugins):
-                                        on_install_plugins(known_plugins)
+                                        try:
+                                            failed_plugins = (
+                                                on_install_plugins(known_plugins) or []
+                                            )
+                                        except Exception:
+                                            logger.exception(
+                                                "Error while installing the plugins from the backup"
+                                            )
+                                            failed_plugins = [
+                                                {
+                                                    "id": "unknown",
+                                                    "name": "unknown plugin",
+                                                    "reason": "Unexpected error while installing the plugins from the backup, see the log for details",
+                                                }
+                                            ]
+
+                                    if failed_plugins:
+                                        log_error(
+                                            "The following plugins could not be installed:"
+                                        )
+                                        for failed_plugin in failed_plugins:
+                                            log_error(
+                                                "{}: {}".format(
+                                                    failed_plugin.get("name")
+                                                    or failed_plugin.get("id")
+                                                    or "unknown plugin",
+                                                    failed_plugin.get("reason")
+                                                    or "unknown error",
+                                                )
+                                            )
+
+                                        if callable(on_report_failed_plugins):
+                                            on_report_failed_plugins(failed_plugins)
+
+                                        if not continue_on_plugin_error:
+                                            restore_error = True
+                                            log_error(
+                                                "Restore aborted because {} plugin(s) could not be "
+                                                "installed. You can either install them manually "
+                                                "afterwards or enable the option to continue on "
+                                                "plugin installation errors.".format(
+                                                    len(failed_plugins)
+                                                )
+                                            )
+                                            if callable(on_restore_failed):
+                                                on_restore_failed(path)
+                                            return False
 
                                     if callable(on_report_unknown_plugins):
                                         on_report_unknown_plugins(unknown_plugins)

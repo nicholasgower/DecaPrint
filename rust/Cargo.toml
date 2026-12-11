@@ -1,0 +1,17 @@
+[workspace]
+resolver = "2"
+members = ["crates/gcode-core", "crates/gcode-py"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.87"
+license = "AGPL-3.0-or-later"
+repository = "https://github.com/nicholasgower/DecaPrint"
+
+[profile.release]
+# A native backend that silently wraps around is worse than one that panics:
+# keep overflow checks on in release builds.
+overflow-checks = true
+lto = true
+codegen-units = 1

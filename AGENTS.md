@@ -73,6 +73,39 @@ gh pr checks <number> --repo nicholasgower/DecaPrint --watch
 If any check fails — a test, a hook, a build — push the correction as a follow-up commit
 on the same branch and watch again. Do not leave a red PR open for review.
 
+**When GitHub's testing reports a performance regression, investigate before changing
+code.** The reported number is a hint, not a verdict. Establish two things first: whether
+the regression comes from your change at all, and if it does, whether the cost is a
+mistake you made or a price the change deliberately pays.
+
+- **Find the path.** Read the benchmark and the code it exercises, then check whether any
+  of your changed code runs on that path. If none of it does, the regression cannot be
+  yours: say so with the evidence and leave the code alone.
+- **Measure it yourself.** Run the same benchmark on your branch and on the parent commit,
+  on one machine, with one interpreter. Check the run's calibration figure and whether
+  unrelated benchmarks moved the same way; a shared runner is noisy, and a microbenchmark
+  worth a microsecond is the first to show it. A spike that does not reproduce is not a
+  regression.
+- **Judge the cause.** A regression that reproduces is yours to fix only when it is
+  demonstrable that you made a mistake — a redundant lookup, an accidental quadratic, a
+  copy nobody needs, a cache that exists but is not consulted, work that moved onto a
+  hot path by accident.
+
+**Keep the cost when it is a design decision.** A feature may genuinely cost more: a
+safety check, validation a bug taught you to add, a schema, an extra round trip that is
+the point of the change. Keep it and pay it. Do not drop the check, weaken the feature or
+trade correctness for a number to make the table green. Explain the trade-off and its
+measured size in the pull request instead, and record before/after numbers in
+[`docs/development/performance-audit.md`](docs/development/performance-audit.md) when the
+change itself was made for performance.
+
+Never answer a flagged regression by editing the benchmark, its tolerance, the thresholds
+file or the work the benchmark measures. That hides a cost instead of accounting for it.
+
+When the cause is not yours — noise, the runner, existing slowness — no code changes.
+Record what you checked, with the numbers and the A/B comparison, in the pull request, so
+the next person does not investigate it again.
+
 ## Security
 
 Every feature gets a security audit before it lands. The rule, the risk register and the
@@ -93,6 +126,12 @@ there did not happen.
 `task security` runs the dependency audit and the high-severity static analysis;
 `task security-audit` regenerates the surface inventory. Neither replaces the audit.
 
+The weekly upstream sync is audited before its pull request is opened. The
+`upstream-auditor` OpenCode agent writes characterization tests under
+`tests/upstream_sync/`, records the security triage in `docs/security.md` §6, and
+opens the sync pull request as a draft on a security finding, failing the run
+until it is resolved. The gate is `.github/workflows/upstream-sync.yml`.
+
 ## UI changes must be looked at and shown
 
 A diff does not show whether a template or view-model change actually renders correctly,
@@ -105,11 +144,69 @@ so a UI change is only done once someone has looked at it in a browser.
   `tools/dev/ui-shot.py` logs in, opens a named scenario and writes the PNG plus a JSON
   sidecar recording the URL, browser and viewport.
 - Capture a screenshot **before** and **after** the change.
-- Include both screenshots in the pull request description (paste them into the body; do
-  not commit image binaries to the repository unless the change is itself an image asset).
+- Include both screenshots in the pull request description as embedded images (upload them
+  as GitHub user attachments per "Uploading screenshots to a pull request" below; do not
+  commit image binaries to the repository unless the change is itself an image asset).
+  Listing a local temp path does not count: reviewers cannot open it.
 - State the browser and viewport used, and list any state you could not reach.
 - If the UI could not be run at all, say so explicitly in the PR and do not describe the
   change as visually verified.
+
+### Uploading screenshots to a pull request (user attachments)
+
+GitHub has no documented REST or GraphQL endpoint for uploading images to an issue or PR,
+and `gh pr create` cannot attach them, so screenshots used to be left as local paths in PR
+bodies — invisible to reviewers. The endpoint behind drag-and-drop in the web UI accepts a
+single authenticated request for images and video and returns a permanent
+`https://github.com/user-attachments/assets/<uuid>` URL (verified against this repository
+on 2026-12-10). It is undocumented and may change without notice; attachments follow the
+repository's visibility. Use it directly rather than relying on `gh` alone:
+
+1. **Authenticate as a user with push access.** `gh auth token` (an OAuth user token or a
+   PAT) works; never print, echo or commit the token — read it into a variable inside the
+   upload script/command only. GitHub App tokens and Actions' `GITHUB_TOKEN` are refused
+   with 404. Only images and video are accepted (PNG, JPEG, GIF, WebP, SVG, MP4, MOV,
+   WebM; images up to 10 MB).
+2. **Get the numeric repository id:**
+   `gh api repos/nicholasgower/DecaPrint --jq .id` (name the repository explicitly, as
+   everywhere in this repo).
+3. **POST the raw bytes** to
+   `https://uploads.github.com/user-attachments/assets` with query parameters
+   `name=<file name>`, `content_type=<mime type>` and `repository_id=<id>`, URL-encoded
+   (e.g. `content_type=image%2Fpng`; an unencoded `+`, as in `image/svg+xml`, arrives as a
+   space and is rejected). Headers: `Authorization: Bearer <token>`,
+   `Accept: application/json`, and `Content-Type: <mime type>` — the last is mandatory,
+   omitting it is a 400. For example:
+
+   ```bash
+   TOKEN=$(gh auth token)   # never echo it
+   REPO_ID=$(gh api repos/nicholasgower/DecaPrint --jq .id)
+   curl -s -X POST "https://uploads.github.com/user-attachments/assets?name=screenshot-before.png&content_type=image%2Fpng&repository_id=$REPO_ID" \
+     -H "Authorization: Bearer $TOKEN" -H "Accept: application/json" \
+     -H "Content-Type: image/png" --data-binary "@screenshot-before.png"
+   ```
+
+   On Windows, the equivalent is `curl.exe` with `$env:GH_TOKEN = gh auth token` set for
+   the session only, or any HTTP client that sends the same request. Keep throwaway upload
+   scripts outside the repository.
+4. **Embed the result.** Success is `201` with
+   `{"url": "https://github.com/user-attachments/assets/<uuid>"}`. A 404 means no push
+   access, a wrong `repository_id`, or a non-user token; a 422 means the content type is
+   not an accepted image/video type. Put `![before](<url>)` / `![after](<url>)` in the PR
+   body (edit it with `gh pr edit --repo nicholasgower/DecaPrint --body-file <file>`) and
+   verify with `gh pr view` that the URLs are in the stored body.
+5. `gh` 2.99 and later wraps the same endpoint via `--attach` on `gh pr comment`,
+   `gh pr edit` and `gh pr create`. That is fine for appending an attachment comment, but
+   to place images inside an existing PR body at the right spot, use the steps above.
+6. Anything that is not an image or video (PDFs, logs, archives) is rejected by this
+   endpoint with 422. The only fallback is the web UI's three-step cookie flow: take the
+   `user_session` cookie for github.com, extract `uploadToken` from the repository page
+   HTML, `POST /upload/policies/assets`, upload the file to the returned presigned S3 URL
+   (form fields in order, file last), then `PUT` the returned finalize URL. Screenshots
+   never need this path.
+
+If the endpoint stops working, say so explicitly in the PR (with the status code you got)
+instead of silently falling back to local paths.
 
 ## Quick start
 
@@ -212,6 +309,33 @@ It is currently delivered this way because there is no published distribution ye
 `OctoPrint-DecaPrintSwitch` package. Keep the plugin self-contained and on public
 plugin APIs so that extraction stays mechanical.
 
+## Native G-code backend
+
+`rust/` holds an optional Rust implementation of the G-code analyzer, built as the
+`octoprint.util._gcode_core` extension. It is an accelerator, never a requirement:
+
+- `rust/crates/gcode-core` is the analyzer and has no Python dependency and no
+  `unsafe`. `rust/crates/gcode-py` is the PyO3 binding and the only crate that knows
+  about CPython.
+- `src/octoprint/util/_native.py` is the **only** Python module allowed to import the
+  extension; `tests/util/test_gcode_native.py` enforces that and compares both
+  backends. Import it lazily — never at server startup.
+- `GcodeInterpreter` stays the public API and the reference implementation. Change the
+  Python interpreter first, port the change, then extend both test suites. A native
+  result that differs is a bug in the native backend.
+- `OCTOPRINT_GCODE_BACKEND=python|native|auto` selects the backend for debugging.
+- Wheels are built by `.github/workflows/native-wheels.yml` (cibuildwheel,
+  `cp311-abi3` for Linux x86-64/ARM64/ARMv7 on glibc and musl, and Windows
+  x86-64/x86/ARM64). `build.yml` calls it for pull requests (four wheels), mainline and
+  release (all eight); `nightly-build.yml` calls it for the nightly. macOS, armv6,
+  Termux and FreeBSD stay source builds or the universal wheel.
+  `python tools/ci/check_native_wheels.py wheelhouse` verifies that each wheel's tag
+  matches the machine type of the binary inside it. `task native-test`,
+  `task native-lint` and `task native-build` are the local commands.
+- Changing the returned dict shape means bumping `API_VERSION` on both sides.
+  `setup.py` builds the extension with `optional=True`, so a broken toolchain falls
+  back to Python instead of failing the install.
+
 ## Settings
 
 `settings()` is a process-wide singleton. Values are a layered chain map:
@@ -297,19 +421,21 @@ ignored.
   covered. The plan for the remaining coverage work is in
   [`docs/development/testing-roadmap.md`](docs/development/testing-roadmap.md).
 - What CI runs is deliberately asymmetric. A pull request gets unit tests on
-  3.11, 3.13, 3.14 and 3.15, one E2E job, one HTTP/API job and the coverage gates
-  on 3.11 (the interpreter OctoPi ships), and a sdist install at the newest end
-  of the range; `push` only covers `dev`, `main`, `next`, `bugfix` and `release`,
-  so a commit is tested once rather than once per event. The full five-version
-  matrix runs on a merge to mainline, and docs-only changes skip CI entirely. Do
-  not reintroduce the full matrix on pull requests.
+  3.11, 3.13, 3.14 and 3.15, one E2E job per browser, one HTTP/API job and the
+  coverage gates on 3.11 (the interpreter OctoPi ships), and a sdist install at
+  the newest end of the range; `push` only covers `dev`, `main`, `next`,
+  `bugfix` and `release`, so a commit is tested once rather than once per
+  event. The full five-version matrix runs on a merge to mainline, and
+  docs-only changes skip CI entirely. Do not reintroduce the full matrix on
+  pull requests.
 - `http_api` tests are skipped by default (`-m "not http_api"`) and need a running
   server, e.g. `pytest -m http_api` against `http://127.0.0.1:5000` (see
   `tests/http_api/conftest.py` and `.github/ci/e2econfig`).
 - E2E: Playwright in `tests/playwright` (`NO_SERVER` to reuse a server). The print
   job lifecycle and terminal specs run against the virtual printer. Set
   `PLAYWRIGHT_CHANNEL=chrome` to use a system Chrome when Playwright's browsers are
-  not installed.
+  not installed; `PLAYWRIGHT_PROJECT=firefox` limits a run to one browser, which is
+  how CI splits the suite across two jobs.
 - QUnit: `tests/static/js`, run through `node-qunit-puppeteer` locally
   (`task test-qunit`); CI runs the same pages inside the Playwright E2E job.
 - Plugin API compatibility: `tests/plugin/test_api_compatibility.py` checks the frozen

@@ -358,6 +358,45 @@ $(function () {
             };
         };
 
+        self._fromResponse_plugin_timings = (result, context) => {
+            if (result === "ok") return;
+
+            const title = gettext("Slow plugin detected");
+            const slow = _.map(context.plugins || [], (entry) => {
+                return (
+                    "<li><code>" +
+                    _.escape(entry.plugin) +
+                    "</code> <code>" +
+                    _.escape(entry.name) +
+                    "</code>: " +
+                    _.sprintf(gettext("p95 %(p95)s ms"), {
+                        p95: Number(entry.p95_ms || 0).toFixed(2)
+                    }) +
+                    "</li>"
+                );
+            });
+            const html =
+                "<p>" +
+                gettext(
+                    "One or more plugins are taking a long time to run their hooks or methods. Slow plugins can make OctoPrint feel unresponsive."
+                ) +
+                "</p>" +
+                "<p><ul>" +
+                slow.join("") +
+                "</ul></p>" +
+                "<p>" +
+                '<a href="#settings_plugin_pluginmanager_timings">' +
+                gettext("View plugin timings in the Plugin Manager settings") +
+                "</a>" +
+                "</p>";
+
+            return {
+                title: title,
+                html: html,
+                result: result
+            };
+        };
+
         self._fromResponse_gtt_unusable = (result, context) => {
             if (result === "ok") return;
 
@@ -372,6 +411,49 @@ $(function () {
                     'The most likely cause for this are one or more missing OS dependencies for the used image library "Pillow". If you want to fix this, please see the following FAQ entry:'
                 ) +
                 "</p><p><a href='https://faq.octoprint.org/gtt-unavailable' target='_blank' rel='noopener noreferrer'>How to fix unavailability of GCODE Thumbnail Tool</a></p>";
+
+            return {
+                title: title,
+                html: html,
+                result: result
+            };
+        };
+
+        self._fromResponse_event_handlers_shell = (result, context) => {
+            if (result === "ok") return;
+
+            const title = gettext(
+                "System Event Handlers with enabled shell support found"
+            );
+            const html =
+                "<p>" +
+                gettext(
+                    "OctoPrint has detected handlers with enabled <code>shell</code> support in your event handler configuration, which are a security risk:"
+                ) +
+                "</p><ul>" +
+                (context.implicit > 0
+                    ? _.sprintf(
+                          gettext(
+                              "<li>%(count)d handlers that have not defined <code>shell</code> at all, which up until OctoPrint 2.1.0 will implicitly default to enabling <code>shell</code> support. Check whether you really need <code>shell</code> support for these handlers and if not, explicitly disable <code>shell</code> support.</li>"
+                          ),
+                          {count: context.implicit}
+                      )
+                    : "") +
+                (context.explicit > 0
+                    ? _.sprintf(
+                          gettext(
+                              "<li>%(count)d handlers that explicitly enable <code>shell</code> mode. Check whether you really need <code>shell</code> support for these handlers and if not, explicitly disable <code>shell</code> support.</li>"
+                          ),
+                          {count: context.explicit}
+                      )
+                    : "") +
+                "</ul><p>" +
+                gettext(
+                    "System event handlers with enabled <code>shell</code> support can get abused, e.g. by uploading files with specially crafted file names. This can even lead to code getting executed on your OctoPrint server that you didn't intend to execute. While OctoPrint does its best to sanitize the generated commands to prevent something like this from happening, the past has shown that it is sadly impossible to fully secure this vector as long as <code>shell</code> support stays enabled. Thus <code>shell</code> mode should be avoided at all costs. Only use it if you are <strong>absolutely</strong> sure that only trustworthy people can access your OctoPrint instance in any way."
+                ) +
+                '</p><p><a href="https://faq.octoprint.org/system-events-shell" rel="noopener noreferrer" target="_blank">' +
+                gettext("Read more about this in the FAQ") +
+                "</a></p>";
 
             return {
                 title: title,

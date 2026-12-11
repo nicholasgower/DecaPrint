@@ -73,7 +73,16 @@ except ImportError:
 
 SUCCESS = {}
 NO_CONTENT = ("", 204, {"Content-Type": "text/plain"})
-NOT_MODIFIED = ("Not Modified", 304, {"Content-Type": "text/plain"})
+NOT_MODIFIED = (
+    "Not Modified",
+    304,
+    {
+        "Content-Type": "text/plain",
+        # A 304 can update a stored response, so it must not be shareable
+        # between users either.
+        "Cache-Control": "private, max-age=0, must-revalidate",
+    },
+)
 
 app = Flask("octoprint")
 
@@ -307,6 +316,9 @@ class Server:
         self._disable_login = disable_login
 
         self._logger = logging.getLogger(__name__)
+        # The heartbeat setup below stores its timer on the instance, so the
+        # placeholder has to exist before it runs.
+        self._heartbeat_timer = None
         self._setup_heartbeat_logging()
 
         self._lifecycle_callbacks = defaultdict(list)
@@ -315,7 +327,6 @@ class Server:
         self._server = None
         self._watched_observer = None
         self._loop = None
-        self._heartbeat_timer = None
         self._stop_lock = threading.RLock()
         self._stopped = False
 
@@ -593,7 +604,6 @@ class Server:
 
         # setup octoprint's flask json serialization/deserialization
         app.json = OctoPrintJsonProvider(app)
-        app.json.compact = False
 
         s = settings()
 
@@ -659,6 +669,11 @@ class Server:
                 end_time = time.monotonic()
                 duration_ms = int((end_time - g.start_time) * 1000)
                 response.headers.add("Server-Timing", f"app;dur={duration_ms}")
+
+            if hasattr(g, "outbound_request_ms"):
+                response.headers.add(
+                    "Server-Timing", f"net;dur={int(g.outbound_request_ms)}"
+                )
 
             return response
 

@@ -152,6 +152,25 @@ function DataUpdater(allViewModels, connectCallback, disconnectCallback) {
         }
     };
 
+    /**
+     * Called by the socket client when it discarded its current connection to
+     * resynchronize with the server, e.g. after the browser tab was hidden for
+     * a while. Messages sent by the server before that point may have been
+     * skipped, so tell the view models explicitly instead of silently dropping
+     * them. The fresh state of the server follows right after this through the
+     * new connection.
+     */
+    self._onResync = function (reason) {
+        log.info(
+            "Websocket was resynchronized with the server because " +
+                reason +
+                ", messages from before the resync were discarded."
+        );
+        self._ifInitialized(function () {
+            callViewModels(self.allViewModels, "onDataUpdaterResync", [reason]);
+        });
+    };
+
     self._onConnectMessage = function (event) {
         if (self._initializedDeferred) {
             self._initializedDeferred.reject();
@@ -581,6 +600,7 @@ function DataUpdater(allViewModels, connectCallback, disconnectCallback) {
     OctoPrint.socket.onReconnectAttempt = self._onReconnectAttempt;
     OctoPrint.socket.onReconnectFailed = self._onReconnectFailed;
     OctoPrint.socket.onConnectTimeout = self._onConnectTimeout;
+    OctoPrint.socket.onResync = self._onResync;
     OctoPrint.socket.onRateTooHigh = self._onDecreaseRate;
     OctoPrint.socket.onRateTooLow = self._onIncreaseRate;
     OctoPrint.socket

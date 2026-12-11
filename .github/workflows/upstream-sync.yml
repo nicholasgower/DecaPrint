@@ -4,15 +4,34 @@ name: "Upstream sync"
 # The result is proposed through a single pull request whose branch is rebuilt
 # on every run, so an open sync pull request is updated instead of duplicated.
 #
+# The merge is audited before the pull request is opened:
+#   - the security floor (pip-audit, bandit high) and the surface inventory run
+#     on the merged tree;
+#   - the unit suite runs on the merged tree;
+#   - the perf_smoke benchmarks are compared with the latest dev baseline;
+#   - the `upstream-auditor` OpenCode agent audits the incoming commits for
+#     security and performance issues, writes characterization tests under
+#     tests/upstream_sync/, and records the result in docs/security.md section 6.
+# The pull request always says where upstream and this fork changed the same
+# code: the merge-resolver's notes on every textual conflict, and a table of the
+# files both sides changed that git merged without a conflict.
+# A failed check, a malformed audit or an edit outside the allowed paths stops
+# the job before push. A failing unit suite does not: the audit, the commit and
+# the pull request still happen, the pull request is left a draft, and the run
+# fails at the end so the failure is not missed. A security finding opens the
+# pull request as a draft and fails the run, so an unresolved merge cannot be
+# merged. A merge that changes OpenCode's own project config or plugins stops
+# before either agent runs.
+#
 # If the merge conflicts, the `merge-resolver` OpenCode agent in
-# .opencode/agents/ resolves the conflicts before the pull request is updated.
-# OpenCode only runs on runs that actually hit conflicts.
+# .opencode/agents/ resolves the conflicts first.
 #
 # Pull requests created with the default GITHUB_TOKEN do not trigger other
 # workflows. Define a SYNC_TOKEN secret (fine-grained PAT with "Contents" and
 # "Pull requests" write access) if the sync pull request should run CI.
 #
-# Needs an OPENCODE_API_KEY secret (OpenCode Go key) for conflict resolution.
+# Needs an OPENCODE_API_KEY secret (OpenCode Go key) for the audit and for
+# conflict resolution.
 
 on:
   schedule:
@@ -32,17 +51,21 @@ env:
   SYNC_BRANCH: upstream-sync/dev
   PR_TITLE: "chore(upstream): merge latest OctoPrint dev"
   REPOSITORY: ${{ github.repository }}
-  SYNC_AGENT: merge-resolver
+  RESOLVE_AGENT: merge-resolver
+  AUDIT_AGENT: upstream-auditor
   SYNC_MODEL: opencode-go/deepseek-v4.1-flash
+  PYTHON_VERSION: "3.12"
+  AUDIT_DIR: .upstream-audit
 
 jobs:
   sync:
-    name: Merge upstream dev
+    name: Merge and audit upstream dev
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 90
     permissions:
       contents: write
       pull-requests: write
+      actions: read
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -109,10 +132,28 @@ jobs:
             echo "Asking the OpenCode agent to resolve them."
           } >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Install OpenCode
-        if: steps.merge.outputs.conflicted == 'true'
+      - name: Guard the OpenCode configuration
+        if: steps.check.outputs.up_to_date == 'false'
         run: |
-          # Pinned: the agent file, flags and model ID are verified against this version.
+          # Upstream content is untrusted. Project OpenCode config and plugins
+          # are loaded before the auditor's own permissions apply, so a merge
+          # that adds or changes them is a human decision, not an audit input.
+          guarded=$( {
+            git diff --name-only "origin/${TARGET_BRANCH}" -- \
+              .opencode 'opencode.json' 'opencode.jsonc'
+            git ls-files --others --exclude-standard -- \
+              .opencode 'opencode.json' 'opencode.jsonc'
+          } | sed '/^$/d' | sort -u || true)
+          if [ -n "${guarded}" ]; then
+            echo "::error::The merge changes OpenCode configuration; refusing to run OpenCode on it."
+            printf '%s\n' "${guarded}" | sed 's/^/- /' >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+
+      - name: Install OpenCode
+        if: steps.check.outputs.up_to_date == 'false'
+        run: |
+          # Pinned: the agent files, flags and model ID are verified against this version.
           npm install -g @opencode/cli@2.4.5
           opencode --version
 
@@ -123,6 +164,7 @@ jobs:
           OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
         run: |
           CONFLICT_FILE="${RUNNER_TEMP}/conflicted-files.txt"
+          CONFLICT_REPORT="${RUNNER_TEMP}/conflict-resolutions.md"
           if [ -z "${OPENCODE_API_KEY}" ]; then
             git merge --abort
             echo "::error::OPENCODE_API_KEY is not set, cannot resolve merge conflicts automatically."
@@ -131,12 +173,12 @@ jobs:
 
           files=$(tr "\n" " " < "${CONFLICT_FILE}")
           opencode --standalone run \
-            --agent "${SYNC_AGENT}" \
+            --agent "${RESOLVE_AGENT}" \
             --model "${SYNC_MODEL}" \
             --auto \
             --archived \
             --title "Resolve upstream sync conflicts" \
-            "Resolve the merge conflicts in these files: ${files} Follow the repository policy in your system prompt. Leave the resolved files in the working tree and do not commit."
+            "Resolve the merge conflicts in these files: ${files} Follow the repository policy in your system prompt. Leave the resolved files in the working tree and do not commit. Write the conflict report to ${CONFLICT_REPORT}."
 
       - name: Verify and commit the merge
         if: steps.merge.outputs.conflicted == 'true'
@@ -177,6 +219,509 @@ jobs:
           git commit --no-edit
           echo "Conflicts resolved and merge committed." >> "$GITHUB_STEP_SUMMARY"
 
+      - name: Set up Python
+        if: steps.check.outputs.up_to_date == 'false'
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      - name: Cache pip cache
+        if: steps.check.outputs.up_to_date == 'false'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: "~/.cache/pip"
+          key: "upstream-sync-${{ runner.os }}-python-${{ env.PYTHON_VERSION }}-${{ hashFiles('pyproject.toml') }}"
+
+      - name: Install the runtime, scanners, test and benchmark dependencies
+        if: steps.check.outputs.up_to_date == 'false'
+        run: |
+          python -m pip install --upgrade pip
+          # Audit the runtime environment the way .github/workflows/security.yml
+          # does, before the develop and performance extras add their own tools.
+          python -m pip install -e .
+          python -m pip install pip-audit bandit
+          python -m pip install -e ".[develop,performance]"
+
+      - name: Run the automated security floor
+        if: steps.check.outputs.up_to_date == 'false'
+        run: |
+          set +e
+          python -m pip_audit > "${RUNNER_TEMP}/pip-audit.txt" 2>&1
+          pip_audit_status=$?
+          python -m bandit -r src/octoprint -x src/octoprint/vendor -lll -q \
+            > "${RUNNER_TEMP}/bandit.txt" 2>&1
+          bandit_status=$?
+          set -e
+
+          {
+            echo "### Automated security floor"
+            echo
+            if [ "${pip_audit_status}" -eq 0 ]; then
+              echo "- pip-audit: pass"
+            else
+              echo "- pip-audit: **fail**"
+            fi
+            if [ "${bandit_status}" -eq 0 ]; then
+              echo "- bandit (high): pass"
+            else
+              echo "- bandit (high): **fail**"
+            fi
+            echo
+            echo "<details><summary>pip-audit</summary>"
+            echo
+            echo '```'
+            cat "${RUNNER_TEMP}/pip-audit.txt"
+            echo '```'
+            echo
+            echo "</details>"
+            echo
+            echo "<details><summary>bandit</summary>"
+            echo
+            echo '```'
+            cat "${RUNNER_TEMP}/bandit.txt"
+            echo '```'
+            echo
+            echo "</details>"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          if [ "${pip_audit_status}" -ne 0 ] || [ "${bandit_status}" -ne 0 ]; then
+            echo "::error::The automated security floor failed; refusing to open an unaudited sync pull request."
+            exit 1
+          fi
+
+      - name: Regenerate the security surface inventory
+        if: steps.check.outputs.up_to_date == 'false'
+        run: |
+          python tools/security/inventory.py
+          if git diff --quiet -- docs/security-inventory.md; then
+            echo "Security surface inventory unchanged." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "Security surface inventory updated for the incoming surfaces." >> "$GITHUB_STEP_SUMMARY"
+            git diff --stat -- docs/security-inventory.md >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Run the performance smoke benchmarks
+        if: steps.check.outputs.up_to_date == 'false'
+        timeout-minutes: 20
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          pytest tests/performance \
+            -o addopts="" \
+            -m "perf_smoke" \
+            -p no:cacheprovider \
+            --benchmark-only \
+            --benchmark-warmup=on \
+            --benchmark-warmup-iterations=5 \
+            --benchmark-min-rounds=5 \
+            --benchmark-max-time=1.5 \
+            --benchmark-disable-gc \
+            --benchmark-sort=mean \
+            --benchmark-json="$RUNNER_TEMP/benchmark.json"
+
+          run_id=$(gh run list --repo "$REPO" --workflow performance.yml \
+            --branch "${TARGET_BRANCH}" --status success --limit 1 \
+            --json databaseId --jq '.[0].databaseId // empty' || true)
+          if [ -n "$run_id" ]; then
+            mkdir -p "$RUNNER_TEMP/baseline"
+            gh run download "$run_id" --repo "$REPO" \
+              --name performance-benchmark --dir "$RUNNER_TEMP/baseline" || true
+          fi
+
+          if [ -f "$RUNNER_TEMP/baseline/benchmark.json" ]; then
+            python tools/ci/perf_compare.py "$RUNNER_TEMP/benchmark.json" \
+              "$RUNNER_TEMP/baseline/benchmark.json" > "$RUNNER_TEMP/perf.md"
+          else
+            python tools/ci/perf_compare.py "$RUNNER_TEMP/benchmark.json" \
+              > "$RUNNER_TEMP/perf.md"
+          fi
+          cat "$RUNNER_TEMP/perf.md" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Run the unit suite on the merged tree
+        id: unit
+        if: steps.check.outputs.up_to_date == 'false'
+        # The suite is advisory to the rest of the job: a red run must not hide
+        # the audit or the pull request, so the job continues, the pull request
+        # is opened as a draft, and the run still ends red at the end.
+        continue-on-error: true
+        timeout-minutes: 45
+        run: |
+          set +e
+          pytest -n auto --timeout=300 -q 2>&1 | tee "${RUNNER_TEMP}/unit-tests.log"
+          pytest_status=${PIPESTATUS[0]}
+          set -e
+          if [ "${pytest_status}" -ne 0 ]; then
+            echo "fail" > "${RUNNER_TEMP}/unit-tests-status.txt"
+            {
+              echo "### Unit suite failed on the merged tree"
+              echo
+              echo '```'
+              tail -n 200 "${RUNNER_TEMP}/unit-tests.log"
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit "${pytest_status}"
+          fi
+          echo "pass" > "${RUNNER_TEMP}/unit-tests-status.txt"
+          echo "Unit suite passed on the merged tree." >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Build the audit context
+        if: steps.check.outputs.up_to_date == 'false'
+        env:
+          CONFLICT_RESOLVED: ${{ steps.merge.outputs.conflicted }}
+        run: |
+          mkdir -p "${AUDIT_DIR}"
+          audit_date=$(date -u +%Y-%m-%d)
+          echo "AUDIT_DATE=${audit_date}" >> "$GITHUB_ENV"
+
+          git log --no-merges --format='%H %s' \
+            "origin/${TARGET_BRANCH}..upstream/${UPSTREAM_BRANCH}" \
+            > "${AUDIT_DIR}/commits.txt"
+
+          git diff --name-status "origin/${TARGET_BRANCH}...HEAD" -- . \
+            ':(exclude)translations/**' \
+            ':(exclude)src/octoprint/vendor/**' \
+            ':(exclude)src/octoprint/static/js/lib/**' \
+            ':(exclude)src/octoprint/static/vendor/**' \
+            > "${AUDIT_DIR}/files.txt"
+
+          git diff --unified=3 "origin/${TARGET_BRANCH}...HEAD" -- . \
+            ':(exclude)translations/**' \
+            ':(exclude)src/octoprint/vendor/**' \
+            ':(exclude)src/octoprint/static/js/lib/**' \
+            ':(exclude)src/octoprint/static/vendor/**' \
+            > "${AUDIT_DIR}/diff.patch"
+
+          # Provenance for the audit and for the pull request: which files the
+          # merge had to combine by hand, which ones both sides changed and git
+          # merged without a conflict, and how each of the latter came out.
+          if [ -s "${RUNNER_TEMP}/conflicted-files.txt" ]; then
+            cp "${RUNNER_TEMP}/conflicted-files.txt" "${AUDIT_DIR}/conflicts.txt"
+          fi
+          if [ -s "${RUNNER_TEMP}/conflict-resolutions.md" ]; then
+            cp "${RUNNER_TEMP}/conflict-resolutions.md" "${AUDIT_DIR}/conflicts.md"
+          fi
+
+          merge_base=$(git merge-base "origin/${TARGET_BRANCH}" "upstream/${UPSTREAM_BRANCH}")
+          comm -12 \
+            <(git diff --name-only "${merge_base}" "origin/${TARGET_BRANCH}" \
+                | sed '/^$/d' | sort) \
+            <(git diff --name-only "${merge_base}" "upstream/${UPSTREAM_BRANCH}" \
+                | sed '/^$/d' | sort) \
+            | grep -vE '^(translations/|src/octoprint/vendor/|src/octoprint/static/js/lib/|src/octoprint/static/vendor/)' \
+            > "${AUDIT_DIR}/overlaps.txt" || true
+
+          if [ -s "${AUDIT_DIR}/overlaps.txt" ]; then
+            {
+              echo "| File | Merge result |"
+              echo "| --- | --- |"
+              while IFS= read -r file; do
+                if [ -s "${RUNNER_TEMP}/conflicted-files.txt" ] && \
+                    grep -qxF "${file}" "${RUNNER_TEMP}/conflicted-files.txt"; then
+                  result="had a textual conflict, resolved by hand"
+                elif git diff --quiet "origin/${TARGET_BRANCH}" HEAD -- "${file}"; then
+                  result="this fork's version kept"
+                elif git diff --quiet "upstream/${UPSTREAM_BRANCH}" HEAD -- "${file}"; then
+                  result="upstream's version kept"
+                else
+                  result="this fork's and upstream's changes, merged hunk by hunk"
+                fi
+                echo "| \`${file}\` | ${result} |"
+              done < "${AUDIT_DIR}/overlaps.txt"
+            } > "${RUNNER_TEMP}/merge-overlaps.md"
+          else
+            rm -f "${RUNNER_TEMP}/merge-overlaps.md"
+          fi
+
+          cat > "${AUDIT_DIR}/meta.json" <<EOF
+          {
+            "date": "${audit_date}",
+            "repository": "${REPOSITORY}",
+            "target_branch": "${TARGET_BRANCH}",
+            "upstream_repository": "${UPSTREAM_REPOSITORY}",
+            "upstream_branch": "${UPSTREAM_BRANCH}",
+            "merge_base": "$(git merge-base "origin/${TARGET_BRANCH}" HEAD)",
+            "head": "$(git rev-parse HEAD)",
+            "upstream_head": "$(git rev-parse "upstream/${UPSTREAM_BRANCH}")",
+            "commit_count": $(git rev-list --count "origin/${TARGET_BRANCH}..upstream/${UPSTREAM_BRANCH}"),
+            "conflicts": ${CONFLICT_RESOLVED},
+            "conflicted_files": $(wc -l < "${RUNNER_TEMP}/conflicted-files.txt" 2>/dev/null || echo 0),
+            "overlapping_files": $(wc -l < "${AUDIT_DIR}/overlaps.txt" 2>/dev/null || echo 0)
+          }
+          EOF
+
+          cat > "${AUDIT_DIR}/checks.md" <<'EOF'
+          # Automated checks
+
+          - pip-audit: pass
+          - bandit, high severity: pass
+          - security surface inventory: regenerated from the merged tree
+          - performance smoke: see perf.md (advisory; policy in tests/performance/thresholds.toml)
+          EOF
+
+          cp "$RUNNER_TEMP/perf.md" "${AUDIT_DIR}/perf.md"
+
+      - name: Audit the merge with OpenCode
+        if: steps.check.outputs.up_to_date == 'false'
+        timeout-minutes: 40
+        env:
+          OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
+        run: |
+          if [ -z "${OPENCODE_API_KEY}" ]; then
+            echo "::error::OPENCODE_API_KEY is not set; refusing to open an unaudited sync pull request."
+            exit 1
+          fi
+
+          set +e
+          opencode --standalone run \
+            --agent "${AUDIT_AGENT}" \
+            --model "${SYNC_MODEL}" \
+            --auto \
+            --archived \
+            --title "Audit upstream sync ${AUDIT_DATE}" \
+            "Audit the upstream OctoPrint merge in this working tree for the DecaPrint sync pull request dated ${AUDIT_DATE}. Follow your system prompt. The context is in ${AUDIT_DIR}/: meta.json, commits.txt, files.txt, diff.patch, checks.md, perf.md, conflicts.txt, conflicts.md and overlaps.txt. overlaps.txt lists the files both sides changed; check what the merge did to each of them before you report. Write ${AUDIT_DIR}/report.md and ${AUDIT_DIR}/summary.json before you finish." \
+            2>&1 | tee "${RUNNER_TEMP}/opencode-audit.log"
+          status=${PIPESTATUS[0]}
+          set -e
+
+          exit "${status}"
+
+      - name: Preserve the audit report
+        if: always() && steps.check.outputs.up_to_date == 'false'
+        run: |
+          if [ -f "${AUDIT_DIR}/report.md" ]; then
+            cp "${AUDIT_DIR}/report.md" "${RUNNER_TEMP}/upstream-audit-report.md"
+          fi
+
+      - name: Upload the audit report
+        if: always() && steps.check.outputs.up_to_date == 'false'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: upstream-audit-report
+          path: ${{ runner.temp }}/upstream-audit-report.md
+          if-no-files-found: warn
+
+      - name: Validate the audit
+        id: validate
+        if: steps.check.outputs.up_to_date == 'false'
+        run: |
+          set -e
+          REPORT="${AUDIT_DIR}/report.md"
+          SUMMARY="${AUDIT_DIR}/summary.json"
+          if [ ! -s "${REPORT}" ] || [ ! -s "${SUMMARY}" ]; then
+            echo "::error::The audit did not write report.md and summary.json."
+            exit 1
+          fi
+
+          python - "${SUMMARY}" <<'PY'
+          import json
+          import subprocess
+          import sys
+          from pathlib import Path
+
+          summary_path = Path(sys.argv[1])
+          data = json.loads(summary_path.read_text(encoding="utf-8"))
+          errors = []
+
+          status = data.get("status")
+          if status not in {"pass", "block"}:
+              errors.append(f"status must be pass or block, got {status!r}")
+
+          findings = data.get("findings")
+          if not isinstance(findings, list):
+              errors.append("findings must be a list")
+              findings = []
+          for index, finding in enumerate(findings):
+              if not isinstance(finding, dict):
+                  errors.append(f"finding {index} is not an object")
+                  continue
+              if finding.get("severity") not in {"high", "medium", "low"}:
+                  errors.append(f"finding {index} severity must be high, medium or low")
+              for key in ("area", "summary"):
+                  if not isinstance(finding.get(key), str) or not finding[key].strip():
+                      errors.append(f"finding {index} needs a non-empty {key}")
+
+          for key in ("security_rows", "tests_added"):
+              value = data.get(key)
+              if not isinstance(value, list) or not all(
+                  isinstance(item, str) for item in value
+              ):
+                  errors.append(f"{key} must be a list of strings")
+
+          security_rows = data.get("security_rows") or []
+          security_doc = Path("docs/security.md").read_text(encoding="utf-8")
+          before_doc = subprocess.run(
+              ["git", "show", "HEAD:docs/security.md"],
+              check=True,
+              text=True,
+              capture_output=True,
+          ).stdout
+
+          def rows(text):
+              found = {}
+              in_fence = False
+              for line in text.splitlines():
+                  if line.lstrip().startswith("```"):
+                      in_fence = not in_fence
+                      continue
+                  if in_fence or not line.startswith("| V"):
+                      continue
+                  identifier = line.split("|")[1].strip()
+                  found[identifier] = line
+              return found
+
+          before_rows = rows(before_doc)
+          after_rows = rows(security_doc)
+          if not security_rows:
+              errors.append("security_rows is empty; an audit row is required")
+          rewritten = sorted(
+              identifier
+              for identifier, line in before_rows.items()
+              if after_rows.get(identifier) != line
+          )
+          if rewritten:
+              errors.append(
+                  "docs/security.md rewrites or removes an existing audit row: "
+                  + ", ".join(rewritten)
+              )
+          new_rows = set(after_rows) - set(before_rows)
+          for row in security_rows:
+              if row not in after_rows:
+                  errors.append(
+                      f"security_rows names {row}, which is not in docs/security.md"
+                  )
+              elif row not in new_rows:
+                  errors.append(
+                      f"security_rows names {row}, which this audit did not add"
+                  )
+
+          if errors:
+              print("Invalid audit summary:", *errors, sep="\n- ")
+              raise SystemExit(1)
+
+          print(f"Audit status: {status}")
+          for finding in findings:
+              print(
+                  f"- {finding['severity']}: {finding['area']}: {finding['summary']}"
+              )
+          PY
+
+          status=$(python -c 'import json, sys; print(json.loads(open(sys.argv[1], encoding="utf-8").read())["status"])' "${SUMMARY}")
+
+          changed=$( { git diff --name-only; git ls-files --others --exclude-standard; } | sed '/^$/d' | sort -u )
+          unexpected=$(printf '%s\n' "${changed}" | grep -vE '^(tests/upstream_sync/|docs/security\.md$|docs/security-inventory\.md$|\.upstream-audit/)' || true)
+          if [ -n "${unexpected}" ]; then
+            echo "::error::The audit changed paths outside the allowed set."
+            printf '%s\n' "${unexpected}" | sed 's/^/- /' >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+
+          if git diff --quiet -- docs/security.md; then
+            echo "::error::The audit did not record a row in docs/security.md section 6."
+            exit 1
+          fi
+
+          python - "${SUMMARY}" "${RUNNER_TEMP}/test-files.txt" <<'PY'
+          import json
+          import subprocess
+          import sys
+          from pathlib import Path
+
+          summary = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
+          listed = summary.get("tests_added") or []
+
+          def git(*args):
+              return subprocess.run(
+                  ["git", *args], check=True, text=True, capture_output=True
+              ).stdout.splitlines()
+
+          changed = set(git("diff", "--name-only"))
+          changed.update(git("ls-files", "--others", "--exclude-standard"))
+
+          missing = [path for path in listed if path not in changed]
+          if missing:
+              print(
+                  "tests_added names files the audit did not write:",
+                  *missing,
+                  sep="\n- ",
+              )
+              raise SystemExit(1)
+
+          test_files = sorted(
+              path
+              for path in changed
+              if path.startswith("tests/") and path.endswith(".py")
+          )
+          Path(sys.argv[2]).write_text(
+              "\n".join(test_files) + ("\n" if test_files else ""),
+              encoding="utf-8",
+          )
+          print(f"{len(test_files)} test file(s) to run.")
+          PY
+
+          if [ "${status}" = "block" ]; then
+            echo "::warning::The audit found a blocking issue; the sync pull request will be a draft and this run will fail."
+            {
+              echo "### Upstream audit blocked the sync"
+              echo
+              cat "${REPORT}"
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+          echo "audit_status=${status}" >> "$GITHUB_OUTPUT"
+          echo "AUDIT_STATUS=${status}" >> "$GITHUB_ENV"
+
+      - name: Run the tests the audit added
+        if: steps.check.outputs.up_to_date == 'false'
+        timeout-minutes: 20
+        run: |
+          set -e
+          if [ ! -s "${RUNNER_TEMP}/test-files.txt" ]; then
+            echo "none" > "${RUNNER_TEMP}/audit-tests-status.txt"
+            echo "The audit added no tests; see its report for the reason." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          mapfile -t files < "${RUNNER_TEMP}/test-files.txt"
+          set +e
+          python -m pytest "${files[@]}" -q --timeout=300 -p no:cacheprovider \
+            2>&1 | tee "${RUNNER_TEMP}/audit-tests.log"
+          pytest_status=${PIPESTATUS[0]}
+          set -e
+          if [ "${pytest_status}" -eq 0 ]; then
+            echo "pass" > "${RUNNER_TEMP}/audit-tests-status.txt"
+            exit 0
+          fi
+          echo "fail" > "${RUNNER_TEMP}/audit-tests-status.txt"
+          {
+            echo "### The audit's tests failed"
+            echo
+            echo '```'
+            tail -n 100 "${RUNNER_TEMP}/audit-tests.log"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [ "${AUDIT_STATUS}" = "block" ]; then
+            echo "The audit's tests failed, but the audit already blocks; keeping the draft pull request." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          exit "${pytest_status}"
+
+      - name: Validate the security log
+        if: steps.check.outputs.up_to_date == 'false'
+        run: python tools/ci/check_security_log.py
+
+      - name: Commit the audit
+        if: steps.check.outputs.up_to_date == 'false'
+        run: |
+          set -e
+          rm -rf "${AUDIT_DIR}"
+          git add -A -- docs/security.md docs/security-inventory.md tests
+          if git diff --cached --quiet; then
+            echo "No audit changes to commit." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          git commit -m "test(upstream): audit ${AUDIT_DATE} sync and lock in new behaviour"
+          git show --stat --oneline HEAD >> "$GITHUB_STEP_SUMMARY"
+
       - name: Push sync branch
         if: steps.check.outputs.up_to_date == 'false'
         env:
@@ -193,12 +738,14 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.SYNC_TOKEN || secrets.GITHUB_TOKEN }}
           CONFLICT_RESOLVED: ${{ steps.merge.outputs.conflicted }}
+          UNIT_TESTS: ${{ steps.unit.outcome }}
         run: |
+          set -e
           total=$(git rev-list --count "origin/${TARGET_BRANCH}..upstream/${UPSTREAM_BRANCH}")
           git log --no-merges -n 40 --format="- %h %s" "origin/${TARGET_BRANCH}..upstream/${UPSTREAM_BRANCH}" > commits.md
 
           {
-            echo "Automated daily merge of upstream OctoPrint ${UPSTREAM_BRANCH} into ${TARGET_BRANCH}."
+            echo "Automated weekly merge of upstream OctoPrint ${UPSTREAM_BRANCH} into ${TARGET_BRANCH}, audited before this pull request was opened."
             echo
             echo "Upstream: https://github.com/${UPSTREAM_REPOSITORY}/tree/${UPSTREAM_BRANCH}"
             echo
@@ -207,6 +754,69 @@ jobs:
               echo "> This merge had conflicts. The merge-resolver OpenCode agent (${SYNC_MODEL}) resolved them automatically; review the conflicted files before merging."
               echo
             fi
+            echo "### Where upstream and this fork changed the same code"
+            echo
+            if [ "${CONFLICT_RESOLVED}" = "true" ]; then
+              echo "These files were changed on both sides and git could not combine them:"
+              echo
+              sed 's/^/- \`/; s/$/\`/' "${RUNNER_TEMP}/conflicted-files.txt"
+              echo
+              if [ -s "${RUNNER_TEMP}/conflict-resolutions.md" ]; then
+                cat "${RUNNER_TEMP}/conflict-resolutions.md"
+              else
+                echo "_The resolver wrote no notes for these files; read the merge commit against both parents before merging._"
+              fi
+              echo
+            else
+              echo "No file had a textual conflict in this merge."
+              echo
+            fi
+            if [ -s "${RUNNER_TEMP}/merge-overlaps.md" ]; then
+              echo "<details>"
+              echo "<summary>Files both sides changed, merged without a conflict</summary>"
+              echo
+              cat "${RUNNER_TEMP}/merge-overlaps.md"
+              echo
+              echo "Git combined these hunk by hunk. The merge commit is the reviewable"
+              echo "artifact: when a file touches safety, security or the plugin API,"
+              echo "compare its diff against both parents, not just against ${TARGET_BRANCH}."
+              echo
+              echo "</details>"
+              echo
+            fi
+            if [ "${UNIT_TESTS}" = "failure" ]; then
+              echo "> [!CAUTION]"
+              echo "> The unit suite failed on the merged tree. This pull request is a draft until it is green; the failing tests are in the workflow run's step summary, and the run is red for the same reason."
+              echo
+            fi
+            if [ "${AUDIT_STATUS}" = "block" ]; then
+              echo "> [!CAUTION]"
+              echo "> The audit blocked this sync. This pull request is a draft until the finding in the report is fixed or accepted in \`docs/security.md\` §4. The workflow run is red for the same reason."
+              echo
+            fi
+            echo "### Audit"
+            echo
+            echo "Audit status: **${AUDIT_STATUS}**."
+            echo
+            echo "The ${AUDIT_AGENT} OpenCode agent audited the incoming commits for security, performance and test coverage, wrote characterization tests under \`tests/upstream_sync/\`, and recorded the security triage in \`docs/security.md\` §6."
+            echo
+            echo "<details>"
+            echo "<summary>OpenCode audit report (${SYNC_MODEL})</summary>"
+            echo
+            if [ -f "${RUNNER_TEMP}/upstream-audit-report.md" ]; then
+              cat "${RUNNER_TEMP}/upstream-audit-report.md"
+            else
+              echo "_The audit report is missing; do not merge without checking the job log._"
+            fi
+            echo
+            echo "</details>"
+            echo
+            echo "The report is generated from upstream content and is advisory. The code, the tests and the security-log row in this branch are the reviewable artifact."
+            echo
+            echo "Automated checks on the merged tree: pip-audit passed, bandit (high) passed, the unit suite $(cat "${RUNNER_TEMP}/unit-tests-status.txt" 2>/dev/null || echo "unknown"), the surface inventory was regenerated, and the audit's new tests are $(cat "${RUNNER_TEMP}/audit-tests-status.txt" 2>/dev/null || echo "unknown")."
+            echo
+            cat "${RUNNER_TEMP}/perf.md"
+            echo
             echo "### Upstream commits (${total})"
             echo
             cat commits.md
@@ -216,18 +826,35 @@ jobs:
             echo
             echo "---"
             echo
-            echo "Maintained by .github/workflows/upstream-sync.yml. The ${SYNC_BRANCH} branch is rebuilt on every run, so commits pushed to it directly are overwritten. If the workflow fails on a conflict, merge upstream locally, commit the resolution to ${TARGET_BRANCH}, and re-run the workflow."
+            echo "Maintained by .github/workflows/upstream-sync.yml. The ${SYNC_BRANCH} branch is rebuilt on every run, so commits pushed to it directly are overwritten. If the workflow fails on a conflict or a check, resolve it locally, commit the resolution to ${TARGET_BRANCH}, and re-run the workflow."
           } > pr-body.md
 
           number=$(gh pr list --head "${SYNC_BRANCH}" --base "${TARGET_BRANCH}" --state open --json number --jq ".[0].number")
 
           if [ -n "${number}" ]; then
             gh pr edit "${number}" --title "${PR_TITLE}" --body-file pr-body.md
+            if [ "${AUDIT_STATUS}" = "block" ] || [ "${UNIT_TESTS}" = "failure" ]; then
+              gh pr ready "${number}" --undo || true
+            else
+              gh pr ready "${number}" || true
+            fi
             echo "Updated pull request #${number}: https://github.com/${REPOSITORY}/pull/${number}" >> "$GITHUB_STEP_SUMMARY"
           else
-            gh pr create \
-              --base "${TARGET_BRANCH}" \
-              --head "${SYNC_BRANCH}" \
-              --title "${PR_TITLE}" \
-              --body-file pr-body.md >> "$GITHUB_STEP_SUMMARY"
+            create_args=(--base "${TARGET_BRANCH}" --head "${SYNC_BRANCH}" --title "${PR_TITLE}" --body-file pr-body.md)
+            if [ "${AUDIT_STATUS}" = "block" ] || [ "${UNIT_TESTS}" = "failure" ]; then
+              create_args+=(--draft)
+            fi
+            gh pr create "${create_args[@]}" >> "$GITHUB_STEP_SUMMARY"
           fi
+
+      - name: Fail the run when the unit suite failed
+        if: steps.check.outputs.up_to_date == 'false' && steps.unit.outcome == 'failure'
+        run: |
+          echo "::error::The unit suite failed on the merged tree; the sync pull request is a draft until it is fixed."
+          exit 1
+
+      - name: Fail the run when the audit blocked the merge
+        if: steps.check.outputs.up_to_date == 'false' && steps.validate.outputs.audit_status == 'block'
+        run: |
+          echo "::error::The audit found a blocking issue; the sync pull request is a draft until it is resolved."
+          exit 1

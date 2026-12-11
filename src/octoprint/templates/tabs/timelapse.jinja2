@@ -1,3 +1,12 @@
+<div class="alert alert-error"
+     style="display: none"
+     data-bind="visible: captureDiskFull">
+    <strong>{{ _("Timelapse capture stopped - disk full") }}</strong>
+    <p>
+        {{ _("Timelapse capture was stopped because free disk space reached the critical threshold. The print continues and the frames captured so far will still be rendered.") }}
+    </p>
+</div>
+
 <div data-bind="visible: $root.loginState.hasPermissionKo($root.access.permissions.TIMELAPSE_ADMIN)">
     <div style="display: none"
          data-bind="visible: canSnapshot() && settings.webcam_ffmpegPathConfigured()">
@@ -110,6 +119,17 @@
                         <option value="failure">{{ _("On failure") }}</option>
                         <option value="never">{{ _("Never") }}</option>
                     </select>
+                </div>
+            </div>
+
+            <div class="control-group">
+                <div class="controls">
+                    <label class="checkbox">
+                        <input type="checkbox"
+                               data-bind="checked: timelapseStopOnLowDisk, enable: !isPrinting() && timelapseTypeSelected()">
+                        {{ _("Stop capturing when disk space is critically low") }}
+                        <span class="help-block">{{ _("Uses the critical disk space threshold from the server settings. The frames captured so far are kept and still rendered, the post roll is skipped.") }}</span>
+                    </label>
                 </div>
             </div>
 

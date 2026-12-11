@@ -1051,16 +1051,15 @@ $(function () {
             access.users.onUserCredentialsOutdated();
         };
 
-        access.onUserPermissionsChanged =
-            access.onUserLoggedIn =
-            access.onUserLoggedOut =
-                function (user) {
-                    if (access.loginState.hasPermission(access.permissions.ADMIN)) {
-                        access.groups.requestData().done(function () {
-                            access.users.requestData();
-                        });
-                    }
-                };
+        // Groups and users are only needed by the access settings pane, so they
+        // are fetched when it is shown instead of on every login.
+        access.onSettingsShown = function () {
+            if (access.loginState.hasPermission(access.permissions.ADMIN)) {
+                access.groups.requestData().done(function () {
+                    access.users.requestData();
+                });
+            }
+        };
     }
 
     OCTOPRINT_VIEWMODELS.push([AccessViewModel, ["loginStateViewModel"], []]);

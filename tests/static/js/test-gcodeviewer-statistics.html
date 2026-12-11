@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html>
+    <head>
+        <meta charset="utf-8" />
+        <title>src/octoprint/plugins/gcodeviewer/static/js/gcodeviewer.js Tests</title>
+        <link rel="stylesheet" href="lib/qunit-3.0.0.css" />
+    </head>
+    <body>
+        <div id="qunit"></div>
+        <div id="qunit-fixture"></div>
+        <script src="lib/qunit-3.0.0.js"></script>
+        <script src="../../../src/octoprint/static/js/lib/jquery/jquery.min.js"></script>
+        <script src="../../../src/octoprint/static/js/lib/lodash.min.js"></script>
+        <script src="../../../src/octoprint/static/js/lib/sprintf.min.js"></script>
+        <script src="../../../src/octoprint/static/js/lib/moment-with-locales.min.js"></script>
+        <script src="../../../src/octoprint/static/js/lib/babel.js"></script>
+        <script src="../../../src/octoprint/static/js/lib/knockout.js"></script>
+        <script src="../../../src/octoprint/static/js/app/helpers.js"></script>
+        <script>
+            _.mixin({sprintf: sprintf, vsprintf: vsprintf});
+
+            const catalog = {
+                messages: undefined,
+                plural_expr: undefined,
+                locale: undefined,
+                domain: undefined
+            };
+
+            babel.Translations.load(catalog).install();
+        </script>
+        <script>
+            var OCTOPRINT_VIEWMODELS = [];
+
+            var OctoPrint = {
+                coreui: {
+                    browserTabVisible: true,
+                    browser: {
+                        chrome: false,
+                        mobile: false
+                    }
+                },
+                getBlueprintUrl: function (name) {
+                    return "plugin/" + name + "/";
+                },
+                getWithQuery: function () {
+                    throw new Error("getWithQuery stub not installed");
+                }
+            };
+        </script>
+        <script src="../../../src/octoprint/plugins/gcodeviewer/static/js/gcodeviewer.js"></script>
+        <script src="test-gcodeviewer-statistics.js"></script>
+    </body>
+</html>

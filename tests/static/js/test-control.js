@@ -249,3 +249,73 @@ QUnit.test("stripDistanceDecimal removes the decimal separator", function (asser
     assert.strictEqual(vm.stripDistanceDecimal(0.1), "01");
     assert.strictEqual(vm.stripDistanceDecimal(100), "100");
 });
+
+QUnit.test(
+    "webcam visibility follows the host tab and the browser tab",
+    function (assert) {
+        const vm = this.vm;
+        const events = [];
+
+        const target = {
+            id: "webcam",
+            closest: (selector) =>
+                selector === "#tabs_content > .tab-pane" ? {id: "control"} : null
+        };
+
+        vm._dispatchWebcamVisibilityChange = (webcam, visible) => {
+            events.push([webcam.id, visible]);
+        };
+        vm._webcamTargets = [target];
+        vm._webcamVisibility = new WeakMap();
+        vm._visibleWebcam = target;
+        vm._currentTab = "#control";
+        vm._browserTabVisible = true;
+
+        vm._updateWebcamVisibility();
+        assert.deepEqual(events, [["webcam", true]], "the stream starts on its tab");
+
+        vm.onTabChange("#temp");
+        assert.deepEqual(events[1], ["webcam", false], "leaving the tab unloads it");
+
+        vm.onTabChange("#control");
+        assert.deepEqual(events[2], ["webcam", true], "returning reloads it");
+
+        vm.onBrowserTabVisibilityChange(false);
+        assert.deepEqual(events[3], ["webcam", false], "a hidden browser tab unloads it");
+
+        vm.onBrowserTabVisibilityChange(true);
+        assert.deepEqual(events[4], ["webcam", true], "a visible browser tab reloads it");
+
+        vm.onTabChange("#control");
+        vm.onBrowserTabVisibilityChange(true);
+        assert.strictEqual(events.length, 5, "unchanged visibility is not re-dispatched");
+    }
+);
+
+QUnit.test("a relocated webcam still belongs to the control tab", function (assert) {
+    const vm = this.vm;
+    const events = [];
+    const target = {id: "relocated", closest: () => null};
+
+    vm._dispatchWebcamVisibilityChange = (webcam, visible) => {
+        events.push([webcam.id, visible]);
+    };
+    vm._webcamTargets = [target];
+    vm._webcamVisibility = new WeakMap();
+    vm._visibleWebcam = target;
+    vm._currentTab = "#temp";
+    vm._browserTabVisible = true;
+
+    vm._updateWebcamVisibility();
+    assert.deepEqual(
+        events,
+        [["relocated", false]],
+        "a webcam moved into a sidebar is unloaded with the control tab"
+    );
+
+    vm.onTabChange("#control");
+    assert.deepEqual(events[1], ["relocated", true]);
+
+    vm.onBrowserTabVisibilityChange(false);
+    assert.deepEqual(events[2], ["relocated", false]);
+});

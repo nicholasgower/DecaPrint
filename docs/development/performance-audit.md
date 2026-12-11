@@ -75,6 +75,35 @@ and reading it back.
 Expected impact: most of the 3.4 s in the settings workload and roughly a third
 of `/api/settings` latency. It also touches every request that reads settings.
 
+Update 2026-12-09: the negative cache landed, together with a resolved-value cache
+in `Settings._get_value` for immutable leaves. Entries are tagged with a generation
+counter that `HierarchicalChainMap` bumps on every mutation (set, delete, overlay
+insert/delete, `top_map` replacement), so a write cannot leave a stale value behind.
+`Settings.get` on a leaf path drops from **2.7 µs to 0.63 µs** (4.2x) and the
+`/api/settings` payload reuses the cached leaves. While wiring the invalidation it
+turned out that a scalar `set_by_path` never invalidated the prefix cache when it
+added a new leaf, so a previously empty parent stayed cached as empty; both setters
+now invalidate unconditionally. The file type tree (`full_extension_tree`) is cached
+per plugin manager as well, which removes a plugin hook round trip from every
+`get_file_type` and `valid_file_type` call during a listing.
+
+Update 2026-12-10 (issue #39): the leaf cache made individual settings gets cheap,
+but `GET /api/settings` still rebuilt everything per request - and paid for the
+plugin settings twice, once in the ETag factory (full `on_settings_load` walk plus
+a `repr` hash of the whole effective config) and once in the handler (serial port
+scan for the legacy shape, script listing/loading, ~90 permission checks in path
+redaction, plugin settings again). The serialized payload is now cached, keyed on
+the settings generation, the serving SettingsPlugin implementations, the requesting
+user's needs set, the API shape, webcam inclusion and the gcode script files'
+name/size/mtime signature; the ETag hashes the same dimensions and no longer
+rebuilds plugin settings. The response body is byte-identical to the uncached one
+for both API shapes. Benchmark (`test_rest_api[settings]`, this machine):
+**2.48 ms -> 0.59 ms mean**. On the Raspberry Pi 4 from issue #39 the uncached
+request took 0.6 s during page load, most of it plugin settings, the serial scan
+and redaction, all of which now run once per settings change instead of once per
+request; the first request after a change still pays the full build. The security
+shape of the cache is audit row V29 in `docs/security.md`.
+
 ### 2. File storage canonicalizes the same paths repeatedly
 
 `LocalFileStorage` calls `sanitize`/`canonicalize` for each entry and each
@@ -95,6 +124,16 @@ same prefix on every entry.
 Expected impact: 30-50% off `list_storage_entries`, startup metadata scanning,
 and any API call that walks the file tree. Security-sensitive: the check and its
 tests must stay.
+
+Update 2026-12-09: the caches landed. `LocalFileStorage` memoizes `sanitize_name`,
+`sanitize_path` and `sanitize`, keyed by the input and the `really_universal` flag,
+and drops the path caches on every mutation and after a 60 s TTL. The 20x50 listing
+benchmark drops from **44.2 ms to about 9 ms** (median 8.7 ms, roughly 5x) with a
+warm cache; the first listing is unchanged. `search_through_file` (the G-code viewer's
+skip-until scan) memoizes its result by path, term, mtime and size, turning a repeat
+scan of `bp_case.gcode` from **22.9 ms into 0.1 ms**. The containment check, its
+symlink test, and a new test for a symlink swapped in after caching are in
+`tests/filemanager/test_localstorage.py`.
 
 ### 3. G-code analysis parses every line several times
 
@@ -172,6 +211,18 @@ benchmark suite and the profiler:
 The first three are worth doing; the fourth is a small cleanup. The benchmark
 manifest already covers each path, so the before/after runs use the same tests
 that guard the change.
+
+## Plugin timing recorder overhead (issue 36)
+
+Replacing the `time_this` plugin wrappers with the recording wrapper from
+`octoprint.plugin.timings` was measured with a targeted `timeit`
+microbenchmark (200,000 calls of a trivial function, recorder on, on
+2026-12-10): the plain call took 0.022 us, the old `time_this` wrapper
+0.267 us and the recording wrapper 0.490 us per call. The recorder therefore
+adds about 0.22 us per call on top of the wrapper that already existed,
+well inside the low-microsecond budget, so the sampling fallback
+(`PluginTimingsRecorder(sample_every=N)`) is not enabled. The full
+performance harness was not run for this change.
 
 ## Reproducing
 

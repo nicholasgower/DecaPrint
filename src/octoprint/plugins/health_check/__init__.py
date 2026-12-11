@@ -38,10 +38,12 @@ class HealthCheckPlugin(
             self._background_check_timer.start()
 
     def _initialize_checks(self):
+        from .checks.event_handlers_shell import EventHandlersShellCheck
         from .checks.filesystem_storage import FilesystemStorageCheck
         from .checks.gtt_unusable import GttUnusableCheck
         from .checks.octoprint_freshness import OctoPrintFreshnessCheck
         from .checks.only_admins import OnlyAdminsCheck
+        from .checks.plugin_timings import PluginTimingsCheck
         from .checks.python_eol import PythonEolHealthCheck
 
         for clz in (
@@ -50,6 +52,8 @@ class HealthCheckPlugin(
             FilesystemStorageCheck,
             OnlyAdminsCheck,
             GttUnusableCheck,
+            EventHandlersShellCheck,
+            PluginTimingsCheck,
         ):
             if clz.key in self.disabled_checks:
                 continue
@@ -185,6 +189,7 @@ class HealthCheckPlugin(
                     },
                 },
                 "filesystem_storage": {"issue_threshold": 95, "warning_threshold": 85},
+                "plugin_timings": {"threshold_ms": 100},
             },
             "disabled": [],
             "ignore_info_results": False,

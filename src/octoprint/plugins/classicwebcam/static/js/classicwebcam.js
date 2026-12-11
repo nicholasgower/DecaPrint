@@ -123,17 +123,55 @@ $(function () {
             // than by the actual webcam stream
 
             // safari bug doesn't release the mjpeg stream, so we just disable this for
-            // safari.
-            if (OctoPrint.coreui.browser.safari) {
+            // mjpeg streams on safari. HLS and WebRTC can be unloaded normally.
+            if (
+                OctoPrint.coreui.browser.safari &&
+                !self.webcamHlsEnabled() &&
+                !self.webcamWebRTCEnabled()
+            ) {
                 return;
+            }
+
+            if (self.webcamDisableTimeout != undefined) {
+                clearTimeout(self.webcamDisableTimeout);
             }
 
             var timeout = self.settings.streamTimeout() || 5;
             self.webcamDisableTimeout = setTimeout(function () {
+                self.webcamDisableTimeout = undefined;
                 log.debug("Unloading webcam stream after", timeout, "seconds");
-                $("#webcam_image").attr("src", TRANSPARENT_GIF);
-                self.webcamLoaded(false);
+                self._stopWebcamStream();
             }, timeout * 1000);
+        };
+
+        self._stopWebcamStream = function () {
+            $("#webcam_image").attr("src", TRANSPARENT_GIF);
+
+            if (self.hls != null) {
+                self.hls.destroy();
+                self.hls = null;
+            }
+
+            if (self.webcamElementHls != null) {
+                self.webcamElementHls.pause();
+                self.webcamElementHls.removeAttribute("src");
+                self.webcamElementHls.load();
+            }
+
+            if (self.webRTCPeerConnection != null) {
+                self.webRTCPeerConnection.close();
+                self.webRTCPeerConnection = null;
+            }
+
+            if (self.webcamElementWebrtc != null) {
+                self.webcamElementWebrtc.pause();
+                self.webcamElementWebrtc.srcObject = null;
+            }
+
+            self.webcamMjpgEnabled(false);
+            self.webcamHlsEnabled(false);
+            self.webcamWebRTCEnabled(false);
+            self.webcamLoaded(false);
         };
 
         self._enableWebcamIfVisible = function () {
@@ -145,6 +183,7 @@ $(function () {
         self._enableWebcam = function () {
             if (self.webcamDisableTimeout != undefined) {
                 clearTimeout(self.webcamDisableTimeout);
+                self.webcamDisableTimeout = undefined;
             }
 
             // If disabled then we dont need to do anything
@@ -235,6 +274,12 @@ $(function () {
         self._switchToHlsWebcam = function () {
             var video = self.webcamElementHls;
             video.onresize = self._updateVideoTagWebcamLayout;
+
+            // Ensure a previous HLS instance is unloaded before replacing it
+            if (self.hls != null) {
+                self.hls.destroy();
+                self.hls = null;
+            }
 
             // Ensure WebRTC is unloaded
             if (self.webRTCPeerConnection != null) {

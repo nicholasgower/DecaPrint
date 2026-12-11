@@ -283,6 +283,109 @@ Retrieve information about the current job
  
          :statuscode 200: No error
 
+.. _sec-api-job-resume:
+
+Resume a job from a g-code line
+===============================
+
+.. versionadded:: 2.0.0
+
+   Resume information and the resume preamble
+
+OctoPrint remembers the g-code line and machine state of the last interrupted job
+(cancelled, failed or disconnected while printing). The resume information stays
+available after the job left the ``printing`` state.
+
+This feature is inherently unsafe: reading a g-code file from the middle skips all
+previous moves, and the model may already be detached from the bed. It is therefore
+split into a read-only preview endpoint and an explicit start endpoint that requires
+``confirm: true``.
+
+.. _sec-api-job-resume-info:
+
+Retrieve resume information
+---------------------------
+
+.. http:get:: /api/job/resume
+
+   Returns the resume information of the last interrupted job, including a generated
+   (but not yet sent) resume preamble. Nothing is sent to the printer.
+
+   The optional ``line`` query parameter previews resuming from a different g-code
+   line. The recorded byte position is then recalculated for that line.
+
+   :query line: Optional 1-based g-code line number to preview
+   :statuscode 200: No error
+   :statuscode 400: The ``line`` parameter is not a positive integer
+
+   Requires the ``STATUS`` permission.
+
+   The response contains ``available`` (whether resuming is currently safe),
+   ``blockers`` (reasons why resuming is refused), ``warnings``, the ``job`` that was
+   interrupted, ``line``, ``pos``, ``layer``, ``position``, temperatures, rates and the
+   generated ``preamble``.
+
+.. _sec-api-job-resume-start:
+
+Resume the job from a g-code line
+---------------------------------
+
+.. http:post:: /api/job/resume
+
+   Sends a reviewed resume preamble and continues the interrupted job from the given
+   line. The job file is selected again if necessary.
+
+   Requires the ``PRINT`` and ``CONTROL`` permissions and an operational printer that
+   is neither printing nor paused. Resuming sends a user reviewable g-code preamble
+   (homing, moves, temperature and extrusion commands), which is why ``CONTROL`` is
+   required in addition to ``PRINT``. The printer must be homed and the machine position
+   must be known, otherwise a :http:statuscode:`409` is returned. OctoPrint only knows
+   about homing commands that it sent itself, so after reconnecting the printer must be
+   homed through OctoPrint (or a homing command such as ``G28`` must have been sent
+   through it) before resuming.
+
+   :json string command: Must be ``start``
+   :json boolean confirm: Must be ``true`` to acknowledge the resume limitations
+   :json integer line: Optional 1-based g-code line to resume from, defaults to the recorded line
+   :json array preamble: Optional list of g-code commands to send before resuming. When omitted, the generated preamble is used.
+   :statuscode 200: The job was resumed, the used line, byte position and preamble are returned
+   :statuscode 400: The request body is invalid
+   :statuscode 409: The printer is not operational, busy, not homed, the position is unknown, the file changed or another safety check failed
+
+   **Example Request**
+
+   .. sourcecode:: http
+
+      POST /api/job/resume HTTP/1.1
+      Host: example.com
+      Content-Type: application/json
+      Authorization: Bearer abcdef...
+
+      {
+        "command": "start",
+        "confirm": true,
+        "line": 4210
+      }
+
+   .. sourcecode:: http
+
+      HTTP/1.1 200 OK
+      Content-Type: application/json
+
+      {
+        "line": 4210,
+        "pos": 382110,
+        "preamble": [ ... ]
+      }
+
+   .. warning::
+
+      Resuming from a g-code line is inherently unsafe. The model may already be
+      detached from the bed, the nozzle may collide with it, absolute extrusion or
+      firmware offsets might not match, and OctoPrint cannot restore machine state that
+      it never tracked (e.g. firmware home/probe offsets). The generated preamble is
+      only a best effort and must be reviewed.
+
 .. _sec-api-job-datamodel:
 
 Data model

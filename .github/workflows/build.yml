@@ -34,6 +34,13 @@ jobs:
   build:
     name: 🔨 Build distribution
     runs-on: ubuntu-latest
+    env:
+      # Keep this wheel pure Python. It is the fallback for every platform
+      # without a native wheel, so it must stay py3-none-any; a wheel built here
+      # would link against the runner's glibc and be tagged plain linux_x86_64,
+      # which pip also installs on a system whose glibc is too old for it. The
+      # platform wheels come from native-wheels, repaired for manylinux.
+      OCTOPRINT_BUILD_NATIVE: "0"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -54,6 +61,34 @@ jobs:
         uses: OctoPrint/actions/build-dist@main
         with:
           artifact: dist
+      - name: 🔍 Verify the wheel
+        # `python -m build` leaves the artifacts in dist/. The universal wheel has
+        # to stay py3-none-any: a wheel built here would be tagged linux_x86_64 and
+        # link against the runner's glibc.
+        run: python tools/ci/check_native_wheels.py dist
+
+  native-wheels:
+    uses: ./.github/workflows/native-wheels.yml
+    # A pull request builds the four wheels that matter, mainline and release all
+    # eight; macOS has no native wheel.
+
+  native-tests:
+    name: 🦀 Native tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: 🧪 Test the Rust core
+        run: cargo test --manifest-path rust/Cargo.toml --locked
+      - name: 🧪 Compile-check the source-build targets
+        # armv6 and Termux have no wheel; the crates still have to build there.
+        run: |
+          rustup target add arm-unknown-linux-gnueabihf aarch64-linux-android
+          cargo check --manifest-path rust/Cargo.toml --locked -p gcode-core \
+            --target arm-unknown-linux-gnueabihf
+          cargo check --manifest-path rust/Cargo.toml --locked -p gcode-core \
+            --target aarch64-linux-android
 
   pre-commit:
     name: 🧹 Pre-commit
@@ -130,6 +165,9 @@ jobs:
   # the installer matrix stay covered before a release without being paid for on
   # every push.
   #
+  # Each E2E version runs once per browser, in two jobs that finish side by
+  # side, because the suite is the long pole of a run.
+  #
   # Versions are listed newest first so a constrained runner pool picks a
   # diverse set before older ones.
   #
@@ -141,8 +179,13 @@ jobs:
   test-315-e2e:
     uses: ./.github/workflows/e2e-tests.yml
     if: github.event_name != 'pull_request'
+    strategy:
+      fail-fast: false
+      matrix:
+        project: [chromium, firefox]
     with:
       python: "3.15"
+      project: ${{ matrix.project }}
     needs: build
   test-315-http:
     uses: ./.github/workflows/http-tests.yml
@@ -155,8 +198,8 @@ jobs:
       python: "3.15"
       # The universal wheel is installed on 3.11; the newest end of the range is
       # there to build the sdist.
-      installables: '["sdist"]'
-    needs: build
+      installables: '["sdist", "wheel"]'
+    needs: [build, native-wheels]
 
   # Python 3.14: unit tests on pull requests, the rest of the matrix on mainline.
   test-314-unit:
@@ -166,8 +209,13 @@ jobs:
   test-314-e2e:
     uses: ./.github/workflows/e2e-tests.yml
     if: github.event_name != 'pull_request'
+    strategy:
+      fail-fast: false
+      matrix:
+        project: [chromium, firefox]
     with:
       python: "3.14"
+      project: ${{ matrix.project }}
     needs: build
   test-314-http:
     uses: ./.github/workflows/http-tests.yml
@@ -179,7 +227,7 @@ jobs:
     if: github.event_name != 'pull_request'
     with:
       python: "3.14"
-    needs: build
+    needs: [build, native-wheels]
 
   # Python 3.13: unit tests on pull requests, the rest of the matrix on mainline.
   test-313-unit:
@@ -189,8 +237,13 @@ jobs:
   test-313-e2e:
     uses: ./.github/workflows/e2e-tests.yml
     if: github.event_name != 'pull_request'
+    strategy:
+      fail-fast: false
+      matrix:
+        project: [chromium, firefox]
     with:
       python: "3.13"
+      project: ${{ matrix.project }}
     needs: build
   test-313-http:
     uses: ./.github/workflows/http-tests.yml
@@ -202,7 +255,7 @@ jobs:
     if: github.event_name != 'pull_request'
     with:
       python: "3.13"
-    needs: build
+    needs: [build, native-wheels]
 
   # Python 3.12: covered on mainline branches only.
   test-312-unit:
@@ -213,8 +266,13 @@ jobs:
   test-312-e2e:
     uses: ./.github/workflows/e2e-tests.yml
     if: github.event_name != 'pull_request'
+    strategy:
+      fail-fast: false
+      matrix:
+        project: [chromium, firefox]
     with:
       python: "3.12"
+      project: ${{ matrix.project }}
     needs: build
   test-312-http:
     uses: ./.github/workflows/http-tests.yml
@@ -226,7 +284,7 @@ jobs:
     if: github.event_name != 'pull_request'
     with:
       python: "3.12"
-    needs: build
+    needs: [build, native-wheels]
 
   # Python 3.11: the interpreter OctoPi ships, and the anchor for E2E, HTTP/API
   # and the coverage gates on a pull request.
@@ -236,8 +294,13 @@ jobs:
       python: "3.11"
   test-311-e2e:
     uses: ./.github/workflows/e2e-tests.yml
+    strategy:
+      fail-fast: false
+      matrix:
+        project: [chromium, firefox]
     with:
       python: "3.11"
+      project: ${{ matrix.project }}
     needs: build
   test-311-http:
     uses: ./.github/workflows/http-tests.yml
@@ -247,7 +310,7 @@ jobs:
     uses: ./.github/workflows/install-tests.yml
     with:
       python: "3.11"
-    needs: build
+    needs: [build, native-wheels]
 
   publish-on-release:
     name: 📦 Publish build & source on GitHub release
@@ -274,15 +337,34 @@ jobs:
       - test-311-e2e
       - test-311-http
       - test-311-install
+      - native-wheels
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: ⬇ Download build result
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: dist
+          # The universal wheel and sdist live in "dist", the native wheels in
+          # "dist-native-*"; merge them so every artifact is published.
+          pattern: dist*
+          merge-multiple: true
           path: dist
+
+      - name: 🔍 Verify the wheels
+        # Fails on a wheel whose tag does not match the binary inside it, and on
+        # a universal wheel that contains the extension.
+        run: python tools/ci/check_native_wheels.py dist
+
+      - name: 🧾 Cover every artifact with the sums
+        # The build job sums only what it built; the platform wheels come from
+        # the other jobs, so extend the file over the merged set.
+        run: |
+          cd dist
+          sha512sum ./*.whl ./*.tar.gz > sha512sums.txt
 
       - name: ⬆ Upload to release
         run: |
@@ -314,7 +396,10 @@ jobs:
       - name: ⬇ Download build result
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: dist
+          # The universal wheel and sdist live in "dist", the native wheels in
+          # "dist-native-*"; merge them so every artifact is published.
+          pattern: dist*
+          merge-multiple: true
           path: dist
       - name: 🧹 Remove some stuff that won't make it through twine check
         run: |
@@ -340,7 +425,10 @@ jobs:
       - name: ⬇ Download build result
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: dist
+          # The universal wheel and sdist live in "dist", the native wheels in
+          # "dist-native-*"; merge them so every artifact is published.
+          pattern: dist*
+          merge-multiple: true
           path: dist
       - name: 🧹 Remove some stuff that won't make it through twine check
         run: |

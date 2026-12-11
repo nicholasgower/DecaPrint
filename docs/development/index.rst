@@ -8,6 +8,7 @@ Developing OctoPrint
    :maxdepth: 3
 
    versioning.rst
+   nightly-builds.md
    branches.rst
    commits.md
    environment.md
@@ -16,8 +17,11 @@ Developing OctoPrint
    testing-roadmap-3.md
    performance.rst
    performance-audit.md
+   native-gcode-roadmap.md
+   native-gcode.md
    virtual_printer.rst
    request-profiling.rst
+   request-load-roadmap.md
    security-roadmap.md
 
 If you are interested in contributing code to OctoPrint, first of all: Thank you! Please make sure to read the

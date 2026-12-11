@@ -82,7 +82,8 @@ def test_command_install_reports_http_error(plugin, monkeypatch):
     result = plugin.command_install(url="https://example.com/missing.zip")
 
     assert result["result"] is False
-    assert "Could not fetch plugin from server" in result["reason"]
+    assert "Download of https://example.com/missing.zip failed" in result["reason"]
+    assert "404 Not Found" in result["reason"]
     plugin._plugin_manager.send_plugin_message.assert_called()
 
 

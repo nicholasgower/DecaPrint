@@ -10,10 +10,13 @@ the listener, the loop and the event manager are all real.
 from __future__ import annotations
 
 import threading
+import time
+from unittest import mock
 
 from _fakes.server import ServerHarness
 
 from octoprint.events import Events
+from octoprint.server import Server
 
 
 def test_stop_is_idempotent_and_fires_shutdown(tmp_path):
@@ -52,6 +55,40 @@ def test_stop_calls_shutdown_plugins_exactly_once(tmp_path):
         harness.close()
 
     assert calls == [1]
+
+
+def test_stop_cancels_the_heartbeat_timer(tmp_path):
+    harness = ServerHarness(tmp_path / "basedir")
+    harness.start()
+
+    timer = harness.server._heartbeat_timer
+    try:
+        assert timer is not None
+        assert timer.is_alive()
+
+        harness.server.stop()
+
+        deadline = time.monotonic() + 5
+        while timer.is_alive() and time.monotonic() < deadline:
+            time.sleep(0.01)
+
+        assert not timer.is_alive()
+    finally:
+        harness.close()
+
+
+def test_register_shutdown_handlers_registers_stop():
+    server = object.__new__(Server)
+
+    with (
+        mock.patch("octoprint.server.atexit.register") as register,
+        mock.patch("octoprint.server.signal.signal") as signal,
+    ):
+        server._register_shutdown_handlers()
+
+    registered = register.call_args.args[0]
+    assert registered.__self__ is server
+    assert signal.call_count == 1
 
 
 def test_close_after_stop_is_a_noop(tmp_path):
