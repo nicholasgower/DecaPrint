@@ -883,6 +883,21 @@ def _saveSettings(data):
         s.load()
         abort(500, description="Error while saving settings")
 
+    if "printers" in data:
+        # reconcile the live registry with the saved printers section so
+        # printers added through the UI become usable without a restart;
+        # a failure here must not fail the (already persisted) settings save
+        try:
+            from octoprint.server.util.printer_resolution import (
+                sync_printers_from_config,
+            )
+
+            sync_printers_from_config()
+        except Exception:
+            logger.exception(
+                "Something went wrong while syncing printers from the settings"
+            )
+
 
 def _apply_settings(s, data):
     logger = logging.getLogger(__name__)

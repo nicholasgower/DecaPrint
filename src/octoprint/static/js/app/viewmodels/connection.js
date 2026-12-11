@@ -86,6 +86,157 @@ $(function () {
             });
         };
 
+        self.selectedAutoconnect = ko.observable(false);
+
+        self.saveSelectedAutoconnect = function () {
+            var value = !!self.selectedAutoconnect();
+            var printerId = self._targetPrinterId();
+            if (printerId === "default") {
+                OctoPrint.settings.save({
+                    printerConnection: {autoconnect: value}
+                });
+                return;
+            }
+            OctoPrint.settings.get().done(function (settingsData) {
+                var printersConfig = settingsData.printers || {};
+                var existing = printersConfig[printerId] || {};
+                existing.autoconnect = value;
+                printersConfig[printerId] = existing;
+                OctoPrint.settings.save({printers: printersConfig});
+            });
+        };
+
+        self.newPrinterName = ko.observable("");
+        self.newPrinterConnector = ko.observable("serial");
+        self.newPrinterPort = ko.observable(undefined);
+        self.newPrinterBaudrate = ko.observable(undefined);
+        self.newPrinterProfile = ko.observable(undefined);
+        self.newPrinterAutoconnect = ko.observable(false);
+        self.newPrinterError = ko.observable(undefined);
+
+        self.newPrinterPortOptions = ko.pureComputed(function () {
+            self.connectionOptionsLastUpdated();
+            var parameters = self.connectorParametersFor(
+                self.newPrinterConnector() || "serial"
+            );
+            return parameters.port || [];
+        });
+
+        self.newPrinterBaudrateOptions = ko.pureComputed(function () {
+            self.connectionOptionsLastUpdated();
+            var parameters = self.connectorParametersFor(
+                self.newPrinterConnector() || "serial"
+            );
+            return parameters.baudrate || [];
+        });
+
+        self._slugifyPrinterName = function (name) {
+            var slug = (name || "")
+                .toLowerCase()
+                .replace(/[^a-z0-9]+/g, "-")
+                .replace(/^-+|-+$/g, "");
+            return slug || "printer";
+        };
+
+        self.addPrinter = function () {
+            self.newPrinterError(undefined);
+            var name = (self.newPrinterName() || "").trim();
+            if (!name) {
+                self.newPrinterError(gettext("Please enter a name for the new printer"));
+                return;
+            }
+
+            var printerId = self._slugifyPrinterName(name);
+            var existingIds = _.map(self.targetPrinters(), function (entry) {
+                return entry.id;
+            });
+            var candidate = printerId;
+            var counter = 2;
+            while (_.contains(existingIds, candidate) || candidate === "default") {
+                candidate = printerId + "-" + counter;
+                counter += 1;
+            }
+            printerId = candidate;
+
+            var port = self.newPrinterPort() || self.newPrinterPortOptions()[0] || "AUTO";
+            var baudrate =
+                self.newPrinterBaudrate() !== undefined &&
+                self.newPrinterBaudrate() !== null
+                    ? self.newPrinterBaudrate()
+                    : self.newPrinterBaudrateOptions()[0] || 0;
+            var connector = self.newPrinterConnector() || "serial";
+            var profile = self.newPrinterProfile() || null;
+
+            OctoPrint.settings
+                .get()
+                .done(function (settingsData) {
+                    var printersConfig = settingsData.printers || {};
+                    printersConfig[printerId] = {
+                        name: name,
+                        connection: {
+                            preferred: {
+                                connector: connector,
+                                parameters: {port: port, baudrate: baudrate}
+                            }
+                        },
+                        printerProfile: profile,
+                        autoconnect: !!self.newPrinterAutoconnect(),
+                        webcam: {defaultWebcam: null, snapshotWebcam: null}
+                    };
+                    OctoPrint.settings
+                        .save({printers: printersConfig})
+                        .done(function () {
+                            self.newPrinterName("");
+                            if (self.printersViewModel) {
+                                self.printersViewModel.refreshPrinters();
+                            }
+                            self.requestData();
+                        })
+                        .fail(function (response) {
+                            self.newPrinterError(
+                                (response &&
+                                    response.responseJSON &&
+                                    response.responseJSON.error) ||
+                                    gettext("Could not add the printer")
+                            );
+                        });
+                })
+                .fail(function () {
+                    self.newPrinterError(gettext("Could not load the current settings"));
+                });
+        };
+
+        self.removeSelectedPrinter = function () {
+            var printerId = self._targetPrinterId();
+            if (!printerId || printerId === "default") {
+                return;
+            }
+            showConfirmationDialog({
+                title: gettext("Are you sure?"),
+                message: gettext(
+                    "<p>Remove this printer? Its configuration will be deleted and it will be disconnected.</p>"
+                ),
+                question: gettext("Are you sure you want to remove this printer?"),
+                cancel: gettext("Cancel"),
+                proceed: gettext("Remove"),
+                onproceed: function () {
+                    OctoPrint.settings.get().done(function (settingsData) {
+                        var printersConfig = settingsData.printers || {};
+                        delete printersConfig[printerId];
+                        OctoPrint.settings
+                            .save({printers: printersConfig})
+                            .done(function () {
+                                if (self.printersViewModel) {
+                                    self.printersViewModel.selectPrinter("default");
+                                    self.printersViewModel.refreshPrinters();
+                                }
+                                self.requestData();
+                            });
+                    });
+                }
+            });
+        };
+
         if (self.printersViewModel && self.printersViewModel.selectedPrinterId) {
             self.printersViewModel.selectedPrinterId.subscribe(function () {
                 self._loadWebcamAssignment();
@@ -393,6 +544,9 @@ $(function () {
 
             self.saveSettings(false);
             self.autoconnect(false);
+            self.selectedAutoconnect(
+                !!(response.options && response.options.autoconnect)
+            );
             self.connectionOptionsLastUpdated(new Date().getTime());
 
             if (

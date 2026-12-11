@@ -28,8 +28,79 @@
                 </select>
             </div>
         </div>
+        <p data-bind="visible: selectedTargetPrinterId() !== 'default'">
+            <button class="btn btn-danger"
+                    data-test-id="remove-printer-button"
+                    data-bind="click: removeSelectedPrinter">{{ _("Remove this printer") }}</button>
+        </p>
     </div>
 </div>
+
+<h4>{{ _("Add a printer") }}</h4>
+<form class="form-horizontal" onsubmit="return false;">
+    <div class="control-group">
+        <label class="control-label" for="add-printer-name">{{ _("Name") }}</label>
+        <div class="controls">
+            <input type="text"
+                   id="add-printer-name"
+                   data-test-id="add-printer-name"
+                   data-bind="value: newPrinterName, valueUpdate: 'afterkeydown'">
+        </div>
+    </div>
+    <div class="control-group">
+        <label class="control-label" for="add-printer-connector">{{ _("Connection Type") }}</label>
+        <div class="controls">
+            <select id="add-printer-connector"
+                    data-test-id="add-printer-connector"
+                    data-bind="options: connectorOptions, optionsText: 'name', optionsValue: 'connector', value: newPrinterConnector">
+            </select>
+        </div>
+    </div>
+    <div class="control-group">
+        <label class="control-label" for="add-printer-port">{{ _("Port") }}</label>
+        <div class="controls">
+            <select id="add-printer-port"
+                    data-test-id="add-printer-port"
+                    data-bind="options: newPrinterPortOptions, value: newPrinterPort"></select>
+        </div>
+    </div>
+    <div class="control-group">
+        <label class="control-label" for="add-printer-baudrate">{{ _("Baudrate") }}</label>
+        <div class="controls">
+            <select id="add-printer-baudrate"
+                    data-test-id="add-printer-baudrate"
+                    data-bind="options: newPrinterBaudrateOptions, value: newPrinterBaudrate"></select>
+        </div>
+    </div>
+    <div class="control-group">
+        <label class="control-label" for="add-printer-profile">{{ _("Printer Profile") }}</label>
+        <div class="controls">
+            <select id="add-printer-profile"
+                    data-test-id="add-printer-profile"
+                    data-bind="options: profileOptions, optionsText: 'name', optionsValue: 'id', value: newPrinterProfile, optionsCaption: gettext('Default profile')">
+            </select>
+        </div>
+    </div>
+    <div class="control-group">
+        <div class="controls">
+            <label class="checkbox">
+                <input type="checkbox"
+                       data-test-id="add-printer-autoconnect"
+                       data-bind="checked: newPrinterAutoconnect">
+                {{ _("Auto-connect on server startup") }}
+            </label>
+        </div>
+    </div>
+    <div class="control-group">
+        <div class="controls">
+            <button class="btn btn-primary"
+                    data-test-id="add-printer-button"
+                    data-bind="click: addPrinter">{{ _("Add printer") }}</button>
+            <span class="text-error"
+                  data-bind="visible: newPrinterError, text: newPrinterError"></span>
+        </div>
+    </div>
+</form>
 
 <h4>{{ _("Default Connection Settings") }}</h4>
 
@@ -64,7 +135,7 @@
         <div class="controls">
             <label class="checkbox">
                 <input type="checkbox"
-                       data-bind="checked: settings.settings.printerConnection.autoconnect">
+                       data-bind="checked: selectedAutoconnect, event: {change: $root.saveSelectedAutoconnect}">
                 {{ _("Attempt to autoconnect on startup with these settings") }}
             </label>
         </div>

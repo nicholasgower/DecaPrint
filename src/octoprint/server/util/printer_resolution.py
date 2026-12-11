@@ -131,6 +131,139 @@ def check_printer_permission(permission, printer_id):
         abort(403)
 
 
+def _default_printer_factory(printer_id, printer_config):
+    import octoprint.server as server_module
+    from octoprint.printer.standard import Printer, _AnalysisPauseCoordinator
+
+    coordinator = getattr(server_module.printer, "_analysis_coordinator", None)
+    if coordinator is None:
+        coordinator = _AnalysisPauseCoordinator(server_module.analysisQueue)
+
+    webcam_config = printer_config.get("webcam") or {}
+    webcam_assignment = {
+        key: value for key, value in webcam_config.items() if value is not None
+    }
+    return Printer(
+        server_module.fileManager,
+        server_module.analysisQueue,
+        server_module.printerProfileManager,
+        printer_id=printer_id,
+        printer_name=printer_config.get("name"),
+        printer_profile_id=printer_config.get("printerProfile"),
+        webcam_assignment=webcam_assignment,
+        plugin_settings_overlays=printer_config.get("plugins") or {},
+        analysis_coordinator=coordinator,
+    )
+
+
+def _default_trigger_factory(target):
+    from octoprint.events import CommandTrigger
+
+    CommandTrigger(target)
+
+
+def sync_printers_from_config(printer_factory=None, trigger_factory=None):
+    """
+    Reconciles the live printer registry with the ``printers`` settings
+    section: creates Printer instances for newly configured printers
+    (registering command triggers and auto-connecting them when configured)
+    and disconnects/removes printers that are no longer configured. This is
+    what makes adding a printer through the settings API take effect without
+    a server restart. Returns the registry.
+    """
+    import logging
+
+    import octoprint.server as server_module
+    from octoprint.settings import settings as get_settings
+
+    logger = logging.getLogger(__name__)
+    printer_factory = printer_factory or _default_printer_factory
+    trigger_factory = trigger_factory or _default_trigger_factory
+
+    reg = server_module.printers
+    if reg is None:
+        from octoprint.printer.registry import PrinterRegistry
+
+        reg = PrinterRegistry()
+        server_module.printers = reg
+    if "default" not in reg and server_module.printer is not None:
+        reg.register("default", server_module.printer)
+
+    desired = get_settings().get(["printers"]) or {}
+    if not isinstance(desired, dict):
+        desired = {}
+
+    # removals first so ids can be reused cleanly
+    for printer_id in list(reg.ids()):
+        if printer_id == "default" or printer_id in desired:
+            continue
+        target = reg.unregister(printer_id)
+        logger.info("Unregistered printer %r (no longer configured)", printer_id)
+        try:
+            target.disconnect()
+        except Exception:
+            logger.exception("Error while disconnecting removed printer %r", printer_id)
+
+    # additions
+    for printer_id, printer_config in desired.items():
+        if printer_id == "default" or printer_id in reg:
+            continue
+        if not isinstance(printer_config, dict):
+            logger.warning(
+                "Invalid configuration for printer %r, not a dict, skipping",
+                printer_id,
+            )
+            continue
+        try:
+            target = printer_factory(printer_id, printer_config)
+            connection_config = printer_config.get("connection") or {}
+            preferred = connection_config.get("preferred") or {}
+            reg.register(
+                printer_id,
+                target,
+                metadata={
+                    "name": printer_config.get("name") or printer_id,
+                    "printerProfile": printer_config.get("printerProfile"),
+                    "connector": preferred.get("connector"),
+                    "webcam": printer_config.get("webcam") or {},
+                },
+            )
+        except Exception:
+            logger.exception(
+                "Could not create additional printer instance %r, skipping it",
+                printer_id,
+            )
+            continue
+
+        logger.info(
+            "Created additional printer instance %r (%s)",
+            printer_id,
+            printer_config.get("name") or printer_id,
+        )
+        try:
+            trigger_factory(target)
+        except Exception:
+            logger.exception(
+                "Could not register command triggers for printer %r", printer_id
+            )
+
+        autoconnect = printer_config.get("autoconnect")
+        if autoconnect is None:
+            autoconnect = connection_config.get("autoconnect", False)
+        if autoconnect:
+            try:
+                target.connect(
+                    connector=preferred.get("connector") or "serial",
+                    parameters=preferred.get("parameters") or {},
+                )
+            except Exception:
+                logger.exception(
+                    "Auto-connect failed for newly added printer %r", printer_id
+                )
+
+    return reg
+
+
 def stamp_printer_id(payload, printer_id, explicit=False):
     """
     Adds ``printer_id`` to a response payload when the request explicitly

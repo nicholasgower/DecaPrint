@@ -100,6 +100,84 @@ def test_timelapse_handlers_ignore_other_printers():
     assert timelapse._in_timelapse is False
 
 
+def test_registry_unregister():
+    registry = PrinterRegistry()
+    default, additional = object(), object()
+    registry.register("default", default)
+    registry.register("prusa-1", additional)
+
+    assert registry.unregister("prusa-1") is additional
+    assert "prusa-1" not in registry
+    with pytest.raises(KeyError):
+        registry.unregister("prusa-1")
+    with pytest.raises(ValueError):
+        registry.unregister("default")
+
+
+class _FakeSyncPrinter:
+    def __init__(self, printer_id):
+        self.printer_id = printer_id
+        self.connected_with = None
+        self.disconnected = False
+
+    def connect(self, connector=None, parameters=None, profile=None):
+        self.connected_with = (connector, parameters)
+
+    def disconnect(self):
+        self.disconnected = True
+
+
+def test_sync_printers_from_config_adds_and_removes(monkeypatch):
+    import octoprint.server as server_module
+    from octoprint.printer.registry import PrinterRegistry
+    from octoprint.server.util.printer_resolution import sync_printers_from_config
+
+    registry = PrinterRegistry()
+    default_fake = _FakeSyncPrinter("default")
+    registry.register("default", default_fake)
+    monkeypatch.setattr(server_module, "printers", registry)
+    monkeypatch.setattr(server_module, "printer", default_fake)
+
+    desired = {}
+    fake_settings = type(
+        "FakeSettings", (), {"get": staticmethod(lambda path: desired)}
+    )()
+    monkeypatch.setattr("octoprint.settings.settings", lambda: fake_settings)
+
+    created = {}
+
+    def factory(printer_id, config):
+        printer = _FakeSyncPrinter(printer_id)
+        created[printer_id] = printer
+        return printer
+
+    triggered = []
+    desired["prusa-1"] = {
+        "name": "Prusa",
+        "autoconnect": True,
+        "connection": {
+            "preferred": {
+                "connector": "serial",
+                "parameters": {"port": "VIRTUAL2", "baudrate": 115200},
+            }
+        },
+    }
+    sync_printers_from_config(printer_factory=factory, trigger_factory=triggered.append)
+
+    assert registry.ids() == ["default", "prusa-1"]
+    assert triggered == [created["prusa-1"]]
+    assert created["prusa-1"].connected_with == (
+        "serial",
+        {"port": "VIRTUAL2", "baudrate": 115200},
+    )
+
+    desired.clear()
+    sync_printers_from_config(printer_factory=factory, trigger_factory=triggered.append)
+
+    assert registry.ids() == ["default"]
+    assert created["prusa-1"].disconnected is True
+
+
 def test_registry_rejects_duplicates_and_invalid_ids():
     registry = PrinterRegistry()
     registry.register("default", object())

@@ -57,6 +57,7 @@ class ConnectionOptions(BaseModel):
 
     preferredConnector: PreferredConnectorSettings | None
     preferredProfile: str | None
+    autoconnect: bool = False
 
 
 class ConnectionStateResponse(BaseModel):
@@ -300,6 +301,16 @@ def _preferred_for(target_id):
     )
 
 
+def _autoconnect_for(target_id):
+    if target_id and target_id != "default":
+        config = settings().get(["printers", target_id]) or {}
+        autoconnect = config.get("autoconnect")
+        if autoconnect is None:
+            autoconnect = (config.get("connection") or {}).get("autoconnect", False)
+        return bool(autoconnect)
+    return settings().getBoolean(["printerConnection", "autoconnect"])
+
+
 def _preferred_profile_for(target_id, default_profile):
     if target_id and target_id != "default":
         config = settings().get(["printers", target_id]) or {}
@@ -344,6 +355,7 @@ def _get_options_2_0_0(target_id="default") -> ConnectionOptions:  # 2.0.0+
             else {},
         ),
         preferredProfile=_preferred_profile_for(target_id, default_profile),
+        autoconnect=_autoconnect_for(target_id),
     )
 
 
@@ -366,13 +378,7 @@ def _get_options(target_id="default") -> ConnectionOptions_pre_2_0_0:  # pre 2.0
         preferred_connection_params = {}
 
     # autoconnect
-    if target_id and target_id != "default":
-        config = settings().get(["printers", target_id]) or {}
-        autoconnect = config.get("autoconnect")
-        if autoconnect is None:
-            autoconnect = (config.get("connection") or {}).get("autoconnect", False)
-    else:
-        autoconnect = settings().getBoolean(["printerConnection", "autoconnect"])
+    autoconnect = _autoconnect_for(target_id)
 
     return ConnectionOptions_pre_2_0_0(
         ports=connection_options.get("port", []),

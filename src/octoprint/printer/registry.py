@@ -69,6 +69,17 @@ class PrinterRegistry:
     # ``resolve`` reads better at API call sites; it is the same operation as ``get``.
     resolve = get
 
+    def unregister(self, printer_id):
+        """Removes a printer from the registry. The default printer cannot be removed."""
+        if printer_id == DEFAULT_PRINTER_ID:
+            raise ValueError("The default printer cannot be unregistered")
+        try:
+            printer = self._printers.pop(printer_id)
+        except KeyError:
+            raise KeyError(f"Unknown printer id {printer_id!r}") from None
+        self._metadata.pop(printer_id, None)
+        return printer
+
     def metadata(self, printer_id=None):
         if printer_id is None:
             printer_id = DEFAULT_PRINTER_ID
