@@ -95,6 +95,8 @@ tasks:
         cd tests/static/js
         npx node-qunit-puppeteer test-helpers.html
         npx node-qunit-puppeteer test-client-base.html
+        npx node-qunit-puppeteer test-client-socket.html
+        npx node-qunit-puppeteer test-gcodeviewer-statistics.html
         npx node-qunit-puppeteer test-install-queue.html
         npx node-qunit-puppeteer test-printerstate.html
         npx node-qunit-puppeteer test-control.html

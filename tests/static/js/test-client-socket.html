@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html>
+    <head>
+        <meta charset="utf-8" />
+        <title>src/octoprint/static/js/app/client/socket.js Tests</title>
+        <link rel="stylesheet" href="lib/qunit-3.0.0.css" />
+    </head>
+    <body>
+        <div id="qunit"></div>
+        <div id="qunit-fixture"></div>
+        <script src="lib/qunit-3.0.0.js"></script>
+        <script src="../../../src/octoprint/static/js/lib/lodash.min.js"></script>
+        <script src="../../../src/octoprint/static/js/lib/sprintf.min.js"></script>
+        <script src="../../../src/octoprint/static/js/lib/jquery/jquery.min.js"></script>
+        <script src="../../../src/octoprint/static/js/app/client/base.js"></script>
+        <script>
+            // Minimal SockJS stub. The socket client captures the global once at
+            // load time, so the instance registry is reset per test instead of
+            // replacing the constructor. The socket client only needs an object
+            // it can attach onopen/onclose/onmessage to and call close() on.
+            window.__sockjsInstances = [];
+            window.SockJS = function (url, reserved, opts) {
+                this.url = url;
+                this.opts = opts;
+                this.closed = false;
+                this.sent = [];
+                window.__sockjsInstances.push(this);
+            };
+            window.SockJS.prototype.send = function (data) {
+                this.sent.push(data);
+            };
+            window.SockJS.prototype.close = function () {
+                this.closed = true;
+                if (this.onclose) {
+                    this.onclose({code: 1000});
+                }
+            };
+        </script>
+        <script src="../../../src/octoprint/static/js/app/client/socket.js"></script>
+        <script>_.mixin({sprintf: sprintf, vsprintf: vsprintf});</script>
+
+        <script src="test-client-socket.js"></script>
+    </body>
+</html>
