@@ -22,6 +22,8 @@ import logging
 import threading
 import time
 
+from octoprint.printer import PrinterCallback
+
 MAX_PRINTERS = 100
 MIN_LINES = 100
 MAX_LINES = 200000
@@ -59,8 +61,12 @@ def virtual_port(index):
     return "VIRTUAL" if index == 0 else f"VIRTUAL{index + 1}"
 
 
-class _CountingCallback:
-    """PrinterCallback that counts state updates (a liveness signal)."""
+class _CountingCallback(PrinterCallback):
+    """
+    PrinterCallback that counts state updates (a liveness signal). Subclassing
+    the full interface matters: the printer logs an exception for every
+    callback method a registered callback does not implement.
+    """
 
     def __init__(self):
         self._lock = threading.Lock()
