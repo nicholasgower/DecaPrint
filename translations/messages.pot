@@ -10439,3 +10439,94 @@ msgstr ""
 msgid "Render timelapse"
 msgstr ""
 
+
+#: src/octoprint/plugins/pluginmanager/templates/pluginmanager_settings.jinja2:65
+msgid "Timings"
+msgstr ""
+
+#: src/octoprint/plugins/pluginmanager/templates/pluginmanager_settings.jinja2:352
+msgid "Plugin Timings"
+msgstr ""
+
+
+#: src/octoprint/plugins/pluginmanager/templates/pluginmanager_settings.jinja2:357
+msgid "Window: last"
+msgstr ""
+
+#: src/octoprint/plugins/pluginmanager/templates/pluginmanager_settings.jinja2:359
+msgid "calls per entry or"
+msgstr ""
+
+#: src/octoprint/plugins/pluginmanager/templates/pluginmanager_settings.jinja2:361
+msgid "seconds, whichever is smaller."
+msgstr ""
+
+
+#: src/octoprint/plugins/pluginmanager/templates/pluginmanager_settings.jinja2:370
+msgid "No plugin timings recorded yet."
+msgstr ""
+
+#: src/octoprint/plugins/pluginmanager/templates/pluginmanager_settings.jinja2:383
+msgid "Hook / Method"
+msgstr ""
+
+#: src/octoprint/plugins/pluginmanager/templates/pluginmanager_settings.jinja2:387
+msgid "Count"
+msgstr ""
+
+#: src/octoprint/plugins/pluginmanager/templates/pluginmanager_settings.jinja2:391
+msgid "Last (ms)"
+msgstr ""
+
+#: src/octoprint/plugins/pluginmanager/templates/pluginmanager_settings.jinja2:395
+msgid "p50 (ms)"
+msgstr ""
+
+#: src/octoprint/plugins/pluginmanager/templates/pluginmanager_settings.jinja2:399
+msgid "p95 (ms)"
+msgstr ""
+
+#: src/octoprint/plugins/pluginmanager/templates/pluginmanager_settings.jinja2:403
+msgid "Max (ms)"
+msgstr ""
+
+#: src/octoprint/plugins/health_check/static/js/health_check.js:364
+msgid "Slow plugin detected"
+msgstr ""
+
+#: src/octoprint/plugins/health_check/static/js/health_check.js:372
+msgid "p95 %(p95)s ms"
+msgstr ""
+
+
+#: src/octoprint/plugins/health_check/static/js/health_check.js:389
+msgid "View plugin timings in the Plugin Manager settings"
+msgstr ""
+
+#: src/octoprint/plugins/pluginmanager/templates/pluginmanager_settings.jinja2:355
+msgid ""
+"Values are server-side hook and mixin method time only, in "
+"milliseconds."
+msgstr ""
+
+#: src/octoprint/plugins/pluginmanager/templates/pluginmanager_settings.jinja2:366
+msgid ""
+"There appears to have been an error retrieving the plugin timings from "
+"the backend."
+msgstr ""
+
+#: src/octoprint/plugins/health_check/static/js/health_check.js:380
+msgid ""
+"One or more plugins are taking a long time to run their hooks or "
+"methods. Slow plugins can make OctoPrint feel unresponsive."
+msgstr ""
+
+#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:1525
+msgid "Install plugin from wheel"
+msgstr ""
+
+#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:1529
+msgid ""
+"Do you want to install the plugin contained in the wheel file "
+"\"%(filename)s\"?"
+msgstr ""

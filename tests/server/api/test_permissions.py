@@ -21,7 +21,46 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 
+import pytest
+
+from octoprint.access.permissions import Permissions, PluginIdentityContext
 from octoprint.vendor.flask_principal import IdentityContext
+
+
+class _PluginManagerPermission:
+    """Stand-in for the pluginmanager plugin's dynamically registered permission.
+
+    The fake application loads no plugins, so ``PLUGIN_PLUGINMANAGER_MANAGE``
+    is not registered there and the decorator for ``GET /api/plugins/timings``
+    would otherwise raise ``UnknownPermission`` instead of allowing or
+    refusing. Administrators (the fake app's admin account) are allowed,
+    everyone else is refused, mirroring the permission's default groups.
+    """
+
+    needs = set()
+    excludes = set()
+    key = "PLUGIN_PLUGINMANAGER_MANAGE"
+
+    def can(self):
+        try:
+            from flask_login import current_user
+
+            return bool(
+                current_user is not None
+                and current_user.is_authenticated
+                and current_user.has_permission(Permissions.ADMIN)
+            )
+        except Exception:
+            return False
+
+
+@pytest.fixture(autouse=True)
+def _pluginmanager_permission(monkeypatch):
+    monkeypatch.setitem(
+        Permissions.permissions,
+        "PLUGIN_PLUGINMANAGER_MANAGE",
+        _PluginManagerPermission(),
+    )
 
 
 @dataclass(frozen=True)
@@ -74,6 +113,7 @@ ROUTES = [
     Route("POST", "/api/logout", None),
     Route("GET", "/api/plugin/<string:name>", None),
     Route("POST", "/api/plugin/<string:name>", None),
+    Route("GET", "/api/plugins/timings", "PLUGIN_PLUGINMANAGER_MANAGE"),
     Route("GET", "/api/printer", "STATUS"),
     Route("GET", "/api/printer/bed", "STATUS"),
     Route("POST", "/api/printer/bed", "CONTROL"),
@@ -174,8 +214,12 @@ def _applied_permissions(view):
                 value = cell.cell_contents
             except ValueError:
                 continue
-            if isinstance(value, IdentityContext):
-                key = getattr(value.permission, "key", None)
+            if isinstance(value, (IdentityContext, PluginIdentityContext)):
+                # vendor contexts carry ``permission``, plugin contexts carry
+                # the key directly
+                key = getattr(value, "key", None) or getattr(
+                    getattr(value, "permission", None), "key", None
+                )
                 if key:
                     found.append(key)
         func = getattr(func, "__wrapped__", None)
