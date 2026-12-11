@@ -324,15 +324,21 @@ class GcodeInterpreter:
 
             # The native backend has no per-line throttle. A caller that asks
             # for one (the analysis CLI does, to keep the host responsive) must
-            # stay on the Python reference implementation.
-            if throttle is None and self._load_native(
-                filename,
-                speedx=speedx,
-                speedy=speedy,
-                offsets=offsets,
-                max_extruders=max_extruders,
-                g90_extruder=g90_extruder,
-                bed_z=bed_z,
+            # stay on the Python reference implementation. It also does not yet
+            # report the per-layer time and file position used by the GCODE
+            # viewer statistics, so layered runs stay on Python as well.
+            if (
+                throttle is None
+                and not self._incl_layers
+                and self._load_native(
+                    filename,
+                    speedx=speedx,
+                    speedy=speedy,
+                    offsets=offsets,
+                    max_extruders=max_extruders,
+                    g90_extruder=g90_extruder,
+                    bed_z=bed_z,
+                )
             ):
                 return
 
