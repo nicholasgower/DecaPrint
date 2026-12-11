@@ -175,6 +175,10 @@ def test_connect_non_default_printer_saves_to_printers_section(
     assert saved["autoconnect"] is True
     assert saved["printerProfile"] == "_default"
 
+    # the settings singleton is shared per worker; do not leak the section
+    get_settings().set(["printers"], {}, force=True)
+    get_settings().save()
+
 
 def test_file_select_targets_requested_printer(api_client, connected, second_printer):
     second_printer.is_ready.return_value = True
@@ -234,3 +238,6 @@ def test_job_print_on_all_when_feature_enabled(api_client, connected, second_pri
     assert results["prusa-1"]["status"] == "ok"
     assert connected.started == 1
     second_printer.start_print.assert_called_once()
+
+    # restore the feature default for later tests in the same worker
+    api_client.post_json("/api/settings", {"feature": {"printOnAllPrinters": False}})
