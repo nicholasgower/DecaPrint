@@ -532,6 +532,25 @@ def test_on_message_subscribe_printers_filters_unknown_and_targets():
     default.send_initial_callback.assert_not_called()
 
 
+def test_printer_adapter_forwards_tagged_callbacks():
+    from octoprint.server.util.sockjs import _PrinterStateAdapter
+
+    connection = mock.MagicMock()
+    adapter = _PrinterStateAdapter(connection, "prusa-1")
+
+    adapter.on_printer_send_current_data({"state": {}})
+    adapter.on_printer_send_initial_data({"state": {}})
+    adapter.on_printer_add_temperature({"tool0": [1]})
+    adapter.on_printer_add_log("line")
+    adapter.on_printer_add_message("hello")
+
+    connection._send_current_for.assert_called_once_with("prusa-1", {"state": {}})
+    connection._send_initial_for.assert_called_once_with("prusa-1", {"state": {}})
+    connection._add_temperature_for.assert_called_once_with("prusa-1", {"tool0": [1]})
+    connection._add_log_for.assert_called_once_with("prusa-1", "line")
+    connection._add_message_for.assert_called_once_with("prusa-1", "hello")
+
+
 def test_on_message_subscribe_invalid_keeps_old_subscription():
     connection = make_connection(user=_user(Permissions.STATUS))
     old = dict(connection._subscriptions)

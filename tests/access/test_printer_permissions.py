@@ -22,6 +22,29 @@ def make_user(permissions, groups=None, printer_permissions=None):
     )
 
 
+def test_normalize_printer_permissions_drops_invalid_entries():
+    from octoprint.access.permissions import normalize_printer_permissions
+
+    assert normalize_printer_permissions(None) == {}
+    assert normalize_printer_permissions("nope") == {}
+    assert normalize_printer_permissions(
+        {
+            "prusa-1": "PRINT",
+            "mk4": ["STATUS", 42, None],
+            "": ["PRINT"],
+            42: ["PRINT"],
+            "bad-value": 42,
+        }
+    ) == {"prusa-1": ["PRINT"], "mk4": ["STATUS"]}
+
+
+def test_can_for_printer_rejects_none():
+    user = make_user(["PRINT"])
+
+    assert can_for_printer(None, Permissions.PRINT, "prusa-1") is False
+    assert can_for_printer(user, None, "prusa-1") is False
+
+
 def test_no_restriction_anywhere_matches_global_permission():
     user = make_user(["PRINT"])
 
