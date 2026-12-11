@@ -551,6 +551,27 @@ def test_printer_adapter_forwards_tagged_callbacks():
     connection._add_message_for.assert_called_once_with("prusa-1", "hello")
 
 
+def test_on_message_subscribe_resend_nonce_forces_new_initial_data():
+    connection = make_connection(user=_user(Permissions.STATUS))
+    subscribe = (
+        '{"subscribe": {"state": {"logs": true, "messages": false, '
+        '"printers": ["default"], "resend": %s}}}'
+    )
+
+    connection.on_message(subscribe % "1")
+    assert connection._subscriptions["state"]["resend"] == 1
+    assert connection._printer.send_initial_callback.call_count == 1
+
+    # identical subscription without a new nonce does not resend
+    connection.on_message(subscribe % "1")
+    assert connection._printer.send_initial_callback.call_count == 1
+
+    # a new nonce forces a fresh history push even though nothing else changed
+    connection.on_message(subscribe % "2")
+    assert connection._subscriptions["state"]["resend"] == 2
+    assert connection._printer.send_initial_callback.call_count == 2
+
+
 def test_on_message_subscribe_invalid_keeps_old_subscription():
     connection = make_connection(user=_user(Permissions.STATUS))
     old = dict(connection._subscriptions)

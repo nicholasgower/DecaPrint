@@ -56,8 +56,27 @@ test.describe("Multi-printer support", {tag: "@isolated"}, () => {
             .catch(() => {});
     });
 
-    test("add a printer through the settings UI", async ({page, ui}) => {
+    test("add a printer through the settings UI", async ({
+        page,
+        ui,
+        context,
+        baseURL
+    }) => {
         await ui.gotoLoggedInCore();
+
+        // idempotent on retries: the printer may already have been added
+        const printersResponse = await context.request.get(baseURL + "/api/printers", {
+            headers
+        });
+        const printers = (await printersResponse.json()).printers || [];
+        if (printers.some((entry) => entry.id === SECOND_PRINTER_ID)) {
+            await expect(
+                page
+                    .getByTestId("printer-selector-button")
+                    .filter({hasText: SECOND_PRINTER_NAME})
+            ).toBeVisible({timeout: 15_000});
+            return;
+        }
 
         await page.getByTestId("settings-open").click();
         await expect(page.getByTestId("settings-dialog")).toBeVisible();
