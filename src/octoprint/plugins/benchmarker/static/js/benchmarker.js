@@ -16,6 +16,34 @@ $(function () {
 
         self._pollTimer = undefined;
 
+        self.formatNumber = function (value, digits) {
+            if (value === undefined || value === null) return "—";
+            return Number(value).toLocaleString(undefined, {
+                minimumFractionDigits: digits || 0,
+                maximumFractionDigits: digits || 0
+            });
+        };
+
+        self.formatDuration = function (value) {
+            if (value === undefined || value === null) return "—";
+            return Number(value).toFixed(1) + " s";
+        };
+
+        self.formatPercent = function (value) {
+            if (value === undefined || value === null) return "—";
+            return Number(value).toFixed(0) + " %";
+        };
+
+        self.formatMB = function (value) {
+            if (value === undefined || value === null) return "—";
+            return Number(value).toFixed(1) + " MB";
+        };
+
+        self.formatEstimate = function (value) {
+            if (value === undefined || value === null) return "—";
+            return Number(value).toLocaleString();
+        };
+
         self._applyStatus = function (status) {
             self.running(!!status.running);
             if (status.result) {
