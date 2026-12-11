@@ -9024,6 +9024,16 @@ msgid "Extruder"
 msgstr ""
 
 #: src/octoprint/templates/dialogs/settings/terminalfilters.jinja2:9
+msgid "Show timestamps on new terminal lines"
+msgstr ""
+
+#: src/octoprint/templates/dialogs/settings/terminalfilters.jinja2:12
+msgid ""
+"Prefix lines with the time they were received by the browser, in the same"
+" YYYY-MM-DD HH:MM:SS format used by serial.log."
+msgstr ""
+
+#: src/octoprint/templates/dialogs/settings/terminalfilters.jinja2:9
 msgid "RegExp"
 msgstr ""
 

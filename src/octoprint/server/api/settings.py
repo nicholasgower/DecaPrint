@@ -397,6 +397,9 @@ def _build_settings_data(s, legacy_api, webcam_included):
             "actions": s.get(["system", "actions"]),
         },
         "terminalFilters": s.get(["terminalFilters"]),
+        "terminal": {
+            "showTimestamps": s.getBoolean(["terminal", "showTimestamps"]),
+        },
         "scripts": {
             "gcode": {
                 "afterPrinterConnected": None,
@@ -1169,6 +1172,13 @@ def _apply_settings(s, data):
 
     if "terminalFilters" in data:
         s.set(["terminalFilters"], data["terminalFilters"])
+
+    if "terminal" in data:
+        if "showTimestamps" in data["terminal"]:
+            s.setBoolean(
+                ["terminal", "showTimestamps"],
+                data["terminal"]["showTimestamps"],
+            )
 
     if "system" in data:
         if "actions" in data["system"]:

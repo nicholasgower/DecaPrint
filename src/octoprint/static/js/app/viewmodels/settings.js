@@ -195,6 +195,7 @@ $(function () {
         self.system_actions = ko.observableArray([]);
 
         self.terminalFilters = ko.observableArray([]);
+        self.terminal_showTimestamps = ko.observable(false);
 
         self.server_commands_systemShutdownCommand = ko.observable(undefined);
         self.server_commands_systemRestartCommand = ko.observable(undefined);

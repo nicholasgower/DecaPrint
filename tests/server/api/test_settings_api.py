@@ -58,6 +58,7 @@ PRE_2_TOP_LEVEL = {
     "system",
     "temperature",
     "terminalFilters",
+    "terminal",
     "webcam",
 }
 
@@ -274,6 +275,20 @@ def _read_terminal_filters(client):
     section = _settings(client)["terminalFilters"]
     assert len(section) == 5
     assert all(set(entry) == {"name", "regex"} for entry in section)
+
+
+def _read_terminal(client):
+    section = _settings(client)["terminal"]
+    assert section["showTimestamps"] is False
+
+
+def _invalid_terminal(client, config_path):
+    _expect_rejected(
+        client,
+        config_path,
+        {"terminal": {"showTimestamps": "sometimes"}},
+        "showTimestamps",
+    )
 
 
 def _read_webcam(client):
@@ -501,6 +516,7 @@ SECTION_CASES = {
     "slicing": SectionCase(_read_slicing, _invalid_slicing),
     "system": SectionCase(_read_system, _invalid_system),
     "temperature": SectionCase(_read_temperature, _invalid_temperature),
+    "terminal": SectionCase(_read_terminal, _invalid_terminal),
     "terminalFilters": SectionCase(_read_terminal_filters),
     "webcam": SectionCase(_read_webcam, _invalid_webcam),
 }
@@ -629,6 +645,7 @@ SECTION_SHAPES = {
     "server": {"commands", "diskspace", "onlineCheck", "pluginBlacklist", "allowFraming"},
     "slicing": {"defaultSlicer"},
     "system": {"actions", "events"},
+    "terminal": {"showTimestamps"},
     "temperature": {
         "profiles",
         "cutoff",
@@ -693,6 +710,7 @@ DEFAULTS = [
     (["slicing", "defaultSlicer"], None),
     (["system", "actions"], []),
     (["system", "events", "enabled"], True),
+    (["terminal", "showTimestamps"], False),
     (["temperature", "cutoff"], 30),
     (["temperature", "sendAutomaticallyAfter"], 1),
     (["webcam", "webcamEnabled"], True),
@@ -1126,6 +1144,13 @@ VALID_WRITES = [
         [(["terminalFilters"], [{"name": "Only ok", "regex": "^ok$"}])],
         None,
         id="terminalFilters",
+    ),
+    pytest.param(
+        "terminal",
+        {"terminal": {"showTimestamps": True}},
+        [(["terminal", "showTimestamps"], True)],
+        None,
+        id="terminal",
     ),
 ]
 
