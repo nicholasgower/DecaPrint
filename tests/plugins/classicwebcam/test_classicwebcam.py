@@ -293,3 +293,44 @@ def test_wizard_required_logic(plugin):
     plugin._settings.global_data["server"]["firstRun"] = False
     plugin._settings.data["stream"] = ""
     assert plugin.is_wizard_required() is False
+
+
+def _configure_printer_overlay(plugin):
+    plugin._settings.global_data["printers"] = {
+        "prusa-1": {
+            "name": "Prusa",
+            "plugins": {
+                "classicwebcam": {
+                    "stream": "http://cam2/stream",
+                    "snapshot": "http://cam2/snap.jpg",
+                }
+            },
+        }
+    }
+
+
+def test_per_printer_webcam_configuration(plugin):
+    _configure_printer_overlay(plugin)
+
+    webcams = {webcam.name: webcam for webcam in plugin.get_webcam_configurations()}
+
+    assert set(webcams) == {"classic", "classic_prusa-1"}
+    assert webcams["classic"].compat.stream == STREAM_URL
+    assert webcams["classic_prusa-1"].displayName == "Classic Webcam (Prusa)"
+    assert webcams["classic_prusa-1"].compat.stream == "http://cam2/stream"
+    assert webcams["classic_prusa-1"].compat.snapshot == "http://cam2/snap.jpg"
+    assert webcams["classic_prusa-1"].canSnapshot is True
+
+
+@responses.activate
+def test_snapshot_uses_per_printer_overlay(plugin):
+    _configure_printer_overlay(plugin)
+    responses.add(responses.GET, "http://cam2/snap.jpg", body=b"cam2", status=200)
+
+    class FakeWebcam:
+        name = "classic_prusa-1"
+
+    content = b"".join(plugin.take_webcam_snapshot(FakeWebcam()))
+
+    assert content == b"cam2"
+    assert responses.calls[0].request.url == "http://cam2/snap.jpg"

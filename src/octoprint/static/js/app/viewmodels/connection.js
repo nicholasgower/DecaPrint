@@ -6,6 +6,92 @@ $(function () {
         self.settings = parameters[1];
         self.printerProfiles = parameters[2];
         self.access = parameters[3];
+        self.printersViewModel = parameters[4];
+
+        self._targetPrinterId = function () {
+            if (self.printersViewModel && self.printersViewModel.getSelectedPrinterId) {
+                return self.printersViewModel.getSelectedPrinterId();
+            }
+            return "default";
+        };
+
+        self.targetPrinters = self.printersViewModel
+            ? self.printersViewModel.printers
+            : ko.observableArray([]);
+        self.hasMultiplePrinters = ko.pureComputed(function () {
+            return self.targetPrinters().length > 1;
+        });
+        self.selectedTargetPrinterId = ko.pureComputed({
+            read: function () {
+                return self._targetPrinterId();
+            },
+            write: function (value) {
+                if (self.printersViewModel) {
+                    self.printersViewModel.selectPrinter(value);
+                }
+            },
+            owner: self
+        });
+
+        self.assignDefaultWebcam = ko.observable(undefined);
+        self.assignSnapshotWebcam = ko.observable(undefined);
+        self.webcamOptions = ko.pureComputed(function () {
+            var webcams =
+                self.settings && self.settings.webcam_webcams
+                    ? self.settings.webcam_webcams()
+                    : [];
+            return _.map(webcams, function (webcam) {
+                return webcam.name;
+            });
+        });
+
+        self._loadWebcamAssignment = function () {
+            var printerId = self._targetPrinterId();
+            if (printerId === "default" || typeof OctoPrint.printers === "undefined") {
+                self.assignDefaultWebcam(undefined);
+                self.assignSnapshotWebcam(undefined);
+                return;
+            }
+            OctoPrint.printers
+                .getPrinter(printerId)
+                .done(function (response) {
+                    var webcam = response.webcam || {};
+                    self.assignDefaultWebcam(webcam.defaultWebcam || "");
+                    self.assignSnapshotWebcam(webcam.snapshotWebcam || "");
+                })
+                .fail(function () {
+                    self.assignDefaultWebcam(undefined);
+                    self.assignSnapshotWebcam(undefined);
+                });
+        };
+
+        self._saveWebcamAssignment = function () {
+            var printerId = self._targetPrinterId();
+            if (printerId === "default") {
+                return;
+            }
+            OctoPrint.settings.get().done(function (settingsData) {
+                var printersConfig = settingsData.printers || {};
+                var existing = printersConfig[printerId] || {};
+                existing.webcam = {
+                    defaultWebcam: self.assignDefaultWebcam() || null,
+                    snapshotWebcam: self.assignSnapshotWebcam() || null
+                };
+                printersConfig[printerId] = existing;
+                OctoPrint.settings.save({printers: printersConfig}).done(function () {
+                    if (self.printersViewModel) {
+                        self.printersViewModel.refreshPrinters();
+                    }
+                });
+            });
+        };
+
+        if (self.printersViewModel && self.printersViewModel.selectedPrinterId) {
+            self.printersViewModel.selectedPrinterId.subscribe(function () {
+                self._loadWebcamAssignment();
+                self.requestData();
+            });
+        }
 
         self.allViewModels = undefined;
 
@@ -149,7 +235,12 @@ $(function () {
                 return;
             }
 
-            OctoPrint.connection.getSettings().done(self.fromResponse);
+            var printerId = self._targetPrinterId();
+            var opts =
+                printerId && printerId !== "default"
+                    ? {printer_id: printerId}
+                    : undefined;
+            OctoPrint.connection.getSettings(opts).done(self.fromResponse);
         };
 
         self.fromResponse = function (response) {
@@ -381,6 +472,11 @@ $(function () {
                     autoconnect: self.autoconnect()
                 };
 
+                var targetPrinterId = self._targetPrinterId();
+                if (targetPrinterId && targetPrinterId !== "default") {
+                    data.printer_id = targetPrinterId;
+                }
+
                 if (self.saveSettings()) data["save"] = true;
 
                 self.autoconnect(false);
@@ -393,7 +489,11 @@ $(function () {
             } else {
                 if (!self.isPrinting() && !self.isPaused()) {
                     self.requestData();
-                    OctoPrint.connection.disconnect();
+                    OctoPrint.connection.disconnect(
+                        self._targetPrinterId() !== "default"
+                            ? {printer_id: self._targetPrinterId()}
+                            : undefined
+                    );
                 } else {
                     showConfirmationDialog({
                         title: gettext("Are you sure?"),
@@ -412,7 +512,11 @@ $(function () {
                         proceed: gettext("Disconnect"),
                         onproceed: function () {
                             self.requestData();
-                            OctoPrint.connection.disconnect();
+                            OctoPrint.connection.disconnect(
+                                self._targetPrinterId() !== "default"
+                                    ? {printer_id: self._targetPrinterId()}
+                                    : undefined
+                            );
                         }
                     });
                 }
@@ -459,7 +563,8 @@ $(function () {
             "loginStateViewModel",
             "settingsViewModel",
             "printerProfilesViewModel",
-            "accessViewModel"
+            "accessViewModel",
+            "printersViewModel"
         ],
         elements: ["#connection_wrapper", "#settings_printerconnection"]
     });

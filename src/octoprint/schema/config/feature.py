@@ -34,6 +34,13 @@ class FeatureConfig(BaseModel):
     printStartConfirmation: bool = False
     """Whether to show a confirmation on print start (``true``) or not (``false``)."""
 
+    printOnAllPrinters: bool = False
+    """
+    Whether to offer the optional "print on all printers" action in the UI (``true``) or hide it
+    (``false``, the default). Independent per-printer select/print is always available; this only
+    gates the broadcast convenience action.
+    """
+
     printCancelConfirmation: bool = True
     """Whether to show a confirmation on print cancelling (``true``) or not (``false``)."""
 

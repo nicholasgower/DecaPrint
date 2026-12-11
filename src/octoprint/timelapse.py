@@ -79,6 +79,15 @@ def setup_rendering_queue():
     def on_idle(*args, **kwargs):
         global _rendering_queue_processing_timer
 
+        # The global timelapse/rendering instance belongs to the default printer;
+        # another printer finishing must not re-enable rendering mid-print.
+        payload = args[1] if len(args) > 1 else kwargs.get("payload")
+        if isinstance(payload, dict) and payload.get("printer_id") not in (
+            None,
+            "default",
+        ):
+            return
+
         delay = settings().get(["webcam", "renderAfterPrintDelay"])
 
         if delay:
@@ -669,9 +678,19 @@ class Timelapse:
         """
         Override this to perform additional actions upon start of a print job.
         """
+        if isinstance(payload, dict) and payload.get("printer_id") not in (
+            None,
+            "default",
+        ):
+            return
         self.start_timelapse(payload["name"])
 
     def on_print_done(self, event, payload):
+        if isinstance(payload, dict) and payload.get("printer_id") not in (
+            None,
+            "default",
+        ):
+            return
         """
         Override this to perform additional actions upon the stop of a print job.
         """
@@ -692,6 +711,11 @@ class Timelapse:
         """
         Override this to perform additional actions upon the pausing of a print job.
         """
+        if isinstance(payload, dict) and payload.get("printer_id") not in (
+            None,
+            "default",
+        ):
+            return
         if not self._in_timelapse:
             self.start_timelapse(payload["name"])
 

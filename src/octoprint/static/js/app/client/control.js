@@ -12,8 +12,26 @@
         this.base = base;
     };
 
+    function extractPrinterTarget(opts) {
+        if (opts && typeof opts === "object") {
+            var cleanOpts = {...opts};
+            var printerId = cleanOpts.printer_id;
+            delete cleanOpts.printer_id;
+            return {
+                opts: Object.keys(cleanOpts).length ? cleanOpts : undefined,
+                printerId: printerId
+            };
+        }
+        return {opts: opts, printerId: undefined};
+    }
+
     OctoPrintControlClient.prototype.getCustomControls = function (opts) {
-        return this.base.get(customUrl, opts);
+        var extracted = extractPrinterTarget(opts);
+        var getUrl = customUrl;
+        if (extracted.printerId && extracted.printerId !== "default") {
+            getUrl += "?printer_id=" + encodeURIComponent(extracted.printerId);
+        }
+        return this.base.get(getUrl, extracted.opts);
     };
 
     OctoPrintControlClient.prototype.sendGcodeWithParameters = function (
@@ -28,14 +46,15 @@
             commands = [commands];
         }
 
-        return this.base.postJson(
-            commandUrl,
-            {
-                commands: commands,
-                parameters: parameters
-            },
-            opts
-        );
+        var extracted = extractPrinterTarget(opts);
+        var payload = {
+            commands: commands,
+            parameters: parameters
+        };
+        if (extracted.printerId && extracted.printerId !== "default") {
+            payload.printer_id = extracted.printerId;
+        }
+        return this.base.postJson(commandUrl, payload, extracted.opts);
     };
 
     OctoPrintControlClient.prototype.sendGcodeScriptWithParameters = function (
@@ -48,15 +67,16 @@
         context = context || {};
         parameters = parameters || {};
 
-        return this.base.postJson(
-            commandUrl,
-            {
-                script: script,
-                context: context,
-                parameters: parameters
-            },
-            opts
-        );
+        var extractedScript = extractPrinterTarget(opts);
+        var scriptPayload = {
+            script: script,
+            context: context,
+            parameters: parameters
+        };
+        if (extractedScript.printerId && extractedScript.printerId !== "default") {
+            scriptPayload.printer_id = extractedScript.printerId;
+        }
+        return this.base.postJson(commandUrl, scriptPayload, extractedScript.opts);
     };
 
     OctoPrintControlClient.prototype.sendGcode = function (commands, opts) {

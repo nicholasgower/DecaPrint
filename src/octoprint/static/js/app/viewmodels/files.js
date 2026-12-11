@@ -8,6 +8,41 @@ $(function () {
         self.slicing = parameters[3];
         self.printerProfiles = parameters[4];
         self.access = parameters[5];
+        self.printersViewModel = parameters[6];
+
+        self._selectedPrinterId = function () {
+            if (self.printersViewModel && self.printersViewModel.getSelectedPrinterId) {
+                return self.printersViewModel.getSelectedPrinterId();
+            }
+            return "default";
+        };
+
+        // Files on a per-printer SD storage (printer_<id>) target that printer;
+        // everything else targets the currently selected printer.
+        self._targetPrinterIdForOrigin = function (origin) {
+            if (origin && origin.indexOf("printer_") === 0) {
+                return origin.slice("printer_".length);
+            }
+            return self._selectedPrinterId();
+        };
+
+        self.showPrintOnAll = ko.pureComputed(function () {
+            return Boolean(
+                self.printersViewModel &&
+                    self.printersViewModel.hasMultiplePrinters() &&
+                    self.settingsViewModel &&
+                    self.settingsViewModel.feature_printOnAllPrinters &&
+                    self.settingsViewModel.feature_printOnAllPrinters()
+            );
+        });
+
+        self.printOnAll = function (data) {
+            if (!data || !self.showPrintOnAll()) return;
+            OctoPrint.files.select(data.origin, data.path, {
+                print: true,
+                printer_ids: "all"
+            });
+        };
 
         self.allViewModels = undefined;
 
@@ -1034,10 +1069,15 @@ $(function () {
                 let prevented = false;
 
                 const callback = (params) => {
-                    OctoPrint.files.select(data.origin, data.path, {
+                    var payload = {
                         print: print,
                         params: params
-                    });
+                    };
+                    var targetPrinterId = self._targetPrinterIdForOrigin(data.origin);
+                    if (targetPrinterId && targetPrinterId !== "default") {
+                        payload.printer_id = targetPrinterId;
+                    }
+                    OctoPrint.files.select(data.origin, data.path, payload);
                 };
 
                 callViewModels(self.allViewModels, "onBeforeFileLoad", (method) => {
@@ -1063,6 +1103,8 @@ $(function () {
 
             if (
                 printAfterLoad &&
+                self._targetPrinterIdForOrigin(data.origin) ===
+                    self._selectedPrinterId() &&
                 self.listHelper.isSelectedByMatcher(
                     (item) =>
                         item && item.origin === data.origin && item.path === data.path
@@ -1527,15 +1569,18 @@ $(function () {
         };
 
         self.entryIsBusy = (data) => {
+            var busyFiles = self.printerState.busyFiles().slice();
+            if (self.printersViewModel && self.printersViewModel.allBusyFiles) {
+                _.each(self.printersViewModel.allBusyFiles(), function (entry) {
+                    busyFiles.push(entry.origin + ":" + entry.path);
+                });
+            }
             if (data.type === "folder") {
-                return _.any(self.printerState.busyFiles(), (name) => {
+                return _.any(busyFiles, (name) => {
                     return _.startsWith(name, data.origin + ":" + data.path + "/");
                 });
             } else {
-                return _.contains(
-                    self.printerState.busyFiles(),
-                    data.origin + ":" + data.path
-                );
+                return _.contains(busyFiles, data.origin + ":" + data.path);
             }
         };
 
@@ -2242,6 +2287,10 @@ $(function () {
             if (path !== "") {
                 formData.path = path;
             }
+            var uploadPrinterId = self._targetPrinterIdForOrigin(storage);
+            if (uploadPrinterId && uploadPrinterId !== "default") {
+                formData.printer_id = uploadPrinterId;
+            }
 
             // Build and show a dialog
             $("h3", self.uploadExistsDialog).text(
@@ -2319,6 +2368,10 @@ $(function () {
             var formData = {};
             if (path !== "") {
                 formData.path = path;
+            }
+            var uploadPrinterId = self._targetPrinterIdForOrigin(storage);
+            if (uploadPrinterId && uploadPrinterId !== "default") {
+                formData.printer_id = uploadPrinterId;
             }
 
             if (self.settingsViewModel.feature_uploadOverwriteConfirmation()) {
@@ -2592,7 +2645,8 @@ $(function () {
             "printerStateViewModel",
             "slicingViewModel",
             "printerProfilesViewModel",
-            "accessViewModel"
+            "accessViewModel",
+            "printersViewModel"
         ],
         elements: [
             "#files_wrapper",

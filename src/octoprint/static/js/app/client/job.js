@@ -17,10 +17,39 @@
             payload = {};
         }
 
+        // optional per-printer targeting via opts.printer_id / opts.printer_ids
+        // or directly in the payload; omitted for the default printer
+        if (opts && typeof opts === "object") {
+            var cleanOpts = {...opts};
+            if (cleanOpts.printer_id && cleanOpts.printer_id !== "default") {
+                payload.printer_id = cleanOpts.printer_id;
+            }
+            if (cleanOpts.printer_ids) {
+                payload.printer_ids = cleanOpts.printer_ids;
+            }
+            delete cleanOpts.printer_id;
+            delete cleanOpts.printer_ids;
+            if (Object.keys(cleanOpts).length > 0) {
+                opts = cleanOpts;
+            } else {
+                opts = undefined;
+            }
+        }
+
         return this.base.issueCommand(url, command, payload, opts);
     };
 
-    OctoPrintJobClient.prototype.get = function (opts) {
+    OctoPrintJobClient.prototype.get = function (opts, printerId) {
+        var targetId = printerId;
+        if (!targetId && opts && opts.printer_id) {
+            targetId = opts.printer_id;
+        }
+        if (targetId && targetId !== "default") {
+            var cleanOpts = {...(opts || {})};
+            delete cleanOpts.printer_id;
+            cleanOpts.data = {...(cleanOpts.data || {}), printer_id: targetId};
+            opts = cleanOpts;
+        }
         return OctoPrint.get(url, opts);
     };
 

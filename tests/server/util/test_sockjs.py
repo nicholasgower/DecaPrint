@@ -217,7 +217,7 @@ def _user(*permissions):
     )
 
 
-def make_connection(user=None, session=None, hooks=None):
+def make_connection(user=None, session=None, hooks=None, printers=None):
     """Create a PrinterStateConnection with mocked collaborators, no server."""
     session = session if session is not None else _SessionStub()
 
@@ -249,6 +249,7 @@ def make_connection(user=None, session=None, hooks=None):
             plugin_manager,
             connectivity_checker,
             session,
+            printers=printers,
         )
 
     if user is not None:
@@ -481,7 +482,11 @@ def test_on_message_subscribe_state():
     )
 
     assert connection._subscriptions_active is True
-    assert connection._subscriptions["state"] == {"logs": True, "messages": False}
+    assert connection._subscriptions["state"] == {
+        "logs": True,
+        "messages": False,
+        "printers": ["default"],
+    }
     assert connection._subscriptions["plugins"] is None
     assert connection._subscriptions["events"] == []
     assert connection._printer.send_initial_callback.call_count == 1
@@ -499,9 +504,32 @@ def test_on_message_subscribe_patterns():
     assert connection._subscriptions["state"] == {
         "logs": True,
         "messages": "fnord",
+        "printers": ["default"],
     }
     assert connection._subscriptions["plugins"] == ["alpha"]
     assert connection._subscriptions["events"] == ["connected"]
+
+
+def test_on_message_subscribe_printers_filters_unknown_and_targets():
+    from octoprint.printer.registry import PrinterRegistry
+
+    registry = PrinterRegistry()
+    default = mock.MagicMock()
+    second = mock.MagicMock()
+    registry.register("default", default)
+    registry.register("prusa-1", second)
+
+    connection = make_connection(user=_user(Permissions.STATUS), printers=registry)
+
+    connection.on_message(
+        '{"subscribe": {"state": {"logs": true, "messages": false, '
+        '"printers": ["prusa-1", "ghost"]}}}'
+    )
+
+    assert connection._subscriptions["state"]["printers"] == ["prusa-1"]
+    assert connection._subscribedPrinters == {"prusa-1"}
+    second.send_initial_callback.assert_called_once()
+    default.send_initial_callback.assert_not_called()
 
 
 def test_on_message_subscribe_invalid_keeps_old_subscription():

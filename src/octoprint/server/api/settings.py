@@ -79,6 +79,7 @@ PATH_RESTRICTIONS = {
         ["server"],
         ["system"],
         ["scripts"],
+        ["printers"],
         ["webcam", "bitrate"],
         ["webcam", "ffmpegPath"],
         ["webcam", "ffmpegCommandline"],
@@ -364,6 +365,7 @@ def _build_settings_data(s, legacy_api, webcam_included):
             "modelSizeDetection": s.getBoolean(["feature", "modelSizeDetection"]),
             "rememberFileFolder": s.getBoolean(["feature", "rememberFileFolder"]),
             "printStartConfirmation": s.getBoolean(["feature", "printStartConfirmation"]),
+            "printOnAllPrinters": s.getBoolean(["feature", "printOnAllPrinters"]),
             "printCancelConfirmation": s.getBoolean(
                 ["feature", "printCancelConfirmation"]
             ),
@@ -443,6 +445,7 @@ def _build_settings_data(s, legacy_api, webcam_included):
         },
         "devel": {"pluginTimings": s.getBoolean(["devel", "pluginTimings"])},
         "slicing": {"defaultSlicer": s.get(["slicing", "defaultSlicer"])},
+        "printers": s.get(["printers"]) or {},
     }
 
     gcode_scripts = s.listScripts("gcode")
@@ -833,6 +836,22 @@ def _validate_settings_data(data):
 
     errors.extend(_validate_folder_data(data))
     errors.extend(_validate_webcam_data(data))
+    errors.extend(_validate_printers_data(data))
+    return errors
+
+
+def _validate_printers_data(data):
+    if "printers" not in data or not isinstance(data["printers"], dict):
+        return []
+
+    from octoprint.printer.registry import validate_printer_id
+
+    errors = []
+    for printer_id in data["printers"]:
+        try:
+            validate_printer_id(printer_id)
+        except ValueError as exc:
+            errors.append((f"printers.{printer_id}", str(exc)))
     return errors
 
 
@@ -990,6 +1009,13 @@ def _apply_settings(s, data):
                 data["printerConnection"]["autoconnect"],
             )
 
+    if "printers" in data and isinstance(data["printers"], dict):
+        # Additive multi-printer section; legacy printerConnection keys above
+        # remain authoritative for the default printer. Takes effect for
+        # additional printers on next server start (autoconnect) immediately
+        # for name/webcam/profile assignment of already-registered printers.
+        s.set(["printers"], data["printers"])
+
     if "webcam" in data:
         for key in DEPRECATED_WEBCAM_KEYS:
             if key in data["webcam"]:
@@ -1065,6 +1091,11 @@ def _apply_settings(s, data):
             s.setBoolean(
                 ["feature", "printStartConfirmation"],
                 data["feature"]["printStartConfirmation"],
+            )
+        if "printOnAllPrinters" in data["feature"]:
+            s.setBoolean(
+                ["feature", "printOnAllPrinters"],
+                data["feature"]["printOnAllPrinters"],
             )
         if "printCancelConfirmation" in data["feature"]:
             s.setBoolean(

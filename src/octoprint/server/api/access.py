@@ -66,6 +66,7 @@ def add_group():
             permissions=permissions,
             subgroups=subgroups,
             default=default,
+            printer_permissions=data.get("printer_permissions"),
         )
     except groups.GroupAlreadyExists:
         abort(409)
@@ -106,6 +107,9 @@ def update_group(key):
 
         if "description" in data:
             kwargs["description"] = data["description"]
+
+        if "printer_permissions" in data:
+            kwargs["printer_permissions"] = data["printer_permissions"]
 
         groupManager.update_group(key, **kwargs)
 
@@ -168,7 +172,17 @@ def add_user():
     permissions = data.get("permissions", None)
 
     try:
-        userManager.add_user(name, password, active, permissions, groups)
+        if "printer_permissions" in data:
+            userManager.add_user(
+                name,
+                password,
+                active,
+                permissions,
+                groups,
+                printer_permissions=data.get("printer_permissions"),
+            )
+        else:
+            userManager.add_user(name, password, active, permissions, groups)
     except users.UserAlreadyExists:
         abort(409)
     except users.InvalidUsername:
@@ -217,6 +231,14 @@ def update_user(username):
         if "permissions" in data:
             permissions = data["permissions"]
             userManager.change_user_permissions(username, permissions)
+
+        # change per-printer permission restrictions
+        if "printer_permissions" in data and hasattr(
+            userManager, "change_user_printer_permissions"
+        ):
+            userManager.change_user_printer_permissions(
+                username, data["printer_permissions"]
+            )
 
         # change activation
         if "active" in data:

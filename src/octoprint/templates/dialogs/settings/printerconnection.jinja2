@@ -1,5 +1,36 @@
 <h3>{{ _("Printer Connection") }}</h3>
 
+<div data-bind="visible: hasMultiplePrinters">
+    <h4>{{ _("Printer") }}</h4>
+    <p>
+        <select id="settings_connection_target_printer"
+                data-test-id="settings-connection-target-printer"
+                data-bind="options: targetPrinters, optionsText: 'name', optionsValue: 'id', value: selectedTargetPrinterId">
+        </select>
+    </p>
+    <div data-bind="visible: selectedTargetPrinterId() !== 'default'">
+        <h4>{{ _("Webcam Assignment") }}</h4>
+        <div class="control-group">
+            <label class="control-label" for="settings_assign_default_webcam">{{ _("Webcam") }}</label>
+            <div class="controls">
+                <select id="settings_assign_default_webcam"
+                        data-test-id="printer-webcam-default"
+                        data-bind="options: webcamOptions, value: assignDefaultWebcam, optionsCaption: gettext('Global default'), event: {change: $root._saveWebcamAssignment}">
+                </select>
+            </div>
+        </div>
+        <div class="control-group">
+            <label class="control-label" for="settings_assign_snapshot_webcam">{{ _("Snapshot Webcam") }}</label>
+            <div class="controls">
+                <select id="settings_assign_snapshot_webcam"
+                        data-test-id="printer-webcam-snapshot"
+                        data-bind="options: webcamOptions, value: assignSnapshotWebcam, optionsCaption: gettext('Global default'), event: {change: $root._saveWebcamAssignment}">
+                </select>
+            </div>
+        </div>
+    </div>
+</div>
+
 <h4>{{ _("Default Connection Settings") }}</h4>
 
 <p>

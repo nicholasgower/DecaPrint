@@ -206,6 +206,35 @@ MINIMAL_SD_TIMESTAMP = 1212012000
 PORT_AUTO = "AUTO"
 BAUDRATE_AUTO = 0
 
+# Ports claimed by a MachineCom instance. With multiple printers, AUTO detection and
+# explicit opens must not steal a port another printer is already using. Claims are
+# held from successful open until close; detection candidates filter claimed ports out.
+_claimed_ports = set()
+_claimed_ports_lock = threading.Lock()
+
+
+def _claim_port(port):
+    if not port or port == PORT_AUTO:
+        return True
+    with _claimed_ports_lock:
+        if port in _claimed_ports:
+            return False
+        _claimed_ports.add(port)
+        return True
+
+
+def _release_port(port):
+    if not port:
+        return
+    with _claimed_ports_lock:
+        _claimed_ports.discard(port)
+
+
+def _port_is_claimed(port):
+    with _claimed_ports_lock:
+        return port in _claimed_ports
+
+
 STANDARD_BAUDRATES = [115200, 250000, 230400, 57600, 38400, 19200, 9600]
 # standard baudrates, sorted by likelihood
 
@@ -557,8 +586,14 @@ class MachineCom:
         self._settings = settings
         self._plugin_manager = plugin_manager
 
+        # The legacy global preferred connection only applies to the default printer.
+        # Additional printers must be given explicit port/baudrate parameters.
+        _owner = getattr(callback, "_owner", None)
+        _owner_id = getattr(_owner, "printer_id", None)
+        _is_default = _owner_id is None or _owner_id == "default"
+
         preferred_params = {}
-        if (
+        if _is_default and (
             self._settings.global_get(["printerConnection", "preferred", "connector"])
             == "serial"
         ):
@@ -579,6 +614,7 @@ class MachineCom:
             callback = MachineComPrintCallback()
 
         self._port = port
+        self._claimed_port = None
         self._baudrate = baudrate
         self._callback = callback
         self._printer_profile = printer_profile
@@ -1250,6 +1286,10 @@ class MachineCom:
                 except Exception:
                     self._logger.exception("Error while trying to close serial port")
                 self._serial = None
+                claimed = getattr(self, "_claimed_port", None)
+                if claimed:
+                    _release_port(claimed)
+                    self._claimed_port = None
                 self._perform_detection_step()
             return
 
@@ -1326,6 +1366,10 @@ class MachineCom:
             deactivate_monitoring_and_send_queue()
 
         self._serial = None
+        claimed = getattr(self, "_claimed_port", None)
+        if claimed:
+            _release_port(claimed)
+            self._claimed_port = None
 
         # if we are printing, this will also make sure of firing PRINT_FAILED
         if is_error:
@@ -3585,7 +3629,7 @@ class MachineCom:
             if port and port != PORT_AUTO:
                 port_candidates = [port]
             else:
-                port_candidates = serialList()
+                port_candidates = [p for p in serialList() if not _port_is_claimed(p)]
 
             if baudrate:
                 baudrate_candidates = [baudrate]
@@ -4051,6 +4095,13 @@ class MachineCom:
                 self._command_queue.task_done()
 
     def _open_serial(self, port, baudrate, trigger_errors=True):
+        if _port_is_claimed(port) and getattr(self, "_claimed_port", None) != port:
+            self._log(f"Port {port} is already claimed by another printer, skipping")
+            self._logger.info(
+                f"Port {port} is already claimed by another printer, skipping"
+            )
+            return False
+
         def default(_, p, b, timeout):
             # connect to regular serial port
             self._dual_log(
@@ -4147,6 +4198,11 @@ class MachineCom:
 
             if serial_obj is not None:
                 # first hook to succeed wins, but any can pass on to the next
+                previous_claim = getattr(self, "_claimed_port", None)
+                if previous_claim and previous_claim != port:
+                    _release_port(previous_claim)
+                if _claim_port(port):
+                    self._claimed_port = port
                 self._serial = serial_obj
                 self._clear_to_send.reset()
                 return True

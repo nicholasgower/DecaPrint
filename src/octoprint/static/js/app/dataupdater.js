@@ -319,15 +319,51 @@ function DataUpdater(allViewModels, connectCallback, disconnectCallback) {
         });
     };
 
+    self._printersViewModel = function () {
+        if (
+            typeof OctoPrint !== "undefined" &&
+            OctoPrint.coreui &&
+            OctoPrint.coreui.viewmodels
+        ) {
+            return OctoPrint.coreui.viewmodels.printersViewModel;
+        }
+        return undefined;
+    };
+
+    self._selectedPrinterId = function () {
+        var printersVm = self._printersViewModel();
+        if (printersVm && printersVm.getSelectedPrinterId) {
+            return printersVm.getSelectedPrinterId();
+        }
+        return "default";
+    };
+
+    // Legacy (singleton) view models only receive data for the printer they
+    // are currently showing, i.e. the selected one. The printers view model
+    // always receives everything so it can maintain per-printer contexts.
+    // Payloads without a printer_id belong to the default printer.
+    self._callViewModelsForPrinter = function (method, data) {
+        var printerId = data && data.printer_id ? data.printer_id : "default";
+        var selectedId = self._selectedPrinterId();
+        callViewModelsIf(
+            self.allViewModels,
+            method,
+            function (viewModel) {
+                return viewModel._isPrintersViewModel || printerId === selectedId;
+            },
+            [data]
+        );
+    };
+
     self._onHistoryData = function (event) {
         self._ifInitialized(function () {
-            callViewModels(self.allViewModels, "fromHistoryData", [event.data]);
+            self._callViewModelsForPrinter("fromHistoryData", event.data);
         });
     };
 
     self._onCurrentData = function (event) {
         self._ifInitialized(function () {
-            callViewModels(self.allViewModels, "fromCurrentData", [event.data]);
+            self._callViewModelsForPrinter("fromCurrentData", event.data);
         });
     };
 
@@ -366,6 +402,11 @@ function DataUpdater(allViewModels, connectCallback, disconnectCallback) {
             var type = event.data["type"];
             var payload = event.data["payload"];
 
+            var eventPrinterId =
+                payload && payload.printer_id ? payload.printer_id : "default";
+            var printerSuffix =
+                eventPrinterId !== "default" ? " (" + eventPrinterId + ")" : "";
+
             var title, text, severity;
 
             log.debug("Got event " + type + " with payload: " + JSON.stringify(payload));
@@ -375,7 +416,7 @@ function DataUpdater(allViewModels, connectCallback, disconnectCallback) {
                     self._printerErrorCancelNotification.remove();
                 }
                 self._printerErrorCancelNotification = new PNotify({
-                    title: gettext("Error reported by printer"),
+                    title: gettext("Error reported by printer") + printerSuffix,
                     text: _.sprintf(
                         gettext(
                             "Your printer's firmware reported an error. Due to that the ongoing print job will be cancelled. Reported error: %(firmwareError)s"
@@ -454,6 +495,7 @@ function DataUpdater(allViewModels, connectCallback, disconnectCallback) {
                 }
 
                 if (title && text) {
+                    title = title + printerSuffix;
                     if (self._printerErrorDisconnectNotification !== undefined) {
                         self._printerErrorDisconnectNotification.remove();
                     }
@@ -481,7 +523,7 @@ function DataUpdater(allViewModels, connectCallback, disconnectCallback) {
                     self._printerResetNotification.remove();
                 }
                 self._printerResetNotification = new PNotify({
-                    title: gettext("Printer reset detected"),
+                    title: gettext("Printer reset detected") + printerSuffix,
                     text: text,
                     type: severity,
                     hide: false
@@ -505,7 +547,27 @@ function DataUpdater(allViewModels, connectCallback, disconnectCallback) {
                 .map((item) => item.charAt(0).toUpperCase() + item.slice(1))
                 .join("");
             _.each(self.allViewModels, function (viewModel) {
-                if (viewModel.hasOwnProperty("onEvent" + camelCaseType)) {
+                if (
+                    !viewModel._isPrintersViewModel &&
+                    payload &&
+                    payload.printer_id &&
+                    eventPrinterId !== self._selectedPrinterId()
+                ) {
+                    // legacy VMs only handle events of the selected printer;
+                    // events without an explicit printer_id are global (or
+                    // default-printer) events and are delivered as before
+                    log.debug(
+                        "Skipping event " +
+                            type +
+                            " for printer " +
+                            eventPrinterId +
+                            " on view model " +
+                            (viewModel.name || viewModel.constructor.name) +
+                            " (selected: " +
+                            self._selectedPrinterId() +
+                            ")"
+                    );
+                } else if (viewModel.hasOwnProperty("onEvent" + camelCaseType)) {
                     viewModel["onEvent" + camelCaseType](payload);
                 } else if (
                     type !== camelCaseType &&

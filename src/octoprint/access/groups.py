@@ -291,6 +291,7 @@ class FilebasedGroupManager(GroupManager):
                         removable=removable,
                         changeable=changeable,
                         toggleable=toggleable,
+                        printer_permissions=attributes.get("printer_permissions"),
                     )
 
                     if key == GUEST_GROUP and (
@@ -327,6 +328,8 @@ class FilebasedGroupManager(GroupManager):
                 "subgroups": self._from_groups(*group._subgroups),
                 "default": group._default,
             }
+            if getattr(group, "_printer_permissions", None):
+                groups[key]["printer_permissions"] = group.printer_permissions
             if key not in self._default_groups:
                 groups[key]["name"] = group.get_name()
                 groups[key]["description"] = group.get_description()
@@ -371,6 +374,7 @@ class FilebasedGroupManager(GroupManager):
         overwrite=False,
         notify=True,
         save=True,
+        printer_permissions=None,
     ):
         if key in self._groups and not overwrite:
             raise GroupAlreadyExists(key)
@@ -394,6 +398,7 @@ class FilebasedGroupManager(GroupManager):
             changeable=changeable,
             removable=removable,
             toggleable=toggleable,
+            printer_permissions=printer_permissions,
         )
         self._groups[key] = group
 
@@ -431,6 +436,7 @@ class FilebasedGroupManager(GroupManager):
         default=None,
         save=True,
         notify=True,
+        printer_permissions=None,
     ):
         group = self._to_group(key)
         if group is None:
@@ -494,6 +500,24 @@ class FilebasedGroupManager(GroupManager):
             group.change_default(default)
             self._dirty = True
 
+        if printer_permissions is not None:
+            from octoprint.access.permissions import normalize_printer_permissions
+
+            normalized = normalize_printer_permissions(printer_permissions)
+            if key == GUEST_GROUP:
+                for pid, keys in list(normalized.items()):
+                    normalized[pid] = [
+                        k
+                        for k in keys
+                        if (found := Permissions.find(k)) is None or not found.dangerous
+                    ]
+            if normalized != group._printer_permissions:
+                group._printer_permissions = normalized
+                self._dirty = True
+                notifications.append(
+                    (("permissions_changed", group), {"added": [], "removed": []})
+                )
+
         if self._dirty:
             if save:
                 self._save()
@@ -545,6 +569,7 @@ class Group:
         removable=True,
         changeable=True,
         toggleable=True,
+        printer_permissions=None,
     ):
         if permissions is None:
             permissions = []
@@ -566,10 +591,25 @@ class Group:
         self._changeable = changeable
         self._toggleable = toggleable
 
+        from octoprint.access.permissions import (
+            Permissions,
+            normalize_printer_permissions,
+        )
+
+        self._printer_permissions = normalize_printer_permissions(printer_permissions)
+        if key == GUEST_GROUP:
+            # per-printer restrictions must not reintroduce dangerous permissions for guests
+            for printer_id, keys in list(self._printer_permissions.items()):
+                self._printer_permissions[printer_id] = [
+                    k
+                    for k in keys
+                    if (found := Permissions.find(k)) is None or not found.dangerous
+                ]
+
     def as_dict(self):
         from octoprint.access.permissions import OctoPrintPermission
 
-        return {
+        result = {
             "key": self.key,
             "name": self.get_name(),
             "description": self._description,
@@ -581,6 +621,16 @@ class Group:
             "changeable": self._changeable,
             "toggleable": self._toggleable,
             "dangerous": self.dangerous,
+        }
+        if self._printer_permissions:
+            result["printer_permissions"] = self.printer_permissions
+        return result
+
+    @property
+    def printer_permissions(self):
+        return {
+            printer_id: list(keys)
+            for printer_id, keys in self._printer_permissions.items()
         }
 
     @property

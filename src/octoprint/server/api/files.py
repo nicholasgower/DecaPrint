@@ -19,7 +19,7 @@ import octoprint.filemanager
 import octoprint.filemanager.storage
 import octoprint.filemanager.util
 import octoprint.slicing
-from octoprint.access.permissions import Permissions
+from octoprint.access.permissions import Permissions, can_for_printer
 from octoprint.events import Events
 from octoprint.filemanager.storage import (
     AnalysisDimensions,
@@ -47,6 +47,15 @@ from octoprint.server.util.flask import (
     no_firstrun_access,
     with_revalidation_checking,
 )
+from octoprint.server.util.printer_resolution import (
+    UnknownPrinterError,
+    abort_unknown_printer,
+    check_printer_permission,
+    printer_id_from_request,
+    registry,
+    resolve_from_request,
+    resolve_printer,
+)
 from octoprint.settings import settings, valid_boolean_trues
 from octoprint.util import time_this
 from octoprint.util.files import sanitize_filename, sanitize_pathnames
@@ -59,6 +68,68 @@ _file_cache_mutex = threading.RLock()
 _DATA_FORMAT_VERSION = "v3"
 
 _logger = logging.getLogger(__name__)
+
+
+def _all_printers():
+    """Returns ``[(printer_id, printer), ...]`` for every registered printer."""
+    reg = registry()
+    if reg is not None and len(reg) > 0:
+        return reg.items()
+    return [("default", printer)]
+
+
+def _resolve_file_target(data=None):
+    """Resolves the addressing printer for a file operation (default when omitted)."""
+    try:
+        target, target_id, explicit = resolve_from_request(request, data=data)
+    except UnknownPrinterError:
+        abort_unknown_printer()
+    return target, target_id, explicit
+
+
+def _resolve_upload_targets():
+    """
+    Resolves ``(targets, bulk)`` for upload select/print. Targets come from the
+    ``printer_id`` / ``printer_ids`` (list or comma-separated form value) /
+    ``"all"`` form fields. ``"all"`` is gated by the printOnAllPrinters feature.
+    """
+    raw_ids = request.values.get("printer_ids")
+    if raw_ids:
+        ids = [x.strip() for x in str(raw_ids).split(",") if x.strip()]
+    else:
+        single = printer_id_from_request(request)
+        ids = [single] if single else None
+
+    if ids == ["all"]:
+        if not settings().getBoolean(["feature", "printOnAllPrinters"]):
+            abort(
+                403,
+                description="Printing on all printers is disabled in the feature settings",
+            )
+        return _all_printers(), True
+
+    if not ids:
+        return [("default", printer)], False
+
+    targets = []
+    for printer_id in ids:
+        try:
+            target, resolved_id = resolve_printer(printer_id)
+        except UnknownPrinterError:
+            abort_unknown_printer()
+        targets.append((resolved_id, target))
+    return targets, len(ids) > 1
+
+
+def _deselect_if_current(storage, path, folder=False):
+    for _pid, target in _all_printers():
+        origin, current = _getCurrentFile(target)
+        if current is None or origin != storage:
+            continue
+        if (folder and fileManager.file_in_path(storage, path, current)) or (
+            not folder and path == current
+        ):
+            target.set_job(None)
 
 
 def _is_recursive():
@@ -773,14 +844,15 @@ def _verifyPathExists(origin, name):
 
 
 def _isBusy(target, path):
-    currentOrigin, currentPath = _getCurrentFile()
-    if (
-        currentPath is not None
-        and currentOrigin == target
-        and fileManager.file_in_path(target, path, currentPath)
-        and (printer.is_printing() or printer.is_paused())
-    ):
-        return True
+    for _pid, any_printer in _all_printers():
+        currentOrigin, currentPath = _getCurrentFile(any_printer)
+        if (
+            currentPath is not None
+            and currentOrigin == target
+            and fileManager.file_in_path(target, path, currentPath)
+            and (any_printer.is_printing() or any_printer.is_paused())
+        ):
+            return True
 
     return any(
         target == busy_storage and fileManager.file_in_path(target, path, busy_path)
@@ -842,14 +914,33 @@ def uploadGcodeFile(target):
                 and Permissions.PRINT.can()
             )
 
-            to_select = select_request
-            to_print = print_request
-            if (to_select or to_print) and not (
-                printer.is_operational()
-                and not (printer.is_printing() or printer.is_paused())
-            ):
-                # can't select or print files if not operational or ready
-                to_select = to_print = False
+            upload_targets, upload_bulk = _resolve_upload_targets()
+            target_effective = {}
+            for upload_pid, upload_target in upload_targets:
+                eff_select = bool(
+                    select_request
+                    and can_for_printer(
+                        current_user, Permissions.FILES_SELECT, upload_pid
+                    )
+                    and upload_target.is_operational()
+                    and not (upload_target.is_printing() or upload_target.is_paused())
+                )
+                eff_print = bool(
+                    print_request
+                    and can_for_printer(current_user, Permissions.PRINT, upload_pid)
+                    and upload_target.is_operational()
+                    and not (upload_target.is_printing() or upload_target.is_paused())
+                )
+                target_effective[upload_pid] = {
+                    "effective_select": eff_select,
+                    "effective_print": eff_print,
+                }
+
+            _primary = target_effective.get("default") or next(
+                iter(target_effective.values()), {}
+            )
+            to_select = _primary.get("effective_select", False)
+            to_print = _primary.get("effective_print", False)
 
             # determine future filename of file to be uploaded, abort if it can't be uploaded
             try:
@@ -901,8 +992,9 @@ def uploadGcodeFile(target):
             futureFullPath = fileManager.join_path(target, futurePath, futureFilename)
             futureFullPathInStorage = fileManager.path_in_storage(target, futureFullPath)
 
-            if (
-                str(printer.active_job) == f"{target}:{futureFullPathInStorage}"
+            if any(
+                str(any_printer.active_job) == f"{target}:{futureFullPathInStorage}"
+                for _pid, any_printer in _all_printers()
             ):  # this should no longer require to be a full path in storage
                 abort(
                     409,
@@ -924,8 +1016,10 @@ def uploadGcodeFile(target):
                     description="File already exists, cannot overwrite due to a lack of permissions",
                 )
 
-            reselect = str(printer.current_job) == f"{target}:{futureFullPathInStorage}"
-
+            reselect_by_printer = {
+                pid: str(any_printer.current_job) == f"{target}:{futureFullPathInStorage}"
+                for pid, any_printer in _all_printers()
+            }
             upload_done = False
 
             def progress_callback(progress=None, done=False, failed=False):
@@ -949,11 +1043,23 @@ def uploadGcodeFile(target):
             except (OSError, StorageError) as e:
                 _abortWithException(e)
 
-            if octoprint.filemanager.valid_file_type(added_file, "gcode") and (
-                to_select or to_print or reselect
-            ):
-                job = fileManager.create_job(target, added_file, owner=user)
-                printer.set_job(job, print_after_select=to_print)
+            if octoprint.filemanager.valid_file_type(added_file, "gcode"):
+                for upload_pid, upload_target in upload_targets:
+                    eff = target_effective[upload_pid]
+                    if (
+                        eff["effective_select"]
+                        or eff["effective_print"]
+                        or reselect_by_printer.get(upload_pid, False)
+                    ):
+                        job = fileManager.create_job(
+                            target,
+                            added_file,
+                            owner=user,
+                            printer_id=upload_pid,
+                        )
+                        upload_target.set_job(
+                            job, print_after_select=eff["effective_print"]
+                        )
 
             if userdata is not None:
                 # upload included userdata, add this now to the metadata
@@ -978,6 +1084,10 @@ def uploadGcodeFile(target):
             }
             if userdata is not None:
                 payload["userdata"] = userdata
+            if upload_bulk:
+                payload["results"] = target_effective
+            elif len(upload_targets) == 1 and upload_targets[0][0] != "default":
+                payload["printer_id"] = upload_targets[0][0]
             eventManager.fire(Events.UPLOAD, payload)
 
             entry = apischema.ApiAddedEntry(
@@ -1017,8 +1127,14 @@ def uploadGcodeFile(target):
                     effectivePrint=to_print,
                 )
 
+            resp_payload = resp.model_dump(by_alias=True)
+            if upload_bulk:
+                resp_payload["results"] = target_effective
+            elif len(upload_targets) == 1 and upload_targets[0][0] != "default":
+                resp_payload["printer_id"] = upload_targets[0][0]
+
             r = make_response(
-                jsonify(**resp.model_dump(by_alias=True)),
+                jsonify(**resp_payload),
                 201,
             )
             r.headers["Location"] = entry.refs["resource"]
@@ -1117,7 +1233,10 @@ def gcodeFileCommand(storage, path=""):
 
         if command == "uploadSd":
             command = "copy"
-            data["storage"] = "printer"
+            _sd_target, _sd_target_id, _sd_explicit = _resolve_file_target(data)
+            from octoprint.printer.registry import printer_storage_key
+
+            data["storage"] = printer_storage_key(_sd_target_id)
             data["destination"] = path
             _logger.warning(
                 "File command 'uploadSD' is outdated, use 'copy' with storage 'printer' instead"
@@ -1137,7 +1256,82 @@ def gcodeFileCommand(storage, path=""):
                         description="Cannot select file for printing, not a machinecode file",
                     )
 
-                if not printer.is_ready():
+                # bulk select/print on multiple printers ("print on all printers",
+                # gated by the printOnAllPrinters feature when using "all")
+                bulk_ids = data.get("printer_ids")
+                if bulk_ids is not None:
+                    if bulk_ids == "all":
+                        if not settings().getBoolean(["feature", "printOnAllPrinters"]):
+                            abort(
+                                403,
+                                description="Printing on all printers is disabled in the feature settings",
+                            )
+                        bulk_targets = _all_printers()
+                    elif isinstance(bulk_ids, (list, tuple)):
+                        bulk_targets = []
+                        for bulk_id in bulk_ids:
+                            try:
+                                bulk_target, bulk_resolved = resolve_printer(bulk_id)
+                            except UnknownPrinterError:
+                                abort_unknown_printer()
+                            bulk_targets.append((bulk_resolved, bulk_target))
+                    else:
+                        abort(400, description='"printer_ids" must be a list or "all"')
+
+                    bulk_print = "print" in data and data["print"] in valid_boolean_trues
+                    bulk_results = {}
+                    for bulk_pid, bulk_target in bulk_targets:
+                        if not can_for_printer(
+                            current_user, Permissions.FILES_SELECT, bulk_pid
+                        ):
+                            bulk_results[bulk_pid] = {
+                                "status": "skipped",
+                                "reason": "forbidden",
+                            }
+                            continue
+                        if not bulk_target.is_ready():
+                            bulk_results[bulk_pid] = {
+                                "status": "skipped",
+                                "reason": "Printer is already printing, cannot select a new file",
+                            }
+                            continue
+                        bulk_start = False
+                        if bulk_print:
+                            if not Permissions.PRINT.can() or not can_for_printer(
+                                current_user, Permissions.PRINT, bulk_pid
+                            ):
+                                bulk_results[bulk_pid] = {
+                                    "status": "skipped",
+                                    "reason": "forbidden",
+                                }
+                                continue
+                            if not bulk_target.is_operational():
+                                bulk_results[bulk_pid] = {
+                                    "status": "skipped",
+                                    "reason": "Printer is not operational, cannot directly start printing",
+                                }
+                                continue
+                            bulk_start = True
+                        bulk_job = fileManager.create_job(
+                            storage,
+                            path,
+                            owner=user,
+                            params=data.get("params", {}),
+                            printer_id=bulk_pid,
+                        )
+                        bulk_target.set_job(bulk_job, print_after_select=bulk_start)
+                        bulk_results[bulk_pid] = {
+                            "status": "ok",
+                            "effective_print": bulk_start,
+                        }
+                    return jsonify(results=bulk_results)
+
+                select_target, select_target_id, _sel_explicit = _resolve_file_target(
+                    data
+                )
+                check_printer_permission(Permissions.FILES_SELECT, select_target_id)
+
+                if not select_target.is_ready():
                     abort(
                         409,
                         description="Printer is already printing, cannot select a new file",
@@ -1146,7 +1340,8 @@ def gcodeFileCommand(storage, path=""):
                 start_print = False
                 if "print" in data and data["print"] in valid_boolean_trues:
                     with Permissions.PRINT.require(403):
-                        if not printer.is_operational():
+                        check_printer_permission(Permissions.PRINT, select_target_id)
+                        if not select_target.is_operational():
                             abort(
                                 409,
                                 description="Printer is not operational, cannot directly start printing",
@@ -1154,17 +1349,23 @@ def gcodeFileCommand(storage, path=""):
                         start_print = True
 
                 params = data.get("params", {})
-                job = fileManager.create_job(storage, path, owner=user, params=params)
-                printer.set_job(job, print_after_select=start_print)
+                job = fileManager.create_job(
+                    storage, path, owner=user, params=params, printer_id=select_target_id
+                )
+                select_target.set_job(job, print_after_select=start_print)
 
         elif command == "unselect":
             with Permissions.FILES_SELECT.require(403):
-                if not printer.is_ready():
+                unselect_target, unselect_target_id, _unsel_explicit = (
+                    _resolve_file_target(data)
+                )
+                check_printer_permission(Permissions.FILES_SELECT, unselect_target_id)
+                if not unselect_target.is_ready():
                     return make_response(
                         "Printer is already printing, cannot unselect current file", 409
                     )
 
-                _, currentFilename = _getCurrentFile()
+                _, currentFilename = _getCurrentFile(unselect_target)
                 if currentFilename is None:
                     return make_response(
                         "Cannot unselect current file when there is no file selected", 409
@@ -1175,10 +1376,13 @@ def gcodeFileCommand(storage, path=""):
                         "Only the currently selected file can be unselected", 400
                     )
 
-                printer.set_job(None)
+                unselect_target.set_job(None)
 
         elif command == "slice":
             with Permissions.SLICE.require(403):
+                slice_target, slice_target_id, _slice_explicit = _resolve_file_target(
+                    data
+                )
                 if not fileManager.capabilities(storage).path_on_disk:
                     abort(
                         400, description=f"Slicing is not supported on storage {storage}"
@@ -1213,7 +1417,9 @@ def gcodeFileCommand(storage, path=""):
                 cores = os.cpu_count()
                 if (
                     slicer_instance.get_slicer_properties().get("same_device", True)
-                    and (printer.is_printing() or printer.is_paused())
+                    and any(
+                        t.is_printing() or t.is_paused() for _pid, t in _all_printers()
+                    )
                     and (cores is None or cores < 2)
                 ):
                     # slicer runs on same device as OctoPrint, slicing while printing is hence disabled
@@ -1255,12 +1461,18 @@ def gcodeFileCommand(storage, path=""):
                     full_path = sanitized_name
 
                 # prohibit overwriting the file that is currently being printed
-                currentOrigin, currentFilename = _getCurrentFile()
-                if (
-                    currentFilename == full_path
-                    and currentOrigin == storage
-                    and (printer.is_printing() or printer.is_paused())
-                ):
+                def _slice_target_is_busy():
+                    for _pid, any_printer in _all_printers():
+                        c_origin, c_filename = _getCurrentFile(any_printer)
+                        if (
+                            c_filename == full_path
+                            and c_origin == storage
+                            and (any_printer.is_printing() or any_printer.is_paused())
+                        ):
+                            return True
+                    return False
+
+                if _slice_target_is_busy():
                     abort(
                         409,
                         description="Trying to slice into file that is currently being printed",
@@ -1297,7 +1509,8 @@ def gcodeFileCommand(storage, path=""):
                             403,
                             description="You do not have the permissions to select for printing",
                         )
-                    if not printer.is_operational():
+                    check_printer_permission(Permissions.FILES_SELECT, slice_target_id)
+                    if not slice_target.is_operational():
                         abort(
                             409,
                             description="Printer is not operational, cannot directly select for printing",
@@ -1311,7 +1524,8 @@ def gcodeFileCommand(storage, path=""):
                             403,
                             description="You don't have the permissions to start printing",
                         )
-                    if not printer.is_operational():
+                    check_printer_permission(Permissions.PRINT, slice_target_id)
+                    if not slice_target.is_operational():
                         abort(
                             409,
                             description="Printer is not operational, cannot directly start printing",
@@ -1327,8 +1541,10 @@ def gcodeFileCommand(storage, path=""):
 
                 def slicing_done(target, path, select_after_slicing, print_after_slicing):
                     if select_after_slicing or print_after_slicing:
-                        job = fileManager.create_job(target, path, owner=user)
-                        printer.set_job(job, print_after_select=print_after_slicing)
+                        job = fileManager.create_job(
+                            target, path, owner=user, printer_id=slice_target_id
+                        )
+                        slice_target.set_job(job, print_after_select=print_after_slicing)
 
                 try:
                     fileManager.slice(
@@ -1592,15 +1808,8 @@ def gcodeFileCommand(storage, path=""):
                                     description="Trying to overwrite a file or folder that is currently in use",
                                 )
 
-                            # deselect the file if it's currently selected
-                            currentOrigin, currentFilename = _getCurrentFile()
-                            if (
-                                currentOrigin is not None
-                                and currentOrigin == storage
-                                and currentFilename is not None
-                                and path == currentFilename
-                            ):
-                                printer.set_job(None)
+                            # deselect the file if it's currently selected (on any printer)
+                            _deselect_if_current(storage, path)
 
                             if dst_storage == storage:
                                 # we explicitly use new_path instead of sanitized_destination below, to make renaming work in same storage
@@ -1693,14 +1902,8 @@ def deleteGcodeFile(filename, target):
         if _isBusy(target, filename):
             abort(409, description="Trying to delete a file that is currently in use")
 
-        # deselect the file if it's currently selected
-        currentOrigin, currentPath = _getCurrentFile()
-        if (
-            currentPath is not None
-            and currentOrigin == target
-            and filename == currentPath
-        ):
-            printer.set_job(None)
+        # deselect the file if it's currently selected (on any printer)
+        _deselect_if_current(target, filename)
 
         # delete it
         try:
@@ -1718,14 +1921,8 @@ def deleteGcodeFile(filename, target):
                 description="Trying to delete a folder that contains a file that is currently in use",
             )
 
-        # deselect the file if it's currently selected
-        currentOrigin, currentPath = _getCurrentFile()
-        if (
-            currentPath is not None
-            and currentOrigin == target
-            and fileManager.file_in_path(target, filename, currentPath)
-        ):
-            printer.set_job(None)
+        # deselect the file if it's currently selected (on any printer)
+        _deselect_if_current(target, filename, folder=True)
 
         # delete it
         try:
@@ -1768,8 +1965,10 @@ def _abortWithException(error):
         abort(500, description=str(error).partition(":")[0])
 
 
-def _getCurrentFile():
-    currentJob = printer.get_current_job()
+def _getCurrentFile(target=None):
+    if target is None:
+        target = printer
+    currentJob = target.get_current_job()
     if (
         currentJob is not None
         and "file" in currentJob

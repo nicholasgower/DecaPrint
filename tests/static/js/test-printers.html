@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html>
+    <head>
+        <meta charset="utf-8" />
+        <title>src/octoprint/static/js/app/viewmodels/printers.js Tests</title>
+        <link rel="stylesheet" href="lib/qunit-3.0.0.css" />
+    </head>
+    <body>
+        <div id="qunit"></div>
+        <div id="qunit-fixture"></div>
+        <script src="lib/qunit-3.0.0.js"></script>
+        <script src="../../../src/octoprint/static/js/lib/jquery/jquery.min.js"></script>
+        <script src="../../../src/octoprint/static/js/lib/knockout.js"></script>
+        <script src="../../../src/octoprint/static/js/lib/lodash.min.js"></script>
+        <script src="../../../src/octoprint/static/js/lib/sprintf.min.js"></script>
+        <script src="../../../src/octoprint/static/js/lib/babel.js"></script>
+        <script src="../../../src/octoprint/static/js/app/helpers.js"></script>
+        <script>
+            _.mixin({sprintf: sprintf, vsprintf: vsprintf});
+
+            babel.Translations.load({
+                messages: undefined,
+                plural_expr: undefined,
+                locale: undefined,
+                domain: undefined
+            }).install();
+
+            window.log = {
+                getLevel: () => 0,
+                levels: {DEBUG: 0},
+                trace: () => {},
+                debug: () => {},
+                info: () => {},
+                warn: () => {},
+                error: () => {}
+            };
+
+            window.sentMessages = [];
+            window.OCTOPRINT_VIEWMODELS = [];
+            window.OctoPrint = {
+                printers: {
+                    getPrinters: () =>
+                        $.Deferred()
+                            .resolve({
+                                printers: [
+                                    {id: "default", name: "Default", default: true},
+                                    {id: "prusa-1", name: "Prusa", default: false}
+                                ]
+                            })
+                            .promise()
+                },
+                socket: {
+                    sendMessage: (type, payload) => {
+                        window.sentMessages.push({type: type, payload: payload});
+                    }
+                },
+                coreui: {viewmodels: {}}
+            };
+        </script>
+        <script src="../../../src/octoprint/static/js/app/viewmodels/printers.js"></script>
+        <script src="test-printers.js"></script>
+    </body>
+</html>

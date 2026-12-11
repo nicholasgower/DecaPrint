@@ -7,6 +7,21 @@ $(function () {
         self.access = parameters[2];
         self.printerState = parameters[3];
         self.connection = parameters[4];
+        self.printersViewModel = parameters[5];
+
+        self._targetPrinterId = function () {
+            if (self.printersViewModel && self.printersViewModel.getSelectedPrinterId) {
+                return self.printersViewModel.getSelectedPrinterId();
+            }
+            return "default";
+        };
+
+        self._printerOpts = function () {
+            var printerId = self._targetPrinterId();
+            return printerId && printerId !== "default"
+                ? {printer_id: printerId}
+                : undefined;
+        };
 
         self._createToolEntry = function () {
             var entry = {
@@ -842,7 +857,7 @@ $(function () {
             var delay =
                 self.settingsViewModel.temperature_sendAutomaticallyAfter() * 1000;
 
-            var name = item.name();
+            var name = self._targetPrinterId() + ":" + item.name();
             if (_sendTimeout[name]) {
                 window.clearTimeout(_sendTimeout[name]);
             }
@@ -853,7 +868,7 @@ $(function () {
         };
 
         self.clearAutosendTarget = function (item) {
-            var name = item.name();
+            var name = self._targetPrinterId() + ":" + item.name();
             if (_sendTimeout[name]) {
                 window.clearTimeout(_sendTimeout[name]);
                 delete _sendTimeout[name];
@@ -1048,29 +1063,41 @@ $(function () {
         self._setToolTemperature = function (tool, temperature) {
             var data = {};
             data[tool] = parseInt(temperature);
-            return OctoPrint.printer.setToolTargetTemperatures(data);
+            return OctoPrint.printer.setToolTargetTemperatures(data, self._printerOpts());
         };
 
         self._setToolOffset = function (tool, offset) {
             var data = {};
             data[tool] = parseInt(offset);
-            return OctoPrint.printer.setToolTemperatureOffsets(data);
+            return OctoPrint.printer.setToolTemperatureOffsets(data, self._printerOpts());
         };
 
         self._setBedTemperature = function (temperature) {
-            return OctoPrint.printer.setBedTargetTemperature(parseInt(temperature));
+            return OctoPrint.printer.setBedTargetTemperature(
+                parseInt(temperature),
+                self._printerOpts()
+            );
         };
 
         self._setBedOffset = function (offset) {
-            return OctoPrint.printer.setBedTemperatureOffset(parseInt(offset));
+            return OctoPrint.printer.setBedTemperatureOffset(
+                parseInt(offset),
+                self._printerOpts()
+            );
         };
 
         self._setChamberTemperature = function (temperature) {
-            return OctoPrint.printer.setChamberTargetTemperature(parseInt(temperature));
+            return OctoPrint.printer.setChamberTargetTemperature(
+                parseInt(temperature),
+                self._printerOpts()
+            );
         };
 
         self._setChamberOffset = function (offset) {
-            return OctoPrint.printer.setChamberTemperatureOffset(parseInt(offset));
+            return OctoPrint.printer.setChamberTemperatureOffset(
+                parseInt(offset),
+                self._printerOpts()
+            );
         };
 
         self._replaceLegendLabel = function (index, series, value, emph) {
@@ -1198,7 +1225,8 @@ $(function () {
             "settingsViewModel",
             "accessViewModel",
             "printerStateViewModel",
-            "connectionViewModel"
+            "connectionViewModel",
+            "printersViewModel"
         ],
         elements: ["#temp", "#temp_link", "#change_offset_dialog"]
     });
