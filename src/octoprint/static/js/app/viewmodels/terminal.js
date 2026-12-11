@@ -5,6 +5,21 @@ $(function () {
         self.loginState = parameters[0];
         self.settings = parameters[1];
         self.access = parameters[2];
+        self.printersViewModel = parameters[3];
+
+        self._targetPrinterId = function () {
+            if (self.printersViewModel && self.printersViewModel.getSelectedPrinterId) {
+                return self.printersViewModel.getSelectedPrinterId();
+            }
+            return "default";
+        };
+
+        self._printerOpts = function () {
+            var printerId = self._targetPrinterId();
+            return printerId && printerId !== "default"
+                ? {printer_id: printerId}
+                : undefined;
+        };
 
         self.tabActive = false;
         self.previousScroll = undefined;
@@ -442,17 +457,19 @@ $(function () {
             }
 
             if (commandToSend) {
-                OctoPrint.control.sendGcode(commandToSend).done(function () {
-                    self.cmdHistory.push(command);
-                    self.cmdHistory = self.cmdHistory.slice(-300); // just to set a sane limit to how many manually entered commands will be saved...
-                    self.cmdHistoryIdx = self.cmdHistory.length;
-                    self.command("");
-                });
+                OctoPrint.control
+                    .sendGcode(commandToSend, self._printerOpts())
+                    .done(function () {
+                        self.cmdHistory.push(command);
+                        self.cmdHistory = self.cmdHistory.slice(-300); // just to set a sane limit to how many manually entered commands will be saved...
+                        self.cmdHistoryIdx = self.cmdHistory.length;
+                        self.command("");
+                    });
             }
         };
 
         self.fakeAck = function () {
-            OctoPrint.connection.fakeAck();
+            OctoPrint.connection.fakeAck(self._printerOpts());
         };
 
         self.handleKeyDown = function (event) {
@@ -561,7 +578,12 @@ $(function () {
 
     OCTOPRINT_VIEWMODELS.push({
         construct: TerminalViewModel,
-        dependencies: ["loginStateViewModel", "settingsViewModel", "accessViewModel"],
+        dependencies: [
+            "loginStateViewModel",
+            "settingsViewModel",
+            "accessViewModel",
+            "printersViewModel"
+        ],
         elements: ["#term", "#term_link"]
     });
 });

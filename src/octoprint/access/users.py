@@ -503,6 +503,7 @@ class FilebasedUserManager(UserManager):
                     groups=self._to_groups(*groups),
                     apikey=apikey,
                     settings=settings,
+                    printer_permissions=attributes.get("printer_permissions"),
                 )
                 for sessionid in self._sessionids_by_userid.get(name, set()):
                     if sessionid in self._session_users_by_session:
@@ -528,7 +529,7 @@ class FilebasedUserManager(UserManager):
             if not user or not isinstance(user, User):
                 continue
 
-            data[name] = {
+            entry = {
                 "password": user._passwordHash,
                 "active": user._active,
                 "groups": self._from_groups(*user._groups),
@@ -536,6 +537,9 @@ class FilebasedUserManager(UserManager):
                 "apikey": user._apikey,
                 "settings": user._settings,
             }
+            if getattr(user, "_printer_permissions", None):
+                entry["printer_permissions"] = user.printer_permissions
+            data[name] = entry
 
         with atomic_write(
             self._userfile, mode="wt", permissions=0o600, max_permissions=0o666
@@ -560,6 +564,7 @@ class FilebasedUserManager(UserManager):
         groups=None,
         apikey=None,
         overwrite=False,
+        printer_permissions=None,
     ):
         if permissions is None:
             permissions = []
@@ -582,6 +587,7 @@ class FilebasedUserManager(UserManager):
             permissions,
             groups,
             apikey=apikey,
+            printer_permissions=printer_permissions,
         )
         self._dirty = True
         self._save()
@@ -619,6 +625,20 @@ class FilebasedUserManager(UserManager):
             self._dirty = True
 
         if self._dirty:
+            self._save()
+            self._trigger_on_user_modified(username)
+
+    def change_user_printer_permissions(self, username, printer_permissions):
+        if username not in self._users:
+            raise UnknownUser(username)
+
+        from octoprint.access.permissions import normalize_printer_permissions
+
+        user = self._users[username]
+        normalized = normalize_printer_permissions(printer_permissions)
+        if normalized != user._printer_permissions:
+            user._printer_permissions = normalized
+            self._dirty = True
             self._save()
             self._trigger_on_user_modified(username)
 
@@ -938,6 +958,7 @@ class User(UserMixin):
         groups=None,
         apikey=None,
         settings=None,
+        printer_permissions=None,
     ):
         if permissions is None:
             permissions = []
@@ -956,6 +977,17 @@ class User(UserMixin):
 
         self._settings = settings
 
+        from octoprint.access.permissions import normalize_printer_permissions
+
+        self._printer_permissions = normalize_printer_permissions(printer_permissions)
+
+    @property
+    def printer_permissions(self):
+        return {
+            printer_id: list(keys)
+            for printer_id, keys in self._printer_permissions.items()
+        }
+
     @property
     def is_active(self):
         return self._active
@@ -963,7 +995,7 @@ class User(UserMixin):
     def as_dict(self):
         from octoprint.access.permissions import OctoPrintPermission
 
-        return {
+        result = {
             "name": self._username,
             "active": bool(self.is_active),
             "permissions": [p.key for p in self._permissions],
@@ -973,6 +1005,9 @@ class User(UserMixin):
             "settings": self._settings,
             "has_password": self.has_password(),
         }
+        if self._printer_permissions:
+            result["printer_permissions"] = self.printer_permissions
+        return result
 
     def has_password(self):
         return self._passwordHash != NOLOGIN_PWHASH
@@ -1139,6 +1174,11 @@ class User(UserMixin):
 
     def has_permission(self, permission):
         return self.has_needs(*permission.needs)
+
+    def can_for_printer(self, permission, printer_id):
+        from octoprint.access.permissions import can_for_printer
+
+        return can_for_printer(self, permission, printer_id)
 
     def has_needs(self, *needs):
         return set(needs).issubset(self.needs)

@@ -17,12 +17,54 @@
         this.base = base;
     };
 
+    // Printer targeting: opts may carry printer_id (consumed here, never sent
+    // as an ajax option); payloads may carry it directly. Omitted for default.
+    function extractPrinterTarget(opts) {
+        if (opts && typeof opts === "object") {
+            var cleanOpts = {...opts};
+            var printerId = cleanOpts.printer_id;
+            delete cleanOpts.printer_id;
+            return {
+                opts: Object.keys(cleanOpts).length ? cleanOpts : undefined,
+                printerId: printerId
+            };
+        }
+        return {opts: opts, printerId: undefined};
+    }
+
+    function withPrinterPayload(payload, opts) {
+        var extracted = extractPrinterTarget(opts);
+        payload = payload || {};
+        if (extracted.printerId && extracted.printerId !== "default") {
+            payload = {...payload, printer_id: extracted.printerId};
+        }
+        return {payload: payload, opts: extracted.opts};
+    }
+
+    function appendPrinterParam(getUrl, printerId) {
+        if (!printerId || printerId === "default") {
+            return getUrl;
+        }
+        return (
+            getUrl +
+            (getUrl.indexOf("?") > -1 ? "&" : "?") +
+            "printer_id=" +
+            encodeURIComponent(printerId)
+        );
+    }
+
     OctoPrintPrinterClient.prototype.issuePrintheadCommand = function (
         command,
         payload,
         opts
     ) {
-        return this.base.issueCommand(printheadUrl, command, payload, opts);
+        var withPrinter = withPrinterPayload(payload, opts);
+        return this.base.issueCommand(
+            printheadUrl,
+            command,
+            withPrinter.payload,
+            withPrinter.opts
+        );
     };
 
     OctoPrintPrinterClient.prototype.issueToolCommand = function (
@@ -30,11 +72,23 @@
         payload,
         opts
     ) {
-        return this.base.issueCommand(toolUrl, command, payload, opts);
+        var withPrinter = withPrinterPayload(payload, opts);
+        return this.base.issueCommand(
+            toolUrl,
+            command,
+            withPrinter.payload,
+            withPrinter.opts
+        );
     };
 
     OctoPrintPrinterClient.prototype.issueBedCommand = function (command, payload, opts) {
-        return this.base.issueCommand(bedUrl, command, payload, opts);
+        var withPrinter = withPrinterPayload(payload, opts);
+        return this.base.issueCommand(
+            bedUrl,
+            command,
+            withPrinter.payload,
+            withPrinter.opts
+        );
     };
 
     OctoPrintPrinterClient.prototype.issueChamberCommand = function (
@@ -42,7 +96,13 @@
         payload,
         opts
     ) {
-        return this.base.issueCommand(chamberUrl, command, payload, opts);
+        var withPrinter = withPrinterPayload(payload, opts);
+        return this.base.issueCommand(
+            chamberUrl,
+            command,
+            withPrinter.payload,
+            withPrinter.opts
+        );
     };
 
     OctoPrintPrinterClient.prototype.issueStorageCommand = function (
@@ -50,7 +110,13 @@
         payload,
         opts
     ) {
-        return this.base.issueCommand(storageUrl, command, payload, opts);
+        var withPrinter = withPrinterPayload(payload, opts);
+        return this.base.issueCommand(
+            storageUrl,
+            command,
+            withPrinter.payload,
+            withPrinter.opts
+        );
     };
     OctoPrintPrinterClient.prototype.issueSdCommand = OctoPrintClient.deprecated(
         "OctoPrint.printer.issueSdCommand",
@@ -85,7 +151,14 @@
             }
         }
 
-        return this.base.get(getUrl, opts);
+        var extracted = extractPrinterTarget(opts);
+        return this.base.get(
+            appendPrinterParam(
+                getUrl,
+                (flags && flags.printer_id) || extracted.printerId
+            ),
+            extracted.opts
+        );
     };
 
     OctoPrintPrinterClient.prototype.getToolState = function (flags, opts) {
@@ -102,7 +175,14 @@
             }
         }
 
-        return this.base.get(getUrl, opts);
+        var extracted = extractPrinterTarget(opts);
+        return this.base.get(
+            appendPrinterParam(
+                getUrl,
+                (flags && flags.printer_id) || extracted.printerId
+            ),
+            extracted.opts
+        );
     };
 
     OctoPrintPrinterClient.prototype.getBedState = function (flags, opts) {
@@ -119,7 +199,14 @@
             }
         }
 
-        return this.base.get(getUrl, opts);
+        var extracted = extractPrinterTarget(opts);
+        return this.base.get(
+            appendPrinterParam(
+                getUrl,
+                (flags && flags.printer_id) || extracted.printerId
+            ),
+            extracted.opts
+        );
     };
 
     OctoPrintPrinterClient.prototype.getChamberState = function (flags, opts) {
@@ -136,11 +223,22 @@
             }
         }
 
-        return this.base.get(getUrl, opts);
+        var extracted = extractPrinterTarget(opts);
+        return this.base.get(
+            appendPrinterParam(
+                getUrl,
+                (flags && flags.printer_id) || extracted.printerId
+            ),
+            extracted.opts
+        );
     };
 
     OctoPrintPrinterClient.prototype.getStorageState = function (opts) {
-        return this.base.get(storageUrl, opts);
+        var extracted = extractPrinterTarget(opts);
+        return this.base.get(
+            appendPrinterParam(storageUrl, extracted.printerId),
+            extracted.opts
+        );
     };
     OctoPrintPrinterClient.prototype.getSdState = OctoPrintClient.deprecated(
         "OctoPrint.printer.getSdState",
@@ -151,7 +249,11 @@
     ); // TODO remove in 3.0.0
 
     OctoPrintPrinterClient.prototype.getErrorInfo = function (opts) {
-        return this.base.get(errorUrl, opts);
+        var extracted = extractPrinterTarget(opts);
+        return this.base.get(
+            appendPrinterParam(errorUrl, extracted.printerId),
+            extracted.opts
+        );
     };
 
     OctoPrintPrinterClient.prototype.jog = function (params, opts) {

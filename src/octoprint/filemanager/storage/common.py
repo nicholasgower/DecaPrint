@@ -55,6 +55,8 @@ class HistoryEntry(BaseModel):
     success: bool
     printerProfile: str
     printTime: float | None = None
+    printer_id: str | None = None
+    """Printer instance the print ran on. ``None``/absent in historic entries means the default printer."""
 
 
 class AnalysisVolume(BaseModel):

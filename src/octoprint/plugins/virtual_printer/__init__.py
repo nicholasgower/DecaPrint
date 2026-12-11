@@ -411,18 +411,24 @@ class VirtualPrinterPlugin(
         }
 
     def virtual_printer_factory(self, comm_instance, port, baudrate, read_timeout):
-        if not port == "VIRTUAL":
+        # VIRTUAL is the historic port; VIRTUAL2, VIRTUAL3, ... provide additional
+        # independent virtual printers for multi-printer setups and testing.
+        if not isinstance(port, str) or not port.startswith("VIRTUAL"):
+            return None
+        suffix = port[len("VIRTUAL") :]
+        if suffix and not suffix.isdigit():
             return None
 
         if not self._settings.get_boolean(["enabled"]):
             return None
 
         import logging.handlers
+        import os
 
         from octoprint.logging.handlers import CleaningTimedRotatingFileHandler
 
         seriallog_handler = CleaningTimedRotatingFileHandler(
-            self._settings.get_plugin_logfile_path(postfix="serial"),
+            self._settings.get_plugin_logfile_path(postfix=f"serial{suffix.lower()}"),
             when="D",
             backupCount=3,
         )
@@ -431,19 +437,31 @@ class VirtualPrinterPlugin(
 
         from . import virtual
 
+        data_folder = self.get_plugin_data_folder()
+        virtual_sd_folder = self._settings.global_get_basefolder("virtualSd")
+        if suffix:
+            data_folder = os.path.join(data_folder, f"virtual{suffix.lower()}")
+            os.makedirs(data_folder, exist_ok=True)
+            virtual_sd_folder = os.path.join(
+                virtual_sd_folder, f"virtual{suffix.lower()}"
+            )
+            os.makedirs(virtual_sd_folder, exist_ok=True)
+
         serial_obj = virtual.VirtualPrinter(
             self._settings,
             self._printer_profile_manager,
-            data_folder=self.get_plugin_data_folder(),
+            data_folder=data_folder,
             seriallog_handler=seriallog_handler,
             read_timeout=float(read_timeout),
             faked_baudrate=baudrate,
+            port_name=port,
+            virtual_sd_folder=virtual_sd_folder,
         )
         return serial_obj
 
     def get_additional_port_names(self, *args, **kwargs):
         if self._settings.get_boolean(["enabled"]):
-            return ["VIRTUAL"]
+            return ["VIRTUAL", "VIRTUAL2"]
         else:
             return []
 

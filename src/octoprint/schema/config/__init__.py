@@ -17,6 +17,7 @@ from .plugins import PluginsConfig
 from .printer_connection import PrinterConnectionConfig
 from .printer_parameters import PrinterParametersConfig
 from .printer_profiles import PrinterProfilesConfig
+from .printers import PrinterConfig
 from .scripts import ScriptsConfig
 from .server import ServerConfig
 from .slicing import SlicingConfig
@@ -41,6 +42,7 @@ class Config(BaseModel):
     printerConnection: PrinterConnectionConfig = PrinterConnectionConfig()
     printerParameters: PrinterParametersConfig = PrinterParametersConfig()
     printerProfiles: PrinterProfilesConfig = PrinterProfilesConfig()
+    printers: dict[str, PrinterConfig] = {}
     scripts: ScriptsConfig = ScriptsConfig()
     server: ServerConfig = ServerConfig()
     slicing: SlicingConfig = SlicingConfig()

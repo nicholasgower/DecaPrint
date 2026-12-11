@@ -37,6 +37,7 @@ SCENARIOS = {
     "settings-serial": "Settings -> Serial Connection -> Behaviour",
     "settings-softwareupdate": "Settings -> Software Update",
     "settings-printerprofiles": "Settings -> Printer Profiles",
+    "settings-printerconnection": "Settings -> Printer Connection",
     "gcode-viewer": "the GCode Viewer tab",
     "file-details": "the first G-code file with its additional data expanded",
 }
@@ -48,6 +49,7 @@ SELECTORS = {
     "settings-serial": "#settings_serial_behaviour",
     "settings-softwareupdate": "#settings_dialog",
     "settings-printerprofiles": "#settings_dialog",
+    "settings-printerconnection": "#settings_dialog",
     "gcode-viewer": "#gcode",
     "file-details": ".entry.machinecode",
 }
@@ -124,6 +126,11 @@ def main() -> int:
         page.wait_for_timeout(2_500)
 
         if args.scenario.startswith("settings"):
+            if args.scenario == "settings-printerconnection":
+                selector_buttons = page.locator("[data-test-id=printer-selector-button]")
+                if selector_buttons.count() > 1:
+                    selector_buttons.nth(1).click()
+                    page.wait_for_timeout(2_000)
             open_settings(page)
             if args.scenario == "settings-features":
                 page.click("#settings_features_link")
@@ -155,6 +162,11 @@ def main() -> int:
                 page.wait_for_timeout(800)
             elif args.scenario == "settings-printerprofiles":
                 page.click("#settings_printerProfiles_link")
+                page.wait_for_timeout(1_500)
+            elif args.scenario == "settings-printerconnection":
+                link = page.locator("#settings_printerconnection_link")
+                if link.count() and link.first.is_visible():
+                    link.first.click()
                 page.wait_for_timeout(1_500)
         elif args.scenario == "gcode-viewer":
             page.click("a[href='#gcode']")
