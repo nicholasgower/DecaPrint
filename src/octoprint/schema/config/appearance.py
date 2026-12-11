@@ -188,6 +188,9 @@ class AppearanceConfig(BaseModel):
     showInternalFilename: bool = True
     """Show the internal filename in the files sidebar, if necessary."""
 
+    desktopNotifications: bool = False
+    """Mirror notification toasts to operating system desktop notifications while the browser tab is hidden. Enabling this asks the browser for notification permission once; the browser's decision is remembered across reloads. Operating system notifications carry toast titles only, never toast text, so no file names or other job details leak to a lock screen. Note that the browser Notification API requires a secure context (HTTPS, or http://localhost / http://127.0.0.1), so this option does nothing over plain HTTP on a LAN address, and it also does nothing if the user denies the permission request; in-app toasts keep working either way."""
+
     components: ComponentConfig = ComponentConfig()
     """Configures the order and availability of the UI components."""
 

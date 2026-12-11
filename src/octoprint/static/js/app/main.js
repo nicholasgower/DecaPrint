@@ -54,7 +54,9 @@ $(function () {
                 is_mac: false // special delivery because Macs like to be difficult
             },
             viewmodels: {},
-            startedUp: false
+            startedUp: false,
+            desktopNotificationsEnabled: false,
+            desktopNotificationPermission: undefined
         };
 
         var browserVisibilityCallbacks = [];
@@ -315,6 +317,142 @@ $(function () {
 
     PNotify.prototype.options.maxheight.maxheight = function () {
         return $(window).height() - 170; // top margin + header + footer + some safety margin
+    };
+
+    //~~ Desktop notifications (appearance.desktopNotifications)
+    //
+    // The bundled pnotify.desktop module turns a toast into an OS
+    // notification with the toast's title and text as title/body. Toast text
+    // routinely carries file names and other job details, so OS notifications
+    // must never inherit it: wrap genNotice so the OS body is empty (titles
+    // only) unless a caller explicitly passes a sanitized desktop body.
+    // The module's default icon is a remote http:// URL, which would make
+    // the browser fetch it and leak the fact (and timing) of a notification,
+    // so it is disabled outright.
+
+    if (PNotify.prototype.options.desktop) {
+        PNotify.prototype.options.desktop.desktop = false;
+        PNotify.prototype.options.desktop.fallback = true;
+        PNotify.prototype.options.desktop.icon = false;
+    }
+
+    if (
+        PNotify.prototype.modules &&
+        PNotify.prototype.modules.desktop &&
+        PNotify.prototype.modules.desktop.genNotice
+    ) {
+        var originalDesktopGenNotice = PNotify.prototype.modules.desktop.genNotice;
+        PNotify.prototype.modules.desktop.genNotice = function (notice, desktopOptions) {
+            var originalTitle = notice.options.title;
+            var originalText = notice.options.text;
+
+            if (desktopOptions && typeof desktopOptions.title === "string") {
+                notice.options.title = desktopOptions.title;
+            }
+            if (typeof notice.options.title === "string") {
+                notice.options.title = notice.options.title.replace(/<[^>]*>/g, "");
+            }
+            notice.options.text =
+                desktopOptions && typeof desktopOptions.body === "string"
+                    ? desktopOptions.body
+                    : "";
+
+            try {
+                return originalDesktopGenNotice.call(this, notice, desktopOptions);
+            } finally {
+                notice.options.title = originalTitle;
+                notice.options.text = originalText;
+            }
+        };
+    }
+
+    var desktopNotificationPermissionRequested = false;
+
+    var applyDesktopNotificationDefault = function () {
+        // PNotify copies the prototype options when a toast is created, so
+        // toggling this on settings/permission/visibility changes controls
+        // mirroring for toasts raised from that point on. Mirroring only
+        // ever applies while the tab is hidden.
+        var desktopOptions = PNotify.prototype.options.desktop;
+        if (!desktopOptions) return;
+        desktopOptions.desktop = !!(
+            OctoPrint.coreui.desktopNotificationsEnabled &&
+            OctoPrint.coreui.desktopNotificationPermission === "granted" &&
+            !OctoPrint.coreui.isVisible()
+        );
+    };
+
+    var updateDesktopNotificationPermission = function (permission) {
+        if (typeof permission === "string") {
+            OctoPrint.coreui.desktopNotificationPermission = permission;
+        } else if (typeof Notification !== "undefined" && Notification.permission) {
+            OctoPrint.coreui.desktopNotificationPermission = Notification.permission;
+        }
+        applyDesktopNotificationDefault();
+    };
+
+    OctoPrint.coreui.onBrowserVisibilityChange(function () {
+        applyDesktopNotificationDefault();
+    });
+
+    if (typeof Notification !== "undefined" && Notification.permission) {
+        OctoPrint.coreui.desktopNotificationPermission = Notification.permission;
+    } else {
+        OctoPrint.coreui.desktopNotificationPermission = "unsupported";
+    }
+
+    OctoPrint.coreui.updateDesktopNotifications = function (enabled) {
+        OctoPrint.coreui.desktopNotificationsEnabled = !!enabled;
+        if (!OctoPrint.coreui.desktopNotificationsEnabled) {
+            applyDesktopNotificationDefault();
+            return;
+        }
+
+        // The Notification API only exists in secure contexts (HTTPS or
+        // localhost / 127.0.0.1) in current browsers. Every failure here
+        // degrades silently to in-app toasts: no prompt, no console error.
+        if (
+            window.isSecureContext === false ||
+            typeof Notification === "undefined" ||
+            !("requestPermission" in Notification)
+        ) {
+            log.debug(
+                "Desktop notifications are unavailable (Notification API requires a secure context)"
+            );
+            OctoPrint.coreui.desktopNotificationPermission = "unsupported";
+            applyDesktopNotificationDefault();
+            return;
+        }
+
+        if (Notification.permission !== "default") {
+            // Already decided (and remembered by the browser across
+            // reloads): never prompt again.
+            updateDesktopNotificationPermission(Notification.permission);
+            return;
+        }
+
+        if (desktopNotificationPermissionRequested) {
+            applyDesktopNotificationDefault();
+            return;
+        }
+        desktopNotificationPermissionRequested = true;
+
+        try {
+            var request = Notification.requestPermission(
+                updateDesktopNotificationPermission
+            );
+            if (request && typeof request.then === "function") {
+                request.then(updateDesktopNotificationPermission).catch(function () {
+                    applyDesktopNotificationDefault();
+                });
+            }
+        } catch (exc) {
+            log.debug(
+                "Desktop notification permission request failed: %s",
+                exc && exc.message
+            );
+            applyDesktopNotificationDefault();
+        }
     };
 
     // single button notify
@@ -1007,6 +1145,20 @@ $(function () {
                         "settingsViewModel"
                     ].appearance_closeModalsWithClick.subscribe(
                         adjustModalDefaultBehaviour
+                    );
+
+                    var adjustDesktopNotificationBehaviour = function () {
+                        OctoPrint.coreui.updateDesktopNotifications(
+                            viewModelMap[
+                                "settingsViewModel"
+                            ].appearance_desktopNotifications()
+                        );
+                    };
+                    adjustDesktopNotificationBehaviour();
+                    viewModelMap[
+                        "settingsViewModel"
+                    ].appearance_desktopNotifications.subscribe(
+                        adjustDesktopNotificationBehaviour
                     );
 
                     // There appears to be an odd race condition either in JQuery's AJAX implementation or

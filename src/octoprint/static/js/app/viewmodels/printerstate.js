@@ -562,6 +562,132 @@ $(function () {
             }
         };
 
+        self._browserTabVisible = undefined;
+        self._lastLifecycleNotificationKey = undefined;
+
+        self._isBrowserTabVisible = function () {
+            // Prefer the live coreui visibility (main.js tracks it via
+            // document.hidden) and fall back to the last visibility-change
+            // callback, defaulting to visible so a toast is never raised
+            // just because visibility could not be determined.
+            var coreui = window.OctoPrint && OctoPrint.coreui;
+            if (coreui && typeof coreui.isVisible === "function") {
+                return !!coreui.isVisible();
+            }
+            if (coreui && typeof coreui.browserTabVisible === "boolean") {
+                return coreui.browserTabVisible;
+            }
+            return self._browserTabVisible !== false;
+        };
+
+        self.onBrowserTabVisibilityChange = function (visible) {
+            self._browserTabVisible = !!visible;
+        };
+
+        self._lifecycleNotificationKey = function (kind, payload) {
+            payload = payload || {};
+            var parts = [
+                kind,
+                payload.origin || "",
+                payload.path || payload.name || self.filepath() || "",
+                payload.time,
+                payload.progress,
+                payload.fileposition
+            ];
+            return _.map(parts, function (part) {
+                return part === undefined || part === null ? "" : String(part);
+            }).join(":");
+        };
+
+        self._notifyPrintLifecycle = function (kind, payload) {
+            // Lifecycle toasts exist for the moment the user is not looking
+            // at the UI; while the tab is visible the state panel already
+            // shows the transition.
+            if (self._isBrowserTabVisible()) return;
+
+            payload = payload || {};
+
+            // Cancelling a print fires PrintCancelled and then PrintFailed
+            // with reason "cancelled" for the same job. Normalize the
+            // second event onto the first so the pair raises one toast,
+            // which also covers a duplicated delivery after a reconnect.
+            var normalizedKind = kind;
+            if (kind === "failed" && payload.reason === "cancelled") {
+                normalizedKind = "cancelled";
+            }
+
+            var key = self._lifecycleNotificationKey(normalizedKind, payload);
+            if (key === self._lastLifecycleNotificationKey) return;
+            self._lastLifecycleNotificationKey = key;
+
+            var titles = {
+                started: [gettext("Print started"), "success"],
+                done: [gettext("Print done"), "success"],
+                failed: [gettext("Print failed"), "error"],
+                cancelled: [gettext("Print cancelled"), "error"],
+                paused: [gettext("Print paused"), "notice"]
+            };
+            var titleAndType = titles[normalizedKind] || titles.started;
+
+            var details = [];
+
+            var data = self.filedata();
+            var displayName;
+            if (
+                data &&
+                data.display &&
+                (payload.path === undefined ||
+                    data.path === payload.path ||
+                    (payload.name && data.name === payload.name))
+            ) {
+                displayName = data.display;
+            } else if (payload.name) {
+                displayName = payload.name;
+            } else if (data && data.display) {
+                displayName = data.display;
+            }
+            if (displayName) {
+                // Toast text is HTML; a file name is user-supplied input
+                // and must never be interpolated unescaped.
+                details.push(
+                    _.sprintf(gettext("File: %(name)s"), {
+                        name: _.escape(displayName)
+                    })
+                );
+            }
+
+            var elapsed = payload.time;
+            if (!elapsed && normalizedKind === "paused") {
+                elapsed = self.printTime();
+            }
+            if (elapsed) {
+                details.push(
+                    _.sprintf(gettext("Elapsed: %(time)s"), {
+                        time: formatDuration(elapsed)
+                    })
+                );
+            }
+
+            if (normalizedKind === "started") {
+                var filamentEntries = self.filament() || [];
+                if (filamentEntries.length) {
+                    details.push(
+                        _.sprintf(gettext("Filament: %(filament)s"), {
+                            filament: _.map(filamentEntries, function (entry) {
+                                return formatFilament(entry.data());
+                            }).join(", ")
+                        })
+                    );
+                }
+            }
+
+            new PNotify({
+                title: titleAndType[0],
+                text: details.join("<br>"),
+                type: titleAndType[1]
+            });
+        };
+
         self.print = function () {
             if (self.isPaused()) {
                 showConfirmationDialog({
@@ -721,12 +847,39 @@ $(function () {
             }
         };
 
-        self.onEventConnecting =
-            self.onEventPrintCancelling =
-            self.onEventPrintStarted =
-                () => {
-                    self.requestErrorInfo();
-                };
+        self.onEventConnecting = self.onEventPrintCancelling = () => {
+            self.requestErrorInfo();
+        };
+
+        self.onEventPrintStarted = (payload) => {
+            self.requestErrorInfo();
+            self._notifyPrintLifecycle("started", payload);
+        };
+
+        self.onEventPrintDone = (payload) => {
+            self._notifyPrintLifecycle("done", payload);
+        };
+
+        self.onEventPrintFailed = (payload) => {
+            self._notifyPrintLifecycle(
+                payload && payload.reason === "cancelled" ? "cancelled" : "failed",
+                payload
+            );
+        };
+
+        self.onEventPrintCancelled = (payload) => {
+            self._notifyPrintLifecycle("cancelled", payload);
+        };
+
+        self.onEventPrintPaused = (payload) => {
+            self._notifyPrintLifecycle("paused", payload);
+        };
+
+        self.onEventPrintResumed = () => {
+            // A pause after a resume is a new lifecycle event, not a replay
+            // of the pause before it.
+            self._lastLifecycleNotificationKey = undefined;
+        };
 
         self.onUserPermissionsChanged =
             self.onUserLoggedIn =

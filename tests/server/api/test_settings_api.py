@@ -604,6 +604,7 @@ SECTION_SHAPES = {
         "fuzzyTimes",
         "closeModalsWithClick",
         "showInternalFilename",
+        "desktopNotifications",
         "thumbnails",
     },
     "devel": {"pluginTimings"},
@@ -675,6 +676,7 @@ DEFAULTS = [
     (["accessControl", "autologinHeadsupAcknowledged"], False),
     (["api", "allowCrossOrigin"], False),
     (["appearance", "color"], "default"),
+    (["appearance", "desktopNotifications"], False),
     (["appearance", "thumbnails", "filelistScale"], 25),
     (["controls"], []),
     (["devel", "pluginTimings"], False),
@@ -900,6 +902,7 @@ def test_write_appearance_details(api_client, config_file):
                 "showFahrenheitAlso": True,
                 "closeModalsWithClick": False,
                 "showInternalFilename": False,
+                "desktopNotifications": True,
                 "thumbnails": {
                     "filelistEnabled": False,
                     "filelistScale": 40,
@@ -915,6 +918,8 @@ def test_write_appearance_details(api_client, config_file):
     assert response.status_code == 200
     appearance = response.get_json()["appearance"]
     assert appearance["color"] == "blue"
+    assert appearance["desktopNotifications"] is True
+    assert _dig(_settings(api_client), ["appearance", "desktopNotifications"]) is True
     assert appearance["thumbnails"]["filelistAlignment"] == "center"
     assert appearance["thumbnails"]["stateScale"] == 60
 

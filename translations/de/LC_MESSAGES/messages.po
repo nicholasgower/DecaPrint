@@ -8622,6 +8622,41 @@ msgstr "Setzt den Druckjob fort"
 msgid "Pauses the print job"
 msgstr "Pausiert den Druckjob"
 
+#: src/octoprint/static/js/app/viewmodels/printerstate.js:624
+msgid "Print started"
+msgstr ""
+
+#: src/octoprint/static/js/app/viewmodels/printerstate.js:625
+msgid "Print done"
+msgstr ""
+
+#: src/octoprint/static/js/app/viewmodels/printerstate.js:626
+msgid "Print failed"
+msgstr ""
+
+#: src/octoprint/static/js/app/viewmodels/printerstate.js:627
+msgid "Print cancelled"
+msgstr ""
+
+#: src/octoprint/static/js/app/viewmodels/printerstate.js:628
+msgid "Print paused"
+msgstr ""
+
+#: src/octoprint/static/js/app/viewmodels/printerstate.js:653
+#, python-format
+msgid "File: %(name)s"
+msgstr ""
+
+#: src/octoprint/static/js/app/viewmodels/printerstate.js:665
+#, python-format
+msgid "Elapsed: %(time)s"
+msgstr ""
+
+#: src/octoprint/static/js/app/viewmodels/printerstate.js:675
+#, python-format
+msgid "Filament: %(filament)s"
+msgstr ""
+
 #: src/octoprint/static/js/app/viewmodels/printerstate.js:212
 msgid "Still stabilizing..."
 msgstr "Noch zu ungenau..."
@@ -9950,6 +9985,18 @@ msgstr "Dialoge schließen durch Klicken außerhalb"
 #: src/octoprint/templates/dialogs/settings/appearance.jinja2:92
 msgid "Show internal filename in the files sidebar (if available)"
 msgstr "Internen Dateinamen in der Dateiliste anzeigen (falls verfügbar)"
+
+#: src/octoprint/templates/dialogs/settings/appearance.jinja2:102
+msgid "Show desktop notifications while this tab is hidden (titles only)"
+msgstr ""
+
+#: src/octoprint/templates/dialogs/settings/appearance.jinja2:104
+msgid ""
+"Enabling this asks your browser for notification permission. Desktop "
+"notifications only show toast titles - never file names or other details - "
+"and they require a secure context (HTTPS or localhost), so they are "
+"unavailable over plain HTTP on a LAN address."
+msgstr ""
 
 #: src/octoprint/templates/dialogs/settings/appearance.jinja2:102
 msgid "Manage Language Packs..."

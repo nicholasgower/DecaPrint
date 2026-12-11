@@ -258,6 +258,29 @@ QUnit.test("changesRequireReauth matches the configured leaves", function (asser
     assert.notOk(vm.changesRequireReauth({}));
 });
 
+QUnit.test("desktopNotifications round-trips through settings", function (assert) {
+    const vm = settingsVm(this);
+
+    vm.fromResponse({webcam: {}, appearance: {desktopNotifications: false}});
+    assert.strictEqual(vm.appearance_desktopNotifications(), false);
+
+    vm.appearance_desktopNotifications(true);
+    assert.strictEqual(
+        vm.getLocalData().appearance.desktopNotifications,
+        true,
+        "the observable maps back onto appearance.desktopNotifications"
+    );
+
+    vm.fromResponse({webcam: {}, appearance: {desktopNotifications: true}});
+    assert.strictEqual(vm.appearance_desktopNotifications(), true);
+
+    vm.appearance_desktopNotifications(false);
+    vm.saveData();
+    assert.deepEqual(this.savedPayloads[0], {
+        appearance: {desktopNotifications: false}
+    });
+});
+
 QUnit.test("saveData only sends changed values", function (assert) {
     const vm = settingsVm(this);
 
