@@ -60,43 +60,76 @@
     <p class="text-error" data-bind="text: error"></p>
 </div>
 
-<div data-bind="with: result, visible: result">
+<div data-test-id="benchmarker-result"
+     data-bind="with: result, visible: result">
     <h4>{{ _("Last result") }}</h4>
-    <dl class="dl-horizontal">
-        <dt>{{ _("Printers tested") }}</dt>
-        <dd data-bind="text: printers_tested">
-        </dd>
-        <dt>{{ _("Completed") }}</dt>
-        <dd data-bind="text: completed">
-        </dd>
-        <dt>{{ _("Duration") }}</dt>
-        <dd>
-            <span data-bind="text: duration_s"></span> s
-        </dd>
-        <dt>{{ _("Lines/sec total") }}</dt>
-        <dd data-bind="text: lines_per_sec_total">
-        </dd>
-        <dt>{{ _("Lines/sec per printer") }}</dt>
-        <dd data-bind="text: lines_per_sec_per_printer">
-        </dd>
-        <dt>{{ _("CPU (peak sample)") }}</dt>
-        <dd>
-            <span data-bind="text: metrics.cpu_percent"></span> %
-        </dd>
-        <dt>{{ _("Memory") }}</dt>
-        <dd>
-            <span data-bind="text: metrics.memory_mb"></span> MB
-        </dd>
-        <dt>{{ _("Threads") }}</dt>
-        <dd data-bind="text: metrics.threads">
-        </dd>
-        <dt>{{ _("Est. max printers (CPU)") }}</dt>
-        <dd data-bind="text: estimated_printers_by_cpu">
-        </dd>
-        <dt>{{ _("Est. max printers (memory)") }}</dt>
-        <dd data-bind="text: estimated_printers_by_memory">
-        </dd>
-    </dl>
+    <table class="table table-condensed table-striped">
+        <tbody>
+            <tr>
+                <th>{{ _("Printers tested") }}</th>
+                <td data-bind="text: printers_tested"></td>
+                <th>{{ _("Completed") }}</th>
+                <td data-bind="text: completed"></td>
+            </tr>
+            <tr>
+                <th>{{ _("Duration") }}</th>
+                <td data-bind="text: $root.formatDuration(duration_s)"></td>
+                <th>{{ _("Lines/sec total") }}</th>
+                <td data-bind="text: $root.formatNumber(lines_per_sec_total, 0)"></td>
+            </tr>
+            <tr>
+                <th>{{ _("Lines/sec per printer") }}</th>
+                <td data-bind="text: $root.formatNumber(lines_per_sec_per_printer, 0)"></td>
+                <th>{{ _("Total lines") }}</th>
+                <td data-bind="text: $root.formatNumber(total_lines, 0)"></td>
+            </tr>
+            <tr>
+                <th>{{ _("CPU (peak)") }}</th>
+                <td data-bind="text: $root.formatPercent((peak || metrics).cpu_percent)"></td>
+                <th>{{ _("Memory (peak)") }}</th>
+                <td data-bind="text: $root.formatMB((peak || metrics).memory_mb)"></td>
+            </tr>
+            <tr>
+                <th>{{ _("Threads (peak)") }}</th>
+                <td data-bind="text: $root.formatNumber((peak || metrics).threads, 0)"></td>
+                <th>{{ _("Stopped early") }}</th>
+                <td data-bind="text: stopped ? _('Yes') : _('No')"></td>
+            </tr>
+            <tr>
+                <th>{{ _("Est. max (CPU)") }}</th>
+                <td data-bind="text: $root.formatEstimate(estimated_printers_by_cpu)"></td>
+                <th>{{ _("Est. max (memory)") }}</th>
+                <td data-bind="text: $root.formatEstimate(estimated_printers_by_memory)"></td>
+            </tr>
+        </tbody>
+    </table>
+
+    <h5>{{ _("Per printer") }}</h5>
+    <table class="table table-condensed table-striped">
+        <thead>
+            <tr>
+                <th>{{ _("Printer") }}</th>
+                <th>{{ _("Port") }}</th>
+                <th>{{ _("Connected") }}</th>
+                <th>{{ _("Completed") }}</th>
+                <th>{{ _("Lines") }}</th>
+                <th>{{ _("Updates") }}</th>
+                <th>{{ _("Error") }}</th>
+            </tr>
+        </thead>
+        <tbody data-bind="foreach: printers">
+            <tr>
+                <td data-bind="text: id"></td>
+                <td data-bind="text: port"></td>
+                <td data-bind="text: connected ? _('Yes') : _('No')"></td>
+                <td data-bind="text: completed ? _('Yes') : _('No')"></td>
+                <td data-bind="text: $root.formatNumber(lines_sent, 0)"></td>
+                <td data-bind="text: $root.formatNumber(updates, 0)"></td>
+                <td data-bind="text: error || ''"></td>
+            </tr>
+        </tbody>
+    </table>
+
     <p class="muted">
         {% trans %}
         Estimates extrapolate the measured CPU/memory usage linearly; treat them as an order of
