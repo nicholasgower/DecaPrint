@@ -273,7 +273,7 @@ For a throwaway instance that keeps test data out of your real basedir:
 | `src/octoprint/` | the application package (installed as `octoprint`, entry point `octoprint:main`) |
 | `src/octoprint/server/` | Flask app, `Server` bootstrap, Tornado/SockJS, REST API, views |
 | `src/octoprint/plugin/` | plugin manager, plugin info, mixin types |
-| `src/octoprint/plugins/` | 21 bundled plugins (serial connector, virtual printer, softwareupdate, …) |
+| `src/octoprint/plugins/` | 22 bundled plugins (serial connector, virtual printer, benchmarker, softwareupdate, …) |
 | `src/octoprint/printer/` | `PrinterInterface` and the standard printer implementation |
 | `src/octoprint/filemanager/` | file manager and storage backends (`storage/common.py` = interface) |
 | `src/octoprint/settings/` | `Settings` singleton, `config.yaml` handling, defaults |
