@@ -96,9 +96,7 @@ def test_analysis_pause_is_refcounted_across_printers():
     queue.resume.assert_called_once()
 
 
-def test_non_default_printer_stamps_event_payloads(
-    build_printer, events, file_manager
-):
+def test_non_default_printer_stamps_event_payloads(build_printer, events, file_manager):
     printer = build_printer(printer_id="prusa-1")
     events.clear()
 
@@ -122,9 +120,7 @@ def test_default_printer_payloads_stay_unstamped(build_printer, events):
     assert "printer_id" not in printer.get_current_data()
 
 
-def test_non_default_printer_records_recovery_with_id(
-    build_printer, file_manager
-):
+def test_non_default_printer_records_recovery_with_id(build_printer, file_manager):
     printer = build_printer(printer_id="prusa-1")
     job = make_job(storage="printer_prusa-1", path="benchy.gcode")
 
@@ -160,9 +156,7 @@ def test_non_default_printer_ignores_other_printers_chart_markings(
 
 def test_assigned_profile_is_used_for_history(build_printer, profile_manager):
     profile_manager.get.return_value = {"id": "prusa-profile"}
-    printer = build_printer(
-        printer_id="prusa-1", printer_profile_id="prusa-profile"
-    )
+    printer = build_printer(printer_id="prusa-1", printer_profile_id="prusa-profile")
 
     assert printer._history_profile_id() == "prusa-profile"
     profile_manager.get.assert_called_with("prusa-profile")

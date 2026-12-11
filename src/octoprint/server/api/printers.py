@@ -17,11 +17,7 @@ from octoprint.server.util.printer_resolution import (
 def _printer_entry(printer_id, target):
     reg = registry()
     metadata = reg.metadata(printer_id) if reg is not None else {}
-    name = (
-        metadata.get("name")
-        or getattr(target, "printer_name", None)
-        or printer_id
-    )
+    name = metadata.get("name") or getattr(target, "printer_name", None) or printer_id
     profile = metadata.get("printerProfile") or getattr(
         target, "printer_profile_id", None
     )
