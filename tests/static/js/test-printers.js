@@ -46,9 +46,7 @@ QUnit.test("tracks per-printer contexts independently", function (assert) {
     assert.strictEqual(vm.contextFor("prusa-1").progress(), 42);
     assert.strictEqual(vm.contextFor("prusa-1").filename(), "benchy.gcode");
     assert.strictEqual(vm.contextFor("default").stateText(), "Operational");
-    assert.deepEqual(vm.allBusyFiles(), [
-        {origin: "local", path: "benchy.gcode"}
-    ]);
+    assert.deepEqual(vm.allBusyFiles(), [{origin: "local", path: "benchy.gcode"}]);
 });
 
 QUnit.test("selecting a printer persists and forces a resend", function (assert) {
@@ -58,10 +56,7 @@ QUnit.test("selecting a printer persists and forces a resend", function (assert)
     vm.selectPrinter("prusa-1");
 
     assert.strictEqual(vm.getSelectedPrinterId(), "prusa-1");
-    assert.strictEqual(
-        window.localStorage.getItem("selectedPrinterId"),
-        "prusa-1"
-    );
+    assert.strictEqual(window.localStorage.getItem("selectedPrinterId"), "prusa-1");
     assert.ok(window.sentMessages.length > before);
     const last = window.sentMessages[window.sentMessages.length - 1];
     assert.ok(last.payload.state.resend > 0);

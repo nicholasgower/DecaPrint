@@ -39,7 +39,7 @@ def printer_storage_key(printer_id) -> str:
     """Returns the file manager storage key for a printer's SD card storage."""
     if printer_id is None or printer_id == DEFAULT_PRINTER_ID:
         return "printer"
-    return "printer_{}".format(printer_id)
+    return f"printer_{printer_id}"
 
 
 class PrinterRegistry:

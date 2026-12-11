@@ -39,9 +39,7 @@ def second_printer(api_client, monkeypatch):
 
     registry = PrinterRegistry()
     registry.register("default", api_client.application.printer)
-    registry.register(
-        "prusa-1", second, metadata={"name": "Prusa", "connector": "fake"}
-    )
+    registry.register("prusa-1", second, metadata={"name": "Prusa", "connector": "fake"})
     monkeypatch.setattr(server_module, "printers", registry)
     return second
 

@@ -378,7 +378,12 @@ class CommandTrigger(GenericEventListener):
                 continue
 
             sub_printer_id = subscription.pop("printer_id", None)
-            bound_id = getattr(self._printer, "printer_id", "default") or "default"
+            _raw_bound_id = getattr(self._printer, "printer_id", "default")
+            bound_id = (
+                _raw_bound_id
+                if isinstance(_raw_bound_id, str) and _raw_bound_id
+                else "default"
+            )
             if sub_printer_id is not None and sub_printer_id != bound_id:
                 # handled by the CommandTrigger bound to that printer
                 continue
@@ -453,7 +458,12 @@ class EventSubscription:
         origin = "default"
         if isinstance(payload, dict) and payload.get("printer_id") is not None:
             origin = payload["printer_id"]
-        target = self.printer_id or getattr(self.printer, "printer_id", "default")
+        target = self.printer_id
+        if not isinstance(target, str) or not target:
+            raw_target = getattr(self.printer, "printer_id", "default")
+            target = (
+                raw_target if isinstance(raw_target, str) and raw_target else "default"
+            )
         if origin != target:
             return
         params = self._generated_params(event, payload)
@@ -508,8 +518,12 @@ class EventSubscription:
             "__json": json_string,
             "__now": datetime.datetime.now().isoformat(),
             "__printer": self.printer_id
-            or getattr(self.printer, "printer_id", "default")
-            or "default",
+            if isinstance(self.printer_id, str) and self.printer_id
+            else (
+                getattr(self.printer, "printer_id", "default")
+                if isinstance(getattr(self.printer, "printer_id", "default"), str)
+                else "default"
+            ),
         }
 
         current_data = self.printer.get_current_data()

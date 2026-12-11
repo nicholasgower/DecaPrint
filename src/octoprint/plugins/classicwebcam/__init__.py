@@ -74,7 +74,10 @@ class ClassicWebcamPlugin(
         return values
 
     def _printer_overlays(self):
-        configured = self._settings.global_get(["printers"]) or {}
+        global_get = getattr(self._settings, "global_get", None)
+        if not callable(global_get):
+            return {}
+        configured = global_get(["printers"]) or {}
         overlays = {}
         if isinstance(configured, dict):
             for printer_id, printer_config in configured.items():

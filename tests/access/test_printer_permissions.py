@@ -106,9 +106,5 @@ def test_guest_group_strips_dangerous_restriction_keys():
 def test_user_as_dict_omits_empty_restrictions():
     assert "printer_permissions" not in make_user(["PRINT"]).as_dict()
 
-    restricted = make_user(
-        ["PRINT"], printer_permissions={"prusa-1": ["PRINT"]}
-    )
-    assert restricted.as_dict()["printer_permissions"] == {
-        "prusa-1": ["PRINT"]
-    }
+    restricted = make_user(["PRINT"], printer_permissions={"prusa-1": ["PRINT"]})
+    assert restricted.as_dict()["printer_permissions"] == {"prusa-1": ["PRINT"]}
