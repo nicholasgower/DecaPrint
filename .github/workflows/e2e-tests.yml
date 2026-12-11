@@ -23,7 +23,16 @@ jobs:
       # picked up by tests/playwright/playwright.config.js, which scopes every
       # Playwright invocation to this project
       PLAYWRIGHT_PROJECT: ${{ inputs.project }}
-    runs-on: ubuntu-latest
+    # Pinned, not `ubuntu-latest`: E2E is the only job that installs packages
+    # from apt (the browsers' system libraries), and the rolling label had just
+    # moved to 26.04 when one runner failed the whole job before a single test
+    # ran, with an apt index that held only the Microsoft repository and no
+    # Ubuntu one - run 48646128349, where the other nine E2E shards on the same
+    # commit passed and a re-run on the same image was green, so that failure
+    # was the VM, not the image. The suite tests the application, not the
+    # distribution, so the job stays on the LTS image instead of tracking a
+    # freshly rolled one.
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

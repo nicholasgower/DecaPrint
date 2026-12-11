@@ -1,0 +1,106 @@
+<div id="resumePrintDialog" class="modal hide fade-in">
+    <div class="modal-header">
+        <a href="javascript:void(0)"
+           class="close"
+           data-dismiss="modal"
+           aria-hidden="true">&times;</a>
+        <h3>{{ _("Resume print from a g-code line") }}</h3>
+    </div>
+    <div class="modal-body">
+        <p>
+            {% trans %}
+            This continues the last interrupted print job from a g-code line instead of
+            reprinting the whole job. The generated preamble restores temperatures, homes
+            the printer and moves back to the recorded position before the file is
+            streamed again.
+        {% endtrans %}
+    </p>
+    <p class="text-error">
+        <strong>{% trans %}
+            Reading the g-code line into the middle of a job is inherently unsafe. The
+            model may have detached from the bed, the nozzle may collide with it, and
+            the extruder position or offsets might not match. Review the preamble and
+            make sure the machine is safe to move.
+        {% endtrans %}</strong>
+    </p>
+
+    <div data-bind="visible: resumeBlockers().length > 0">
+        <p class="text-error">{{ _("Resuming is currently not possible:") }}</p>
+        <ul class="text-error" data-bind="foreach: resumeBlockers">
+            <li data-bind="text: $data"></li>
+        </ul>
+    </div>
+
+    <div data-bind="visible: resumeWarnings().length > 0">
+        <p class="text-warning">{{ _("Please note:") }}</p>
+        <ul class="text-warning" data-bind="foreach: resumeWarnings">
+            <li data-bind="text: $data"></li>
+        </ul>
+    </div>
+
+    <table class="table table-condensed" data-bind="with: resumeInfo">
+        <tr>
+            <th>{{ _("File") }}</th>
+            <td data-bind="text: job ? job.display : '-'"></td>
+        </tr>
+        <tr>
+            <th>{{ _("Resume line") }}</th>
+            <td data-bind="text: line"></td>
+        </tr>
+        <tr data-bind="visible: layer !== null && layer !== undefined">
+            <th>{{ _("Layer") }}</th>
+            <td data-bind="text: layer"></td>
+        </tr>
+        <tr>
+            <th>{{ _("Position") }}</th>
+            <td>
+                <span data-bind="text: position.x === null ? '?' : position.x.toFixed(2)"></span> /
+                <span data-bind="text: position.y === null ? '?' : position.y.toFixed(2)"></span> /
+                <span data-bind="text: position.z === null ? '?' : position.z.toFixed(2)"></span> mm
+            </td>
+        </tr>
+    </table>
+
+    <div class="control-group">
+        <label for="resumePrintLine">{{ _("G-code line") }}</label>
+        <div class="controls">
+            <input id="resumePrintLine"
+                   type="number"
+                   min="1"
+                   class="input-small"
+                   data-bind="value: resumeLine">
+            <button class="btn" type="button" data-bind="click: previewResumeLine">
+                <i class="fas fa-sync"></i> {{ _("Update preview") }}
+            </button>
+        </div>
+    </div>
+
+    <div class="control-group">
+        <label for="resumePrintPreamble">{{ _("Resume preamble (editable)") }}</label>
+        <div class="controls">
+            <textarea id="resumePrintPreamble"
+                      class="input-block-level"
+                      rows="12"
+                      spellcheck="false"
+                      style="font-family: monospace"
+                      data-bind="value: resumePreamble"></textarea>
+        </div>
+    </div>
+
+    <label class="checkbox">
+        <input type="checkbox" data-bind="checked: resumeConfirmed">
+        {{ _("I have reviewed the preamble and understand that resuming a print can damage the print or the printer.") }}
+    </label>
+</div>
+<div class="modal-footer">
+    <a href="javascript:void(0)"
+       class="btn"
+       data-dismiss="modal"
+       aria-hidden="true">{{ _("Cancel") }}</a>
+    <button class="btn btn-danger"
+            type="button"
+            data-bind="click: resumeFromLine, enable: enableResumeStart">
+        <i class="fas fa-forward-step"></i> {{ _("Resume print") }}
+    </button>
+</div>
+</div>

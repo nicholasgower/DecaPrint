@@ -21,14 +21,53 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 
+import pytest
+
+from octoprint.access.permissions import Permissions, PluginIdentityContext
 from octoprint.vendor.flask_principal import IdentityContext
+
+
+class _PluginManagerPermission:
+    """Stand-in for the pluginmanager plugin's dynamically registered permission.
+
+    The fake application loads no plugins, so ``PLUGIN_PLUGINMANAGER_MANAGE``
+    is not registered there and the decorator for ``GET /api/plugins/timings``
+    would otherwise raise ``UnknownPermission`` instead of allowing or
+    refusing. Administrators (the fake app's admin account) are allowed,
+    everyone else is refused, mirroring the permission's default groups.
+    """
+
+    needs = set()
+    excludes = set()
+    key = "PLUGIN_PLUGINMANAGER_MANAGE"
+
+    def can(self):
+        try:
+            from flask_login import current_user
+
+            return bool(
+                current_user is not None
+                and current_user.is_authenticated
+                and current_user.has_permission(Permissions.ADMIN)
+            )
+        except Exception:
+            return False
+
+
+@pytest.fixture(autouse=True)
+def _pluginmanager_permission(monkeypatch):
+    monkeypatch.setitem(
+        Permissions.permissions,
+        "PLUGIN_PLUGINMANAGER_MANAGE",
+        _PluginManagerPermission(),
+    )
 
 
 @dataclass(frozen=True)
 class Route:
     method: str
     rule: str
-    permission: str | None
+    permission: str | tuple[str, ...] | None
     decorated: bool = True
 
 
@@ -67,6 +106,8 @@ ROUTES = [
     Route("POST", "/api/files/test", "FILES_LIST"),
     Route("GET", "/api/job", "STATUS"),
     Route("POST", "/api/job", "PRINT", decorated=False),
+    Route("GET", "/api/job/resume", "STATUS"),
+    Route("POST", "/api/job/resume", ("CONTROL", "PRINT")),
     Route("GET", "/api/languages", "SETTINGS"),
     Route("POST", "/api/languages", "SETTINGS"),
     Route("DELETE", "/api/languages/<string:locale>/<string:pack>", "SETTINGS"),
@@ -74,6 +115,7 @@ ROUTES = [
     Route("POST", "/api/logout", None),
     Route("GET", "/api/plugin/<string:name>", None),
     Route("POST", "/api/plugin/<string:name>", None),
+    Route("GET", "/api/plugins/timings", "PLUGIN_PLUGINMANAGER_MANAGE"),
     Route("GET", "/api/printer", "STATUS"),
     Route("GET", "/api/printer/bed", "STATUS"),
     Route("POST", "/api/printer/bed", "CONTROL"),
@@ -174,8 +216,12 @@ def _applied_permissions(view):
                 value = cell.cell_contents
             except ValueError:
                 continue
-            if isinstance(value, IdentityContext):
-                key = getattr(value.permission, "key", None)
+            if isinstance(value, (IdentityContext, PluginIdentityContext)):
+                # vendor contexts carry ``permission``, plugin contexts carry
+                # the key directly
+                key = getattr(value, "key", None) or getattr(
+                    getattr(value, "permission", None), "key", None
+                )
                 if key:
                     found.append(key)
         func = getattr(func, "__wrapped__", None)
@@ -231,8 +277,13 @@ def test_table_matches_applied_decorators(api_client):
         assert endpoint is not None, route
 
         applied = _applied_permissions(app.view_functions[endpoint])
-        expected = [route.permission] if route.decorated and route.permission else []
-        if applied != expected:
+        expected = []
+        if route.decorated and route.permission:
+            if isinstance(route.permission, tuple):
+                expected = list(route.permission)
+            else:
+                expected = [route.permission]
+        if sorted(applied) != sorted(expected):
             mismatches.append((route.method, route.rule, expected, applied))
 
     assert not mismatches, f"permission table out of date: {mismatches}"

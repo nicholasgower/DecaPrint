@@ -39,6 +39,8 @@ class ConnectedSerialPrinter(ConnectedPrinter, PrinterFilesMixin):
     connector = "serial"
     name = "Serial Connection"
 
+    supports_resume_from_line = True
+
     printer_capabilities = ConnectedPrinterCapabilities(
         job_on_hold=True, temperature_offsets=True
     )
@@ -414,11 +416,28 @@ class ConnectedSerialPrinter(ConnectedPrinter, PrinterFilesMixin):
 
         return self._comm.getFilePosition()
 
-    def start_print(self, pos=None, user=None, tags=None, *args, **kwargs):
+    def get_resume_state(self):
+        if self._comm is None:
+            return None
+
+        return self._comm.get_resume_state()
+
+    def start_print(
+        self,
+        pos=None,
+        user=None,
+        tags=None,
+        preamble=None,
+        resume_line=None,
+        *args,
+        **kwargs,
+    ):
         self._comm.startPrint(
             pos=pos,
             user=user,
             tags=tags,
+            preamble=preamble,
+            resume_line=resume_line,
         )
 
     def pause_print(self, user=None, tags=None, *args, **kwargs):

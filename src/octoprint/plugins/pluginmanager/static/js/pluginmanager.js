@@ -184,12 +184,70 @@ $(function () {
             0
         );
 
+        self.pluginTimings = ko.observableArray([]);
+        self.pluginTimingsWindow = ko.observable();
+        self.pluginTimingsError = ko.observable(false);
+        self.pluginTimingsSortKey = ko.observable("p95_ms");
+        self.pluginTimingsSortAsc = ko.observable(false);
+
+        self.sortedPluginTimings = ko.pureComputed(function () {
+            var key = self.pluginTimingsSortKey();
+            var asc = self.pluginTimingsSortAsc();
+            var sorted = _.sortBy(self.pluginTimings(), function (entry) {
+                return entry[key];
+            });
+            if (!asc) {
+                sorted = sorted.slice().reverse();
+            }
+            return sorted;
+        });
+
+        self.changePluginTimingsSorting = function (key) {
+            if (self.pluginTimingsSortKey() === key) {
+                self.pluginTimingsSortAsc(!self.pluginTimingsSortAsc());
+            } else {
+                self.pluginTimingsSortKey(key);
+                self.pluginTimingsSortAsc(["plugin", "name"].indexOf(key) !== -1);
+            }
+        };
+
+        self.formatTiming = function (value) {
+            return Number(value || 0).toFixed(2);
+        };
+
+        self.fromTimingsResponse = function (data) {
+            self.pluginTimingsError(false);
+            self.pluginTimingsWindow(data && data.window ? data.window : undefined);
+            self.pluginTimings(data && data.timings ? data.timings : []);
+        };
+
+        self.requestPluginTimings = function () {
+            if (
+                !self.loginState.hasPermission(
+                    self.access.permissions.PLUGIN_PLUGINMANAGER_MANAGE
+                )
+            ) {
+                return $.Deferred().reject().promise();
+            }
+            return OctoPrint.plugins.pluginmanager
+                .getTimings()
+                .done(self.fromTimingsResponse)
+                .fail(function () {
+                    self.pluginTimingsError(true);
+                });
+        };
+
         self.selectedPlugins = ko.observableArray([]);
 
         self.uploadElement = $("#settings_plugin_pluginmanager_repositorydialog_upload");
         self.uploadButton = $(
             "#settings_plugin_pluginmanager_repositorydialog_upload_start"
         );
+
+        // jQuery File Upload replaces the file input after every selection, so
+        // this has to be re-queried instead of using the element above.
+        self._getUploadElement = () =>
+            $("#settings_plugin_pluginmanager_repositorydialog_upload");
 
         self.repositoryAvailable = ko.observable(undefined);
 
@@ -1347,16 +1405,30 @@ $(function () {
             self.selectedPlugins([]);
         };
 
-        self.showRepository = () => {
-            self.loginState.reauthenticateIfNecessary(() => {
-                if (
-                    self.settingsViewModel.settings.plugins.pluginmanager.repository_restricted()
-                ) {
-                    self._showRestrictedDialog();
-                } else {
-                    self._showRepositoryDialog();
-                }
-            });
+        // Optional callback, invoked once the repository dialog is actually
+        // shown, e.g. by the wheel drop handler below. Knockout passes the
+        // click data and event when this is bound directly to a button, so
+        // only functions are accepted.
+        self._repositoryCallback = undefined;
+
+        self.showRepository = (callback) => {
+            if (!_.isFunction(callback)) callback = undefined;
+
+            self.loginState
+                .reauthenticateIfNecessary(() => {
+                    if (
+                        self.settingsViewModel.settings.plugins.pluginmanager.repository_restricted()
+                    ) {
+                        self._repositoryCallback = callback;
+                        self._showRestrictedDialog();
+                    } else {
+                        self._showRepositoryDialog();
+                        if (callback) callback();
+                    }
+                })
+                .fail(() => {
+                    self._repositoryCallback = undefined;
+                });
         };
 
         self.unlockRepository = () => {
@@ -1368,7 +1440,9 @@ $(function () {
                 .saveData()
                 .done(() => {
                     self.restrictedDialog.modal("hide");
-                    self.showRepository();
+                    const callback = self._repositoryCallback;
+                    self._repositoryCallback = undefined;
+                    self.showRepository(callback);
                 })
                 .always(() => {
                     self.unlockingRepository(false);
@@ -1387,6 +1461,82 @@ $(function () {
                     },
                     show: true
                 });
+            });
+        };
+
+        // A wheel file dropped anywhere on the UI takes the user to the plugin
+        // manager's install dialog and asks for confirmation before installing
+        // it, as installing a wheel runs third-party code.
+        self._isWheelFile = (file) => {
+            return (
+                file !== undefined &&
+                file.name !== undefined &&
+                file.name.toLocaleLowerCase().endsWith(".whl")
+            );
+        };
+
+        self._handleWheelDrop = (event) => {
+            const transfer = event.dataTransfer;
+            if (!transfer || !transfer.files || transfer.files.length === 0) {
+                return;
+            }
+
+            const wheel = Array.from(transfer.files).find(self._isWheelFile);
+            if (wheel === undefined) {
+                return;
+            }
+
+            if (
+                !self.loginState.hasPermission(
+                    self.access.permissions.PLUGIN_PLUGINMANAGER_INSTALL
+                )
+            ) {
+                return;
+            }
+
+            // Keep the file manager's drop handler from also picking the wheel
+            // up as a regular file.
+            event.preventDefault();
+            event.stopImmediatePropagation();
+
+            self.settingsViewModel.show("#settings_plugin_pluginmanager");
+            self.showRepository(() => self._stageDroppedWheel(wheel));
+        };
+
+        self._stageDroppedWheel = (wheel) => {
+            // Stage the dropped file in the upload widget, exactly as if it
+            // had been selected with "Browse...".
+            self._getUploadElement().fileupload("add", {files: [wheel]});
+
+            // Bring the upload section into view so that the staged file is
+            // visible behind the confirmation dialog.
+            const input = document.getElementById(
+                "settings_plugin_pluginmanager_repositorydialog_upload"
+            );
+            if (input) input.scrollIntoView({block: "nearest"});
+
+            if (!self.enableFileInstall()) {
+                // Installation is not possible right now, e.g. while printing.
+                // Leave the file staged so the dialog can explain why.
+                return;
+            }
+
+            showConfirmationDialog({
+                title: gettext("Install plugin from wheel"),
+                html: $("<p></p>").text(
+                    _.sprintf(
+                        gettext(
+                            'Do you want to install the plugin contained in the wheel file "%(filename)s"?'
+                        ),
+                        {filename: wheel.name}
+                    )
+                ),
+                cancel: gettext("Cancel"),
+                proceed: gettext("Install"),
+                proceedClass: "primary",
+                onproceed: () => {
+                    self.uploadButton.click();
+                }
             });
         };
 
@@ -2515,6 +2665,7 @@ $(function () {
             ) {
                 self.requestRepositoryData();
                 self.requestOrphanData();
+                self.requestPluginTimings();
             }
         };
 
@@ -2547,6 +2698,10 @@ $(function () {
             self.workingOutput = $("#settings_plugin_pluginmanager_workingdialog_output");
             self.repositoryDialog = $("#settings_plugin_pluginmanager_repositorydialog");
             self.restrictedDialog = $("#settings_plugin_pluginmanager_restricted");
+
+            // Capture phase, so the file manager's drop handler bound on the
+            // document does not also pick a dropped wheel up as a regular file.
+            document.addEventListener("drop", self._handleWheelDrop, true);
         };
 
         self.onDataUpdaterPluginMessage = function (plugin, data) {

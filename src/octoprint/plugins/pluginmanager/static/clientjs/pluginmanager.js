@@ -19,6 +19,10 @@
         return this.base.get(url, opts);
     };
 
+    OctoPrintPluginManagerClient.prototype.getTimings = function (opts) {
+        return this.base.get("api/plugins/timings", opts);
+    };
+
     OctoPrintPluginManagerClient.prototype.getOrphans = function (refresh, opts) {
         var url = this.base.getBlueprintUrl("pluginmanager") + "orphans";
         return this.base.get(url + (refresh ? "?refresh=true" : ""), opts);
