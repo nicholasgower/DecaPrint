@@ -426,6 +426,12 @@ class PrinterStateConnection(
                         "messages": messages,
                         "printers": printers_list,
                     }
+                    # clients may include a resend nonce to force a fresh
+                    # history push (e.g. after switching the selected printer
+                    # in a multi-printer setup); keep it so the change
+                    # detection below notices the subscription changed
+                    if "resend" in subscribe.get("state", {}):
+                        state["resend"] = subscribe["state"]["resend"]
 
                 plugins = list_or_boolean(subscribe.get("plugins", []))
                 events = list_or_boolean(subscribe.get("events", []))
