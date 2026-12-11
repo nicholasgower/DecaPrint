@@ -402,6 +402,7 @@ class PrinterStateConnection(
                 self._logger.debug("Client makes use of subscriptions")
 
             try:
+                self._refresh_printer_targets()
                 subscribe = message["subscribe"]
 
                 state = subscribe.get("state", False)
@@ -775,6 +776,23 @@ class PrinterStateConnection(
 
         self.sendEvent(event, payload)
 
+    def _refresh_printer_targets(self):
+        """Picks up printers added to the registry after this socket connected."""
+        reg = getattr(octoprint.server, "printers", None)
+        if reg is None:
+            return
+        for pid, target in reg.items():
+            if pid in self._printerTargets or pid == "default":
+                continue
+            self._printerTargets[pid] = target
+            adapter = _PrinterStateAdapter(self, pid)
+            self._printerAdapters[pid] = adapter
+            self._logger.debug("Registered adapter for dynamically added printer %s", pid)
+            if self._registered:
+                target.register_callback(adapter)
+                if pid in self._subscribedPrinters:
+                    target.send_initial_callback(adapter)
+
     def _register(self):
         """Register this socket with the system if STATUS permission is available."""
 
@@ -796,6 +814,8 @@ class PrinterStateConnection(
 
         if not self._user.has_permission(Permissions.STATUS):
             return
+
+        self._refresh_printer_targets()
 
         # printer
         self._printer.register_callback(self)

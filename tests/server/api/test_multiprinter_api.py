@@ -135,6 +135,16 @@ def test_connection_state_for_targeted_printer(api_client, second_printer):
     assert current["parameters"]["port"] == "VIRTUAL2"
 
 
+def test_connection_options_include_per_printer_autoconnect(api_client, second_printer):
+    response = api_client.get(
+        "/api/connection?printer_id=prusa-1",
+        headers={"X-OctoPrint-Api-Version": "2.0.0"},
+    )
+
+    assert response.status_code == 200
+    assert response.get_json()["options"]["autoconnect"] is False
+
+
 def test_connection_unknown_printer_is_404(api_client, second_printer):
     response = api_client.get(
         "/api/connection?printer_id=ghost",
@@ -217,6 +227,38 @@ def test_file_bulk_select_reports_per_printer_results(
     assert (
         api_client.application.printer.get_current_job()["file"]["path"] == "bulk.gcode"
     )
+
+
+def test_add_and_remove_printer_via_settings(api_client, second_printer):
+    try:
+        response = api_client.post_json(
+            "/api/settings",
+            {
+                "printers": {
+                    "e2e-1": {
+                        "name": "E2E Printer",
+                        "connection": {
+                            "preferred": {
+                                "connector": "serial",
+                                "parameters": {
+                                    "port": "VIRTUAL2",
+                                    "baudrate": 115200,
+                                },
+                            }
+                        },
+                    }
+                }
+            },
+        )
+        assert response.status_code == 200, response.get_json()
+
+        printers = api_client.get("/api/printers").get_json()["printers"]
+        assert "e2e-1" in [entry["id"] for entry in printers]
+    finally:
+        api_client.post_json("/api/settings", {"printers": {}})
+
+    printers = api_client.get("/api/printers").get_json()["printers"]
+    assert "e2e-1" not in [entry["id"] for entry in printers]
 
 
 def test_job_print_on_all_when_feature_enabled(api_client, connected, second_printer):
