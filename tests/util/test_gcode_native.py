@@ -1,0 +1,248 @@
+__license__ = "GNU Affero General Public License http://www.gnu.org/licenses/agpl.html"
+
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+from octoprint.util import _native
+from octoprint.util.gcodeInterpreter import AnalysisAborted, GcodeInterpreter
+
+FIXTURES = Path(__file__).parents[1] / "_fixtures" / "gcode"
+BP_CASE = Path(__file__).parents[1] / "filemanager" / "_files" / "bp_case.gcode"
+SOURCE = Path(__file__).parents[2] / "src" / "octoprint"
+
+requires_native = pytest.mark.skipif(
+    not _native.available(), reason="native G-code backend is not installed"
+)
+
+
+def _close(actual, expected, path="result"):
+    """Compares two results, allowing libm-level differences on arcs."""
+    if isinstance(expected, dict):
+        assert set(actual) == set(expected), f"{path}: keys differ"
+        for key in expected:
+            _close(actual[key], expected[key], f"{path}.{key}")
+    elif isinstance(expected, (list, tuple)):
+        assert len(actual) == len(expected), f"{path}: length differs"
+        for index, (actual_item, expected_item) in enumerate(zip(actual, expected)):
+            _close(actual_item, expected_item, f"{path}[{index}]")
+    elif isinstance(expected, float):
+        assert actual == pytest.approx(expected, rel=1e-9, abs=1e-9), (
+            f"{path}: {actual!r} != {expected!r}"
+        )
+    else:
+        assert actual == expected, f"{path}: {actual!r} != {expected!r}"
+
+
+def _load(path, backend, monkeypatch, **kwargs):
+    monkeypatch.setenv(_native.BACKEND_ENV, backend)
+    interpreter = GcodeInterpreter(incl_layers=True)
+    interpreter.load(str(path), **kwargs)
+    return interpreter
+
+
+def _python(path, monkeypatch, **kwargs):
+    """The reference result, with the Python interpreter forced."""
+    monkeypatch.setenv(_native.BACKEND_ENV, "python")
+    interpreter = GcodeInterpreter(incl_layers=True)
+    interpreter.load(str(path), **kwargs)
+    return interpreter
+
+
+@pytest.mark.parametrize(
+    "fixture",
+    ["simple_cube.gcode", "relative_arcs.gcode", "comments_and_metadata.gcode"],
+)
+@requires_native
+def test_fixture_results_match_the_python_interpreter(fixture, monkeypatch):
+    path = FIXTURES / fixture
+    _close(
+        _load(path, "native", monkeypatch).get_result(),
+        _python(path, monkeypatch).get_result(),
+    )
+
+
+@requires_native
+def test_large_file_results_match_the_python_interpreter(monkeypatch):
+    _close(
+        _load(BP_CASE, "native", monkeypatch).get_result(),
+        _python(BP_CASE, monkeypatch).get_result(),
+    )
+
+
+@pytest.mark.parametrize(
+    "arguments",
+    [
+        {"speedx": 3000.0},
+        {"speedy": 3000.0},
+        {"offsets": [(0.0, 0.0), (10.0, 20.0)], "max_extruders": 2},
+        {"max_extruders": 2},
+        {"g90_extruder": True},
+        {"bed_z": 0.2},
+    ],
+)
+@requires_native
+def test_load_arguments_match_the_python_interpreter(arguments, monkeypatch):
+    fixture = FIXTURES / "simple_cube.gcode"
+
+    _close(
+        _load(fixture, "native", monkeypatch, **arguments).get_result(),
+        _python(fixture, monkeypatch, **arguments).get_result(),
+    )
+
+
+def test_a_throttle_keeps_the_python_reference(monkeypatch, tmp_path):
+    """The native backend has no per-line throttle, so it must step aside.
+
+    ``octoprint analysis gcode --throttle`` relies on this callback to keep the
+    analysis from starving the rest of the host. A caller that asks for it has
+    to get the Python interpreter, even when the extension is installed.
+    """
+    path = tmp_path / "throttle.gcode"
+    path.write_text("G1 X1\nG1 Y1\n", encoding="utf-8")
+
+    native_used = []
+    monkeypatch.setattr(
+        GcodeInterpreter,
+        "_load_native",
+        lambda self, *args, **kwargs: native_used.append(True) or True,
+    )
+
+    throttled = []
+    interpreter = GcodeInterpreter()
+    interpreter.load(
+        str(path),
+        throttle=lambda line, read_bytes: throttled.append((line, read_bytes)),
+    )
+
+    assert native_used == [], "the native path cannot honour a throttle callback"
+    assert [line for line, _ in throttled] == [1, 2]
+    assert all(read_bytes > 0 for _, read_bytes in throttled)
+
+
+@requires_native
+def test_native_backend_is_what_runs(monkeypatch):
+    calls = []
+    original = _native.analyze
+
+    def spy(*args, **kwargs):
+        calls.append(args)
+        return original(*args, **kwargs)
+
+    monkeypatch.setattr(_native, "analyze", spy)
+    _load(FIXTURES / "simple_cube.gcode", "native", monkeypatch)
+
+    assert calls, "the native backend was not used"
+
+
+@requires_native
+def test_forcing_python_does_not_touch_the_extension(monkeypatch):
+    def boom(*args, **kwargs):
+        raise AssertionError("the native backend must not run")
+
+    monkeypatch.setenv(_native.BACKEND_ENV, "python")
+    monkeypatch.setattr(_native, "analyze", boom)
+
+    interpreter = GcodeInterpreter(incl_layers=True)
+    interpreter.load(str(FIXTURES / "simple_cube.gcode"))
+
+    assert (
+        interpreter.get_result()
+        == _python(FIXTURES / "simple_cube.gcode", monkeypatch).get_result()
+    )
+
+
+@requires_native
+def test_native_failure_falls_back_to_python(monkeypatch, caplog):
+    def boom(*args, **kwargs):
+        raise RuntimeError("boom")
+
+    monkeypatch.setattr(_native, "analyze", boom)
+    interpreter = _load(FIXTURES / "simple_cube.gcode", "native", monkeypatch)
+
+    assert "falling back to Python" in caplog.text
+    assert (
+        interpreter.get_result()
+        == _python(FIXTURES / "simple_cube.gcode", monkeypatch).get_result()
+    )
+
+
+@requires_native
+def test_abort_is_honoured_by_the_native_backend(monkeypatch):
+    monkeypatch.setenv(_native.BACKEND_ENV, "native")
+    interpreter = GcodeInterpreter()
+    interpreter.abort(reenqueue=False)
+
+    with pytest.raises(AnalysisAborted) as exc_info:
+        interpreter.load(str(BP_CASE))
+
+    assert exc_info.value.reenqueue is False
+
+
+@requires_native
+def test_progress_is_reported_by_the_native_backend(monkeypatch):
+    seen = []
+    monkeypatch.setenv(_native.BACKEND_ENV, "native")
+    interpreter = GcodeInterpreter(progress_callback=seen.append)
+    interpreter.load(str(BP_CASE))
+
+    assert seen, "the progress callback was never called"
+    assert seen == sorted(seen)
+    assert seen[-1] == 100.0
+    assert all(0.0 <= value <= 100.0 for value in seen)
+
+
+def test_api_versions_agree():
+    if not _native.available():
+        pytest.skip("native G-code backend is not installed")
+
+    from octoprint.util import _gcode_core  # ty: ignore[unresolved-import]
+
+    assert _gcode_core.API_VERSION == _native.API_VERSION
+
+
+def test_mode_reads_the_environment(monkeypatch):
+    monkeypatch.setenv(_native.BACKEND_ENV, "python")
+    assert _native.mode() == "python"
+
+    monkeypatch.setenv(_native.BACKEND_ENV, "native")
+    assert _native.mode() == "native"
+
+    monkeypatch.setenv(_native.BACKEND_ENV, "nonsense")
+    assert _native.mode() == "auto"
+
+    monkeypatch.delenv(_native.BACKEND_ENV)
+    assert _native.mode() == "auto"
+
+
+def test_python_mode_disables_the_native_backend(monkeypatch):
+    monkeypatch.setenv(_native.BACKEND_ENV, "python")
+    assert _native.enabled() is False
+
+
+def test_only_the_boundary_module_mentions_the_extension():
+    offenders = [
+        path.relative_to(SOURCE).as_posix()
+        for path in SOURCE.rglob("*.py")
+        if path.name != "_native.py" and "_gcode_core" in path.read_text(encoding="utf-8")
+    ]
+
+    assert offenders == [], (
+        "only octoprint/util/_native.py may reference the native extension, "
+        f"found: {offenders}"
+    )
+
+
+def test_importing_the_interpreter_does_not_load_the_extension():
+    code = (
+        "import sys\n"
+        "import octoprint.util.gcodeInterpreter\n"
+        "assert 'octoprint.util._gcode_core' not in sys.modules\n"
+    )
+
+    environment = dict(os.environ)
+
+    subprocess.run([sys.executable, "-c", code], check=True, env=environment)

@@ -59,6 +59,7 @@ from . import connection as api_connection  # noqa: F401,E402
 from . import files as api_files  # noqa: F401,E402
 from . import job as api_job  # noqa: F401,E402
 from . import languages as api_languages  # noqa: F401,E402
+from . import plugins as plugin_timings_api  # noqa: F401,E402
 from . import printer as api_printer  # noqa: F401,E402
 from . import printer_profiles as api_printer_profiles  # noqa: F401,E402
 from . import settings as api_settings  # noqa: F401,E402

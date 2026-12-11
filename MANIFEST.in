@@ -14,3 +14,9 @@ exclude SECURITY.md
 exclude CONTRIBUTING.md
 
 global-exclude *.py[cod]
+
+# native G-code backend
+recursive-include rust *.rs *.toml
+include rust/Cargo.lock
+include rust/README.md
+prune rust/target

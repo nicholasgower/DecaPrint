@@ -12,7 +12,7 @@ def _timelapse(api_client, params=None):
 def test_timelapse_state(api_client):
     payload = _timelapse(api_client)
 
-    assert payload["config"] == {"type": "off"}
+    assert payload["config"] == {"type": "off", "stopOnLowDisk": True}
     assert payload["files"] == []
     assert isinstance(payload["enabled"], bool)
     assert "unrendered" not in payload
@@ -36,6 +36,7 @@ def test_timelapse_config_validation(api_client):
             {"type": "zchange", "renderAfterPrint": "sometimes"},
             "renderAfterPrint is invalid",
         ),
+        ({"type": "zchange", "stopOnLowDisk": "maybe"}, "stopOnLowDisk is invalid"),
     ):
         response = api_client.post_json("/api/timelapse", payload)
         assert response.status_code == 400
@@ -52,12 +53,23 @@ def test_set_timelapse_config(api_client):
             "retractionZHop": 0.2,
             "minDelay": 1.5,
             "renderAfterPrint": "never",
+            "stopOnLowDisk": False,
         },
     )
 
     assert response.status_code == 200
     payload = response.get_json()
     assert set(payload) == {"config", "enabled", "files"}
+    # the response config describes the active timelapse; without a snapshot
+    # webcam/ffmpeg it stays "off", so only the off-state key is present
+    assert payload["config"]["type"] == "off"
+    assert "stopOnLowDisk" in payload["config"]
+
+    # the string form (form-encoded posts) is accepted as well
+    response = api_client.post_json(
+        "/api/timelapse", {"type": "zchange", "stopOnLowDisk": "false"}
+    )
+    assert response.status_code == 200
 
 
 def test_delete_missing_timelapse(api_client):

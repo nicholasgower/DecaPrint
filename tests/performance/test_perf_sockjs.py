@@ -4,6 +4,7 @@ from unittest import mock
 
 import pytest
 from _fakes.plugins import RecordingPluginManager
+from policy import FIXED_ROUNDS
 
 from octoprint.access.permissions import Permissions
 from octoprint.access.users import User
@@ -60,4 +61,4 @@ def test_sockjs_fanout(benchmark):
         for connection in connections:
             connection._emit("current", PAYLOAD)
 
-    benchmark.pedantic(fanout, rounds=20, iterations=1)
+    benchmark.pedantic(fanout, rounds=FIXED_ROUNDS, iterations=1)

@@ -475,6 +475,12 @@ def test_on_startup_registers_zeroconf_and_ssdp(plugin):
 
     assert plugin.host == "0.0.0.0"
     assert plugin.port == 5000
+
+    # zeroconf registration happens in a background thread so startup is not
+    # blocked by a slow network; wait for it before asserting on the calls.
+    plugin._zeroconf_register_thread.join(timeout=10)
+    assert not plugin._zeroconf_register_thread.is_alive()
+
     plugin.zeroconf_register.assert_any_call(
         "_http._tcp",
         plugin.get_instance_name(),

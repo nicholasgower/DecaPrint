@@ -14,6 +14,7 @@ $(function () {
         self.defaultRetractionZHop = 0;
         self.defaultMinDelay = 5.0;
         self.defaultRenderAfterPrint = "always";
+        self.defaultStopOnLowDisk = true;
 
         self.timelapseType = ko.observable(undefined);
         self.timelapseTimedInterval = ko.observable(self.defaultInterval);
@@ -22,6 +23,8 @@ $(function () {
         self.timelapseRetractionZHop = ko.observable(self.defaultRetractionZHop);
         self.timelapseMinDelay = ko.observable(self.defaultMinDelay);
         self.timelapseRenderAfterPrint = ko.observable(self.defaultRenderAfterPrint);
+        self.timelapseStopOnLowDisk = ko.observable(self.defaultStopOnLowDisk);
+        self.captureDiskFull = ko.observable(false);
         self.snapshotWebcam = ko.pureComputed(function () {
             var snapshotWebcamName = self.settings.webcam_snapshotWebcam();
             return self.settings.webcam_webcams().find(function (w) {
@@ -142,6 +145,9 @@ $(function () {
             self.isDirty(true);
         });
         self.timelapseRenderAfterPrint.subscribe(() => {
+            self.isDirty(true);
+        });
+        self.timelapseStopOnLowDisk.subscribe(function () {
             self.isDirty(true);
         });
         self.persist.subscribe(function () {
@@ -285,6 +291,12 @@ $(function () {
                 self.timelapseRenderAfterPrint(config.renderAfterPrint);
             } else {
                 self.timelapseRenderAfterPrint(self.defaultRenderAfterPrint);
+            }
+
+            if (config.stopOnLowDisk !== undefined) {
+                self.timelapseStopOnLowDisk(config.stopOnLowDisk);
+            } else {
+                self.timelapseStopOnLowDisk(self.defaultStopOnLowDisk);
             }
 
             self.persist(false);
@@ -609,6 +621,7 @@ $(function () {
                 postRoll: self.timelapsePostRoll(),
                 fps: self.timelapseFps(),
                 renderAfterPrint: self.timelapseRenderAfterPrint(),
+                stopOnLowDisk: self.timelapseStopOnLowDisk(),
                 save: self.persist()
             };
 
@@ -719,6 +732,22 @@ $(function () {
         self.onEventPrintStarted = function (payload) {
             self._warnAboutCaptureFailCounter = 0;
             self._warnedAboutCaptureFail = false;
+            self.captureDiskFull(false);
+        };
+        self.onEventCaptureDiskFull = function (payload) {
+            self.captureDiskFull(true);
+
+            new PNotify({
+                title: gettext("Timelapse capture stopped - disk full"),
+                text:
+                    "<p>" +
+                    gettext(
+                        "Timelapse capture was stopped because free disk space reached the critical threshold. The print continues and the frames captured so far will still be rendered."
+                    ) +
+                    "</p>",
+                type: "error",
+                hide: false
+            });
         };
         self.onEventCaptureDone = function (payload) {
             self._warnAboutCaptureFailCounter = 0;
@@ -874,18 +903,29 @@ $(function () {
                 },
                 "ready"
             );
-            self.requestData();
-
             self.renderProgress(0);
             self.renderTarget(undefined);
             self.renderAnimation(false);
+        };
+
+        // The timelapse tab is not the default one, so its data is fetched when
+        // the tab is shown instead of during startup.
+        self._tabShown = false;
+
+        self.onTabChange = function (current) {
+            if (current === "#timelapse") {
+                self._tabShown = true;
+                self.requestData();
+            }
         };
 
         self.onUserPermissionsChanged =
             self.onUserLoggedIn =
             self.onUserLoggedOut =
                 function () {
-                    self.requestData();
+                    if (self._tabShown) {
+                        self.requestData();
+                    }
                 };
     }
 

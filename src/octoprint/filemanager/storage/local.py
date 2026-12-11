@@ -91,6 +91,15 @@ class LocalFileStorage(StorageInterface):
 
     THUMBNAIL_DIR = ".thumbs"
 
+    #: Upper bound for the sanitization caches. They only hold strings, so this
+    #: is a few hundred kilobytes at most.
+    SANITIZE_CACHE_SIZE = 2048
+
+    #: How long a resolved path stays cached. Any mutation drops the caches
+    #: immediately; the TTL bounds staleness from changes made outside the
+    #: storage (for example a directory replaced by a symlink).
+    SANITIZE_PATH_TTL = 60.0
+
     def __init__(self, basefolder, create=False, really_universal=False):
         """
         Initializes a ``LocalFileStorage`` instance under the given ``basefolder``, creating the necessary folder
@@ -121,8 +130,19 @@ class LocalFileStorage(StorageInterface):
         self._persisted_metadata_locks = {}
 
         self._metadata_cache = pylru.lrucache(100)
+        self._thumbnail_cache = {}
+        self._thumbnail_cache_mutex = threading.RLock()
         self._filelist_cache = {}
         self._filelist_cache_mutex = threading.RLock()
+
+        # Sanitization runs repeatedly for the same names and paths while
+        # listing (path_on_disk, _prep_storage_entry, _enrich_folder). Its
+        # results depend only on the input, the really_universal flag and, for
+        # paths, on the on-disk mapping, so they are cached and dropped on any
+        # mutation and after SANITIZE_PATH_TTL.
+        self._sanitize_name_cache = {}
+        self._sanitize_path_cache = {}
+        self._sanitize_cache = {}
 
         self._last_activity = 0
 
@@ -164,6 +184,11 @@ class LocalFileStorage(StorageInterface):
 
     def _update_last_activity(self):
         self._last_activity = time.monotonic()
+        # A mutation or a metadata write may have changed the mapping between
+        # storage paths and the filesystem; drop the resolved paths. The name
+        # cache is a pure string function and survives.
+        self._sanitize_path_cache.clear()
+        self._sanitize_cache.clear()
         self._logger.debug(f"Last Activity: {self._last_activity}")
 
     @property
@@ -856,7 +881,7 @@ class LocalFileStorage(StorageInterface):
 
         name = thumb
         if "/" in thumb:
-            name = thumb.rsplit("/", maxsplit=1)[1]
+            name = thumb.rpartition("/")[2]
 
         stat = os.stat(thumb)
         mime = guess_mime(thumb)
@@ -907,7 +932,7 @@ class LocalFileStorage(StorageInterface):
         metadata = self._get_metadata(path)
         metadata_dirty = False
 
-        if name not in metadata:
+        if not os.path.exists(os.path.join(path, name)):
             return
 
         metadata = self._copied_metadata(metadata, name)
@@ -979,10 +1004,34 @@ class LocalFileStorage(StorageInterface):
         include a trailing slash for a string ``path`` or an empty last element for a list ``path``.
         """
 
+        key = self._sanitize_key(path)
+        now = time.monotonic()
+        if key is not None:
+            cached = self._sanitize_cache.get(key)
+            if cached is not None and cached[1] > now:
+                return cached[0]
+
         path, name = self.canonicalize(path)
         name = self.sanitize_name(name)
         path = self.sanitize_path(path)
+
+        if key is not None:
+            if len(self._sanitize_cache) >= self.SANITIZE_CACHE_SIZE:
+                self._sanitize_cache.clear()
+            self._sanitize_cache[key] = ((path, name), now + self.SANITIZE_PATH_TTL)
+
         return path, name
+
+    def _sanitize_key(self, path):
+        """Builds a hashable cache key, or ``None`` for an uncacheable input."""
+        if isinstance(path, str):
+            return (self._really_universal, path)
+        try:
+            key = (self._really_universal, tuple(path))
+            hash(key)
+        except TypeError:
+            return None
+        return key
 
     def canonicalize(self, path):
         name = None
@@ -1010,7 +1059,16 @@ class LocalFileStorage(StorageInterface):
         sanitizes the given ``name`` using ``octoprint.files.sanitize_filename``. Also
         strips any leading ``.``.
         """
-        return sanitize_filename(name, really_universal=self._really_universal)
+        key = (self._really_universal, name)
+        cached = self._sanitize_name_cache.get(key)
+        if cached is not None:
+            return cached
+
+        sanitized = sanitize_filename(name, really_universal=self._really_universal)
+        if len(self._sanitize_name_cache) >= self.SANITIZE_CACHE_SIZE:
+            self._sanitize_name_cache.clear()
+        self._sanitize_name_cache[key] = sanitized
+        return sanitized
 
     def sanitize_path(self, path):
         """
@@ -1019,6 +1077,11 @@ class LocalFileStorage(StorageInterface):
         absolute path including leading ``basefolder`` path.
         """
         path = to_unicode(path)
+        key = (self._really_universal, path)
+        now = time.monotonic()
+        cached = self._sanitize_path_cache.get(key)
+        if cached is not None and cached[1] > now:
+            return cached[0]
 
         if len(path):
             if path[0] == "/":
@@ -1036,6 +1099,10 @@ class LocalFileStorage(StorageInterface):
         path = os.path.realpath(joined_path)
         if not self._is_contained(path):
             raise ValueError(f"path not contained in base folder: {path}")
+
+        if len(self._sanitize_path_cache) >= self.SANITIZE_CACHE_SIZE:
+            self._sanitize_path_cache.clear()
+        self._sanitize_path_cache[key] = (path, now + self.SANITIZE_PATH_TTL)
         return path
 
     def _is_contained(self, path):
@@ -1320,7 +1387,6 @@ class LocalFileStorage(StorageInterface):
                             save=False,
                             metadata=metadata,
                         )
-                        metadata_dirty = True
 
                     else:
                         entry_metadata = {}
@@ -1361,7 +1427,6 @@ class LocalFileStorage(StorageInterface):
                             save=False,
                             metadata=metadata,
                         )
-                        metadata_dirty = True
 
                     storage_entry = StorageFile(
                         name=name,
@@ -1732,15 +1797,29 @@ class LocalFileStorage(StorageInterface):
     def _get_thumbnails(self, path: str, name: str) -> dict[str, str]:
         thumbnail_path = os.path.join(path, self.THUMBNAIL_DIR)
 
-        if not os.path.exists(thumbnail_path):
-            return {}
+        with self._thumbnail_cache_mutex:
+            try:
+                mtime = os.stat(thumbnail_path).st_mtime
+            except OSError:
+                return {}
 
-        result = {}
-        for item in os.listdir(thumbnail_path):
-            if item.startswith(f"{name}.") and item.endswith(".png"):
-                # format is <name>.<sizehint>.png
-                sizehint = item[len(name) + 1 : -len(".png")]
-                result[sizehint] = os.path.join(thumbnail_path, item)
+            cache = self._thumbnail_cache.get(thumbnail_path)
+            if cache is None or cache[0] != mtime:
+                sizehints = {}
+                for item in os.listdir(thumbnail_path):
+                    if item.endswith(".png"):
+                        # format is <name>.<sizehint>.png
+                        item_name, _, sizehint = item[: -len(".png")].rpartition(".")
+                        if item_name not in sizehints:
+                            sizehints[item_name] = []
+                        sizehints[item_name].append(sizehint)
+                cache = (mtime, sizehints)
+                self._thumbnail_cache[thumbnail_path] = cache
+
+        result = {
+            sizehint: os.path.join(thumbnail_path, f"{name}.{sizehint}.png")
+            for sizehint in cache[1].get(name, [])
+        }
 
         def to_area(hint: str) -> int:
             x, y = map(int, hint.split("x"))
@@ -1772,6 +1851,8 @@ class LocalFileStorage(StorageInterface):
             with open(output_path, mode="wb") as f:
                 f.write(data)
             self._logger.debug(f"Extracted thumbnail {output_name} from {path}")
+        with self._thumbnail_cache_mutex:
+            self._thumbnail_cache.pop(thumbnail_path, None)
 
     def _remove_thumbnails(self, path: str, name: str) -> None:
         thumbnail_path = os.path.join(path, self.THUMBNAIL_DIR)
@@ -1788,6 +1869,8 @@ class LocalFileStorage(StorageInterface):
                     self._logger.exception(
                         f"Error deleting thumbnail {item} of {path}/{name}"
                     )
+        with self._thumbnail_cache_mutex:
+            self._thumbnail_cache.pop(thumbnail_path, None)
 
     def _copy_thumbnails(
         self,
@@ -1807,7 +1890,7 @@ class LocalFileStorage(StorageInterface):
         for item in os.listdir(src_thumbnail_path):
             if item.startswith(f"{src_name}.") and item.endswith(".png"):
                 # found one!
-                _, sizehint = item[: -len(".png")].rsplit(".", maxsplit=1)
+                sizehint = item[: -len(".png")].rpartition(".")[2]
 
                 if not os.path.exists(dst_thumbnail_path):
                     os.makedirs(dst_thumbnail_path)
@@ -1822,6 +1905,9 @@ class LocalFileStorage(StorageInterface):
                         shutil.copy2(src, dst)
                 except Exception:
                     self._logger.exception(f"Error copying/moving {src} to {dst}")
+        with self._thumbnail_cache_mutex:
+            self._thumbnail_cache.pop(src_thumbnail_path, None)
+            self._thumbnail_cache.pop(dst_thumbnail_path, None)
 
     def _get_metadata(self, path: str, force=False) -> dict:
         import json

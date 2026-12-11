@@ -17,6 +17,7 @@ const PAGES = [
     "test-access.html",
     "test-bindings.html",
     "test-control.html",
+    "test-classicwebcam.html",
     "test-terminal.html",
     "test-timelapse.html",
     "test-slicing.html",

@@ -48,7 +48,7 @@ from octoprint.util import (
     sanitize_ascii,
     to_unicode,
 )
-from octoprint.util.files import m20_timestamp_to_unix_timestamp
+from octoprint.util.files import m20_timestamp_to_unix_timestamp, sanitize_filename
 from octoprint.util.platform import get_os, set_close_exec
 
 _logger = logging.getLogger(__name__)
@@ -211,6 +211,8 @@ STANDARD_BAUDRATES = [115200, 250000, 230400, 57600, 38400, 19200, 9600]
 
 SDFileData = namedtuple("SDFileData", ["name", "size", "timestamp", "longname"])
 
+BLOCKED_WHILE_STREAMING = re.compile(r"(?:^|\s)M0*(?:29|33)(?:[^0-9]|$)")
+
 
 def serialList():
     if os.name == "nt":
@@ -358,6 +360,9 @@ gcodeToEvent = {
 class PositionRecord:
     _standard_attrs = {"x", "y", "z", "e", "f", "t"}
 
+    #: whether this record contains a position reported by the firmware
+    valid = False
+
     @classmethod
     def valid_e(cls, attr):
         if not attr.startswith("e"):
@@ -371,6 +376,7 @@ class PositionRecord:
         return True
 
     def __init__(self, *args, **kwargs):
+        self.valid = False
         attrs = self._attrs(*kwargs.keys())
         for attr in attrs:
             setattr(self, attr, kwargs.get(attr))
@@ -380,6 +386,10 @@ class PositionRecord:
         attrs = self._attrs(*dir(other))
         for attr in attrs:
             setattr(self, attr, getattr(other, attr))
+
+        # the validity flag is not part of the position dict, but it should be
+        # carried over when copying a position report
+        self.valid = bool(getattr(other, "valid", False))
 
         # delete attrs other doesn't have
         attrs = {key for key in dir(self) if self.valid_e(key)} - attrs
@@ -396,6 +406,7 @@ class PositionRecord:
     def reset(self):
         for attr in self._attrs(*dir(self)):
             setattr(self, attr, None)
+        self.valid = False
 
 
 class TemperatureRecord:
@@ -601,6 +612,12 @@ class MachineCom:
 
         self._relativeAxesRequested = False
         self._relativeExtruderRequested = False
+
+        # resume-from-line support: axes we know have been homed on this
+        # connection, and the currently active rate factors
+        self._homed_axes = set()
+        self._feedrate_factor = 100
+        self._flowrate_factor = 100
 
         self._known_invalid_tools = set()
         self._known_invalid_custom_temps = set()
@@ -1325,6 +1342,12 @@ class MachineCom:
 
         self._serial = None
 
+        # the machine state (homed axes, rate factors) is unknown after a
+        # disconnect
+        self._homed_axes = set()
+        self._feedrate_factor = 100
+        self._flowrate_factor = 100
+
         # if we are printing, this will also make sure of firing PRINT_FAILED
         if is_error:
             self._changeState(self.STATE_CLOSED_WITH_ERROR)
@@ -1516,7 +1539,15 @@ class MachineCom:
 
         return "\n".join(x if isinstance(x, str) else x[0] for x in scriptLines)
 
-    def startPrint(self, pos=None, tags=None, external_sd=False, user=None):
+    def startPrint(
+        self,
+        pos=None,
+        tags=None,
+        external_sd=False,
+        user=None,
+        preamble=None,
+        resume_line=None,
+    ):
         if not self.isOperational() or self.isPrinting():
             return
 
@@ -1551,6 +1582,26 @@ class MachineCom:
                     )
 
                 self._callback.on_comm_print_job_started(user=user)
+
+                if preamble:
+                    # Queue the resume preamble as part of the job. It will be
+                    # sent before any line of the file, but only once the job
+                    # state has actually been switched to STARTING.
+                    for line in preamble:
+                        if not isinstance(line, str):
+                            continue
+                        line = line.strip()
+                        if not line or line.startswith(";"):
+                            continue
+                        self.sendCommand(
+                            line,
+                            part_of_job=True,
+                            tags=tags
+                            | {
+                                "trigger:comm.start_print",
+                                "trigger:comm.resume",
+                            },
+                        )
 
                 if self.isSdFileSelected():
                     if not external_sd:
@@ -1590,7 +1641,7 @@ class MachineCom:
                         )
                 else:
                     if pos is not None and isinstance(pos, int) and pos > 0:
-                        self._currentFile.seek(pos)
+                        self._currentFile.seek(pos, line=resume_line)
 
                 self.sendCommand(
                     SendQueueMarker(lambda: self._changeState(self.STATE_PRINTING)),
@@ -1623,7 +1674,9 @@ class MachineCom:
             )
         else:
             # either LFN_WRITE is supported, or this is not a gcode file
-            return os.path.basename(filename)
+            return sanitize_filename(
+                os.path.basename(filename), really_universal=True, safe_chars="-_.()[]~ "
+            )
 
     def startFileTransfer(
         self, path_or_file, filename, remote=None, special=False, tags=None
@@ -2261,6 +2314,57 @@ class MachineCom:
             data["origin"], data["filename"], data["pos"]
         )
 
+    def get_resume_state(self):
+        """
+        Return the machine state required to resume the current job from a
+        g-code line, or ``None`` if there is no job loaded.
+
+        This is intentionally read-only and safe to call at any time.
+        """
+
+        position = self.last_position.as_dict()
+        temperatures = {}
+        for tool, values in self.last_temperature.tools.items():
+            if values[1] is not None:
+                temperatures[f"tool{tool}"] = values[1]
+        bed = self.last_temperature.bed
+        if bed[1] is not None:
+            temperatures["bed"] = bed[1]
+        chamber = self.last_temperature.chamber
+        if chamber[1] is not None:
+            temperatures["chamber"] = chamber[1]
+
+        line = None
+        layer = None
+        layer_z = None
+        pos = None
+        if isinstance(self._currentFile, PrintingGcodeFileInformation):
+            line = self._currentFile.getLineNumber()
+            layer = self._currentFile.getCurrentLayer()
+            layer_z = self._currentFile.getCurrentLayerZ()
+            pos = self._currentFile.getFilepos()
+
+        return {
+            "position": position,
+            "positionValid": self.last_position.valid,
+            "homedAxes": sorted(self._homed_axes),
+            "line": line,
+            "pos": pos,
+            "layer": layer,
+            "layerZ": layer_z,
+            "extrusionMode": (
+                "relative" if self._relativeExtruderRequested else "absolute"
+            ),
+            "absoluteAxes": not self._relativeAxesRequested,
+            "activeTool": self._currentTool,
+            "fanSpeed": self.last_fanspeed,
+            "feedrateFactor": self._feedrate_factor,
+            "flowrateFactor": self._flowrate_factor,
+            "temperatures": temperatures,
+            "temperaturesIncludeOffsets": True,
+            "temperatureOffsets": self.getOffsets(),
+        }
+
     ##~~ communication monitoring and handling
 
     def _processTemperatures(self, line):
@@ -2468,7 +2572,7 @@ class MachineCom:
                     if debugging_output.startswith("action:"):
                         action_command = debugging_output[len("action:") :].strip()
                         if " " in action_command:
-                            action_name, action_params = action_command.split(" ", 1)
+                            action_name, _, action_params = action_command.partition(" ")
                             action_name = action_name.strip()
                         else:
                             action_name = action_command
@@ -3887,6 +3991,12 @@ class MachineCom:
 
     def _onConnected(self):
         self._serial.timeout = self._get_communication_timeout_interval()
+
+        # a fresh connection has an unknown machine state
+        self._homed_axes = set()
+        self._feedrate_factor = 100
+        self._flowrate_factor = 100
+
         self._temperature_timer = RepeatedTimer(
             self._get_temperature_timer_interval, self._poll_temperature, run_first=True
         )
@@ -3931,6 +4041,11 @@ class MachineCom:
             with self._line_mutex:
                 self._current_line = 0
                 self._lastLines.clear()
+
+        # a reset loses homing and rate information
+        self._homed_axes = set()
+        self._feedrate_factor = 100
+        self._flowrate_factor = 100
 
         self.sayHello(tags={"trigger:comm.on_external_reset"})
         self.resetLineNumbers(tags={"trigger:comm.on_external_reset"})
@@ -4696,6 +4811,13 @@ class MachineCom:
                 if not results:
                     # command is no more, return
                     return False
+            elif "source:file" in tags and BLOCKED_WHILE_STREAMING.search(cmd):
+                # Shenanigans are going on, someone is trying to send a blocked command while we are sending a file!
+                self._dual_log(
+                    f'Suppressed "{cmd}" from streamed file while streaming to printer\'s storage',
+                    level=logging.WARNING,
+                )
+                return False
             else:
                 results = [(cmd, cmd_type, gcode, subcode, tags)]
 
@@ -5405,6 +5527,17 @@ class MachineCom:
                 except ValueError:
                     pass
 
+        # remember which axes we know are homed for this connection; this is
+        # required before resuming a job from a g-code line
+        axes = set()
+        for axis in ("x", "y", "z"):
+            if re.search(rf"(?<![A-Z]){axis.upper()}(?![A-Z])", cmd):
+                axes.add(axis)
+        if axes:
+            self._homed_axes |= axes
+        else:
+            self._homed_axes = {"x", "y", "z"}
+
     def _gcode_M28_sent(
         self, cmd, cmd_type=None, gcode=None, subcode=None, *args, **kwargs
     ):
@@ -5760,6 +5893,26 @@ class MachineCom:
         self, cmd, cmd_type=None, gcode=None, subcode=None, *args, **kwargs
     ):
         self.last_fanspeed = 0
+
+    def _gcode_M220_sent(
+        self, cmd, cmd_type=None, gcode=None, subcode=None, *args, **kwargs
+    ):
+        match = regexes_parameters["floatS"].search(cmd)
+        if match:
+            try:
+                self._feedrate_factor = float(match.group("value"))
+            except ValueError:
+                pass
+
+    def _gcode_M221_sent(
+        self, cmd, cmd_type=None, gcode=None, subcode=None, *args, **kwargs
+    ):
+        match = regexes_parameters["floatS"].search(cmd)
+        if match:
+            try:
+                self._flowrate_factor = float(match.group("value"))
+            except ValueError:
+                pass
 
     def _gcode_M73_sent(
         self, cmd, cmd_type=None, gcode=None, subcode=None, *args, **kwargs
@@ -6123,6 +6276,12 @@ class PrintingGcodeFileInformation(PrintingFileInformation):
         self._start_pos = 0
 
         self._read_lines = 0
+        # absolute g-code line tracking: number of raw lines that precede the
+        # position we started reading from (1-based)
+        self._raw_lines = 0
+        self._line_offset = 0
+        self._current_layer = None
+        self._current_layer_z = None
         if self._handle:
             self._start_pos = self._pos = self._handle.tell()
 
@@ -6159,7 +6318,7 @@ class PrintingGcodeFileInformation(PrintingFileInformation):
         if time_left is not None:
             self._print_time_left_m73 = time_left
 
-    def seek(self, offset):
+    def seek(self, offset, line=None):
         with self._handle_mutex:
             if self._handle is None:
                 return
@@ -6167,6 +6326,55 @@ class PrintingGcodeFileInformation(PrintingFileInformation):
             self._handle.seek(offset)
             self._pos = self._handle.tell()
             self._read_lines = 0
+            self._raw_lines = 0
+            self._line_offset = 0 if line is None else max(0, int(line) - 1)
+
+    def getLineNumber(self):
+        """
+        Return the 1-based number of the next g-code line that will be read.
+
+        This counts raw file lines (including comments and blank lines), which
+        matches the line numbers used by the resume preview and by text
+        editors. If the file was opened at a byte offset without a known line
+        number, this is relative to that offset.
+        """
+
+        with self._handle_mutex:
+            return self._line_offset + self._raw_lines + 1
+
+    def getCurrentLayer(self):
+        return self._current_layer
+
+    def getCurrentLayerZ(self):
+        return self._current_layer_z
+
+    def _track_state(self, line: str) -> None:
+        from octoprint.printer.resume import (
+            LAYER_CHANGE,
+            LAYER_CURA,
+            LAYER_SLICER,
+            LAYER_Z,
+            LAYER_Z_SIMPLIFY,
+        )
+
+        match = LAYER_CURA.match(line) or LAYER_SLICER.match(line)
+        if match:
+            try:
+                self._current_layer = int(match.group(1))
+            except ValueError:  # pragma: no cover - regex guarantees an integer
+                pass
+
+        if LAYER_CHANGE.match(line):
+            self._current_layer = (
+                0 if self._current_layer is None else self._current_layer + 1
+            )
+
+        match = LAYER_Z.match(line) or LAYER_Z_SIMPLIFY.match(line)
+        if match:
+            try:
+                self._current_layer_z = float(match.group(1))
+            except ValueError:  # pragma: no cover - regex guarantees a number
+                pass
 
     def start(self):
         """
@@ -6192,6 +6400,10 @@ class PrintingGcodeFileInformation(PrintingFileInformation):
                     self._pos += len(bom)
                 self._start_pos = self._pos
             self._read_lines = 0
+            self._raw_lines = 0
+            self._line_offset = 0
+            self._current_layer = None
+            self._current_layer_z = None
 
     def close(self):
         """
@@ -6242,6 +6454,11 @@ class PrintingGcodeFileInformation(PrintingFileInformation):
                     # already buffered bytes (for detecting the newlines)
                     line = self._handle.readline()
                     self._pos += len(line.encode("utf-8"))
+
+                    if line:
+                        self._raw_lines += 1
+                        # keep track of layer information for resume support
+                        self._track_state(line)
 
                     if not line and self._close_on_eof:
                         self.close()

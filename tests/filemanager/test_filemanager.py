@@ -68,6 +68,39 @@ def test_full_extension_tree(mocked_plugin_manager):
     assert {"amf"} == set(full["model"]["amf"])
 
 
+def test_full_extension_tree_is_cached(mocked_plugin_manager):
+    first = octoprint.filemanager.full_extension_tree()
+    second = octoprint.filemanager.full_extension_tree()
+
+    assert first is second
+    mocked_plugin_manager.get_hooks.assert_called_once()
+
+
+def test_a_plugin_reload_invalidates_the_extension_tree():
+    from octoprint.plugin import PluginManager
+
+    manager = PluginManager(
+        plugin_folders=[],
+        plugin_bases=[],
+        plugin_entry_points=[],
+        plugin_disabled_list=[],
+    )
+
+    with mock.patch("octoprint.filemanager.invalidate_extension_tree") as invalidate:
+        manager.reload_plugins()
+
+    invalidate.assert_called_once()
+
+
+def test_invalidate_extension_tree(mocked_plugin_manager):
+    first = octoprint.filemanager.full_extension_tree()
+
+    octoprint.filemanager.invalidate_extension_tree()
+
+    second = octoprint.filemanager.full_extension_tree()
+    assert first is not second
+
+
 @pytest.mark.parametrize(
     "filename,expected",
     [
@@ -509,6 +542,46 @@ class FileManagerTest(unittest.TestCase):
     @mock.patch("octoprint.util.atomic_write", create=True)
     @mock.patch("octoprint.util.yaml.save_to_file", create=True)
     @mock.patch("time.time")
+    def test_save_recovery_data_with_resume(
+        self, mock_time, mock_yaml_save_to_file, mock_atomic_write
+    ):
+        import os
+
+        now = 123456789
+        path = "some_file.gco"
+        pos = 1234
+        resume = {"line": 42, "layer": 3, "reason": "cancelled"}
+        recovery_file = os.path.join("/path/to/a/base_folder", "print_recovery_data.yaml")
+
+        mock_atomic_write_handle = mock_atomic_write.return_value.__enter__.return_value
+        mock_time.return_value = now
+        self.local_storage.path_in_storage.return_value = path
+
+        with mock.patch("builtins.open", mock.mock_open(), create=True):
+            self.file_manager.save_recovery_data(
+                octoprint.filemanager.FileDestinations.LOCAL, path, pos, resume=resume
+            )
+            mock_atomic_write.assert_called_with(
+                recovery_file, max_permissions=0o666, mode="wt"
+            )
+
+        expected = {
+            "origin": octoprint.filemanager.FileDestinations.LOCAL,
+            "path": path,
+            "pos": pos,
+            "date": now,
+            "resume": resume,
+        }
+
+        mock_yaml_save_to_file.assert_called_with(
+            expected,
+            file=mock_atomic_write_handle,
+            pretty=True,
+        )
+
+    @mock.patch("octoprint.util.atomic_write", create=True)
+    @mock.patch("octoprint.util.yaml.save_to_file", create=True)
+    @mock.patch("time.time")
     def test_save_recovery_data_with_error(
         self, mock_time, mock_yaml_safe_dump, mock_atomic_write
     ):
@@ -636,8 +709,7 @@ class FileManagerTest(unittest.TestCase):
         mocked_tempfile.return_value = temp_file
 
         # mock metadata on local storage
-        metadata = {"hash": "aabbccddeeff"}
-        self.local_storage.get_metadata.return_value = metadata
+        self.local_storage.get_metadata.return_value = None
 
         # mock printer profile
         expected_printer_profile = {"id": "_default", "name": "My Default Profile"}

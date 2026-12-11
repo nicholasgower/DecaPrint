@@ -877,6 +877,10 @@
             }
           ]
         },
+        "get_plugin_timings": {
+          "kind": "method",
+          "parameters": []
+        },
         "has_any_of_hooks": {
           "kind": "staticmethod",
           "parameters": [
@@ -1298,6 +1302,67 @@
               "name": "name"
             }
           ]
+        }
+      }
+    },
+    "octoprint.plugin.core.PluginTimingsRecorder": {
+      "bases": "",
+      "members": {
+        "__init__": {
+          "kind": "method",
+          "parameters": [
+            {
+              "has_default": true,
+              "kind": "positional_or_keyword",
+              "name": "max_samples"
+            },
+            {
+              "has_default": true,
+              "kind": "positional_or_keyword",
+              "name": "window_seconds"
+            },
+            {
+              "has_default": true,
+              "kind": "positional_or_keyword",
+              "name": "sample_every"
+            },
+            {
+              "has_default": true,
+              "kind": "positional_or_keyword",
+              "name": "clock"
+            }
+          ]
+        },
+        "clear": {
+          "kind": "method",
+          "parameters": []
+        },
+        "record": {
+          "kind": "method",
+          "parameters": [
+            {
+              "has_default": false,
+              "kind": "positional_or_keyword",
+              "name": "plugin"
+            },
+            {
+              "has_default": false,
+              "kind": "positional_or_keyword",
+              "name": "name"
+            },
+            {
+              "has_default": false,
+              "kind": "positional_or_keyword",
+              "name": "duration_ms"
+            }
+          ]
+        },
+        "snapshot": {
+          "kind": "method",
+          "parameters": []
+        },
+        "window": {
+          "kind": "property"
         }
       }
     },
@@ -2043,6 +2108,7 @@
   "entry_point_group": "octoprint.plugin",
   "events": {
     "ALERT": "Alert",
+    "CAPTURE_DISK_FULL": "CaptureDiskFull",
     "CAPTURE_DONE": "CaptureDone",
     "CAPTURE_FAILED": "CaptureFailed",
     "CAPTURE_START": "CaptureStart",
@@ -2405,6 +2471,7 @@
       "PluginLifecycleException": "class",
       "PluginManager": "class",
       "PluginNeedsRestart": "class",
+      "PluginTimingsRecorder": "class",
       "RestartNeedingPlugin": "class",
       "SortablePlugin": "class"
     },

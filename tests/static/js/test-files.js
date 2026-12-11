@@ -10,12 +10,16 @@ QUnit.module("FilesViewModel", {
             "CONTROL"
         ];
         this.vm = makeVm(this);
+        this.originalListForLocation = OctoPrint.files.listForLocation;
         fileCalls.length = 0;
 
         // the viewmodel would wire the dropzone and the upload button on the
         // real page; neither exists here and neither is under test
         this.vm.evaluateDropzone = () => {};
         this.vm.updateButton = () => {};
+    },
+    afterEach: function () {
+        OctoPrint.files.listForLocation = this.originalListForLocation;
     }
 });
 
@@ -456,4 +460,104 @@ QUnit.test("mutating file operations send the expected payload", function (asser
     vm._removeEntry({origin: "local", path: "a.gcode"});
     assert.deepEqual(fileCalls[2], ["delete", ["local", "a.gcode"]]);
     assert.deepEqual(vm.activeRemovals(), []);
+});
+
+QUnit.test("_loadFolder requests one folder and reuses its cache", function (assert) {
+    const vm = this.vm;
+    const calls = [];
+
+    OctoPrint.files.listForLocation = function (storage, recursive, opts) {
+        calls.push({storage: storage, recursive: recursive, opts: opts});
+        return $.Deferred()
+            .resolve({files: [file("a.gcode")]})
+            .promise();
+    };
+
+    let first;
+    let second;
+    vm._loadFolder("local", "prints", false).done(function (entries) {
+        first = entries;
+    });
+    vm._loadFolder("local", "prints", false).done(function (entries) {
+        second = entries;
+    });
+
+    assert.equal(calls.length, 1, "the second open does not request the folder again");
+    assert.equal(calls[0].storage, "local");
+    assert.notOk(calls[0].recursive, "a folder open is not a recursive request");
+    assert.equal(calls[0].opts.path, "prints");
+    assert.equal(first.length, 1);
+    assert.strictEqual(second, first, "the cached entries are returned");
+});
+
+QUnit.test("_loadFullTree requests the recursive tree only once", function (assert) {
+    const vm = this.vm;
+    const calls = [];
+
+    OctoPrint.files.listForLocation = function (storage, recursive, opts) {
+        calls.push({storage: storage, recursive: recursive, opts: opts});
+        return $.Deferred()
+            .resolve({files: [folder("a")]})
+            .promise();
+    };
+
+    let first;
+    let second;
+    vm._loadFullTree("local", "").done(function (entries) {
+        first = entries;
+    });
+    vm._loadFullTree("local", "").done(function (entries) {
+        second = entries;
+    });
+
+    assert.equal(calls.length, 1, "the tree is fetched once");
+    assert.ok(calls[0].recursive, "the full tree is a recursive request");
+    assert.ok(vm._fullTreeLoaded["local:"], "the tree is marked as loaded");
+    assert.strictEqual(second, first, "the cached tree is returned");
+});
+
+QUnit.test("hover preload waits and a leave cancels it", function (assert) {
+    const vm = this.vm;
+    const done = assert.async();
+    const calls = [];
+
+    vm._loadFolder = function (storage, path) {
+        calls.push(path);
+        return $.Deferred().resolve([]).promise();
+    };
+
+    vm._preloadDelay = 0;
+    vm._schedulePreload(folder("a"));
+
+    setTimeout(function () {
+        assert.deepEqual(calls, ["a"], "the delayed hover loads the folder");
+
+        vm._preloadDelay = 50;
+        vm._schedulePreload(folder("b"));
+        vm._cancelPreload(folder("b"));
+
+        setTimeout(function () {
+            assert.deepEqual(calls, ["a"], "leaving before the delay cancels the load");
+            done();
+        }, 100);
+    }, 20);
+});
+
+QUnit.test("_cancelAllPreloads clears pending timers", function (assert) {
+    const vm = this.vm;
+    const done = assert.async();
+    let called = false;
+
+    vm._preloadTimers["local:a"] = window.setTimeout(function () {
+        called = true;
+    }, 10);
+
+    vm._cancelAllPreloads();
+
+    assert.deepEqual(vm._preloadTimers, {});
+
+    setTimeout(function () {
+        assert.notOk(called, "the cancelled timer never fired");
+        done();
+    }, 30);
 });

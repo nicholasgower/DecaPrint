@@ -1,14 +1,15 @@
 """Tests for the bundled GCode Viewer plugin.
 
 Rendering and the gcode analysis worker live in JavaScript.  The Python side is
-covered here: settings (including the legacy migration) and the
-``skipuntilcheck`` blueprint endpoint that tells the viewer whether the
-configured ``skipUntilThis`` marker exists in a file.
+covered here: settings (including the legacy migration), the ``skipuntilcheck``
+blueprint endpoint that tells the viewer whether the configured ``skipUntilThis``
+marker exists in a file, and the ``statistics`` endpoint that serves layer
+statistics for files too large to render.
 """
 
 import flask
 import pytest
-from werkzeug.exceptions import NotFound
+from werkzeug.exceptions import BadRequest, NotFound
 
 import octoprint.plugins.gcodeviewer as plugin_module
 from octoprint.plugins.gcodeviewer import GcodeviewerPlugin
@@ -203,3 +204,99 @@ def test_skip_marker_missing_from_file(plugin, app, tmp_path):
     plugin._settings.data["skipUntilThis"] = "start printing"
 
     assert call_endpoint(plugin, app, "local", "file.gcode") == {"present": False}
+
+
+# ~~ statistics endpoint
+
+
+def call_statistics(plugin, app, query_string=""):
+    fn = unwrap(plugin.get_statistics)
+    with app.test_request_context(f"/statistics?{query_string}"):
+        return fn(plugin)
+
+
+def test_statistics_requires_origin_and_path(plugin, app):
+    plugin._file_manager = FakeFileManager()
+
+    for query_string in ("", "origin=local", "path=file.gcode"):
+        with pytest.raises(BadRequest):
+            call_statistics(plugin, app, query_string)
+
+
+def test_statistics_unknown_origin_returns_404(plugin, app):
+    plugin._file_manager = FakeFileManager(storages=("local",))
+
+    with pytest.raises(NotFound):
+        call_statistics(plugin, app, "origin=other&path=file.gcode")
+
+
+def test_statistics_storage_without_path_on_disk_returns_404(plugin, app, tmp_path):
+    path = tmp_path / "file.gcode"
+    path.write_text("G28\n", encoding="utf-8")
+    plugin._file_manager = FakeFileManager(
+        files={"file.gcode": str(path)}, path_on_disk=False
+    )
+
+    with pytest.raises(NotFound):
+        call_statistics(plugin, app, "origin=local&path=file.gcode")
+
+
+def test_statistics_missing_file_returns_404(plugin, app, tmp_path):
+    plugin._file_manager = FakeFileManager(
+        files={"file.gcode": str(tmp_path / "does-not-exist.gcode")}
+    )
+
+    with pytest.raises(NotFound):
+        call_statistics(plugin, app, "origin=local&path=file.gcode")
+
+
+def test_statistics_pending_returns_202(plugin, app, tmp_path):
+    path = tmp_path / "file.gcode"
+    path.write_text("G28\n", encoding="utf-8")
+    plugin._file_manager = FakeFileManager(files={"file.gcode": str(path)})
+    plugin._get_statistics_entry = lambda key, target: {"status": "pending"}
+
+    response, status = call_statistics(plugin, app, "origin=local&path=file.gcode")
+
+    assert status == 202
+    assert response.get_json() == {"pending": True}
+
+
+def test_statistics_error_returns_500(plugin, app, tmp_path):
+    path = tmp_path / "file.gcode"
+    path.write_text("G28\n", encoding="utf-8")
+    plugin._file_manager = FakeFileManager(files={"file.gcode": str(path)})
+    plugin._get_statistics_entry = lambda key, target: {
+        "status": "error",
+        "error": "boom",
+    }
+
+    response, status = call_statistics(plugin, app, "origin=local&path=file.gcode")
+
+    assert status == 500
+    assert response.get_json() == {"pending": False, "error": "boom"}
+
+
+def test_statistics_ready_answers_with_the_statistics(plugin, app, tmp_path):
+    path = tmp_path / "file.gcode"
+    path.write_text("G1 X10 Y10 E1\n", encoding="utf-8")
+    plugin._file_manager = FakeFileManager(files={"file.gcode": str(path)})
+    asked = {}
+
+    def entry(key, target):
+        asked["key"] = key
+        asked["path"] = target
+        return {"status": "ready", "data": {"layerCount": 1}}
+
+    plugin._get_statistics_entry = entry
+
+    response = call_statistics(plugin, app, "origin=local&path=file.gcode")
+
+    stat = path.stat()
+    assert asked["key"] == ("local", "file.gcode", stat.st_mtime_ns, stat.st_size)
+    assert asked["path"] == str(path)
+    assert response.get_json() == {
+        "layerCount": 1,
+        "pending": False,
+        "size": stat.st_size,
+    }

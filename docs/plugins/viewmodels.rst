@@ -166,6 +166,17 @@ onStartup()
    Called when the first initialization has been done. All view models are constructed and hence their dependencies
    resolved, no bindings have been done yet.
 
+   .. note::
+
+      Do not fetch data here that only a tab or the settings dialog needs. Every
+      request a view model starts during startup is added to the queue the
+      server has to work through before the UI is usable, and a slow one delays
+      everything behind it. Fetch from :ref:`onTabChange <sec-plugins-viewmodels-callbacks>`
+      for the tab that needs the data and from ``onSettingsShown`` for the
+      settings pane. Anything that talks to a remote service must not happen
+      inside such a request at all: answer from a cache and refresh in the
+      background.
+
 onBeforeBinding()
    Called per view model before attempting to bind it to its binding targets.
 
@@ -183,6 +194,14 @@ onServerDisconnect()
 
 onDataUpdaterReconnect()
    Called when the connection to the server has been reestablished after a disconnect.
+
+onDataUpdaterResync(reason)
+   Called when the connection to the server was discarded and reestablished in order to
+   resynchronize the client's state with the server, e.g. because the browser tab was
+   hidden for a while and would otherwise have to replay a stale backlog of messages.
+   ``reason`` is a human readable explanation. Note that messages sent by the server
+   before the resync may have been skipped, so this callback can be used to re-fetch
+   state that is not part of the regular ``fromCurrentData`` updates.
 
 fromHistoryData(data)
    Called when history data is received from the server. Usually that happens only after initial connect in order to
@@ -290,6 +309,8 @@ onWizardFinish()
 
 onWebcamVisibilityChange(visible)
    Called when the webcam stream visibility changes, with the new visibility state as parameter.
+   The stream is reported as not visible while its tab, the control tab or the browser tab is
+   hidden, so implementations should release their stream on ``false``.
 
 onWebcamRefresh()
    Called when the webcam refresh button in the UI is clicked. Implement this to allow refreshing the webcam stream on demand.

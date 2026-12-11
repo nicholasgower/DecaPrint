@@ -40,6 +40,12 @@ from octoprint.server import (
     slicingManager,
 )
 from octoprint.server.api import api
+from octoprint.server.upload import (
+    ChunkedUploadStore,
+    UploadProcessingError,
+    decompress_upload,
+    is_compressed_upload,
+)
 from octoprint.server.util.flask import (
     api_version_matches,
     api_versioned,
@@ -49,6 +55,7 @@ from octoprint.server.util.flask import (
 )
 from octoprint.settings import settings, valid_boolean_trues
 from octoprint.util import time_this
+from octoprint.util.files import sanitize_filename, sanitize_pathnames
 
 # ~~ GCODE file handling
 
@@ -100,7 +107,7 @@ def _create_lastmodified(path, recursive, subpath=None):
 
     else:
         if "/" in path:
-            storage, path_in_storage = path.split("/", 1)
+            storage, _, path_in_storage = path.partition("/")
         else:
             storage = path
             path_in_storage = None
@@ -153,7 +160,7 @@ def _create_etag(path, filter=None, recursive=False, lm=None, subpath=None):
 
     else:
         if "/" in path:
-            storage, path_in_storage = path.split("/", 1)
+            storage, _, path_in_storage = path.partition("/")
         else:
             storage = path
             path_in_storage = None
@@ -443,23 +450,31 @@ def readGcodeFile(target, filename):
 
 def _getFileDetails(origin, path, recursive=True):
     if "/" in path:
-        parent, _ = path.rsplit("/", 1)
+        parent, _, name = path.rpartition("/")
     else:
-        parent = None
+        parent, name = None, path
 
-    if recursive:
+    if not recursive and fileManager.folder_exists(origin, path):
+        # A shallow folder view needs the folder's immediate children, which
+        # the storage can only assemble while listing the parent. Files take
+        # the direct path below: scanning their siblings was the expensive part.
+        entries = fileManager.list_storage_entries(
+            locations=[origin], path=parent, recursive=False, level=1
+        ).get(origin, {})
+
+        data = entries.get(name)
+        if data is None:
+            for entry in entries.values():
+                if entry.path == path:
+                    data = entry
+                    break
+    else:
         data = fileManager.get_storage_entry(origin, path)
-        if not data:
-            return None
 
-        return _analyse_and_convert_recursively(origin, [data], path=parent)[0]
-
-    else:
-        files = _getFileList(origin, path=parent, recursive=False, level=1)
-        for f in files:
-            if f.path == path:
-                return f
+    if not data:
         return None
+
+    return _analyse_and_convert_recursively(origin, [data], path=parent)[0]
 
 
 @time_this(
@@ -779,6 +794,24 @@ def _isBusy(target, path):
     )
 
 
+def _parse_upload_int(name, required=False):
+    """Parse a non-negative integer upload form parameter, aborting on bad input."""
+    value = request.values.get(name)
+    if value is None or value == "":
+        if required:
+            abort(400, description=f"{name} is missing")
+        return None
+
+    try:
+        result = int(value)
+    except (TypeError, ValueError):
+        abort(400, description=f"{name} must be an integer")
+
+    if result < 0:
+        abort(400, description=f"{name} must not be negative")
+    return result
+
+
 @api.route("/files/<string:target>", methods=["POST"])
 @no_firstrun_access
 @Permissions.FILES_UPLOAD.require(403)
@@ -800,6 +833,73 @@ def uploadGcodeFile(target):
 
             if not fileManager.capabilities(target).write_file:
                 abort(400, description="storage does not support adding new files")
+
+            # Chunked/resumable uploads (OctoPrint/OctoPrint#3145). Clients stage
+            # individual chunks under an upload id and finalize the upload once
+            # all chunks have been received. Without an upload_id this is a
+            # regular single request upload and nothing below changes.
+            upload_id = request.values.get("upload_id")
+            chunked_upload_store = None
+            finalized_upload_id = None
+            if upload_id:
+                if not settings().getBoolean(
+                    ["server", "uploads", "chunkedUploads", "enabled"]
+                ):
+                    abort(400, description="Chunked uploads are disabled")
+
+                chunked_upload_store = ChunkedUploadStore(
+                    settings().getBaseFolder("uploadtemp"),
+                    ttl=settings().getInt(["server", "uploads", "chunkedUploads", "ttl"]),
+                    max_size=settings().getInt(["server", "uploads", "maxSize"]),
+                )
+
+                try:
+                    if request.values.get("upload_finalize") in valid_boolean_trues:
+                        finalized = chunked_upload_store.finalize(
+                            upload_id,
+                            user=user,
+                            expected_size=_parse_upload_int("upload_size"),
+                        )
+                        upload_path = finalized.path
+                        finalized_upload_id = upload_id
+                    else:
+                        state = chunked_upload_store.add_chunk(
+                            upload_id,
+                            _parse_upload_int("chunk_offset", required=True),
+                            upload_path,
+                            user=user,
+                            target=target,
+                            filename=upload_name,
+                            chunk_size=_parse_upload_int("chunk_size"),
+                            upload_size=_parse_upload_int("upload_size"),
+                        )
+                        chunk_response = apischema.ChunkedUploadResponse(
+                            uploadId=state.upload_id,
+                            offset=state.offset,
+                            done=False,
+                        )
+                        return make_response(
+                            jsonify(**chunk_response.model_dump(by_alias=True)), 202
+                        )
+                except UploadProcessingError as e:
+                    abort(e.status_code, description=str(e))
+
+            # Decompress .gz, .xz and .zip uploads (OctoPrint/OctoPrint#969) so
+            # that everything downstream sees a normal gcode file.
+            prepared_upload = None
+            if is_compressed_upload(upload_name):
+                try:
+                    prepared_upload = decompress_upload(
+                        upload_path,
+                        upload_name,
+                        settings().getBaseFolder("uploadtemp"),
+                        settings().getInt(["server", "uploads", "decompressMaxSize"]),
+                    )
+                except UploadProcessingError as e:
+                    abort(e.status_code, description=str(e))
+
+                upload_name = prepared_upload.name
+                upload_path = prepared_upload.path
 
             # Store any additional user data the caller may have passed.
             userdata = None
@@ -844,21 +944,46 @@ def uploadGcodeFile(target):
 
             # determine future filename of file to be uploaded, abort if it can't be uploaded
             try:
-                canonicalizedPath, canonFilename = fileManager.canonicalize(
+                canonicalizedPath, canonicalizedFilename = fileManager.canonicalize(
                     target, upload_name
                 )
-                if request.values.get("path"):
-                    canonicalizedPath = request.values.get("path")
-                if request.values.get("filename"):
-                    canonFilename = request.values.get("filename")
-
-                futurePath = fileManager.sanitize_path(target, canonicalizedPath)
-                futureFilename = fileManager.sanitize_name(target, canonFilename)
             except Exception:
                 _logger.exception(f"Error canonicalizing {upload_name} against {target}")
-                canonFilename = None
-                futurePath = None
-                futureFilename = None
+                abort(400, description="Can not upload file, invalid file name")
+
+            recanonicalize = False
+            try:
+                provided_path = request.values.get("path")
+                if provided_path:
+                    canonicalizedPath = sanitize_pathnames(provided_path)
+                    recanonicalize = True
+            except Exception:
+                _logger.exception(f"Error sanitizing provided path {provided_path}")
+                abort(400, description="Can not upload file, invalid provided path")
+
+            try:
+                provided_filename = request.values.get("filename")
+                if provided_filename:
+                    canonicalizedFilename = sanitize_filename(provided_filename)
+                    recanonicalize = True
+            except Exception:
+                _logger.exception(
+                    f"Error sanitizing provided filename {provided_filename}"
+                )
+                abort(400, description="Can not upload file, invalid provided file name")
+
+            try:
+                if recanonicalize:
+                    upload_name = f"{canonicalizedPath}/{canonicalizedFilename}"
+                    canonicalizedPath, canonicalizedFilename = fileManager.canonicalize(
+                        target, upload_name
+                    )
+
+                futurePath = fileManager.sanitize_path(target, canonicalizedPath)
+                futureFilename = fileManager.sanitize_name(target, canonicalizedFilename)
+            except Exception:
+                _logger.exception(f"Error canonicalizing {upload_name} against {target}")
+                abort(400, description="Can not upload file, invalid file name")
 
             if futureFilename is None:
                 abort(400, description="Can not upload file, invalid file name")
@@ -908,12 +1033,19 @@ def uploadGcodeFile(target):
                     futureFullPathInStorage,
                     upload,
                     allow_overwrite=True,
-                    display=canonFilename,
+                    display=canonicalizedFilename,
                     user=user,
                     progress_callback=progress_callback,
                 )
             except (OSError, StorageError) as e:
                 _abortWithException(e)
+            finally:
+                # add_file (and thus the storage's save()) has either returned or
+                # raised by now, so the finalized chunk data is no longer needed.
+                if prepared_upload is not None:
+                    prepared_upload.cleanup()
+                if finalized_upload_id is not None:
+                    chunked_upload_store.discard(finalized_upload_id)
 
             if octoprint.filemanager.valid_file_type(added_file, "gcode") and (
                 to_select or to_print or reselect
@@ -1439,7 +1571,7 @@ def gcodeFileCommand(storage, path=""):
 
                 sanitized_source = fileManager.path_in_storage(storage, path)
 
-                destination = data["destination"]
+                destination = sanitize_pathnames(data["destination"])
                 if fileManager.folder_exists(
                     dst_storage, destination
                 ) and not destination.endswith("/"):
@@ -1450,7 +1582,7 @@ def gcodeFileCommand(storage, path=""):
                     dst_name = name
                 sanitized_destination = fileManager.join_path(
                     dst_storage,
-                    dst_path,
+                    fileManager.sanitize_path(dst_storage, dst_path),
                     fileManager.sanitize_name(dst_storage, dst_name),
                 )
 
@@ -1463,7 +1595,9 @@ def gcodeFileCommand(storage, path=""):
                         # destination is an existing folder and not ourselves (= display rename), we'll assume we are supposed
                         # to move filename to this folder under the same name
                         sanitized_destination = fileManager.join_path(
-                            dst_storage, destination, name
+                            dst_storage,
+                            fileManager.sanitize_path(dst_storage, destination),
+                            fileManager.sanitize_name(dst_storage, name),
                         )
 
                     if (
@@ -1723,13 +1857,13 @@ def _abortWithException(error):
             abort(400, description="Operation is unsupported on this storage type")
         elif error.code == StorageError.UNKNOWN:
             _logger.exception(error)
-            abort(500, description=str(error.cause).split(":")[0])
+            abort(500, description=str(error.cause).partition(":")[0])
         else:
             _logger.exception(error)
             abort(500, description=error)
     else:
         _logger.exception(error)
-        abort(500, description=str(error).split(":")[0])
+        abort(500, description=str(error).partition(":")[0])
 
 
 def _getCurrentFile():

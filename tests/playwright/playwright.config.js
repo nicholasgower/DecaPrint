@@ -1,6 +1,38 @@
 // @ts-check
 const {devices} = require("@playwright/test");
 
+const allProjects = [
+    {
+        name: "chromium",
+        use: {
+            ...devices["Desktop Chrome"],
+            // set PLAYWRIGHT_CHANNEL=chrome to use a system Chrome instead
+            // of Playwright's bundled Chromium (useful when browsers are
+            // not downloaded on this machine)
+            ...(process.env.PLAYWRIGHT_CHANNEL
+                ? {channel: process.env.PLAYWRIGHT_CHANNEL}
+                : {})
+        }
+    },
+    {
+        name: "firefox",
+        use: {
+            ...devices["Desktop Firefox"]
+        }
+    }
+];
+
+// CI runs one browser per job so the two finish side by side instead of
+// sharing two workers, see .github/workflows/e2e-tests.yml. An unset value
+// keeps both projects, as for local runs.
+const onlyProject = process.env.PLAYWRIGHT_PROJECT;
+if (onlyProject && !allProjects.some((project) => project.name === onlyProject)) {
+    throw new Error(
+        `PLAYWRIGHT_PROJECT="${onlyProject}" is not one of: ` +
+            allProjects.map((project) => project.name).join(", ")
+    );
+}
+
 const config = {
     testDir: "./specs",
     timeout: 60_000,
@@ -24,26 +56,9 @@ const config = {
         viewport: {width: 1280, height: 720}
     },
 
-    projects: [
-        {
-            name: "chromium",
-            use: {
-                ...devices["Desktop Chrome"],
-                // set PLAYWRIGHT_CHANNEL=chrome to use a system Chrome instead
-                // of Playwright's bundled Chromium (useful when browsers are
-                // not downloaded on this machine)
-                ...(process.env.PLAYWRIGHT_CHANNEL
-                    ? {channel: process.env.PLAYWRIGHT_CHANNEL}
-                    : {})
-            }
-        },
-        {
-            name: "firefox",
-            use: {
-                ...devices["Desktop Firefox"]
-            }
-        }
-    ]
+    projects: onlyProject
+        ? allProjects.filter((project) => project.name === onlyProject)
+        : allProjects
 };
 
 if (!process.env.NO_SERVER) {

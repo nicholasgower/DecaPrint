@@ -16,6 +16,15 @@ def format_duration(seconds: float) -> str:
     return f"{seconds * 1e6:.1f} us"
 
 
+def format_name(name: str) -> str:
+    # A benchmark id must not break the row or inject Markdown into the
+    # rendered step summary: no pipes, no backtick escape, no line breaks.
+    name = name.replace("tests/performance/", "")
+    name = name.replace("\\", "\\\\").replace("`", "'")
+    name = name.replace("|", "\\|")
+    return " ".join(name.splitlines())
+
+
 def render(report: dict) -> str:
     benchmarks = report.get("benchmarks") or []
     if not benchmarks:
@@ -35,7 +44,7 @@ def render(report: dict) -> str:
     for entry in entries:
         stats = entry.get("stats") or {}
         name = entry.get("fullname") or entry.get("name") or "unknown"
-        name = name.replace("tests/performance/", "").replace("|", "\\|")
+        name = format_name(name)
         lines.append(
             "| `{}` | {} | {} | {} | {} | {} | {} |".format(
                 name,

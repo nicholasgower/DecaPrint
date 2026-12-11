@@ -11,6 +11,7 @@ from . import (  # noqa: F401
     forgejo_release,
     git_commit,
     github_commit,
+    github_nightly,
     github_release,
     httpheader,
     jsondata,

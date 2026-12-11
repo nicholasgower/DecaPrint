@@ -1,0 +1,169 @@
+name: Plugin compatibility
+
+# Weekly advisory probe of the plugins in tools/ci/plugin_compat_manifest.json:
+# every OctoPrint-org plugin plus the most-used third-party plugins, pinned to
+# their latest release. DecaPrint is the default target; dispatch with
+# target=upstream to re-run the baseline that proves a plugin works on the
+# latest upstream OctoPrint, then merge the result JSONs into the manifest
+# with `tools/ci/plugin_compat.py record`. See docs/development/plugin-compat.md.
+
+on:
+  schedule:
+    # Monday 05:31 UTC, off the hour like the other nightly jobs
+    - cron: "31 5 * * 1"
+  workflow_dispatch:
+    inputs:
+      target:
+        description: OctoPrint distribution to probe against
+        required: true
+        type: choice
+        default: decaprint
+        options:
+          - decaprint
+          - upstream
+
+concurrency:
+  group: plugin-compat-${{ github.event.inputs.target || 'decaprint' }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  DEFAULT_PYTHON: "3.11"
+
+jobs:
+  matrix:
+    name: 🧩 Plugin matrix
+    runs-on: ubuntu-latest
+    outputs:
+      plugins: ${{ steps.matrix.outputs.plugins }}
+      target: ${{ steps.matrix.outputs.target }}
+      upstream_version: ${{ steps.matrix.outputs.upstream_version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: 🏗 Set up Python ${{ env.DEFAULT_PYTHON }}
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ env.DEFAULT_PYTHON }}
+      - name: 🧩 Determine matrix
+        id: matrix
+        env:
+          TARGET_INPUT: ${{ github.event.inputs.target || 'decaprint' }}
+        run: |
+          echo "plugins=$(python tools/ci/plugin_compat.py matrix)" >> "$GITHUB_OUTPUT"
+          echo "target=$TARGET_INPUT" >> "$GITHUB_OUTPUT"
+          echo "upstream_version=$(jq -r .latest_upstream_octoprint tools/ci/plugin_compat_manifest.json)" >> "$GITHUB_OUTPUT"
+
+  build:
+    name: 🔨 Build DecaPrint distribution
+    if: ${{ needs.matrix.outputs.target == 'decaprint' }}
+    needs: matrix
+    runs-on: ubuntu-latest
+    env:
+      # Same reasoning as the Build workflow: keep the wheel pure Python.
+      OCTOPRINT_BUILD_NATIVE: "0"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: 🏗 Set up Python ${{ env.DEFAULT_PYTHON }}
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ env.DEFAULT_PYTHON }}
+      - name: 🔨 Build distribution
+        uses: OctoPrint/actions/build-dist@main
+        with:
+          artifact: dist
+
+  compat:
+    name: "${{ matrix.plugin }} (${{ needs.matrix.outputs.target }})"
+    needs: [matrix, build]
+    if: ${{ !cancelled() && needs.matrix.result == 'success' && (needs.build.result == 'success' || needs.build.result == 'skipped') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    # Advisory: a third-party plugin breaking must never block unrelated work.
+    # The summary job reports every failure; the baseline record decides which
+    # failures are DecaPrint's.
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        plugin: ${{ fromJSON(needs.matrix.outputs.plugins) }}
+    env:
+      PLUGIN_ID: ${{ matrix.plugin }}
+      TARGET: ${{ needs.matrix.outputs.target }}
+      UPSTREAM_VERSION: ${{ needs.matrix.outputs.upstream_version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: 🏗 Set up Python ${{ env.DEFAULT_PYTHON }}
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ env.DEFAULT_PYTHON }}
+      - name: ⬇ Download DecaPrint build
+        if: ${{ env.TARGET == 'decaprint' }}
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: dist
+          path: dist
+      - name: 🚀 Install target OctoPrint
+        run: |
+          if [ "$TARGET" = "upstream" ]; then
+            pip install "OctoPrint==$UPSTREAM_VERSION"
+          else
+            wheel=$(ls dist/*-py3-none-any.whl | head -n1)
+            pip install "$wheel"
+          fi
+      - name: 🔌 Probe plugin
+        run: |
+          python tools/ci/plugin_compat.py probe \
+            --id "$PLUGIN_ID" \
+            --basedir "$RUNNER_TEMP/plugin-compat-$PLUGIN_ID" \
+            --result "$RUNNER_TEMP/result-$PLUGIN_ID.json" \
+            --boot-timeout 120
+      - name: ⬆ Upload probe result
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: plugin-compat-${{ env.TARGET }}-${{ matrix.plugin }}
+          path: |
+            ${{ runner.temp }}/result-${{ matrix.plugin }}.json
+            ${{ runner.temp }}/plugin-compat-${{ matrix.plugin }}/
+          retention-days: 14
+          if-no-files-found: warn
+
+  summary:
+    name: 📊 Summary
+    needs: [matrix, compat]
+    if: ${{ !cancelled() && needs.matrix.result == 'success' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: 🏗 Set up Python ${{ env.DEFAULT_PYTHON }}
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ env.DEFAULT_PYTHON }}
+      - name: ⬇ Download probe results
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: plugin-compat-*
+          path: results
+      - name: 📊 Append summary
+        if: always()
+        env:
+          TARGET_NAME: ${{ needs.matrix.outputs.target }}
+        run: |
+          {
+            echo "### Plugin compatibility ($TARGET_NAME)"
+            echo
+            echo "Advisory probe of tools/ci/plugin_compat_manifest.json. A failure here is not a merge gate: compare against the upstream baseline before treating it as a DecaPrint regression."
+            echo
+            python tools/ci/plugin_compat.py summary results
+          } >> "$GITHUB_STEP_SUMMARY"

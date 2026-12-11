@@ -207,7 +207,7 @@ def test_install_plugin_prepares_and_calls_pip(plugin, monkeypatch):
     monkeypatch.setattr(BackupPlugin, "_pip_caller", caller)
 
     @contextmanager
-    def prepare(archive, log=None):
+    def prepare(archive, log=None, connect_timeout=None, read_timeout=None):
         yield SimpleNamespace(path="/tmp/plugin.zip", args=["--pre"])
 
     monkeypatch.setattr(backup_module, "prepare_install", prepare)

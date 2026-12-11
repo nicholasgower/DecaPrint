@@ -355,13 +355,14 @@ $(function () {
             webcam_streamUrl: "streamUrl",
             webcam_streamRatio: "streamRatio",
             webcam_streamTimeout: "streamTimeout",
-            webcam_streamWebrtcIceServers: "webrtcIceServers",
+            webcam_streamWebrtcIceServers: "streamWebrtcIceServers",
             webcam_snapshotUrl: "snapshotUrl",
             webcam_flipH: "flipH",
             webcam_flipV: "flipV",
             webcam_rotate90: "rotate90",
             webcam_cacheBuster: "cacheBuster"
         };
+        self._webcamCompatWarned = {};
 
         self.addTemperatureProfile = function () {
             self.temperature_profiles.push({
@@ -1024,22 +1025,34 @@ $(function () {
             // TODO remove in 2.2.0
             _.each(self.webcamCompat, (mapped, key) => {
                 if (self.settings.hasOwnProperty(key)) return;
-                if (!self.settings.webcam.hasOwnProperty(mapped)) return;
+                if (!self.settings.webcam || !self.settings.webcam.hasOwnProperty(mapped))
+                    return;
+
+                // The accessor has to survive settings refreshes: replacing it
+                // would drop every existing subscription.
+                if (self.hasOwnProperty(key)) return;
+
                 const message =
                     "Please use the webcam system introduced with 1.9.0, the " +
                     key +
-                    " config setting is deprecated and will be removed in 2.2.0. Stacktrace:";
+                    " config setting is deprecated and will be removed in 2.2.0.";
+
+                // This is read on every render of the webcam views. Logging a
+                // fresh stack trace per access floods the console and, with the
+                // developer tools open, freezes the UI, so warn once per key.
+                const warnOnce = () => {
+                    if (self._webcamCompatWarned[key]) return;
+                    self._webcamCompatWarned[key] = true;
+                    log.warn(message);
+                };
+
                 self[key] = ko.pureComputed({
                     read: () => {
-                        const exc = new Error();
-                        log.warn(message, exc.stack || exc.stacktrace || "<n/a>");
-
+                        warnOnce();
                         return self.settings.webcam[mapped]();
                     },
                     write: (value) => {
-                        const exc = new Error();
-                        log.warn(message, exc.stack || exc.stacktrace || "<n/a>");
-
+                        warnOnce();
                         self.settings.webcam[mapped](value);
                     },
                     owner: self

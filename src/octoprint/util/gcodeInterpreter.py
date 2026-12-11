@@ -12,6 +12,8 @@ import os
 import re
 import zlib
 
+from . import _native
+
 
 class Vector3D:
     """
@@ -241,12 +243,18 @@ class GcodeInterpreter:
         self._layers = []
         self._current_layer = None
 
-    def _track_layer(self, pos, arc=None):
+    def _track_layer(self, pos, arc=None, file_pos=None):
         if not self._incl_layers:
             return
 
         if self._current_layer is None or self._current_layer["z"] != pos.z:
-            self._current_layer = {"z": pos.z, "minmax": MinMax3D(), "commands": 1}
+            self._current_layer = {
+                "z": pos.z,
+                "minmax": MinMax3D(),
+                "commands": 1,
+                "time": 0.0,
+                "filepos": file_pos,
+            }
             self._layers.append(self._current_layer)
 
         self._current_layer["minmax"].record(pos)
@@ -292,6 +300,8 @@ class GcodeInterpreter:
                     "minY": layer["minmax"].min.y,
                     "maxY": layer["minmax"].max.y,
                 },
+                "time": layer["time"],
+                "filepos": layer["filepos"],
             }
             for num, layer in enumerate(self._layers)
         ]
@@ -312,6 +322,20 @@ class GcodeInterpreter:
             self.filename = filename
             self._fileSize = os.stat(filename).st_size
 
+            # The native backend has no per-line throttle. A caller that asks
+            # for one (the analysis CLI does, to keep the host responsive) must
+            # stay on the Python reference implementation.
+            if throttle is None and self._load_native(
+                filename,
+                speedx=speedx,
+                speedy=speedy,
+                offsets=offsets,
+                max_extruders=max_extruders,
+                g90_extruder=g90_extruder,
+                bed_z=bed_z,
+            ):
+                return
+
             with open(filename, encoding="utf-8", errors="replace", newline="") as f:
                 self._load(
                     f,
@@ -322,6 +346,108 @@ class GcodeInterpreter:
                     max_extruders=max_extruders,
                     g90_extruder=g90_extruder,
                 )
+
+    def _load_native(
+        self,
+        filename,
+        *,
+        speedx,
+        speedy,
+        offsets,
+        max_extruders,
+        g90_extruder,
+        bed_z,
+    ):
+        """
+        Runs the native backend over ``filename`` and adopts its result.
+
+        Returns ``False`` when the native backend is unavailable or failed, in
+        which case the caller runs the Python interpreter instead. Never leaves
+        the instance in a half-populated state.
+        """
+        if not _native.enabled():
+            return False
+
+        try:
+            result = _native.analyze(
+                filename,
+                speed_x=speedx,
+                speed_y=speedy,
+                offsets=offsets,
+                max_extruders=max_extruders,
+                g90_extruder=g90_extruder,
+                bed_z=bed_z,
+                incl_layers=self._incl_layers,
+                progress=self._native_progress
+                if self._progress_callback is not None
+                else None,
+                abort=lambda: self._abort,
+            )
+        except _native.Aborted as exc:
+            raise AnalysisAborted(reenqueue=self._reenqueue) from exc
+        except (KeyboardInterrupt, SystemExit, GeneratorExit):
+            raise
+        except BaseException:
+            # A broken native backend must not cost the analysis. The Python
+            # interpreter takes over for this file.
+            self._logger.warning(
+                "Native G-code backend failed for %s, falling back to Python",
+                filename,
+                exc_info=True,
+            )
+            return False
+
+        self._apply_native_result(result)
+        return True
+
+    def _native_progress(self, percentage):
+        try:
+            self._progress_callback(percentage)
+        except Exception as exc:
+            self._logger.debug(
+                "Progress callback %r error: %s", self._progress_callback, exc
+            )
+
+    def _apply_native_result(self, result):
+        self._filamentDiameter = result["filament_diameter"]
+        self._print_minMax = self._minmax_from(result["print"])
+        self._travel_minMax = self._minmax_from(result["travel"])
+        self.extrusionAmount = list(result["extrusion_length"])
+
+        radius = self._filamentDiameter / 2
+        self.extrusionVolume = [
+            amount * (math.pi * radius * radius) / 1000 for amount in self.extrusionAmount
+        ]
+        self.totalMoveTimeMinute = result["total_time"]
+
+        self._layers = [
+            {
+                "z": layer["z"],
+                "commands": layer["commands"],
+                "minmax": self._minmax_from(layer["bounds"]),
+            }
+            for layer in result.get("layers", ())
+        ]
+        self._current_layer = self._layers[-1] if self._layers else None
+
+        try:
+            if self._progress_callback is not None:
+                self._progress_callback(100.0)
+        except Exception as exc:
+            self._logger.debug(
+                "Progress callback %r error: %s", self._progress_callback, exc
+            )
+
+    @staticmethod
+    def _minmax_from(bounds):
+        return MinMax3D(
+            min_x=bounds[0],
+            min_y=bounds[1],
+            min_z=bounds[2],
+            max_x=bounds[3],
+            max_y=bounds[4],
+            max_z=bounds[5],
+        )
 
     def abort(self, reenqueue=True):
         self._abort = True
@@ -371,6 +497,12 @@ class GcodeInterpreter:
             pos.y -= old_offset[1]
             pos.x += new_offset[0]
             pos.y += new_offset[1]
+
+        def track_time(minutes: float):
+            nonlocal totalMoveTimeMinute
+            totalMoveTimeMinute += minutes
+            if self._current_layer is not None:
+                self._current_layer["time"] += minutes
 
         for line in gcodeFile:
             if self._abort:
@@ -531,12 +663,13 @@ class GcodeInterpreter:
                 # time needed for extruding, will be 0 if no extrusion happened
                 extrudeTime = abs(e / feedrate)
 
-                # time to add is maximum of both
-                totalMoveTimeMinute += max(moveTimeXYZ, extrudeTime)
-
-                # process layers if there's extrusion
+                # process layers if there's extrusion, before accounting the time so
+                # the move into a new layer is attributed to that layer
                 if e:
-                    self._track_layer(pos)
+                    self._track_layer(pos, file_pos=readBytes)
+
+                # time to add is maximum of both
+                track_time(max(moveTimeXYZ, extrudeTime))
 
             if gcode in ("G2", "G3", "G02", "G03"):  # Arc Move
                 x = getCodeFloat(line, "X")
@@ -647,10 +780,8 @@ class GcodeInterpreter:
                 # time needed for extruding, will be 0 if no extrusion happened
                 extrudeTime = abs(e / feedrate)
 
-                # time to add is maximum of both
-                totalMoveTimeMinute += max(moveTimeXYZ, extrudeTime)
-
-                # process layers if there's extrusion
+                # process layers if there's extrusion, before accounting the time so
+                # the move into a new layer is attributed to that layer
                 if e:
                     self._track_layer(
                         pos,
@@ -660,19 +791,23 @@ class GcodeInterpreter:
                             "center": centerArc,
                             "radius": r,
                         },
+                        file_pos=readBytes,
                     )
+
+                # time to add is maximum of both
+                track_time(max(moveTimeXYZ, extrudeTime))
 
             elif gcode == "G4":  # Delay
                 S = getCodeFloat(line, "S")
                 if S is not None:
-                    totalMoveTimeMinute += S / 60
+                    track_time(S / 60)
                 P = getCodeFloat(line, "P")
                 if P is not None:
-                    totalMoveTimeMinute += P / 60 / 1000
+                    track_time(P / 60 / 1000)
             elif gcode == "G10":  # Firmware retract
-                totalMoveTimeMinute += fwretractTime
+                track_time(fwretractTime)
             elif gcode == "G11":  # Firmware retract recover
-                totalMoveTimeMinute += fwrecoverTime
+                track_time(fwrecoverTime)
             elif gcode == "G20":  # Units are inches
                 scale = 25.4
             elif gcode == "G21":  # Units are mm

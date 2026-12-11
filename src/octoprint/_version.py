@@ -46,8 +46,8 @@ BRANCH_VERSIONS = [
     # bugfix is the branch for preparation of the 2.0.x bugfix releases
     # so are any bug/... branches
     {
-        "tag": "2.0.3",
-        "commit": "38fd87601464ec921eacab28315b2d7944f13f07",
+        "tag": "2.0.4",
+        "commit": "7bcf9431e3d9fa06484fcebc24dda7fb41ac2c5e",
         "patterns": ["bugfix", "bug/.*"],
     },
     # next is currently the branch for preparation of 2.0.0rc8
@@ -181,8 +181,21 @@ def _get_short():
 
 
 def _get_tag():
+    # Only consider tags that can be a version. The rolling ``nightly`` tag is
+    # not one, and as the closest tag it would otherwise turn the version into
+    # the invalid string "nightly".
     return os.environ.get(
-        "GIT_VERSION_TAG", _git("describe", "--tags", "--abbrev=0", hide_stderr=True)
+        "GIT_VERSION_TAG",
+        _git(
+            "describe",
+            "--tags",
+            "--abbrev=0",
+            "--match",
+            "[0-9]*",
+            "--match",
+            "v[0-9]*",
+            hide_stderr=True,
+        ),
     )
 
 

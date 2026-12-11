@@ -3,6 +3,7 @@ from __future__ import annotations
 from types import SimpleNamespace
 
 import pytest
+from policy import FIXED_ROUNDS
 
 import octoprint.plugin
 from octoprint.plugin import StartupPlugin
@@ -47,4 +48,4 @@ def test_call_plugin_dispatch(benchmark, plugin_manager):
             sorting_context="StartupPlugin.on_startup",
         )
 
-    benchmark.pedantic(dispatch, rounds=20, iterations=1)
+    benchmark.pedantic(dispatch, rounds=FIXED_ROUNDS, iterations=1)

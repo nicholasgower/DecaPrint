@@ -5,6 +5,7 @@ __copyright__ = "Copyright (C) 2014 The OctoPrint Project - Released under terms
 import logging
 import os
 import time
+import weakref
 from collections import namedtuple
 from collections.abc import Callable
 from typing import IO, TYPE_CHECKING
@@ -38,8 +39,39 @@ ContentTypeDetector = namedtuple("ContentTypeDetector", "extensions, detector")
 
 extensions = {}
 
+#: Cached extension tree, tied to the plugin manager it was built from. The
+#: manager is a process-wide singleton, so the tree is built once; a different
+#: manager (as in tests) or an explicit invalidation rebuilds it.
+_extension_tree_cache = None
+
 
 def full_extension_tree():
+    """
+    Returns the file type tree contributed by the bundled and installed plugins.
+
+    The tree is cached per plugin manager (the process-wide singleton in
+    production) and shared between callers, so it must be treated as read-only.
+    """
+    global _extension_tree_cache
+
+    manager = octoprint.plugin.plugin_manager()
+    if _extension_tree_cache is not None:
+        manager_ref, tree = _extension_tree_cache
+        if manager_ref() is manager:
+            return tree
+
+    result = _build_extension_tree(manager)
+    _extension_tree_cache = (weakref.ref(manager), result)
+    return result
+
+
+def invalidate_extension_tree():
+    """Drops the cached extension tree, e.g. after plugins were reloaded."""
+    global _extension_tree_cache
+    _extension_tree_cache = None
+
+
+def _build_extension_tree(manager):
     result = {
         "machinecode": {
             "gcode": ContentTypeMapping(["gcode", "gco", "g", "gc~"], "text/plain")
@@ -82,9 +114,7 @@ def full_extension_tree():
         else:
             return merged
 
-    slicer_plugins = octoprint.plugin.plugin_manager().get_implementations(
-        octoprint.plugin.SlicerPlugin
-    )
+    slicer_plugins = manager.get_implementations(octoprint.plugin.SlicerPlugin)
     for plugin in slicer_plugins:
         try:
             plugin_result = plugin.get_slicer_extension_tree()
@@ -100,9 +130,7 @@ def full_extension_tree():
                 extra={"plugin": plugin._identifier},
             )
 
-    extension_tree_hooks = octoprint.plugin.plugin_manager().get_hooks(
-        "octoprint.filemanager.extension_tree"
-    )
+    extension_tree_hooks = manager.get_hooks("octoprint.filemanager.extension_tree")
     for name, hook in extension_tree_hooks.items():
         try:
             hook_result = hook()
@@ -476,7 +504,7 @@ class FileManager:
                         },
                     )
                 else:
-                    source_meta = self.get_metadata(source_location, source_path)
+                    source_meta = self.get_metadata(source_location, source_path) or {}
                     hash = source_meta.get("hash", "n/a")
 
                     import io
@@ -1335,7 +1363,7 @@ class FileManager:
             # if there's no storage configured where to log the print, we'll just not log it
             pass
 
-    def save_recovery_data(self, location, path, pos):
+    def save_recovery_data(self, location, path, pos, resume=None):
         import time
 
         from octoprint.util import atomic_write
@@ -1346,6 +1374,8 @@ class FileManager:
             "pos": pos,
             "date": time.time(),
         }
+        if resume is not None:
+            data["resume"] = resume
         try:
             with atomic_write(self._recovery_file, mode="wt", max_permissions=0o666) as f:
                 yaml.save_to_file(data, file=f, pretty=True)

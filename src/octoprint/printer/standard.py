@@ -9,6 +9,7 @@ __copyright__ = "Copyright (C) 2014 The OctoPrint Project - Released under terms
 import copy
 import inspect
 import logging
+import os
 import threading
 import time
 from typing import Any, cast
@@ -39,6 +40,15 @@ from octoprint.printer.connection import (
 )
 from octoprint.printer.estimation import PrintTimeEstimator
 from octoprint.printer.job import PrintJob, UploadJob
+from octoprint.printer.resume import (
+    RESUME_STATE_VERSION,
+    ResumeError,
+    ResumeUnsafeError,
+    effective_temperatures,
+    generate_preamble,
+    sanitize_preamble,
+    scan_gcode,
+)
 from octoprint.schema.config.controls import CustomControl, CustomControlContainer
 from octoprint.settings import settings
 from octoprint.util import InvariantContainer
@@ -130,6 +140,8 @@ class Printer(PrinterMixin, ConnectedPrinterListenerMixin):
         # job handling & estimation
         self._selected_job_mutex = threading.RLock()
         self._selected_job: PrintJob = None
+        self._last_resume_state = None
+        self._resume_scan_cache = {}
 
         self._estimator_factory = PrintTimeEstimator
         self._estimator = None
@@ -921,12 +933,17 @@ class Printer(PrinterMixin, ConnectedPrinterListenerMixin):
         user=None,
         tags=None,
         params: dict | None = None,
+        resume_line: int | None = None,
+        preamble: list[str] | None = None,
         *args,
         **kwargs,
     ):
         """
         Starts the currently loaded print job.
         Only starts if the printer is connected and operational, not currently printing and a printjob is loaded
+
+        ``resume_line`` and ``preamble`` are used for resuming a job from a
+        specific g-code line. Connectors that don't support this will refuse.
         """
         if (
             self._connection is None
@@ -939,7 +956,11 @@ class Printer(PrinterMixin, ConnectedPrinterListenerMixin):
             if self._selected_job is None:
                 return
 
-        self._file_manager.delete_recovery_data()
+        if resume_line is not None or preamble is not None:
+            if not getattr(self._connection, "supports_resume_from_line", False):
+                raise ResumeUnsafeError(
+                    "The connected printer does not support resuming from a g-code line"
+                )
 
         self._lastProgressReport = None
         self._update_progress_data()
@@ -948,7 +969,20 @@ class Printer(PrinterMixin, ConnectedPrinterListenerMixin):
             tags = set()
         tags |= {"trigger:printer.start_print"}
 
-        self._connection.start_print(pos=pos, user=user, tags=tags, params=params)
+        if resume_line is not None or preamble is not None:
+            self._connection.start_print(
+                pos=pos,
+                user=user,
+                tags=tags,
+                params=params,
+                resume_line=resume_line,
+                preamble=preamble,
+            )
+        else:
+            self._connection.start_print(pos=pos, user=user, tags=tags, params=params)
+
+        self._last_resume_state = None
+        self._file_manager.delete_recovery_data()
 
     def pause_print(
         self, user=None, tags=None, params: dict | None = None, *args, **kwargs
@@ -994,6 +1028,380 @@ class Printer(PrinterMixin, ConnectedPrinterListenerMixin):
         tags |= {"trigger:printer.cancel_print"}
 
         self._connection.cancel_print(user=user, tags=tags, params=params)
+
+    def get_resume_info(self, line=None):
+        """
+        Return information about the last interrupted job and a reviewable
+        preamble to resume it from a g-code line.
+
+        Returns a dict with ``available`` and ``blockers``/``warnings``. This
+        never changes any printer state.
+        """
+
+        info, _job, _scan = self._resume_context(line=line)
+        return info
+
+    def resume_print_from_line(self, line=None, preamble=None, user=None, tags=None):
+        """
+        Resume the last interrupted job from ``line`` (or the recorded line).
+
+        The preamble is sent before the job continues streaming from the
+        requested line. When ``preamble`` is ``None`` the generated preamble is
+        used.
+        """
+
+        info, job, _scan = self._resume_context(line=line)
+        if not info["available"]:
+            raise ResumeUnsafeError("; ".join(info["blockers"]))
+        if job is None:
+            raise ResumeUnsafeError("The job to resume is no longer available")
+
+        if preamble is not None:
+            lines = sanitize_preamble(preamble)
+        else:
+            lines = sanitize_preamble(info["preamble"])
+
+        if not lines:
+            raise ResumeUnsafeError("The resume preamble is empty")
+
+        if tags is None:
+            tags = set()
+        tags |= {"source:resume", "trigger:printer.resume_print_from_line"}
+
+        if self._connection is None:
+            raise ResumeUnsafeError("The printer is not connected")
+
+        current_job = self._connection.current_job
+        if (
+            current_job is None
+            or current_job.storage != job.storage
+            or current_job.path != job.path
+        ):
+            self.set_job(job, user=user)
+            current_job = self._connection.current_job
+
+        if (
+            current_job is None
+            or current_job.storage != job.storage
+            or current_job.path != job.path
+        ):
+            raise ResumeUnsafeError("Could not select the job to resume")
+
+        self.start_print(
+            pos=info["pos"],
+            resume_line=info["line"],
+            preamble=lines,
+            user=user,
+            tags=tags,
+        )
+
+        return {
+            "line": info["line"],
+            "pos": info["pos"],
+            "preamble": lines,
+        }
+
+    def _live_resume_state(self):
+        if self._connection is None:
+            return None
+
+        try:
+            return self._connection.get_resume_state()
+        except Exception:
+            self._logger.exception("Error while querying the resume state")
+            return None
+
+    def _resume_context(self, line=None):
+        try:
+            data = self._file_manager.get_recovery_data()
+        except Exception:
+            self._logger.exception("Error while reading the resume information")
+            data = None
+
+        if not data:
+            return (
+                {
+                    "available": False,
+                    "blockers": ["No resume information is available"],
+                    "warnings": [],
+                    "reason": None,
+                    "date": None,
+                    "job": None,
+                    "line": None,
+                    "pos": None,
+                    "layer": None,
+                    "layerZ": None,
+                    "position": {"x": None, "y": None, "z": None, "e": None},
+                    "positionValid": False,
+                    "livePosition": None,
+                    "homedAxes": [],
+                    "extrusionMode": None,
+                    "activeTool": None,
+                    "fanSpeed": None,
+                    "feedrateFactor": None,
+                    "flowrateFactor": None,
+                    "temperatures": {},
+                    "temperatureOffsets": {},
+                    "preamble": [],
+                },
+                None,
+                None,
+            )
+
+        resume = data.get("resume") or {}
+        storage = data.get("origin")
+        path = data.get("path")
+        pos = resume.get("pos", data.get("pos"))
+        stored_line = resume.get("line")
+
+        blockers = []
+        warnings = []
+
+        job = None
+        try:
+            job = self._file_manager.create_job(
+                storage, path, owner=(resume.get("job") or {}).get("owner")
+            )
+        except Exception:
+            job_data = resume.get("job") or {}
+            if storage and path:
+                job = PrintJob(
+                    storage=storage,
+                    path=path,
+                    display=job_data.get("display") or path,
+                    size=job_data.get("size") or 0,
+                    owner=job_data.get("owner"),
+                )
+
+        if not storage or not path:
+            blockers.append("The resume information does not reference a file")
+
+        if job is None:
+            blockers.append("The job of the resume information is no longer available")
+
+        path_on_disk = None
+        if storage and path:
+            try:
+                if self._file_manager.capabilities(storage).path_on_disk:
+                    path_on_disk = self._file_manager.path_on_disk(storage, path)
+            except Exception:
+                blockers.append("The file storage of the job is no longer available")
+
+        if storage and path and path_on_disk is None:
+            blockers.append("Only files in local storage can be resumed")
+
+        stored_size = resume.get("fileSize")
+        stored_mtime = resume.get("fileMtime")
+        actual_mtime = None
+        actual_size = None
+        if path_on_disk and os.path.isfile(path_on_disk):
+            try:
+                stat = os.stat(path_on_disk)
+                actual_size = stat.st_size
+                actual_mtime = stat.st_mtime
+            except Exception:
+                pass
+
+        scan = None
+        if path_on_disk and os.path.isfile(path_on_disk):
+            scan_key = (
+                path_on_disk,
+                actual_size,
+                actual_mtime,
+                line,
+                pos,
+                stored_line,
+            )
+            if scan_key in self._resume_scan_cache:
+                scan = self._resume_scan_cache[scan_key]
+            else:
+                try:
+                    if line is not None:
+                        scan = scan_gcode(path_on_disk, line=line)
+                    elif pos is not None:
+                        scan = scan_gcode(path_on_disk, offset=pos)
+                    elif stored_line is not None:
+                        scan = scan_gcode(path_on_disk, line=stored_line)
+                    else:
+                        blockers.append(
+                            "The resume information does not contain a line or position"
+                        )
+                except ResumeError as exc:
+                    blockers.append(str(exc))
+                except Exception:
+                    self._logger.exception("Error while scanning the g-code file")
+                    blockers.append("The g-code file could not be scanned")
+
+                if scan is not None:
+                    if len(self._resume_scan_cache) >= 8:
+                        self._resume_scan_cache.clear()
+                    self._resume_scan_cache[scan_key] = scan
+        elif path_on_disk:
+            blockers.append("The file is no longer available")
+
+        if stored_size is not None and actual_size is not None:
+            if stored_size != actual_size:
+                blockers.append(
+                    "The file has changed since the print job was interrupted"
+                )
+        if stored_mtime is not None and actual_mtime is not None:
+            if abs(stored_mtime - actual_mtime) > 1:
+                blockers.append(
+                    "The file has changed since the print job was interrupted"
+                )
+
+        if stored_size is not None and actual_size is not None:
+            if stored_size != actual_size:
+                blockers.append(
+                    "The file has changed since the print job was interrupted"
+                )
+        if stored_mtime is not None and actual_mtime is not None:
+            if abs(stored_mtime - actual_mtime) > 1:
+                blockers.append(
+                    "The file has changed since the print job was interrupted"
+                )
+
+        live = self._live_resume_state()
+
+        if self._connection is None or not self._connection.is_operational():
+            blockers.append("The printer is not connected or not operational")
+        elif self._connection.is_printing() or self._connection.is_paused():
+            blockers.append("The printer is currently printing or paused")
+        elif not getattr(self._connection, "supports_resume_from_line", False):
+            blockers.append(
+                "The connected printer does not support resuming from a g-code line"
+            )
+
+        homed_axes = []
+        if live:
+            homed_axes = list(live.get("homedAxes") or [])
+        if live is not None and not {"x", "y", "z"}.issubset(
+            {axis.lower() for axis in homed_axes}
+        ):
+            blockers.append("The printer is not homed. Home all axes before resuming.")
+
+        position = {"x": None, "y": None, "z": None, "e": None}
+        if scan is not None:
+            position = scan.position
+        live_position = (live or {}).get("position") or {}
+        if live and live.get("positionValid"):
+            for axis in ("x", "y", "z"):
+                if position[axis] is None:
+                    position[axis] = live_position.get(axis)
+
+        if not all(position[axis] is not None for axis in ("x", "y", "z")):
+            blockers.append(
+                "The machine position is unknown, refusing to resume from a g-code line"
+            )
+
+        extrusion_mode = None
+        if scan is not None:
+            extrusion_mode = scan.extrusion_mode
+            if scan.absolute_extrusion and scan.e is None:
+                blockers.append(
+                    "The extruder position is unknown while the file uses "
+                    "absolute extrusion, refusing to resume"
+                )
+
+        temperatures = copy.deepcopy(resume.get("temperatures") or {})
+        if not temperatures and scan is not None:
+            temperatures = effective_temperatures(
+                scan.temperatures, (live or {}).get("temperatureOffsets")
+            )
+
+        temperature_offsets = (live or {}).get("temperatureOffsets") or {}
+        if (
+            not temperature_offsets
+            and (resume.get("temperatureOffsets") or {})
+            and any((resume.get("temperatureOffsets") or {}).values())
+        ):
+            warnings.append(
+                "Temperature offsets from the interrupted session are no longer "
+                "active; resumed g-code will not have them applied"
+            )
+
+        fan_speed = resume.get("fanSpeed")
+        if fan_speed is None and scan is not None:
+            fan_speed = scan.fan_speed
+        feedrate_factor = resume.get("feedrateFactor")
+        if feedrate_factor is None and scan is not None:
+            feedrate_factor = scan.feedrate_factor
+        flowrate_factor = resume.get("flowrateFactor")
+        if flowrate_factor is None and scan is not None:
+            flowrate_factor = scan.flowrate_factor
+        active_tool = scan.tool if scan is not None else resume.get("activeTool")
+
+        if scan is not None and scan.layer is None:
+            warnings.append(
+                "Could not determine the layer from the g-code; only the line "
+                "number and position are available"
+            )
+
+        max_z = None
+        try:
+            max_z = self._printer_profile_manager.get_current_or_default()["volume"][
+                "height"
+            ]
+        except Exception:
+            pass
+        if (
+            scan is not None
+            and max_z
+            and scan.physical_z is not None
+            and scan.physical_z > max_z
+        ):
+            warnings.append(
+                "The recorded Z position is above the configured build volume"
+            )
+
+        preamble = []
+        if not blockers and scan is not None:
+            preamble_state = copy.copy(scan)
+            preamble_state.x = preamble_state.physical_x = position["x"]
+            preamble_state.y = preamble_state.physical_y = position["y"]
+            preamble_state.z = preamble_state.physical_z = position["z"]
+            preamble_state.e = scan.e
+            try:
+                preamble = generate_preamble(
+                    preamble_state,
+                    homed_axes=homed_axes,
+                    active_tool=active_tool,
+                    temperatures=temperatures,
+                    fan_speed=fan_speed,
+                    feedrate_factor=feedrate_factor,
+                    flowrate_factor=flowrate_factor,
+                    max_z=max_z,
+                )
+            except ResumeError as exc:
+                blockers.append(str(exc))
+
+        info = {
+            "available": not blockers,
+            "blockers": blockers,
+            "warnings": warnings,
+            "reason": resume.get("reason"),
+            "date": data.get("date"),
+            "job": job.model_dump(mode="json", exclude={"path_on_disk"})
+            if job is not None
+            else None,
+            "line": scan.line if scan is not None else stored_line,
+            "pos": scan.pos if scan is not None else pos,
+            "layer": scan.layer if scan is not None else resume.get("layer"),
+            "layerZ": scan.layer_z if scan is not None else resume.get("layerZ"),
+            "position": position,
+            "positionValid": bool(live and live.get("positionValid")),
+            "livePosition": live_position if live else None,
+            "homedAxes": homed_axes,
+            "extrusionMode": extrusion_mode,
+            "activeTool": active_tool,
+            "fanSpeed": fan_speed,
+            "feedrateFactor": feedrate_factor,
+            "flowrateFactor": flowrate_factor,
+            "temperatures": temperatures,
+            "temperatureOffsets": temperature_offsets,
+            "preamble": preamble,
+        }
+        return info, job, scan
 
     def get_state_string(self, state=None, *args, **kwargs):
         if state is None:
@@ -1245,6 +1653,19 @@ class Printer(PrinterMixin, ConnectedPrinterListenerMixin):
     ):
         old_state = self._state
 
+        # keep resume information when a print is interrupted by an error or a
+        # connection loss; a successful finish must not overwrite it
+        was_printing = old_state in PRINTING_STATES or old_state == (
+            ConnectedPrinterState.PAUSED
+        )
+        if was_printing and state in {
+            ConnectedPrinterState.ERROR,
+            ConnectedPrinterState.CLOSED_WITH_ERROR,
+        }:
+            self._capture_resume_state("error", persist=True)
+        elif was_printing and state == ConnectedPrinterState.CLOSED:
+            self._capture_resume_state("disconnected", persist=True)
+
         if old_state in PRINTING_STATES:
             if state not in PRINTING_STATES:
                 # formerly printing, now no longer printing, restart analysis queue
@@ -1339,6 +1760,7 @@ class Printer(PrinterMixin, ConnectedPrinterListenerMixin):
         self._set_state(state, state_string=state_str, error_string=error_str)
 
     def on_printer_job_changed(self, job, user=None, data=None):
+        self._last_resume_state = None
         if job is not None:
             payload = self._payload_for_print_job_event(
                 job=job,
@@ -1475,9 +1897,11 @@ class Printer(PrinterMixin, ConnectedPrinterListenerMixin):
                 )
 
     def on_printer_job_progress(self):
+        self._capture_resume_state("progress", persist=False)
         self._stateMonitor.trigger_progress_update()
 
     def on_printer_job_done(self, suppress_script=False):
+        self._last_resume_state = None
         self._file_manager.delete_recovery_data()
 
         payload = self._payload_for_print_job_event()
@@ -1544,6 +1968,7 @@ class Printer(PrinterMixin, ConnectedPrinterListenerMixin):
             )
 
     def on_printer_job_cancelled(self, suppress_script=False, user=None):
+        self._capture_resume_state("cancelled", persist=True)
         self._update_progress_data()
 
         job_progress = self._connection.job_progress if self._connection else None
@@ -1642,6 +2067,65 @@ class Printer(PrinterMixin, ConnectedPrinterListenerMixin):
             pass
         except Exception:
             self._logger.exception("Error while trying to persist print recovery data")
+
+    def _capture_resume_state(self, reason, persist=False):
+        """
+        Capture (and optionally persist) the current resume state.
+
+        Called periodically while printing (``persist=False``) so a
+        connection loss can still be resumed, and on cancel/error with
+        ``persist=True`` to keep the information after the job ends.
+        """
+
+        with self._selected_job_mutex:
+            job = self._selected_job
+        if job is None:
+            return
+
+        state = self._live_resume_state()
+        if state is None:
+            state = self._last_resume_state
+        if state is None:
+            return
+
+        state = dict(state)
+        state["version"] = RESUME_STATE_VERSION
+        state["reason"] = reason
+        state["date"] = time.time()
+        state["job"] = {
+            "storage": job.storage,
+            "path": job.path,
+            "display": job.display,
+            "size": job.size,
+            "owner": job.owner,
+        }
+
+        try:
+            if self._file_manager.capabilities(job.storage).path_on_disk:
+                path_on_disk = self._file_manager.path_on_disk(job.storage, job.path)
+                stat = os.stat(path_on_disk)
+                state["fileSize"] = stat.st_size
+                state["fileMtime"] = stat.st_mtime
+        except Exception:
+            pass
+
+        self._last_resume_state = state
+
+        if not persist:
+            return
+
+        pos = state.get("pos")
+        if isinstance(pos, bool) or not isinstance(pos, int) or pos < 0:
+            return
+
+        try:
+            self._file_manager.save_recovery_data(
+                job.storage, job.path, pos, resume=state
+            )
+        except NoSuchStorage:
+            pass
+        except Exception:
+            self._logger.exception("Error while trying to persist resume data")
 
     def on_printer_files_available(self, available):
         if available:
@@ -2047,7 +2531,7 @@ class Printer(PrinterMixin, ConnectedPrinterListenerMixin):
 
         name = path
         if "/" in name:
-            name = path.rsplit("/", maxsplit=1)[1]
+            name = path.rpartition("/")[2]
 
         result = {
             "connector": self._last_connected_connector,

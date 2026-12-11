@@ -324,6 +324,32 @@ def resolve_host(host):
         return []
 
 
+def _sanitize_download_filename(filename):
+    """
+    Returns a safe file name, preserving a valid wheel name.
+
+    ``secure_filename`` strips ``+`` from a PEP 440 local version, turning a
+    valid wheel name into one pip rejects. Everything else still goes through
+    ``secure_filename``, and only the basename is ever used.
+    """
+
+    from urllib.parse import unquote
+
+    filename = unquote(filename).replace("\\", "/").rsplit("/", 1)[-1]
+
+    if filename.endswith(".whl"):
+        from packaging.utils import InvalidWheelFilename, parse_wheel_filename
+
+        try:
+            parse_wheel_filename(filename)
+        except InvalidWheelFilename:
+            pass
+        else:
+            return filename
+
+    return secure_filename(filename)
+
+
 def download_file(url, folder, max_length=None, connect_timeout=3.05, read_timeout=7):
     with requests.get(url, stream=True, timeout=(connect_timeout, read_timeout)) as r:
         r.raise_for_status()
@@ -337,7 +363,7 @@ def download_file(url, folder, max_length=None, connect_timeout=3.05, read_timeo
         if filename is None:
             filename = url.split("/")[-1]
 
-        filename = secure_filename(filename)
+        filename = _sanitize_download_filename(filename)
         assert len(filename) > 0
 
         # FIXME check content-length against safety limit
@@ -349,6 +375,41 @@ def download_file(url, folder, max_length=None, connect_timeout=3.05, read_timeo
             for chunk in r.iter_content(chunk_size=8192):
                 f.write(chunk)
     return path
+
+
+def describe_download_error(url, exc, timeout=None):
+    """
+    Turns an exception raised while downloading a file into a human readable
+    error message that can be shown to a user without requiring them to read a
+    Python traceback.
+
+    :param url: the URL that was being downloaded
+    :param exc: the exception that was raised, usually a ``requests`` exception
+    :param timeout: the configured timeout in seconds, if known
+    """
+
+    if isinstance(exc, requests.exceptions.Timeout):
+        if timeout is not None:
+            return (
+                f"Download of {url} timed out after {timeout} seconds. Please check "
+                "your network connection and/or increase the configured download "
+                "timeout and try again."
+            )
+        return (
+            f"Download of {url} timed out. Please check your network connection and "
+            "try again."
+        )
+
+    if isinstance(exc, requests.exceptions.HTTPError):
+        return f"Download of {url} failed, the server reported an error ({exc})."
+
+    if isinstance(exc, requests.exceptions.ConnectionError):
+        return (
+            f"Download of {url} failed, could not connect to the server ({exc}). "
+            "Please check your network connection and try again."
+        )
+
+    return f"Download of {url} failed ({exc})."
 
 
 def get_ipset_from_list(addresses) -> netaddr.IPSet:
