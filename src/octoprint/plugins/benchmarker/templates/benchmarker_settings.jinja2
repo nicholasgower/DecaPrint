@@ -5,7 +5,7 @@
     Simulates a configurable number of virtual printers printing a generated job through the
     real serial connector stack, and reports throughput, CPU and memory so you can estimate
     how many printers this server could drive at once. No real printer is touched.
-    {% endtrans %}
+{% endtrans %}
 </p>
 
 <form class="form-horizontal" onsubmit="return false;">
@@ -64,31 +64,44 @@
     <h4>{{ _("Last result") }}</h4>
     <dl class="dl-horizontal">
         <dt>{{ _("Printers tested") }}</dt>
-        <dd data-bind="text: printers_tested"></dd>
+        <dd data-bind="text: printers_tested">
+        </dd>
         <dt>{{ _("Completed") }}</dt>
-        <dd data-bind="text: completed"></dd>
+        <dd data-bind="text: completed">
+        </dd>
         <dt>{{ _("Duration") }}</dt>
-        <dd><span data-bind="text: duration_s"></span> s</dd>
+        <dd>
+            <span data-bind="text: duration_s"></span> s
+        </dd>
         <dt>{{ _("Lines/sec total") }}</dt>
-        <dd data-bind="text: lines_per_sec_total"></dd>
+        <dd data-bind="text: lines_per_sec_total">
+        </dd>
         <dt>{{ _("Lines/sec per printer") }}</dt>
-        <dd data-bind="text: lines_per_sec_per_printer"></dd>
+        <dd data-bind="text: lines_per_sec_per_printer">
+        </dd>
         <dt>{{ _("CPU (peak sample)") }}</dt>
-        <dd><span data-bind="text: metrics.cpu_percent"></span> %</dd>
+        <dd>
+            <span data-bind="text: metrics.cpu_percent"></span> %
+        </dd>
         <dt>{{ _("Memory") }}</dt>
-        <dd><span data-bind="text: metrics.memory_mb"></span> MB</dd>
+        <dd>
+            <span data-bind="text: metrics.memory_mb"></span> MB
+        </dd>
         <dt>{{ _("Threads") }}</dt>
-        <dd data-bind="text: metrics.threads"></dd>
+        <dd data-bind="text: metrics.threads">
+        </dd>
         <dt>{{ _("Est. max printers (CPU)") }}</dt>
-        <dd data-bind="text: estimated_printers_by_cpu"></dd>
+        <dd data-bind="text: estimated_printers_by_cpu">
+        </dd>
         <dt>{{ _("Est. max printers (memory)") }}</dt>
-        <dd data-bind="text: estimated_printers_by_memory"></dd>
+        <dd data-bind="text: estimated_printers_by_memory">
+        </dd>
     </dl>
     <p class="muted">
         {% trans %}
         Estimates extrapolate the measured CPU/memory usage linearly; treat them as an order of
         magnitude, not a guarantee. Prints also stream through the real MachineCom threads, so a
         run where every simulated printer completes is the strongest signal.
-        {% endtrans %}
-    </p>
+    {% endtrans %}
+</p>
 </div>

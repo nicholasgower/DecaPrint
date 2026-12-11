@@ -93,9 +93,7 @@ def _process_metrics():
         process = _cached_process
         metrics["cpu_percent"] = process.cpu_percent(interval=None)
         metrics["memory_mb"] = process.memory_info().rss / (1024 * 1024)
-        metrics["available_memory_mb"] = (
-            psutil.virtual_memory().available / (1024 * 1024)
-        )
+        metrics["available_memory_mb"] = psutil.virtual_memory().available / (1024 * 1024)
     except Exception:
         pass
     return metrics
@@ -113,9 +111,7 @@ def summarize(results, duration_s, lines_per_printer):
         "total_lines": total_lines,
         "lines_per_sec_total": round(total_lines / elapsed, 1) if elapsed else 0.0,
         "lines_per_sec_per_printer": (
-            round(total_lines / elapsed / len(results), 1)
-            if elapsed and results
-            else 0.0
+            round(total_lines / elapsed / len(results), 1) if elapsed and results else 0.0
         ),
         "metrics": _process_metrics(),
         "printers": results,
@@ -178,9 +174,7 @@ class BenchmarkRunner:
                         if printer.is_operational():
                             break
                         time.sleep(0.05)
-                    result["connect_s"] = round(
-                        time.monotonic() - connect_start, 3
-                    )
+                    result["connect_s"] = round(time.monotonic() - connect_start, 3)
                     result["connected"] = bool(printer.is_operational())
                     if not result["connected"]:
                         result["error"] = "did not become operational"
@@ -189,11 +183,7 @@ class BenchmarkRunner:
                     logger.exception("Benchmark printer %s failed to connect", printer_id)
 
             # start phase
-            live = [
-                r
-                for r in results
-                if r.get("connected") and not stop_event.is_set()
-            ]
+            live = [r for r in results if r.get("connected") and not stop_event.is_set()]
             for result in live:
                 printer = result["_printer"]
                 try:
@@ -203,9 +193,7 @@ class BenchmarkRunner:
                     result["started_at"] = time.monotonic()
                 except Exception as exc:
                     result["error"] = str(exc)
-                    logger.exception(
-                        "Benchmark printer %s failed to start", result["id"]
-                    )
+                    logger.exception("Benchmark printer %s failed to start", result["id"])
 
             # sample phase
             deadline = started_at + max_seconds
@@ -250,8 +238,7 @@ class BenchmarkRunner:
                 sample = _process_metrics()
                 for key in ("cpu_percent", "memory_mb"):
                     if sample.get(key) is not None and (
-                        peak_metrics.get(key) is None
-                        or sample[key] > peak_metrics[key]
+                        peak_metrics.get(key) is None or sample[key] > peak_metrics[key]
                     ):
                         peak_metrics[key] = sample[key]
                 time.sleep(POLL_INTERVAL_S)
