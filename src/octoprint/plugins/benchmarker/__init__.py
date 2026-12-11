@@ -177,9 +177,7 @@ class BenchmarkerPlugin(
         virtual_enabled = True
         try:
             virtual_enabled = bool(
-                self._settings.global_get(
-                    ["plugins", "virtual_printer", "enabled"], True
-                )
+                self._settings.global_get(["plugins", "virtual_printer", "enabled"], True)
             )
         except Exception:
             virtual_enabled = True

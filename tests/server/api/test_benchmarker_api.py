@@ -35,7 +35,9 @@ def benchmarker(api_client, monkeypatch):
     )
     plugin._service = stub_service
     monkeypatch.setattr(
-        plugin, "_prepare_job_file", lambda lines: ("job.gcode", "/tmp/job.gcode", lines, 16)
+        plugin,
+        "_prepare_job_file",
+        lambda lines: ("job.gcode", "/tmp/job.gcode", lines, 16),
     )
 
     def filtered(predicate, *types):
@@ -85,9 +87,7 @@ def test_start_delegates_validated_params(api_client, benchmarker):
 def test_stop_delegates(api_client, benchmarker):
     _plugin, calls, _status = benchmarker
 
-    response = api_client.post_json(
-        "/api/plugin/benchmarker", {"command": "stop"}
-    )
+    response = api_client.post_json("/api/plugin/benchmarker", {"command": "stop"})
 
     assert response.status_code == 200
     assert calls["stop"] == 1

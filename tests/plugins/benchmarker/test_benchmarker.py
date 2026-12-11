@@ -140,9 +140,7 @@ def test_runner_connect_failure_is_reported_per_printer():
 
 def test_service_lifecycle_status_and_busy_guard():
     created = []
-    service = BenchmarkService(
-        make_factory(created), job_factory=lambda pid: object()
-    )
+    service = BenchmarkService(make_factory(created), job_factory=lambda pid: object())
 
     status = service.start(2, 1000, 30)
     # instant fake printers may already have finished by the time we look
@@ -186,7 +184,10 @@ def test_service_rejects_second_concurrent_run():
 def test_estimates():
     assert _estimate_by_cpu(10, 50.0) == 20
     assert _estimate_by_cpu(10, None) is None
-    assert _estimate_by_memory(10, {"memory_mb": 1000.0, "available_memory_mb": 8000.0}) == 80
+    assert (
+        _estimate_by_memory(10, {"memory_mb": 1000.0, "available_memory_mb": 8000.0})
+        == 80
+    )
     assert _estimate_by_memory(10, {}) is None
 
 

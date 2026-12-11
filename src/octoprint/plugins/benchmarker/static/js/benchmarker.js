@@ -64,7 +64,9 @@ $(function () {
                 })
                 .fail(function (response) {
                     self.error(
-                        (response && response.responseJSON && response.responseJSON.error) ||
+                        (response &&
+                            response.responseJSON &&
+                            response.responseJSON.error) ||
                             gettext("Could not start the benchmark")
                     );
                 });

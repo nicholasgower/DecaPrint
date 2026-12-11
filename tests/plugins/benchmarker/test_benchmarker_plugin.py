@@ -28,16 +28,12 @@ def patched_server(monkeypatch, tmp_path):
     monkeypatch.setattr(server_module, "analysisQueue", mock.MagicMock())
     profile_manager = mock.MagicMock()
     profile_manager.get.return_value = {"id": "_default"}
-    monkeypatch.setattr(
-        server_module, "printerProfileManager", profile_manager
-    )
+    monkeypatch.setattr(server_module, "printerProfileManager", profile_manager)
 
     import octoprint.printer.standard as standard
 
     monkeypatch.setattr(standard, "settings", lambda: settings)
-    monkeypatch.setattr(
-        standard, "plugin_manager", lambda: RecordingPluginManager()
-    )
+    monkeypatch.setattr(standard, "plugin_manager", lambda: RecordingPluginManager())
     monkeypatch.setattr(standard, "eventManager", lambda: PrinterEventManager())
     return settings
 
@@ -46,9 +42,7 @@ def make_plugin(virtual_enabled=True):
     plugin = BenchmarkerPlugin()
     plugin._identifier = "benchmarker"
     plugin._logger = logging.getLogger("tests.benchmarker_plugin")
-    plugin._settings = SimpleNamespace(
-        global_get=lambda path, *a, **k: virtual_enabled
-    )
+    plugin._settings = SimpleNamespace(global_get=lambda path, *a, **k: virtual_enabled)
     return plugin
 
 
