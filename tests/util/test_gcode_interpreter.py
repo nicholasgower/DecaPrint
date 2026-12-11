@@ -106,6 +106,20 @@ def test_simple_cube_fixture_layers_match_markers():
         assert layer["commands"] > 0
 
 
+def test_layers_carry_print_time_and_file_position():
+    interpreter = load_fixture("simple_cube.gcode")
+    size = (FIXTURES / "simple_cube.gcode").stat().st_size
+
+    for layer in interpreter.layers:
+        assert layer["time"] >= 0
+        assert isinstance(layer["filepos"], int)
+        assert 0 <= layer["filepos"] < size
+
+    # every layer but the first starts after the previous one
+    positions = [layer["filepos"] for layer in interpreter.layers]
+    assert positions == sorted(positions)
+
+
 def test_relative_arcs_fixture():
     interpreter = load_fixture("relative_arcs.gcode")
     result = interpreter.get_result()
