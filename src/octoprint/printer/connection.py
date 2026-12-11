@@ -232,6 +232,15 @@ class ConnectedPrinter(ConnectedPrinterMixin, metaclass=ConnectedPrinterRegistra
     name: str = None
     """Human readable name of the connector"""
 
+    supports_resume_from_line: bool = False
+    """
+    Whether this connector can resume a print job from a specific g-code line.
+
+    Connectors opting into this must implement :meth:`get_resume_state` and
+    accept the ``preamble`` and ``resume_line`` keyword arguments in
+    ``start_print``.
+    """
+
     @classmethod
     def connection_options(cls) -> dict:
         return {}
@@ -278,6 +287,17 @@ class ConnectedPrinter(ConnectedPrinterMixin, metaclass=ConnectedPrinterRegistra
     def set_job(self, job: PrintJob | None, *args, **kwargs) -> None:
         self._job = job
         self._listener.on_printer_job_changed(job, user=kwargs.get("user"))
+
+    def get_resume_state(self) -> dict | None:
+        """
+        Return the machine state required to resume the current job from a
+        g-code line, or ``None`` if the connector cannot provide it.
+
+        Connectors that set :attr:`supports_resume_from_line` must override
+        this.
+        """
+
+        return None
 
     @property
     def connection_parameters(self) -> dict:

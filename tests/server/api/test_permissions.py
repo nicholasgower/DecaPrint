@@ -67,7 +67,7 @@ def _pluginmanager_permission(monkeypatch):
 class Route:
     method: str
     rule: str
-    permission: str | None
+    permission: str | tuple[str, ...] | None
     decorated: bool = True
 
 
@@ -106,6 +106,8 @@ ROUTES = [
     Route("POST", "/api/files/test", "FILES_LIST"),
     Route("GET", "/api/job", "STATUS"),
     Route("POST", "/api/job", "PRINT", decorated=False),
+    Route("GET", "/api/job/resume", "STATUS"),
+    Route("POST", "/api/job/resume", ("CONTROL", "PRINT")),
     Route("GET", "/api/languages", "SETTINGS"),
     Route("POST", "/api/languages", "SETTINGS"),
     Route("DELETE", "/api/languages/<string:locale>/<string:pack>", "SETTINGS"),
@@ -275,8 +277,13 @@ def test_table_matches_applied_decorators(api_client):
         assert endpoint is not None, route
 
         applied = _applied_permissions(app.view_functions[endpoint])
-        expected = [route.permission] if route.decorated and route.permission else []
-        if applied != expected:
+        expected = []
+        if route.decorated and route.permission:
+            if isinstance(route.permission, tuple):
+                expected = list(route.permission)
+            else:
+                expected = [route.permission]
+        if sorted(applied) != sorted(expected):
             mismatches.append((route.method, route.rule, expected, applied))
 
     assert not mismatches, f"permission table out of date: {mismatches}"
