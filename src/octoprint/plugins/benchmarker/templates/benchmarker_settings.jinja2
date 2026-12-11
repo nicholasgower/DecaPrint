@@ -1,0 +1,94 @@
+<h3>{{ _("Printer Benchmarker") }}</h3>
+
+<p>
+    {% trans %}
+    Simulates a configurable number of virtual printers printing a generated job through the
+    real serial connector stack, and reports throughput, CPU and memory so you can estimate
+    how many printers this server could drive at once. No real printer is touched.
+    {% endtrans %}
+</p>
+
+<form class="form-horizontal" onsubmit="return false;">
+    <div class="control-group">
+        <label class="control-label" for="benchmarker-count">{{ _("Printers to simulate") }}</label>
+        <div class="controls">
+            <input type="number"
+                   id="benchmarker-count"
+                   min="1"
+                   max="100"
+                   step="1"
+                   data-bind="value: count, disable: running">
+            <span class="help-inline">{{ _("Between 1 and 100") }}</span>
+        </div>
+    </div>
+    <div class="control-group">
+        <label class="control-label" for="benchmarker-lines">{{ _("Lines per printer") }}</label>
+        <div class="controls">
+            <input type="number"
+                   id="benchmarker-lines"
+                   min="100"
+                   max="200000"
+                   step="100"
+                   data-bind="value: lines, disable: running">
+        </div>
+    </div>
+    <div class="control-group">
+        <label class="control-label" for="benchmarker-maxseconds">{{ _("Max. duration (seconds)") }}</label>
+        <div class="controls">
+            <input type="number"
+                   id="benchmarker-maxseconds"
+                   min="5"
+                   max="600"
+                   step="5"
+                   data-bind="value: maxSeconds, disable: running">
+        </div>
+    </div>
+    <div class="control-group">
+        <div class="controls">
+            <button class="btn btn-primary"
+                    data-test-id="benchmarker-start"
+                    data-bind="click: start, disable: running, visible: !running()">{{ _("Start benchmark") }}</button>
+            <button class="btn btn-danger"
+                    data-test-id="benchmarker-stop"
+                    data-bind="click: stop, visible: running">{{ _("Stop benchmark") }}</button>
+            <span data-bind="visible: running()">{{ _("Benchmark running…") }}</span>
+        </div>
+    </div>
+</form>
+
+<div data-bind="visible: error()">
+    <p class="text-error" data-bind="text: error"></p>
+</div>
+
+<div data-bind="with: result, visible: result">
+    <h4>{{ _("Last result") }}</h4>
+    <dl class="dl-horizontal">
+        <dt>{{ _("Printers tested") }}</dt>
+        <dd data-bind="text: printers_tested"></dd>
+        <dt>{{ _("Completed") }}</dt>
+        <dd data-bind="text: completed"></dd>
+        <dt>{{ _("Duration") }}</dt>
+        <dd><span data-bind="text: duration_s"></span> s</dd>
+        <dt>{{ _("Lines/sec total") }}</dt>
+        <dd data-bind="text: lines_per_sec_total"></dd>
+        <dt>{{ _("Lines/sec per printer") }}</dt>
+        <dd data-bind="text: lines_per_sec_per_printer"></dd>
+        <dt>{{ _("CPU (peak sample)") }}</dt>
+        <dd><span data-bind="text: metrics.cpu_percent"></span> %</dd>
+        <dt>{{ _("Memory") }}</dt>
+        <dd><span data-bind="text: metrics.memory_mb"></span> MB</dd>
+        <dt>{{ _("Threads") }}</dt>
+        <dd data-bind="text: metrics.threads"></dd>
+        <dt>{{ _("Est. max printers (CPU)") }}</dt>
+        <dd data-bind="text: estimated_printers_by_cpu"></dd>
+        <dt>{{ _("Est. max printers (memory)") }}</dt>
+        <dd data-bind="text: estimated_printers_by_memory"></dd>
+    </dl>
+    <p class="muted">
+        {% trans %}
+        Estimates extrapolate the measured CPU/memory usage linearly; treat them as an order of
+        magnitude, not a guarantee. Prints also stream through the real MachineCom threads, so a
+        run where every simulated printer completes is the strongest signal.
+        {% endtrans %}
+    </p>
+</div>

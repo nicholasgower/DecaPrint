@@ -38,6 +38,7 @@ SCENARIOS = {
     "settings-softwareupdate": "Settings -> Software Update",
     "settings-printerprofiles": "Settings -> Printer Profiles",
     "settings-printerconnection": "Settings -> Printer Connection",
+    "settings-benchmarker": "Settings -> Printer Benchmarker",
     "gcode-viewer": "the GCode Viewer tab",
     "file-details": "the first G-code file with its additional data expanded",
 }
@@ -50,6 +51,7 @@ SELECTORS = {
     "settings-softwareupdate": "#settings_dialog",
     "settings-printerprofiles": "#settings_dialog",
     "settings-printerconnection": "#settings_dialog",
+    "settings-benchmarker": "#settings_dialog",
     "gcode-viewer": "#gcode",
     "file-details": ".entry.machinecode",
 }
@@ -167,6 +169,16 @@ def main() -> int:
                 link = page.locator("#settings_printerconnection_link")
                 if link.count() and link.first.is_visible():
                     link.first.click()
+                page.wait_for_timeout(1_500)
+            elif args.scenario == "settings-benchmarker":
+                link = page.locator("#settings_plugin_benchmarker_link")
+                if link.count() and link.first.is_visible():
+                    link.first.click()
+                elif link.count():
+                    # plugin settings links may live in a collapsed dropdown
+                    link.first.evaluate(
+                        "el => { const a = el.querySelector('a'); (a || el).click(); }"
+                    )
                 page.wait_for_timeout(1_500)
         elif args.scenario == "gcode-viewer":
             page.click("a[href='#gcode']")
