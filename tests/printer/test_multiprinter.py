@@ -47,6 +47,59 @@ def test_registry_resolves_default_and_additional():
         registry.resolve("ghost")
 
 
+def test_registry_container_and_default_accessors():
+    registry = PrinterRegistry()
+    default = object()
+    registry.register("default", default, metadata={"name": "Main"})
+
+    assert "default" in registry
+    assert "ghost" not in registry
+    assert len(registry) == 1
+    assert registry.default is default
+    assert registry.default_id == "default"
+    assert registry.metadata() == {"name": "Main"}
+    assert registry.metadata("ghost") == {}
+    assert registry.all() == [default]
+
+
+def test_assigned_webcam_name_resolution():
+    from octoprint.webcams import _assigned_webcam_name
+
+    class FakeSettings:
+        def __init__(self, values):
+            self.values = values
+
+        def get(self, path):
+            value = self.values
+            for key in path:
+                value = value[key]
+            return value
+
+    settings = FakeSettings(
+        {"printers": {"prusa-1": {"webcam": {"snapshotWebcam": "classic_prusa-1"}}}}
+    )
+
+    assert (
+        _assigned_webcam_name("snapshotWebcam", "prusa-1", settings) == "classic_prusa-1"
+    )
+    assert _assigned_webcam_name("snapshotWebcam", "default", settings) is None
+    assert _assigned_webcam_name("snapshotWebcam", None, settings) is None
+
+
+def test_timelapse_handlers_ignore_other_printers():
+    from octoprint.timelapse import Timelapse
+
+    timelapse = object.__new__(Timelapse)
+    timelapse._in_timelapse = False
+
+    # non-default payloads return before touching payload["name"] or timers
+    timelapse.on_print_started("PrintStarted", {"printer_id": "prusa-1"})
+    timelapse.on_print_started("PrintStarted", {"printer_id": "prusa-1", "name": "x"})
+    timelapse.on_print_done("PrintDone", {"printer_id": "prusa-1"})
+    timelapse.on_print_resumed("PrintResumed", {"printer_id": "prusa-1"})
+    assert timelapse._in_timelapse is False
+
+
 def test_registry_rejects_duplicates_and_invalid_ids():
     registry = PrinterRegistry()
     registry.register("default", object())

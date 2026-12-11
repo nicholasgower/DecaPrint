@@ -238,25 +238,35 @@ def connectionCommand():
                         ["printerConnection", "autoconnect"], data["autoconnect"]
                     )
             else:
+                # force=True: nested paths under the empty-defaults printers
+                # dict do not exist in the defaults, and Settings.set would
+                # otherwise silently skip creating them
                 settings().set(
                     ["printers", target_id, "connection", "preferred", "connector"],
                     connector_name,
+                    force=True,
                 )
                 settings().set(
                     ["printers", target_id, "connection", "preferred", "parameters"],
                     parameters,
+                    force=True,
                 )
                 if printerProfile is not None:
                     settings().set(
-                        ["printers", target_id, "printerProfile"], printerProfile
+                        ["printers", target_id, "printerProfile"],
+                        printerProfile,
+                        force=True,
                     )
                 if "autoconnect" in data:
                     settings().setBoolean(
-                        ["printers", target_id, "autoconnect"], data["autoconnect"]
+                        ["printers", target_id, "autoconnect"],
+                        data["autoconnect"],
+                        force=True,
                     )
                     settings().setBoolean(
                         ["printers", target_id, "connection", "autoconnect"],
                         data["autoconnect"],
+                        force=True,
                     )
 
             settings_dirty = True

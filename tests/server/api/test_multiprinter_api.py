@@ -133,3 +133,104 @@ def test_connection_state_for_targeted_printer(api_client, second_printer):
     assert current["printer_id"] == "prusa-1"
     assert current["profile"] == "prusa-profile"
     assert current["parameters"]["port"] == "VIRTUAL2"
+
+
+def test_connection_unknown_printer_is_404(api_client, second_printer):
+    response = api_client.get(
+        "/api/connection?printer_id=ghost",
+        headers={"X-OctoPrint-Api-Version": "2.0.0"},
+    )
+    assert response.status_code == 404
+
+    response = api_client.get("/api/connection?printer_id=ghost")
+    assert response.status_code == 404
+
+
+def test_connect_non_default_printer_saves_to_printers_section(
+    api_client, second_printer
+):
+    response = api_client.post_json(
+        "/api/connection",
+        {
+            "command": "connect",
+            "connector": "fake",
+            "printer_id": "prusa-1",
+            "printerProfile": "_default",
+            "autoconnect": True,
+            "save": True,
+        },
+        headers={"X-OctoPrint-Api-Version": "2.0.0"},
+    )
+
+    assert response.status_code == 204, response.get_json()
+    second_printer.connect.assert_called_once()
+
+    from octoprint.settings import settings as get_settings
+
+    assert "prusa-1" in (get_settings().get(["printers"]) or {})
+    settings = api_client.get("/api/settings").get_json()
+    assert "prusa-1" in settings.get("printers", {}), settings.get("printers")
+    saved = settings["printers"]["prusa-1"]
+    assert saved["connection"]["preferred"]["connector"] == "fake"
+    assert saved["autoconnect"] is True
+    assert saved["printerProfile"] == "_default"
+
+
+def test_file_select_targets_requested_printer(api_client, connected, second_printer):
+    second_printer.is_ready.return_value = True
+    upload = api_client.upload("selected.gcode", b"G28\n")
+    assert upload.status_code == 201
+
+    response = api_client.post_json(
+        "/api/files/local/selected.gcode",
+        {"command": "select", "printer_id": "prusa-1"},
+    )
+
+    assert response.status_code == 204
+    second_printer.set_job.assert_called_once()
+    job = second_printer.set_job.call_args.args[0]
+    assert job.printer_id == "prusa-1"
+    assert api_client.application.printer.get_current_job()["file"]["path"] is None
+
+
+def test_file_bulk_select_reports_per_printer_results(
+    api_client, connected, second_printer
+):
+    second_printer.is_ready.return_value = True
+    upload = api_client.upload("bulk.gcode", b"G28\n")
+    assert upload.status_code == 201
+
+    response = api_client.post_json(
+        "/api/files/local/bulk.gcode",
+        {"command": "select", "printer_ids": ["default", "prusa-1"]},
+    )
+
+    assert response.status_code == 200
+    results = response.get_json()["results"]
+    assert results["default"]["status"] == "ok"
+    assert results["prusa-1"]["status"] == "ok"
+    second_printer.set_job.assert_called_once()
+    assert (
+        api_client.application.printer.get_current_job()["file"]["path"] == "bulk.gcode"
+    )
+
+
+def test_job_print_on_all_when_feature_enabled(api_client, connected, second_printer):
+    upload = api_client.upload("all.gcode", b"G28\n", select="true")
+    assert upload.status_code == 201
+
+    settings_response = api_client.post_json(
+        "/api/settings", {"feature": {"printOnAllPrinters": True}}
+    )
+    assert settings_response.status_code == 200
+
+    response = api_client.post_json(
+        "/api/job", {"command": "start", "printer_ids": "all"}
+    )
+
+    assert response.status_code == 200
+    results = response.get_json()["results"]
+    assert results["default"]["status"] == "ok"
+    assert results["prusa-1"]["status"] == "ok"
+    assert connected.started == 1
+    second_printer.start_print.assert_called_once()
