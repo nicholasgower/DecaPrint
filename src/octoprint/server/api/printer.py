@@ -8,14 +8,45 @@ from flask import Response, abort, jsonify, request
 
 from octoprint.access.permissions import Permissions
 from octoprint.printer import UnknownScript
-from octoprint.server import NO_CONTENT, fileManager, printer, printerProfileManager
+from octoprint.printer.registry import printer_storage_key
+from octoprint.server import NO_CONTENT, fileManager, printerProfileManager
 from octoprint.server.api import api
 from octoprint.server.util.flask import (
     api_version_matches,
     get_json_command_from_request,
     no_firstrun_access,
 )
+from octoprint.server.util.printer_resolution import (
+    UnknownPrinterError,
+    abort_unknown_printer,
+    check_printer_permission,
+    resolve_from_request,
+    resolve_printer,
+    stamp_printer_id,
+)
 from octoprint.settings import settings, valid_boolean_trues
+
+
+def _resolve_target(data=None):
+    if data is None:
+        try:
+            data = request.get_json(silent=True)
+        except Exception:
+            data = None
+    try:
+        return resolve_from_request(request, data=data)
+    except UnknownPrinterError:
+        return abort_unknown_printer()
+
+
+def _profile_for(target):
+    profile_id = getattr(target, "printer_profile_id", None)
+    if profile_id:
+        profile = printerProfileManager.get(profile_id)
+        if isinstance(profile, dict):
+            return profile
+    return printerProfileManager.get_current_or_default()
+
 
 # ~~ Printer
 
@@ -23,7 +54,8 @@ from octoprint.settings import settings, valid_boolean_trues
 @api.route("/printer", methods=["GET"])
 @Permissions.STATUS.require(403)
 def printerState():
-    if not printer.is_operational():
+    target, target_id, explicit = _resolve_target()
+    if not target.is_operational():
         abort(409, description="Printer is not operational")
 
     # process excludes
@@ -43,8 +75,9 @@ def printerState():
     # add temperature information
     if "temperature" not in excludes:
         processor = lambda x: x
-        heated_bed = printerProfileManager.get_current_or_default()["heatedBed"]
-        heated_chamber = printerProfileManager.get_current_or_default()["heatedChamber"]
+        profile = _profile_for(target)
+        heated_bed = profile["heatedBed"]
+        heated_chamber = profile["heatedChamber"]
         if not heated_bed and not heated_chamber:
             processor = _keep_tools
         elif not heated_bed:
@@ -52,7 +85,7 @@ def printerState():
         elif not heated_chamber:
             processor = _delete_chamber
 
-        result.update({"temperature": _get_temperature_data(processor)})
+        result.update({"temperature": _get_temperature_data(processor, target=target)})
 
     # add storage information
     if api_version_matches(">=2.0.0"):
@@ -61,13 +94,16 @@ def printerState():
         storage_key = "sd"
 
     if storage_key not in excludes and settings().getBoolean(["feature", "sdSupport"]):
-        result.update({storage_key: {"ready": printer.is_storage_mounted()}})
+        result.update({storage_key: {"ready": target.is_storage_mounted()}})
 
     # add state information
     if "state" not in excludes:
-        state = printer.get_current_data()["state"]
+        current_data = target.get_current_data()
+        current_data.pop("printer_id", None)
+        state = current_data["state"]
         result.update({"state": state})
 
+    stamp_printer_id(result, target_id, explicit=explicit)
     return jsonify(result)
 
 
@@ -78,7 +114,9 @@ def printerState():
 @no_firstrun_access
 @Permissions.CONTROL.require(403)
 def printerToolCommand():
-    if not printer.is_operational():
+    target, target_id, _explicit = _resolve_target()
+    check_printer_permission(Permissions.CONTROL, target_id)
+    if not target.is_operational():
         abort(409, description="Printer is not operational")
 
     valid_commands = {
@@ -103,7 +141,7 @@ def printerToolCommand():
         if not isinstance(tool, str) or re.match(validation_regex_specific, tool) is None:
             abort(400, description="tool is invalid")
 
-        printer.change_tool(tool, tags=tags)
+        target.change_tool(tool, tags=tags)
 
     ##~~ temperature
     elif command == "target":
@@ -120,7 +158,7 @@ def printerToolCommand():
 
         # perform the actual temperature commands
         for tool in validated_values.keys():
-            printer.set_temperature(tool, validated_values[tool], tags=tags)
+            target.set_temperature(tool, validated_values[tool], tags=tags)
 
     ##~~ temperature offset
     elif command == "offset":
@@ -136,11 +174,11 @@ def printerToolCommand():
             validated_values[tool] = value
 
         # set the offsets
-        printer.set_temperature_offset(validated_values)
+        target.set_temperature_offset(validated_values)
 
     ##~~ extrusion
     elif command == "extrude":
-        if printer.is_printing():
+        if target.is_printing():
             # do not extrude when a print job is running
             abort(409, description="Printer is currently printing")
 
@@ -148,14 +186,14 @@ def printerToolCommand():
         speed = data.get("speed", None)
         if not isinstance(amount, (int, float)):
             abort(400, description="amount is invalid")
-        printer.extrude(amount, speed=speed, tags=tags)
+        target.extrude(amount, speed=speed, tags=tags)
 
     elif command == "flowrate":
         factor = data["factor"]
         if not isinstance(factor, (int, float)):
             abort(400, description="factor is invalid")
         try:
-            printer.flow_rate(factor, tags=tags)
+            target.flow_rate(factor, tags=tags)
         except ValueError:
             abort(400, description="factor is invalid")
 
@@ -166,10 +204,11 @@ def printerToolCommand():
 @no_firstrun_access
 @Permissions.STATUS.require(403)
 def printerToolState():
-    if not printer.is_operational():
+    target, target_id, _explicit = _resolve_target()
+    if not target.is_operational():
         abort(409, description="Printer is not operational")
 
-    return jsonify(_get_temperature_data(_keep_tools))
+    return jsonify(_get_temperature_data(_keep_tools, target=target))
 
 
 ##~~ Heated bed
@@ -179,10 +218,12 @@ def printerToolState():
 @no_firstrun_access
 @Permissions.CONTROL.require(403)
 def printerBedCommand():
-    if not printer.is_operational():
+    target, target_id, _explicit = _resolve_target()
+    check_printer_permission(Permissions.CONTROL, target_id)
+    if not target.is_operational():
         abort(409, description="Printer is not operational")
 
-    if not printerProfileManager.get_current_or_default()["heatedBed"]:
+    if not _profile_for(target)["heatedBed"]:
         abort(409, description="Printer does not have a heated bed")
 
     valid_commands = {"target": ["target"], "offset": ["offset"]}
@@ -194,14 +235,14 @@ def printerBedCommand():
 
     ##~~ temperature
     if command == "target":
-        target = data["target"]
+        target_value = data["target"]
 
         # make sure the target is a number
-        if not isinstance(target, (int, float)):
+        if not isinstance(target_value, (int, float)):
             abort(400, description="target is invalid")
 
         # perform the actual temperature command
-        printer.set_temperature("bed", target, tags=tags)
+        target.set_temperature("bed", target_value, tags=tags)
 
     ##~~ temperature offset
     elif command == "offset":
@@ -212,7 +253,7 @@ def printerBedCommand():
             abort(400, description="offset is invalid")
 
         # set the offsets
-        printer.set_temperature_offset({"bed": offset})
+        target.set_temperature_offset({"bed": offset})
 
     return NO_CONTENT
 
@@ -221,13 +262,14 @@ def printerBedCommand():
 @no_firstrun_access
 @Permissions.STATUS.require(403)
 def printerBedState():
-    if not printer.is_operational():
+    target, target_id, _explicit = _resolve_target()
+    if not target.is_operational():
         abort(409, description="Printer is not operational")
 
-    if not printerProfileManager.get_current_or_default()["heatedBed"]:
+    if not _profile_for(target)["heatedBed"]:
         abort(409, description="Printer does not have a heated bed")
 
-    data = _get_temperature_data(_keep_bed)
+    data = _get_temperature_data(_keep_bed, target=target)
     if isinstance(data, Response):
         return data
     else:
@@ -241,10 +283,12 @@ def printerBedState():
 @no_firstrun_access
 @Permissions.CONTROL.require(403)
 def printerChamberCommand():
-    if not printer.is_operational():
+    target, target_id, _explicit = _resolve_target()
+    check_printer_permission(Permissions.CONTROL, target_id)
+    if not target.is_operational():
         abort(409, description="Printer is not operational")
 
-    if not printerProfileManager.get_current_or_default()["heatedChamber"]:
+    if not _profile_for(target)["heatedChamber"]:
         abort(409, description="Printer does not have a heated chamber")
 
     valid_commands = {"target": ["target"], "offset": ["offset"]}
@@ -256,14 +300,14 @@ def printerChamberCommand():
 
     ##~~ temperature
     if command == "target":
-        target = data["target"]
+        target_value = data["target"]
 
         # make sure the target is a number
-        if not isinstance(target, (int, float)):
+        if not isinstance(target_value, (int, float)):
             abort(400, description="target is invalid")
 
         # perform the actual temperature command
-        printer.set_temperature("chamber", target, tags=tags)
+        target.set_temperature("chamber", target_value, tags=tags)
 
     ##~~ temperature offset
     elif command == "offset":
@@ -274,7 +318,7 @@ def printerChamberCommand():
             abort(400, description="offset is invalid")
 
         # set the offsets
-        printer.set_temperature_offset({"chamber": offset})
+        target.set_temperature_offset({"chamber": offset})
 
     return NO_CONTENT
 
@@ -283,13 +327,14 @@ def printerChamberCommand():
 @no_firstrun_access
 @Permissions.STATUS.require(403)
 def printerChamberState():
-    if not printer.is_operational():
+    target, target_id, _explicit = _resolve_target()
+    if not target.is_operational():
         abort(409, description="Printer is not operational")
 
-    if not printerProfileManager.get_current_or_default()["heatedChamber"]:
+    if not _profile_for(target)["heatedChamber"]:
         abort(409, description="Printer does not have a heated chamber")
 
-    data = _get_temperature_data(_keep_chamber)
+    data = _get_temperature_data(_keep_chamber, target=target)
     if isinstance(data, Response):
         return data
     else:
@@ -303,12 +348,15 @@ def printerChamberState():
 @no_firstrun_access
 @Permissions.CONTROL.require(403)
 def printerPrintheadCommand():
+    target, target_id, _explicit = _resolve_target()
+    check_printer_permission(Permissions.CONTROL, target_id)
+
     valid_commands = {"jog": [], "home": ["axes"], "feedrate": ["factor"]}
     command, data, response = get_json_command_from_request(request, valid_commands)
     if response is not None:
         return response
 
-    if not printer.is_operational() or (printer.is_printing() and command != "feedrate"):
+    if not target.is_operational() or (target.is_printing() and command != "feedrate"):
         # do not jog when a print job is running or we don't have a connection
         abort(409, description="Printer is not operational or currently printing")
 
@@ -330,7 +378,7 @@ def printerPrintheadCommand():
         speed = data.get("speed", None)
 
         # execute the jog commands
-        printer.jog(validated_values, relative=not absolute, speed=speed, tags=tags)
+        target.jog(validated_values, relative=not absolute, speed=speed, tags=tags)
 
     ##~~ home command
     elif command == "home":
@@ -342,14 +390,14 @@ def printerPrintheadCommand():
             validated_values.append(axis)
 
         # execute the home command
-        printer.home(validated_values, tags=tags)
+        target.home(validated_values, tags=tags)
 
     elif command == "feedrate":
         factor = data["factor"]
         if not isinstance(factor, (int, float)):
             abort(400, description="factor is invalid")
         try:
-            printer.feed_rate(factor, tags=tags)
+            target.feed_rate(factor, tags=tags)
         except ValueError:
             abort(400, description="factor is invalid")
 
@@ -364,10 +412,13 @@ def printerPrintheadCommand():
 @no_firstrun_access
 @Permissions.CONTROL.require(403)
 def printerStorageCommand():
+    target, target_id, _explicit = _resolve_target()
+    check_printer_permission(Permissions.CONTROL, target_id)
+
     if not settings().getBoolean(["feature", "sdSupport"]):
         abort(404, description="Printer storage support is disabled")
 
-    if not printer.is_operational() or printer.is_printing() or printer.is_paused():
+    if not target.is_operational() or target.is_printing() or target.is_paused():
         abort(409, description="Printer is not operational or currently busy")
 
     valid_commands = {"init": [], "refresh": [], "release": []}
@@ -378,11 +429,13 @@ def printerStorageCommand():
     tags = {"source:api", "api:printer.sd", "api:printer.storage"}
 
     if command == "init":
-        printer.mount_storage(tags=tags)
+        target.mount_storage(tags=tags)
     elif command == "refresh":
-        fileManager.list_storage_entries(["printer"], force_refresh=True)
+        fileManager.list_storage_entries(
+            [printer_storage_key(target_id)], force_refresh=True
+        )
     elif command == "release":
-        printer.unmount_storage(tags=tags)
+        target.unmount_storage(tags=tags)
 
     return NO_CONTENT
 
@@ -392,10 +445,12 @@ def printerStorageCommand():
 @no_firstrun_access
 @Permissions.STATUS.require(403)
 def printerStorageState():
+    target, target_id, _explicit = _resolve_target()
+
     if not settings().getBoolean(["feature", "sdSupport"]):
         abort(404, description="Printer storage support is disabled")
 
-    return jsonify(ready=printer.is_storage_mounted())
+    return jsonify(ready=target.is_storage_mounted())
 
 
 ##~~ Commands
@@ -407,7 +462,10 @@ def printerStorageState():
 def printerCommand():
     from octoprint.util.text import has_old_style_formatting
 
-    if not printer.is_operational():
+    target, target_id, _explicit = _resolve_target()
+    check_printer_permission(Permissions.CONTROL, target_id)
+
+    if not target.is_operational():
         abort(409, description="Printer is not operational")
 
     data = request.get_json()
@@ -443,7 +501,7 @@ def printerCommand():
                     commandToSend = command.format(**parameters)
             commandsToSend.append(commandToSend)
 
-        printer.commands(commandsToSend, tags=tags)
+        target.commands(commandsToSend, tags=tags)
 
     elif "script" in data:
         script_name = data["script"]
@@ -452,7 +510,7 @@ def printerCommand():
             context["context"] = data["context"]
 
         try:
-            printer.script(script_name, context=context, tags=tags)
+            target.script(script_name, context=context, tags=tags)
         except UnknownScript:
             abort(404, description="Unknown script")
 
@@ -463,18 +521,22 @@ def printerCommand():
 @no_firstrun_access
 @Permissions.CONTROL.require(403)
 def getCustomControls():
-    controls = printer.get_additional_controls()
+    target, target_id, _explicit = _resolve_target()
+    check_printer_permission(Permissions.CONTROL, target_id)
+    controls = target.get_additional_controls()
     return jsonify(controls=[control.model_dump() for control in controls])
 
 
-def _get_temperature_data(preprocessor):
-    if not printer.is_operational():
+def _get_temperature_data(preprocessor, target=None):
+    if target is None:
+        target = resolve_printer()[0]
+    if not target.is_operational():
         abort(409, description="Printer is not operational")
 
-    tempData = printer.get_current_temperatures()
+    tempData = target.get_current_temperatures()
 
     if "history" in request.values and request.values["history"] in valid_boolean_trues:
-        history = printer.get_temperature_history()
+        history = target.get_temperature_history()
 
         limit = 300
         if "limit" in request.values and str(request.values["limit"]).isnumeric():
@@ -491,7 +553,8 @@ def _get_temperature_data(preprocessor):
 @no_firstrun_access
 @Permissions.STATUS.require(403)
 def getLastPrinterError():
-    error_info = printer.error_info
+    target, target_id, _explicit = _resolve_target()
+    error_info = target.error_info
     if error_info is None:
         return jsonify(error="", reason="")
 

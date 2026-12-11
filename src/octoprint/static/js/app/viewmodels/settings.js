@@ -165,6 +165,7 @@ $(function () {
         self.feature_rememberFileFolder = ko.observable(undefined);
         self.feature_printStartConfirmation = ko.observable(undefined);
         self.feature_printCancelConfirmation = ko.observable(undefined);
+        self.feature_printOnAllPrinters = ko.observable(undefined);
         self.feature_uploadOverwriteConfirmation = ko.observable(undefined);
         self.feature_fileDeleteConfirmation = ko.observable(undefined);
         self.feature_g90InfluencesExtruder = ko.observable(undefined);

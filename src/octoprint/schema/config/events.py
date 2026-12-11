@@ -30,6 +30,13 @@ class EventSubscription(BaseModel):
     debug: bool = False
     """If set to ``true``, OctoPrint will log the command after performing all placeholder replacements."""
 
+    printer_id: str | None = None
+    """
+    Id of the printer this subscription applies to. ``null`` means the default printer for
+    ``gcode`` subscriptions bound to it, and all printers' triggers are de-duplicated for
+    ``system`` subscriptions (see ``octoprint.events.CommandTrigger``).
+    """
+
 
 class EventsConfig(BaseModel):
     enabled: bool = True

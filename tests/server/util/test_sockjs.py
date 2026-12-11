@@ -217,7 +217,7 @@ def _user(*permissions):
     )
 
 
-def make_connection(user=None, session=None, hooks=None):
+def make_connection(user=None, session=None, hooks=None, printers=None):
     """Create a PrinterStateConnection with mocked collaborators, no server."""
     session = session if session is not None else _SessionStub()
 
@@ -249,6 +249,7 @@ def make_connection(user=None, session=None, hooks=None):
             plugin_manager,
             connectivity_checker,
             session,
+            printers=printers,
         )
 
     if user is not None:
@@ -481,7 +482,11 @@ def test_on_message_subscribe_state():
     )
 
     assert connection._subscriptions_active is True
-    assert connection._subscriptions["state"] == {"logs": True, "messages": False}
+    assert connection._subscriptions["state"] == {
+        "logs": True,
+        "messages": False,
+        "printers": ["default"],
+    }
     assert connection._subscriptions["plugins"] is None
     assert connection._subscriptions["events"] == []
     assert connection._printer.send_initial_callback.call_count == 1
@@ -499,9 +504,72 @@ def test_on_message_subscribe_patterns():
     assert connection._subscriptions["state"] == {
         "logs": True,
         "messages": "fnord",
+        "printers": ["default"],
     }
     assert connection._subscriptions["plugins"] == ["alpha"]
     assert connection._subscriptions["events"] == ["connected"]
+
+
+def test_on_message_subscribe_printers_filters_unknown_and_targets():
+    from octoprint.printer.registry import PrinterRegistry
+
+    registry = PrinterRegistry()
+    default = mock.MagicMock()
+    second = mock.MagicMock()
+    registry.register("default", default)
+    registry.register("prusa-1", second)
+
+    connection = make_connection(user=_user(Permissions.STATUS), printers=registry)
+
+    connection.on_message(
+        '{"subscribe": {"state": {"logs": true, "messages": false, '
+        '"printers": ["prusa-1", "ghost"]}}}'
+    )
+
+    assert connection._subscriptions["state"]["printers"] == ["prusa-1"]
+    assert connection._subscribedPrinters == {"prusa-1"}
+    second.send_initial_callback.assert_called_once()
+    default.send_initial_callback.assert_not_called()
+
+
+def test_printer_adapter_forwards_tagged_callbacks():
+    from octoprint.server.util.sockjs import _PrinterStateAdapter
+
+    connection = mock.MagicMock()
+    adapter = _PrinterStateAdapter(connection, "prusa-1")
+
+    adapter.on_printer_send_current_data({"state": {}})
+    adapter.on_printer_send_initial_data({"state": {}})
+    adapter.on_printer_add_temperature({"tool0": [1]})
+    adapter.on_printer_add_log("line")
+    adapter.on_printer_add_message("hello")
+
+    connection._send_current_for.assert_called_once_with("prusa-1", {"state": {}})
+    connection._send_initial_for.assert_called_once_with("prusa-1", {"state": {}})
+    connection._add_temperature_for.assert_called_once_with("prusa-1", {"tool0": [1]})
+    connection._add_log_for.assert_called_once_with("prusa-1", "line")
+    connection._add_message_for.assert_called_once_with("prusa-1", "hello")
+
+
+def test_on_message_subscribe_resend_nonce_forces_new_initial_data():
+    connection = make_connection(user=_user(Permissions.STATUS))
+    subscribe = (
+        '{"subscribe": {"state": {"logs": true, "messages": false, '
+        '"printers": ["default"], "resend": %s}}}'
+    )
+
+    connection.on_message(subscribe % "1")
+    assert connection._subscriptions["state"]["resend"] == 1
+    assert connection._printer.send_initial_callback.call_count == 1
+
+    # identical subscription without a new nonce does not resend
+    connection.on_message(subscribe % "1")
+    assert connection._printer.send_initial_callback.call_count == 1
+
+    # a new nonce forces a fresh history push even though nothing else changed
+    connection.on_message(subscribe % "2")
+    assert connection._subscriptions["state"]["resend"] == 2
+    assert connection._printer.send_initial_callback.call_count == 2
 
 
 def test_on_message_subscribe_invalid_keeps_old_subscription():

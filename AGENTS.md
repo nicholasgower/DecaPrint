@@ -73,6 +73,22 @@ gh pr checks <number> --repo nicholasgower/DecaPrint --watch
 If any check fails — a test, a hook, a build — push the correction as a follow-up commit
 on the same branch and watch again. Do not leave a red PR open for review.
 
+**If CI does not fire at all, suspect a merge conflict first.** GitHub does not run
+`pull_request` workflows for a conflicted PR, so a PR with no Build/pre-commit checks is
+usually `CONFLICTING`, not a runner or quota problem. Check before anything else:
+
+```bash
+gh pr view <number> --repo nicholasgower/DecaPrint --json mergeable,mergeStateStatus
+```
+
+`mergeable: "CONFLICTING"` / `mergeStateStatus: "DIRTY"` means resolve it: merge the base
+branch (`dev`) into your branch (`git merge origin/dev`), resolve every conflict preserving
+both sides' intent, re-run the formatters and the relevant tests, push, and confirm the PR
+reports `MERGEABLE`/`CLEAN` and the checks actually appear. Only investigate other causes
+(trigger rules, quotas, runner outages) once the PR is mergeable — and never treat a manual
+`workflow_dispatch` run as a substitute for the PR checks, since it does not attach to the
+PR and does not prove the PR can merge.
+
 **When GitHub's testing reports a performance regression, investigate before changing
 code.** The reported number is a hint, not a verdict. Establish two things first: whether
 the regression comes from your change at all, and if it does, whether the cost is a
@@ -257,7 +273,7 @@ For a throwaway instance that keeps test data out of your real basedir:
 | `src/octoprint/` | the application package (installed as `octoprint`, entry point `octoprint:main`) |
 | `src/octoprint/server/` | Flask app, `Server` bootstrap, Tornado/SockJS, REST API, views |
 | `src/octoprint/plugin/` | plugin manager, plugin info, mixin types |
-| `src/octoprint/plugins/` | 21 bundled plugins (serial connector, virtual printer, softwareupdate, …) |
+| `src/octoprint/plugins/` | 22 bundled plugins (serial connector, virtual printer, benchmarker, softwareupdate, …) |
 | `src/octoprint/printer/` | `PrinterInterface` and the standard printer implementation |
 | `src/octoprint/filemanager/` | file manager and storage backends (`storage/common.py` = interface) |
 | `src/octoprint/settings/` | `Settings` singleton, `config.yaml` handling, defaults |

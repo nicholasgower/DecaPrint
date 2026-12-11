@@ -1,0 +1,312 @@
+"""Multi-printer registry, identity stamping and shared-subsystem isolation."""
+
+from unittest.mock import MagicMock
+
+import pytest
+from _fakes.printer import make_job
+
+from octoprint.events import Events
+from octoprint.filemanager import FileManager
+from octoprint.printer.connection import ConnectedPrinterState
+from octoprint.printer.registry import (
+    PrinterRegistry,
+    printer_storage_key,
+    validate_printer_id,
+)
+from octoprint.printer.standard import _AnalysisPauseCoordinator
+from octoprint.schema.config import Config
+
+
+def test_validate_printer_id_accepts_slugs():
+    assert validate_printer_id("default") == "default"
+    assert validate_printer_id("prusa-1") == "prusa-1"
+    assert validate_printer_id("mk4_2") == "mk4_2"
+
+
+@pytest.mark.parametrize(
+    "printer_id", ["", "Bad Id", "a/b", "a:b", "-leading", "UPPER", None, 42]
+)
+def test_validate_printer_id_rejects_invalid(printer_id):
+    with pytest.raises(ValueError):
+        validate_printer_id(printer_id)
+
+
+def test_registry_resolves_default_and_additional():
+    registry = PrinterRegistry()
+    default = object()
+    additional = object()
+    registry.register("default", default)
+    registry.register("prusa-1", additional, metadata={"name": "Prusa"})
+
+    assert registry.resolve() is default
+    assert registry.resolve("default") is default
+    assert registry.resolve("prusa-1") is additional
+    assert registry.ids() == ["default", "prusa-1"]
+    assert registry.metadata("prusa-1") == {"name": "Prusa"}
+    with pytest.raises(KeyError):
+        registry.resolve("ghost")
+
+
+def test_registry_container_and_default_accessors():
+    registry = PrinterRegistry()
+    default = object()
+    registry.register("default", default, metadata={"name": "Main"})
+
+    assert "default" in registry
+    assert "ghost" not in registry
+    assert len(registry) == 1
+    assert registry.default is default
+    assert registry.default_id == "default"
+    assert registry.metadata() == {"name": "Main"}
+    assert registry.metadata("ghost") == {}
+    assert registry.all() == [default]
+
+
+def test_assigned_webcam_name_resolution():
+    from octoprint.webcams import _assigned_webcam_name
+
+    class FakeSettings:
+        def __init__(self, values):
+            self.values = values
+
+        def get(self, path):
+            value = self.values
+            for key in path:
+                value = value[key]
+            return value
+
+    settings = FakeSettings(
+        {"printers": {"prusa-1": {"webcam": {"snapshotWebcam": "classic_prusa-1"}}}}
+    )
+
+    assert (
+        _assigned_webcam_name("snapshotWebcam", "prusa-1", settings) == "classic_prusa-1"
+    )
+    assert _assigned_webcam_name("snapshotWebcam", "default", settings) is None
+    assert _assigned_webcam_name("snapshotWebcam", None, settings) is None
+
+
+def test_timelapse_handlers_ignore_other_printers():
+    from octoprint.timelapse import Timelapse
+
+    timelapse = object.__new__(Timelapse)
+    timelapse._in_timelapse = False
+
+    # non-default payloads return before touching payload["name"] or timers
+    timelapse.on_print_started("PrintStarted", {"printer_id": "prusa-1"})
+    timelapse.on_print_started("PrintStarted", {"printer_id": "prusa-1", "name": "x"})
+    timelapse.on_print_done("PrintDone", {"printer_id": "prusa-1"})
+    timelapse.on_print_resumed("PrintResumed", {"printer_id": "prusa-1"})
+    assert timelapse._in_timelapse is False
+
+
+def test_registry_unregister():
+    registry = PrinterRegistry()
+    default, additional = object(), object()
+    registry.register("default", default)
+    registry.register("prusa-1", additional)
+
+    assert registry.unregister("prusa-1") is additional
+    assert "prusa-1" not in registry
+    with pytest.raises(KeyError):
+        registry.unregister("prusa-1")
+    with pytest.raises(ValueError):
+        registry.unregister("default")
+
+
+class _FakeSyncPrinter:
+    def __init__(self, printer_id):
+        self.printer_id = printer_id
+        self.connected_with = None
+        self.disconnected = False
+
+    def connect(self, connector=None, parameters=None, profile=None):
+        self.connected_with = (connector, parameters)
+
+    def disconnect(self):
+        self.disconnected = True
+
+
+def test_sync_printers_from_config_adds_and_removes(monkeypatch):
+    import octoprint.server as server_module
+    from octoprint.printer.registry import PrinterRegistry
+    from octoprint.server.util.printer_resolution import sync_printers_from_config
+
+    registry = PrinterRegistry()
+    default_fake = _FakeSyncPrinter("default")
+    registry.register("default", default_fake)
+    monkeypatch.setattr(server_module, "printers", registry)
+    monkeypatch.setattr(server_module, "printer", default_fake)
+
+    desired = {}
+    fake_settings = type(
+        "FakeSettings", (), {"get": staticmethod(lambda path: desired)}
+    )()
+    monkeypatch.setattr("octoprint.settings.settings", lambda: fake_settings)
+
+    created = {}
+
+    def factory(printer_id, config):
+        printer = _FakeSyncPrinter(printer_id)
+        created[printer_id] = printer
+        return printer
+
+    triggered = []
+    desired["prusa-1"] = {
+        "name": "Prusa",
+        "autoconnect": True,
+        "connection": {
+            "preferred": {
+                "connector": "serial",
+                "parameters": {"port": "VIRTUAL2", "baudrate": 115200},
+            }
+        },
+    }
+    sync_printers_from_config(printer_factory=factory, trigger_factory=triggered.append)
+
+    assert registry.ids() == ["default", "prusa-1"]
+    assert triggered == [created["prusa-1"]]
+    assert created["prusa-1"].connected_with == (
+        "serial",
+        {"port": "VIRTUAL2", "baudrate": 115200},
+    )
+
+    desired.clear()
+    sync_printers_from_config(printer_factory=factory, trigger_factory=triggered.append)
+
+    assert registry.ids() == ["default"]
+    assert created["prusa-1"].disconnected is True
+
+
+def test_registry_rejects_duplicates_and_invalid_ids():
+    registry = PrinterRegistry()
+    registry.register("default", object())
+    with pytest.raises(ValueError):
+        registry.register("default", object())
+    with pytest.raises(ValueError):
+        registry.register("not a slug", object())
+
+
+def test_printer_storage_key():
+    assert printer_storage_key(None) == "printer"
+    assert printer_storage_key("default") == "printer"
+    assert printer_storage_key("prusa-1") == "printer_prusa-1"
+
+
+def test_default_config_has_no_additional_printers():
+    config = Config()
+    assert config.printers == {}
+    assert config.feature.printOnAllPrinters is False
+
+
+def test_recovery_files_are_per_printer():
+    manager = object.__new__(FileManager)
+    manager._recovery_file = "data/print_recovery_data.yaml"
+
+    assert manager._recovery_file_for(None).endswith("print_recovery_data.yaml")
+    assert manager._recovery_file_for("default").endswith("print_recovery_data.yaml")
+    assert manager._recovery_file_for("prusa-1").endswith(
+        "print_recovery_data.prusa-1.yaml"
+    )
+
+
+def test_analysis_pause_is_refcounted_across_printers():
+    queue = MagicMock()
+    coordinator = _AnalysisPauseCoordinator(queue)
+    first, second = object(), object()
+
+    coordinator.pause_for(first)
+    coordinator.pause_for(second)
+    queue.pause.assert_called_once()
+    queue.resume.assert_not_called()
+
+    coordinator.resume_for(first)
+    queue.resume.assert_not_called()
+
+    coordinator.resume_for(second)
+    queue.resume.assert_called_once()
+
+
+def test_non_default_printer_stamps_event_payloads(build_printer, events, file_manager):
+    printer = build_printer(printer_id="prusa-1")
+    events.clear()
+
+    printer.set_job(make_job())
+
+    selected = events.payloads(Events.FILE_SELECTED)
+    assert len(selected) == 1
+    assert selected[0]["printer_id"] == "prusa-1"
+    assert printer.get_current_data()["printer_id"] == "prusa-1"
+
+
+def test_default_printer_payloads_stay_unstamped(build_printer, events):
+    printer = build_printer()
+    events.clear()
+
+    printer.set_job(make_job())
+
+    selected = events.payloads(Events.FILE_SELECTED)
+    assert len(selected) == 1
+    assert "printer_id" not in selected[0]
+    assert "printer_id" not in printer.get_current_data()
+
+
+def test_non_default_printer_records_recovery_with_id(build_printer, file_manager):
+    printer = build_printer(printer_id="prusa-1")
+    job = make_job(storage="printer_prusa-1", path="benchy.gcode")
+
+    printer.on_printer_record_recovery_position(job, 99)
+
+    file_manager.save_recovery_data.assert_called_once_with(
+        "printer_prusa-1", "benchy.gcode", 99, printer_id="prusa-1"
+    )
+
+
+def test_non_default_printer_ignores_other_printers_chart_markings(
+    build_printer,
+):
+    printer = build_printer(printer_id="prusa-1")
+    before = list(printer.get_markings())
+
+    printer._on_event_ChartMarked(
+        Events.CHART_MARKED,
+        {"type": "print", "label": "Start", "printer_id": "other"},
+    )
+    printer._on_event_ChartMarked(
+        Events.CHART_MARKED, {"type": "print", "label": "Start"}
+    )
+
+    assert list(printer.get_markings()) == before
+
+    printer._on_event_ChartMarked(
+        Events.CHART_MARKED,
+        {"type": "print", "label": "Start", "printer_id": "prusa-1"},
+    )
+    assert len(list(printer.get_markings())) == len(before) + 1
+
+
+def test_assigned_profile_is_used_for_history(build_printer, profile_manager):
+    profile_manager.get.return_value = {"id": "prusa-profile"}
+    printer = build_printer(printer_id="prusa-1", printer_profile_id="prusa-profile")
+
+    assert printer._history_profile_id() == "prusa-profile"
+    profile_manager.get.assert_called_with("prusa-profile")
+
+
+def test_shared_coordinator_pauses_queue_until_last_printer_finishes(
+    build_printer, analysis_queue
+):
+    coordinator = _AnalysisPauseCoordinator(analysis_queue)
+    first = build_printer(printer_id="one", analysis_coordinator=coordinator)
+    second = build_printer(printer_id="prusa-1", analysis_coordinator=coordinator)
+
+    first.on_printer_state_changed(ConnectedPrinterState.PRINTING)
+    second.on_printer_state_changed(ConnectedPrinterState.PRINTING)
+    analysis_queue.pause.assert_called_once()
+    analysis_queue.resume.assert_not_called()
+
+    first.on_printer_state_changed(ConnectedPrinterState.OPERATIONAL)
+    analysis_queue.resume.assert_not_called()
+
+    second.on_printer_state_changed(ConnectedPrinterState.OPERATIONAL)
+    analysis_queue.resume.assert_called_once()

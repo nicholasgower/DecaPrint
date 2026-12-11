@@ -52,6 +52,7 @@ PRE_2_TOP_LEVEL = {
     "folder",
     "gcodeAnalysis",
     "scripts",
+    "printers",
     "serial",
     "server",
     "slicing",
@@ -223,6 +224,10 @@ def _read_plugins(client):
 
 def _read_printer_connection(client):
     assert _settings(client, headers=V2)["printerConnection"] == {"autoconnect": False}
+
+
+def _read_printers(client):
+    assert _settings(client)["printers"] == {}
 
 
 def _read_printer_profiles(client):
@@ -403,6 +408,15 @@ def _invalid_printer_connection(client, config_path):
     )
 
 
+def _invalid_printers(client, config_path):
+    _expect_rejected(
+        client,
+        config_path,
+        {"printers": {"Bad Id!": {}}},
+        "printers",
+    )
+
+
 def _invalid_printer_profiles(client, config_path):
     before = _config_bytes(config_path)
     response = client.post_json("/api/printerprofiles", {})
@@ -496,6 +510,7 @@ SECTION_CASES = {
         _read_printer_connection, _invalid_printer_connection
     ),
     "printerProfiles": SectionCase(_read_printer_profiles, _invalid_printer_profiles),
+    "printers": SectionCase(_read_printers, _invalid_printers),
     "scripts": SectionCase(_read_scripts, _invalid_scripts),
     "server": SectionCase(_read_server, _invalid_server),
     "slicing": SectionCase(_read_slicing, _invalid_slicing),
@@ -615,6 +630,7 @@ SECTION_SHAPES = {
         "modelSizeDetection",
         "rememberFileFolder",
         "printStartConfirmation",
+        "printOnAllPrinters",
         "printCancelConfirmation",
         "uploadOverwriteConfirmation",
         "fileDeleteConfirmation",

@@ -1338,11 +1338,28 @@ class FileManager:
         self._storage(location).remove_link(path, rel, data)
 
     def create_job(
-        self, location, path, owner: str | None = None, params: dict | None = None
+        self,
+        location,
+        path,
+        owner: str | None = None,
+        params: dict | None = None,
+        printer_id: str | None = None,
     ) -> "PrintJob":
-        return self._storage(location).create_job(path, owner=owner, params=params)
+        job = self._storage(location).create_job(path, owner=owner, params=params)
+        if printer_id is not None and printer_id != "default":
+            job.printer_id = printer_id
+        return job
 
-    def log_print(self, location, path, timestamp, print_time, success, printer_profile):
+    def log_print(
+        self,
+        location,
+        path,
+        timestamp,
+        print_time,
+        success,
+        printer_profile,
+        printer_id: str | None = None,
+    ):
         try:
             if self._storage(location).capabilities.history:
                 data = {
@@ -1350,6 +1367,8 @@ class FileManager:
                     "success": success,
                     "printerProfile": printer_profile,
                 }
+                if printer_id is not None and printer_id != "default":
+                    data["printer_id"] = printer_id
                 if success:
                     data["printTime"] = print_time
 
@@ -1363,42 +1382,51 @@ class FileManager:
             # if there's no storage configured where to log the print, we'll just not log it
             pass
 
-    def save_recovery_data(self, location, path, pos):
+    def _recovery_file_for(self, printer_id=None):
+        if printer_id is None or printer_id == "default":
+            return self._recovery_file
+        base, ext = os.path.splitext(self._recovery_file)
+        return f"{base}.{printer_id}{ext}"
+
+    def save_recovery_data(self, location, path, pos, printer_id=None):
         import time
 
         from octoprint.util import atomic_write
 
+        recovery_file = self._recovery_file_for(printer_id)
         data = {
             "origin": location,
             "path": self.path_in_storage(location, path),
             "pos": pos,
             "date": time.time(),
         }
+        if printer_id is not None and printer_id != "default":
+            data["printer_id"] = printer_id
         try:
-            with atomic_write(self._recovery_file, mode="wt", max_permissions=0o666) as f:
+            with atomic_write(recovery_file, mode="wt", max_permissions=0o666) as f:
                 yaml.save_to_file(data, file=f, pretty=True)
         except Exception:
             self._logger.exception(
-                f"Could not write recovery data to file {self._recovery_file}"
+                f"Could not write recovery data to file {recovery_file}"
             )
 
-    def delete_recovery_data(self):
-        if not os.path.isfile(self._recovery_file):
+    def delete_recovery_data(self, printer_id=None):
+        recovery_file = self._recovery_file_for(printer_id)
+        if not os.path.isfile(recovery_file):
             return
 
         try:
-            os.remove(self._recovery_file)
+            os.remove(recovery_file)
         except Exception:
-            self._logger.exception(
-                f"Error deleting recovery data file {self._recovery_file}"
-            )
+            self._logger.exception(f"Error deleting recovery data file {recovery_file}")
 
-    def get_recovery_data(self):
-        if not os.path.isfile(self._recovery_file):
+    def get_recovery_data(self, printer_id=None):
+        recovery_file = self._recovery_file_for(printer_id)
+        if not os.path.isfile(recovery_file):
             return None
 
         try:
-            data = yaml.load_from_file(path=self._recovery_file)
+            data = yaml.load_from_file(path=recovery_file)
 
             if not isinstance(data, dict) or not all(
                 x in data for x in ("origin", "path", "pos", "date")
@@ -1407,9 +1435,9 @@ class FileManager:
             return data
         except Exception:
             self._logger.exception(
-                f"Could not read recovery data from file {self._recovery_file}"
+                f"Could not read recovery data from file {recovery_file}"
             )
-            self.delete_recovery_data()
+            self.delete_recovery_data(printer_id=printer_id)
 
     def has_thumbnail(self, location, path) -> bool:
         return self._storage(location).has_thumbnail(path)

@@ -60,25 +60,42 @@ def get_webcams(plugin_manager=None):
     return webcams
 
 
-def get_default_webcam(settings=None, plugin_manager=None):
+def _assigned_webcam_name(setting, printer_id, settings):
+    if not printer_id or printer_id == "default":
+        return None
+    assigned = settings.get(["printers", printer_id, "webcam", setting])
+    return assigned or None
+
+
+def get_default_webcam(settings=None, plugin_manager=None, printer_id=None):
     def fallbackFilter(webcam: Webcam):
         return webcam.config.compat
 
     return __get_webcam_by_setting(
-        "defaultWebcam", fallbackFilter, settings=settings, plugin_manager=plugin_manager
+        "defaultWebcam",
+        fallbackFilter,
+        settings=settings,
+        plugin_manager=plugin_manager,
+        printer_id=printer_id,
     )
 
 
-def get_snapshot_webcam(settings=None, plugin_manager=None):
+def get_snapshot_webcam(settings=None, plugin_manager=None, printer_id=None):
     def fallbackFilter(webcam: Webcam):
         return webcam.config.canSnapshot
 
     return __get_webcam_by_setting(
-        "snapshotWebcam", fallbackFilter, settings=settings, plugin_manager=plugin_manager
+        "snapshotWebcam",
+        fallbackFilter,
+        settings=settings,
+        plugin_manager=plugin_manager,
+        printer_id=printer_id,
     )
 
 
-def __get_webcam_by_setting(setting, fallbackFilter, settings=None, plugin_manager=None):
+def __get_webcam_by_setting(
+    setting, fallbackFilter, settings=None, plugin_manager=None, printer_id=None
+):
     webcams = get_webcams(plugin_manager=plugin_manager)
     if not webcams:
         return None
@@ -88,7 +105,9 @@ def __get_webcam_by_setting(setting, fallbackFilter, settings=None, plugin_manag
 
         settings = s()
 
-    name = settings.get(["webcam", setting])
+    name = _assigned_webcam_name(setting, printer_id, settings) or settings.get(
+        ["webcam", setting]
+    )
     webcam = webcams.get(name)
 
     if webcam:

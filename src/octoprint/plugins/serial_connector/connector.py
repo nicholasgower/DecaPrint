@@ -35,6 +35,70 @@ if TYPE_CHECKING:
     from octoprint.plugin import PluginManager, PluginSettings
 
 
+class _PrinterOverlaySettings:
+    """
+    Read-only per-printer overlay over the serial connector's plugin settings.
+
+    Lookups consult the overlay dict (the printer's ``plugins.serial_connector`` config)
+    first and fall back to the shared plugin settings. This keeps per-printer serial
+    settings isolated without mutating the global settings chain map, which is shared
+    by all printers and plugins.
+    """
+
+    def __init__(self, base, overlay):
+        self._base = base
+        self._overlay = overlay or {}
+
+    def _lookup(self, path):
+        current = self._overlay
+        for key in path:
+            if not isinstance(current, dict) or key not in current:
+                return False, None
+            current = current[key]
+        return True, current
+
+    def get(self, path, merged=False, asdict=False):
+        found, value = self._lookup(path)
+        if found:
+            if merged and isinstance(value, dict):
+                base_value = self._base.get(path, merged=merged, asdict=asdict)
+                if isinstance(base_value, dict):
+                    merged_value = dict(base_value)
+                    merged_value.update(value)
+                    return merged_value
+            return copy.deepcopy(value) if isinstance(value, (dict, list)) else value
+        return self._base.get(path, merged=merged, asdict=asdict)
+
+    @staticmethod
+    def _clamp(value, min_, max_):
+        if min_ is not None:
+            value = max(min_, value)
+        if max_ is not None:
+            value = min(max_, value)
+        return value
+
+    def get_int(self, path, min=None, max=None):
+        if self._lookup(path)[0]:
+            return self._clamp(int(self.get(path)), min, max)
+        return self._base.get_int(path, min=min, max=max)
+
+    def get_float(self, path, min=None, max=None):
+        if self._lookup(path)[0]:
+            return self._clamp(float(self.get(path)), min, max)
+        return self._base.get_float(path, min=min, max=max)
+
+    def get_boolean(self, path):
+        if self._lookup(path)[0]:
+            value = self.get(path)
+            if isinstance(value, str):
+                return value.strip().lower() in ("true", "1", "yes", "on")
+            return bool(value)
+        return self._base.get_boolean(path)
+
+    def __getattr__(self, name):
+        return getattr(self._base, name)
+
+
 class ConnectedSerialPrinter(ConnectedPrinter, PrinterFilesMixin):
     connector = "serial"
     name = "Serial Connection"
@@ -98,7 +162,15 @@ class ConnectedSerialPrinter(ConnectedPrinter, PrinterFilesMixin):
         self._progress_callback = None
         self._last_position = None
 
-        self._files_case_sensitive = self._plugin_settings.get_boolean(
+        overlays = getattr(self._owner, "plugin_settings_overlays", None) or {}
+        serial_overlay = overlays.get("serial_connector")
+        self._serial_settings = (
+            _PrinterOverlaySettings(self._plugin_settings, serial_overlay)
+            if serial_overlay
+            else self._plugin_settings
+        )
+
+        self._files_case_sensitive = self._serial_settings.get_boolean(
             ["sdCaseSensitive"]
         )
 
@@ -106,7 +178,7 @@ class ConnectedSerialPrinter(ConnectedPrinter, PrinterFilesMixin):
     def current_storage_capabilities(self):
         return self.storage_capabilities.model_copy(
             update={
-                "write_file": self._plugin_settings.get_boolean(["enableUploadToSd"])
+                "write_file": self._serial_settings.get_boolean(["enableUploadToSd"])
                 and self.is_ready()
             }
         )
@@ -124,7 +196,7 @@ class ConnectedSerialPrinter(ConnectedPrinter, PrinterFilesMixin):
 
     @property
     def job_status_interval(self):
-        return self._plugin_settings.get_float(["timeout", "sdStatus"])
+        return self._serial_settings.get_float(["timeout", "sdStatus"])
 
     def connect(self, *args, **kwargs):
         if self._comm is not None:
@@ -145,7 +217,7 @@ class ConnectedSerialPrinter(ConnectedPrinter, PrinterFilesMixin):
             port=self._port,
             baudrate=self._baudrate,
             callback=self,
-            settings=self._plugin_settings,
+            settings=self._serial_settings,
             plugin_manager=self._plugin_manager,
         )
         self._comm.start()

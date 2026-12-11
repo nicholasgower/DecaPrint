@@ -472,6 +472,10 @@ def build_printer(
     capabilities=None,
     connect=True,
     connection_class=FakeConnection,
+    printer_id="default",
+    printer_name=None,
+    printer_profile_id=None,
+    analysis_coordinator=None,
 ):
     """Construct a :class:`Printer` wired to test doubles.
 
@@ -507,7 +511,15 @@ def build_printer(
     monkeypatch.setattr(estimation, "settings", lambda: settings)
     monkeypatch.setattr(connection_module, "eventManager", lambda: events)
 
-    printer = standard.Printer(file_manager, analysis_queue, profile_manager)
+    printer = standard.Printer(
+        file_manager,
+        analysis_queue,
+        profile_manager,
+        printer_id=printer_id,
+        printer_name=printer_name,
+        printer_profile_id=printer_profile_id,
+        analysis_coordinator=analysis_coordinator,
+    )
 
     if connect:
         connection = connection_class(printer, state=state, capabilities=capabilities)

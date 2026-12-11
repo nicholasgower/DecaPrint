@@ -132,11 +132,20 @@ class VirtualPrinter:
         read_timeout=5.0,
         write_timeout=10.0,
         faked_baudrate=115200,
+        port_name="VIRTUAL",
+        virtual_sd_folder=None,
     ):
         import logging
 
+        self._port_name = port_name or "VIRTUAL"
+        suffix = (
+            self._port_name[len("VIRTUAL") :]
+            if self._port_name.startswith("VIRTUAL")
+            else ""
+        )
         self._logger = logging.getLogger(
             "octoprint.plugins.virtual_printer.VirtualPrinter"
+            + (f".virtual{suffix.lower()}" if suffix else "")
         )
 
         self._settings = settings
@@ -146,6 +155,7 @@ class VirtualPrinter:
 
         self._seriallog = logging.getLogger(
             "octoprint.plugins.virtual_printer.VirtualPrinter.serial"
+            + (f".virtual{suffix.lower()}" if suffix else "")
         )
         self._seriallog.setLevel(logging.CRITICAL)
         self._seriallog.propagate = False
@@ -211,7 +221,9 @@ class VirtualPrinter:
         self._feedrate_multiplier = 100
         self._flowrate_multiplier = 100
 
-        self._virtualSd = self._settings.global_get_basefolder("virtualSd")
+        self._virtualSd = virtual_sd_folder or self._settings.global_get_basefolder(
+            "virtualSd"
+        )
         self._sdCardReady = True
         self._sdPrinter = None
         self._sdPrintingSemaphore = threading.Event()
@@ -427,7 +439,7 @@ class VirtualPrinter:
 
     @property
     def port(self):
-        return "VIRTUAL"
+        return self._port_name
 
     @property
     def baudrate(self):

@@ -8,6 +8,46 @@ $(function () {
         self.loginState = parameters[0];
         self.settings = parameters[1];
         self.access = parameters[2];
+        self.printersViewModel = parameters[3];
+
+        self._assignedWebcamStream = function () {
+            var printersVm = self.printersViewModel;
+            if (!printersVm || !printersVm.getSelectedPrinterId) {
+                return undefined;
+            }
+            var selectedId = printersVm.getSelectedPrinterId();
+            if (!selectedId || selectedId === "default") {
+                return undefined;
+            }
+            var entry = _.find(printersVm.printers(), function (printer) {
+                return printer.id === selectedId;
+            });
+            var assignedName =
+                entry && entry.webcam ? entry.webcam.defaultWebcam : undefined;
+            if (!assignedName) {
+                return undefined;
+            }
+            var coreSettings =
+                typeof OctoPrint !== "undefined" &&
+                OctoPrint.coreui &&
+                OctoPrint.coreui.viewmodels &&
+                OctoPrint.coreui.viewmodels.settingsViewModel;
+            var webcams =
+                coreSettings && coreSettings.webcam_webcams
+                    ? coreSettings.webcam_webcams()
+                    : [];
+            var webcam = _.find(webcams, function (candidate) {
+                return candidate.name === assignedName;
+            });
+            if (!webcam) {
+                return undefined;
+            }
+            return (
+                (webcam.compat && webcam.compat.stream) ||
+                (webcam.extras && webcam.extras.stream) ||
+                undefined
+            );
+        };
         self.webcamStreamVisible = false;
 
         self.webcamDisableTimeout = undefined;
@@ -48,8 +88,15 @@ $(function () {
             });
 
             self.streamUrlEscaped = ko.pureComputed(function () {
-                return encodeURI(self.settings.streamUrl());
+                var assigned = self._assignedWebcamStream();
+                return encodeURI(assigned || self.settings.streamUrl());
             });
+
+            if (self.printersViewModel && self.printersViewModel.selectedPrinterId) {
+                self.printersViewModel.selectedPrinterId.subscribe(function () {
+                    self._enableWebcamIfVisible();
+                });
+            }
 
             self.webcamStreamType = ko.pureComputed(function () {
                 try {
@@ -424,7 +471,8 @@ $(function () {
         dependencies: [
             "loginStateViewModel",
             "classicWebcamSettingsViewModel",
-            "accessViewModel"
+            "accessViewModel",
+            "printersViewModel"
         ],
         elements: ["#classicwebcam_container"]
     });

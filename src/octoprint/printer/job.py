@@ -28,6 +28,9 @@ class PrintJob(BaseModel):
 
     params: dict | None = None
 
+    printer_id: str | None = None
+    """Id of the printer this job is selected on. ``None`` means the default printer."""
+
     def __str__(self):
         return f"{self.storage}:{self.path}"
 

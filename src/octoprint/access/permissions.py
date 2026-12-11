@@ -447,6 +447,71 @@ class Permissions(metaclass=PermissionsMetaClass):
     )
 
 
+def normalize_printer_permissions(value):
+    """
+    Normalizes an optional per-printer permission restriction map of the form
+    ``{"<printer_id>": ["<permission_key>", ...]}``. Invalid entries are dropped.
+    """
+    if not isinstance(value, dict):
+        return {}
+    normalized = {}
+    for printer_id, keys in value.items():
+        if not isinstance(printer_id, str) or not printer_id:
+            continue
+        if isinstance(keys, str):
+            keys = [keys]
+        if not isinstance(keys, (list, tuple, set)):
+            continue
+        normalized[printer_id] = [key for key in keys if isinstance(key, str)]
+    return normalized
+
+
+def can_for_printer(user, permission, printer_id):
+    """
+    Hybrid per-printer permission check (decided model C): global grants apply to every
+    printer unless a per-printer restriction is configured for the user (directly or via
+    any of their groups). If any source defines ``printer_permissions[printer_id]``, the
+    union of those lists replaces the global grant for that printer only. With no
+    restrictions configured anywhere this is identical to ``user.has_permission``.
+
+    ``Permissions.X.can()`` semantics are unchanged for plugins; this is the internal
+    check core routes use for printer-scoped actions.
+    """
+    if user is None or permission is None:
+        return False
+    perm = Permissions.find(permission)
+    if perm is None:
+        perm = permission
+
+    printer_id = printer_id or "default"
+    sources = [user]
+    sources.extend(getattr(user, "groups", None) or [])
+
+    restricted = False
+    restricted_keys = set()
+    for source in sources:
+        pp = getattr(source, "printer_permissions", None) or {}
+        if isinstance(pp, dict) and printer_id in pp:
+            restricted = True
+            restricted_keys.update(pp.get(printer_id) or [])
+
+    if not restricted:
+        has_permission = getattr(user, "has_permission", None)
+        if callable(has_permission):
+            return has_permission(perm)
+        return set(perm.needs).issubset(getattr(user, "needs", set()))
+
+    if any(key.upper() == "ADMIN" for key in restricted_keys):
+        return True
+
+    needs = set()
+    for key in restricted_keys:
+        found = Permissions.find(key)
+        if found is not None:
+            needs.update(found.needs)
+    return set(perm.needs).issubset(needs)
+
+
 class PermissionAlreadyExists(Exception):
     def __init__(self, permission):
         Exception.__init__(self, "Permission %s already exists" % permission)

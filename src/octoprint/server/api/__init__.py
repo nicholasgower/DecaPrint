@@ -62,6 +62,7 @@ from . import languages as api_languages  # noqa: F401,E402
 from . import plugins as plugin_timings_api  # noqa: F401,E402
 from . import printer as api_printer  # noqa: F401,E402
 from . import printer_profiles as api_printer_profiles  # noqa: F401,E402
+from . import printers as api_printers  # noqa: F401,E402
 from . import settings as api_settings  # noqa: F401,E402
 from . import slicing as api_slicing  # noqa: F401,E402
 from . import system as api_system  # noqa: F401,E402

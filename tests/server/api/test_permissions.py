@@ -129,6 +129,8 @@ ROUTES = [
     Route("POST", "/api/printer/storage", "CONTROL"),
     Route("GET", "/api/printer/tool", "STATUS"),
     Route("POST", "/api/printer/tool", "CONTROL"),
+    Route("GET", "/api/printers", "STATUS"),
+    Route("GET", "/api/printers/<printer_id>", "STATUS"),
     Route("GET", "/api/printerprofiles", "CONNECTION"),
     Route("POST", "/api/printerprofiles", "SETTINGS"),
     Route("DELETE", "/api/printerprofiles/<string:identifier>", "SETTINGS"),
@@ -181,6 +183,7 @@ _PATH_VALUES = {
     "<string:command>": "shutdown",
     "<filename>": "ghost.mp4",
     "<name>": "ghost",
+    "<printer_id>": "default",
 }
 
 

@@ -683,7 +683,7 @@ def test_plugin_migrates_legacy_virtual_printer_settings():
 def test_plugin_additional_port_name():
     plugin = VirtualPrinterPlugin()
     plugin._settings = PluginSettings({"enabled": True})
-    assert plugin.get_additional_port_names() == ["VIRTUAL"]
+    assert plugin.get_additional_port_names() == ["VIRTUAL", "VIRTUAL2"]
 
     plugin._settings.data["enabled"] = False
     assert plugin.get_additional_port_names() == []
@@ -697,3 +697,53 @@ def test_plugin_factory_ignores_other_ports_and_disabled_plugin():
 
     plugin._settings.data["enabled"] = False
     assert plugin.virtual_printer_factory(None, "VIRTUAL", 115200, 5) is None
+
+
+def test_plugin_factory_creates_isolated_virtual2(tmp_path):
+    plugin = VirtualPrinterPlugin()
+    values = VirtualPrinterConfig().model_dump()
+    values.update(
+        {
+            "enabled": True,
+            "simulateReset": False,
+            "sendWait": False,
+            "enable_eeprom": False,
+        }
+    )
+    (tmp_path / "data").mkdir(exist_ok=True)
+    virtual_sd = tmp_path / "virtualSd"
+    virtual_sd.mkdir(exist_ok=True)
+    settings = FakeSettings(values, virtual_sd)
+    settings.get_plugin_logfile_path = lambda postfix="serial": str(
+        tmp_path / f"{postfix}.log"
+    )
+    plugin._settings = settings
+    plugin._printer_profile_manager = FakeProfileManager()
+    plugin.get_plugin_data_folder = lambda: str(tmp_path / "data")
+
+    first = plugin.virtual_printer_factory(None, "VIRTUAL", 115200, 0.05)
+    second = plugin.virtual_printer_factory(None, "VIRTUAL2", 115200, 0.05)
+    try:
+        assert first is not None and second is not None
+        assert first.port == "VIRTUAL"
+        assert second.port == "VIRTUAL2"
+        assert first._virtualSd != second._virtualSd
+        assert second._virtualSd.endswith("virtual2")
+
+        # a file on the second printer's SD card is invisible to the first
+        Path(second._virtualSd, "only2.gcode").write_bytes(b"G28\n")
+        send(second, "M20")
+        assert any("only2" in line for line in read_until(second, "ok"))
+        send(first, "M20")
+        assert not any("only2" in line for line in read_until(first, "ok"))
+    finally:
+        first.close()
+        second.close()
+
+
+def test_plugin_factory_rejects_virtual_suffix_garbage():
+    plugin = VirtualPrinterPlugin()
+    plugin._settings = PluginSettings({"enabled": True})
+
+    assert plugin.virtual_printer_factory(None, "VIRTUALX", 115200, 5) is None
+    assert plugin.virtual_printer_factory(None, "VIRTUAL2X", 115200, 5) is None

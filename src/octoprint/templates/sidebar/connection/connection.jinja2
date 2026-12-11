@@ -1,3 +1,12 @@
+<div data-bind="visible: hasMultiplePrinters">
+    <label for="connection_target_printer">{{ _("Printer") }}</label>
+    <select id="connection_target_printer"
+            class="connection_parameter"
+            data-test-id="connection-target-printer"
+            data-bind="options: targetPrinters, optionsText: 'name', optionsValue: 'id', value: selectedTargetPrinterId">
+    </select>
+</div>
+
 <div id="connection_options_wrapper">
     <label for="connection_option">{{ _("Connection Type") }}</label>
     <select id="connection_option"

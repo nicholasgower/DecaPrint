@@ -93,6 +93,7 @@ debug = False
 safe_mode = False
 
 printer = None
+printers = None
 printerProfileManager = None
 fileManager = None
 slicingManager = None
@@ -138,7 +139,8 @@ import octoprint.timelapse  # noqa: E402
 # only import further octoprint stuff down here, as it might depend on things defined above to be initialized already
 from octoprint import __branch__, __display_version__, __revision__, __version__
 from octoprint.printer.profile import PrinterProfileManager
-from octoprint.printer.standard import Printer
+from octoprint.printer.registry import PrinterRegistry
+from octoprint.printer.standard import Printer, _AnalysisPauseCoordinator
 from octoprint.server.util import (
     corsRequestHandler,
     corsResponseHandler,
@@ -458,7 +460,7 @@ class Server:
         components.update({"user_manager": userManager})
 
         self._setup_printer(components)
-        components.update({"printer": printer})
+        components.update({"printer": printer, "printers": printers})
 
         self._setup_plugin_manager(components)
 
@@ -1053,8 +1055,10 @@ class Server:
         global fileManager
         global printerProfileManager
         global printer
+        global printers
 
-        # create printer instance
+        # create the default (legacy) printer instance exactly as before:
+        # first octoprint.printer.factory hook returning non-None wins
         printer_factories = self._plugin_manager.get_hooks("octoprint.printer.factory")
         for name, factory in printer_factories.items():
             try:
@@ -1069,6 +1073,73 @@ class Server:
                 )
         else:
             printer = Printer(fileManager, analysisQueue, printerProfileManager)
+
+        printers = PrinterRegistry()
+        analysis_coordinator = _AnalysisPauseCoordinator(analysisQueue)
+        if isinstance(printer, Printer):
+            printer._analysis_coordinator = analysis_coordinator
+        configured = self._settings.get(["printers"]) or {}
+        default_config = configured.get("default") or {}
+        printers.register(
+            "default",
+            printer,
+            metadata={
+                "name": default_config.get("name") or "Default printer",
+                "printerProfile": default_config.get("printerProfile"),
+                "webcam": default_config.get("webcam") or {},
+            },
+        )
+
+        # additional printers from the printers.<id> config section
+        for printer_id, printer_config in configured.items():
+            if printer_id == "default":
+                continue
+            if not isinstance(printer_config, dict):
+                self._logger.warning(
+                    "Invalid configuration for printer %r, not a dict, skipping",
+                    printer_id,
+                )
+                continue
+            try:
+                webcam_config = printer_config.get("webcam") or {}
+                webcam_assignment = {
+                    key: value
+                    for key, value in webcam_config.items()
+                    if value is not None
+                }
+                additional = Printer(
+                    fileManager,
+                    analysisQueue,
+                    printerProfileManager,
+                    printer_id=printer_id,
+                    printer_name=printer_config.get("name"),
+                    printer_profile_id=printer_config.get("printerProfile"),
+                    webcam_assignment=webcam_assignment,
+                    plugin_settings_overlays=printer_config.get("plugins") or {},
+                    analysis_coordinator=analysis_coordinator,
+                )
+                connection_config = printer_config.get("connection") or {}
+                preferred = connection_config.get("preferred") or {}
+                printers.register(
+                    printer_id,
+                    additional,
+                    metadata={
+                        "name": printer_config.get("name") or printer_id,
+                        "printerProfile": printer_config.get("printerProfile"),
+                        "connector": preferred.get("connector"),
+                        "webcam": webcam_assignment,
+                    },
+                )
+                self._logger.info(
+                    "Created additional printer instance %r (%s)",
+                    printer_id,
+                    printer_config.get("name") or printer_id,
+                )
+            except Exception:
+                self._logger.exception(
+                    "Could not create additional printer instance %r, skipping it",
+                    printer_id,
+                )
 
     def _setup_plugin_manager(self, components):
         from octoprint import (
@@ -1736,8 +1807,13 @@ class Server:
 
     def _setup_command_triggers(self):
         global printer
+        global printers
 
-        events.CommandTrigger(printer)
+        if printers is not None and len(printers) > 0:
+            for _, target in printers.items():
+                events.CommandTrigger(target)
+        else:
+            events.CommandTrigger(printer)
         if self._debug:
             events.DebugEventListener()
 
@@ -2415,37 +2491,69 @@ class Server:
         fileManager.process_backlog()
 
     def _start_printer_autoconnect(self):
-        if not self._settings.getBoolean(["printerConnection", "autoconnect"]):
-            return
-
         from octoprint.printer.connection import ConnectedPrinter
 
-        try:
-            connector_name = self._settings.get(
-                ["printerConnection", "preferred", "connector"]
-            )
+        def autoconnect(target, printer_id, connector_name, params, profile):
             connector = ConnectedPrinter.find(connector_name)
             if connector_name is None or not connector:
                 return
 
+            label = f"printer {printer_id}" if printer_id != "default" else "the printer"
             self._logger.info(
-                f"Auto-connect on startup is configured, trying to connect to the printer via connector {connector_name}..."
+                f"Auto-connect on startup is configured, trying to connect to {label} via connector {connector_name}..."
             )
-
-            params = self._settings.get(["printerConnection", "preferred", "parameters"])
 
             if not connector.connection_preconditions_met(params):
                 self._logger.warning(
-                    f"Preconditions for auto-connecting to {connector_name} not met by the default parameters"
+                    f"Preconditions for auto-connecting to {connector_name} not met by the parameters configured for {label}"
                 )
                 return
 
-            printer_profile = printerProfileManager.get_default()
-            printer.connect(connector_name, parameters=params, profile=printer_profile)
+            target.connect(connector_name, parameters=params, profile=profile)
+
+        # legacy default printer (unchanged behaviour)
+        try:
+            if self._settings.getBoolean(["printerConnection", "autoconnect"]):
+                autoconnect(
+                    printer,
+                    "default",
+                    self._settings.get(["printerConnection", "preferred", "connector"]),
+                    self._settings.get(["printerConnection", "preferred", "parameters"]),
+                    printerProfileManager.get_default(),
+                )
         except Exception:
             self._logger.exception(
                 "Something went wrong while attempting to automatically connect to the printer"
             )
+
+        # additional printers from printers.<id>
+        if printers is None:
+            return
+        configured = self._settings.get(["printers"]) or {}
+        for printer_id, target in printers.items():
+            if printer_id == "default":
+                continue
+            printer_config = configured.get(printer_id) or {}
+            connection_config = printer_config.get("connection") or {}
+            enabled = printer_config.get("autoconnect")
+            if enabled is None:
+                enabled = connection_config.get("autoconnect", False)
+            if not enabled:
+                continue
+            preferred = connection_config.get("preferred") or {}
+            try:
+                autoconnect(
+                    target,
+                    printer_id,
+                    preferred.get("connector"),
+                    preferred.get("parameters") or {},
+                    printer_config.get("printerProfile"),
+                )
+            except Exception:
+                self._logger.exception(
+                    "Something went wrong while attempting to automatically connect to printer %r",
+                    printer_id,
+                )
 
     def _start_connector_autorefresh(self):
         from octoprint.printer.connection import ConnectedPrinter
@@ -2473,6 +2581,8 @@ class Server:
             last_options = new_options
 
         def autorefresh_active():
+            if printers is not None and len(printers) > 0:
+                return all(p.is_closed_or_error() for p in printers.all())
             return printer.is_closed_or_error()
 
         def autorefresh_stopped():
@@ -2918,6 +3028,7 @@ class Server:
     def _create_socket_connection(self, session):
         global \
             printer, \
+            printers, \
             fileManager, \
             analysisQueue, \
             userManager, \
@@ -2933,6 +3044,7 @@ class Server:
             self._plugin_manager,
             connectivityChecker,
             session,
+            printers=printers,
         )
 
     def _check_for_root(self):

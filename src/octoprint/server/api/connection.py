@@ -7,13 +7,20 @@ from flask import abort, jsonify, request
 from octoprint.access.permissions import Permissions
 from octoprint.printer.connection import ConnectedPrinter
 from octoprint.schema import BaseModel
-from octoprint.server import NO_CONTENT, printer, printerProfileManager
+from octoprint.server import NO_CONTENT, printerProfileManager
 from octoprint.server.api import api
 from octoprint.server.util.flask import (
     api_version_matches,
     api_versioned,
     get_json_command_from_request,
     no_firstrun_access,
+)
+from octoprint.server.util.printer_resolution import (
+    UnknownPrinterError,
+    abort_unknown_printer,
+    check_printer_permission,
+    resolve_from_request,
+    stamp_printer_id,
 )
 from octoprint.settings import settings, valid_boolean_trues
 
@@ -50,6 +57,7 @@ class ConnectionOptions(BaseModel):
 
     preferredConnector: PreferredConnectorSettings | None
     preferredProfile: str | None
+    autoconnect: bool = False
 
 
 class ConnectionStateResponse(BaseModel):
@@ -91,7 +99,12 @@ class ConnectionStateResponse_pre_2_0_0(BaseModel):
 @api_versioned
 @Permissions.STATUS.require(403)
 def connectionState():  # pre 2.0.0
-    connection_state = printer.connection_state
+    try:
+        target, target_id, explicit = resolve_from_request(request)
+    except UnknownPrinterError:
+        return abort_unknown_printer()
+    connection_state = target.connection_state
+    connection_state.pop("printer_id", None)
 
     state = connection_state.pop("state")
     profile = connection_state.pop("profile", None)
@@ -103,16 +116,23 @@ def connectionState():  # pre 2.0.0
             port=connection_state.get("port", None) or None,
             baudrate=connection_state.get("baudrate", None) or None,
         ),
-        options=_get_options(),
+        options=_get_options(target_id),
     )
 
-    return jsonify(data.model_dump())
+    payload = data.model_dump()
+    stamp_printer_id(payload["current"], target_id, explicit=explicit)
+    return jsonify(payload)
 
 
 @connectionState.version(">=2.0.0")
 @Permissions.STATUS.require(403)
 def connectionState_2_0_0():  # 2.0.0+
-    connection_state = printer.connection_state
+    try:
+        target, target_id, explicit = resolve_from_request(request)
+    except UnknownPrinterError:
+        return abort_unknown_printer()
+    connection_state = target.connection_state
+    connection_state.pop("printer_id", None)
 
     connector = connection_state.pop("connector", None)
     profile = connection_state.pop("profile", None)
@@ -127,10 +147,12 @@ def connectionState_2_0_0():  # 2.0.0+
             capabilities=capabilities,
             profile=profile.get("id") if profile else None,
         ),
-        options=_get_options_2_0_0(),
+        options=_get_options_2_0_0(target_id),
     )
 
-    return jsonify(data.model_dump())
+    payload = data.model_dump()
+    stamp_printer_id(payload["current"], target_id, explicit=explicit)
+    return jsonify(payload)
 
 
 @api.route("/connection", methods=["POST"])
@@ -142,6 +164,12 @@ def connectionCommand():
     command, data, response = get_json_command_from_request(request, valid_commands)
     if response is not None:
         return response
+
+    try:
+        target, target_id, _explicit = resolve_from_request(request, data=data)
+    except UnknownPrinterError:
+        return abort_unknown_printer()
+    check_printer_permission(Permissions.CONNECTION, target_id)
 
     if command == "connect":
         parameters = {}
@@ -197,16 +225,50 @@ def connectionCommand():
         settings_dirty = False
 
         if "save" in data and data["save"] in valid_boolean_trues:
-            settings().set(
-                ["printerConnection", "preferred", "connector"], connector_name
-            )
-            settings().set(["printerConnection", "preferred", "parameters"], parameters)
-            printerProfileManager.set_default(printerProfile)
-
-            if "autoconnect" in data:
-                settings().setBoolean(
-                    ["printerConnection", "autoconnect"], data["autoconnect"]
+            if target_id == "default":
+                settings().set(
+                    ["printerConnection", "preferred", "connector"], connector_name
                 )
+                settings().set(
+                    ["printerConnection", "preferred", "parameters"], parameters
+                )
+                printerProfileManager.set_default(printerProfile)
+
+                if "autoconnect" in data:
+                    settings().setBoolean(
+                        ["printerConnection", "autoconnect"], data["autoconnect"]
+                    )
+            else:
+                # force=True: nested paths under the empty-defaults printers
+                # dict do not exist in the defaults, and Settings.set would
+                # otherwise silently skip creating them
+                settings().set(
+                    ["printers", target_id, "connection", "preferred", "connector"],
+                    connector_name,
+                    force=True,
+                )
+                settings().set(
+                    ["printers", target_id, "connection", "preferred", "parameters"],
+                    parameters,
+                    force=True,
+                )
+                if printerProfile is not None:
+                    settings().set(
+                        ["printers", target_id, "printerProfile"],
+                        printerProfile,
+                        force=True,
+                    )
+                if "autoconnect" in data:
+                    settings().setBoolean(
+                        ["printers", target_id, "autoconnect"],
+                        data["autoconnect"],
+                        force=True,
+                    )
+                    settings().setBoolean(
+                        ["printers", target_id, "connection", "autoconnect"],
+                        data["autoconnect"],
+                        force=True,
+                    )
 
             settings_dirty = True
 
@@ -214,29 +276,57 @@ def connectionCommand():
             settings().save()
 
         # connect
-        printer.connect(
+        target.connect(
             connector=connector_name, parameters=parameters, profile=printerProfile
         )
 
     elif command == "disconnect":
-        printer.disconnect()
+        target.disconnect()
 
     elif command == "repair" or command == "fake_ack":
-        printer.repair_communication()
+        target.repair_communication()
 
     return NO_CONTENT
 
 
-def _get_options_2_0_0() -> ConnectionOptions:  # 2.0.0+
+def _preferred_for(target_id):
+    if target_id and target_id != "default":
+        config = settings().get(["printers", target_id]) or {}
+        connection = config.get("connection") or {}
+        preferred = connection.get("preferred") or {}
+        return preferred.get("connector") or "serial", preferred.get("parameters") or {}
+    return (
+        settings().get(["printerConnection", "preferred", "connector"]),
+        settings().get(["printerConnection", "preferred", "parameters"]),
+    )
+
+
+def _autoconnect_for(target_id):
+    if target_id and target_id != "default":
+        config = settings().get(["printers", target_id]) or {}
+        autoconnect = config.get("autoconnect")
+        if autoconnect is None:
+            autoconnect = (config.get("connection") or {}).get("autoconnect", False)
+        return bool(autoconnect)
+    return settings().getBoolean(["printerConnection", "autoconnect"])
+
+
+def _preferred_profile_for(target_id, default_profile):
+    if target_id and target_id != "default":
+        config = settings().get(["printers", target_id]) or {}
+        assigned = config.get("printerProfile")
+        if assigned:
+            return assigned
+    return default_profile["id"] if "id" in default_profile else None
+
+
+def _get_options_2_0_0(target_id="default") -> ConnectionOptions:  # 2.0.0+
     connector_options = ConnectedPrinter.all()
     profile_options = printerProfileManager.get_all()
     default_profile = printerProfileManager.get_default()
 
-    preferred_connection_connector = settings().get(
-        ["printerConnection", "preferred", "connector"]
-    )
-    preferred_connection_params = settings().get(
-        ["printerConnection", "preferred", "parameters"]
+    preferred_connection_connector, preferred_connection_params = _preferred_for(
+        target_id
     )
 
     return ConnectionOptions(
@@ -264,11 +354,12 @@ def _get_options_2_0_0() -> ConnectionOptions:  # 2.0.0+
             if Permissions.CONNECTION.can()
             else {},
         ),
-        preferredProfile=default_profile["id"] if "id" in default_profile else None,
+        preferredProfile=_preferred_profile_for(target_id, default_profile),
+        autoconnect=_autoconnect_for(target_id),
     )
 
 
-def _get_options() -> ConnectionOptions_pre_2_0_0:  # pre 2.0.0
+def _get_options(target_id="default") -> ConnectionOptions_pre_2_0_0:  # pre 2.0.0
     profile_options = printerProfileManager.get_all()
     default_profile = printerProfileManager.get_default()
 
@@ -280,17 +371,14 @@ def _get_options() -> ConnectionOptions_pre_2_0_0:  # pre 2.0.0
         connection_options = {}
 
     # preferred
-    preferred_connection_connector = settings().get(
-        ["printerConnection", "preferred", "connector"]
+    preferred_connection_connector, preferred_connection_params = _preferred_for(
+        target_id
     )
-    preferred_connection_params = {}
-    if preferred_connection_connector == "serial":
-        preferred_connection_params = settings().get(
-            ["printerConnection", "preferred", "parameters"]
-        )
+    if preferred_connection_connector != "serial":
+        preferred_connection_params = {}
 
     # autoconnect
-    autoconnect = settings().getBoolean(["printerConnection", "autoconnect"])
+    autoconnect = _autoconnect_for(target_id)
 
     return ConnectionOptions_pre_2_0_0(
         ports=connection_options.get("port", []),
@@ -305,8 +393,6 @@ def _get_options() -> ConnectionOptions_pre_2_0_0:  # pre 2.0.0
         ],
         portPreference=preferred_connection_params.get("port") or None,
         baudratePreference=preferred_connection_params.get("baudrate") or None,
-        printerProfilePreference=default_profile["id"]
-        if "id" in default_profile
-        else None,
-        autoconnect=autoconnect,
+        printerProfilePreference=_preferred_profile_for(target_id, default_profile),
+        autoconnect=bool(autoconnect),
     )

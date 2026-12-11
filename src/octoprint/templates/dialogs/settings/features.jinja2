@@ -54,6 +54,16 @@
         <div class="controls">
             <label class="checkbox">
                 <input type="checkbox"
+                       data-bind="checked: feature_printOnAllPrinters"
+                       id="settings-printOnAllPrinters">
+                {{ _("Show a \"Print on all printers\" action when multiple printers are configured") }}
+            </label>
+        </div>
+    </div>
+    <div class="control-group">
+        <div class="controls">
+            <label class="checkbox">
+                <input type="checkbox"
                        data-bind="checked: feature_uploadOverwriteConfirmation"
                        id="settings-uploadOverwriteConfirmation">
                 {{ _("Confirm before overwriting a file by upload") }}
