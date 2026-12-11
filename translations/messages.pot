@@ -10510,3 +10510,13 @@ msgid ""
 "One or more plugins are taking a long time to run their hooks or "
 "methods. Slow plugins can make OctoPrint feel unresponsive."
 msgstr ""
+
+#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:1525
+msgid "Install plugin from wheel"
+msgstr ""
+
+#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:1529
+msgid ""
+"Do you want to install the plugin contained in the wheel file "
+"\"%(filename)s\"?"
+msgstr ""
