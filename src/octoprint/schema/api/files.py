@@ -238,6 +238,15 @@ class UploadResponse(BaseModel):
     """
 
 
+class ChunkedUploadResponse(BaseModel):
+    uploadId: str
+    """Id of the chunked upload, to be sent with the following chunks."""
+    offset: int
+    """Offset in the resulting file at which the next chunk is expected."""
+    done: bool = False
+    """Whether the upload is complete. Always ``false`` while chunks are still being accepted."""
+
+
 class UploadResponse_pre_2_0_0(BaseModel):
     files: dict[str, ApiAddedEntry] | None = None
     """
