@@ -115,6 +115,16 @@ tasks:
     cmds:
       - pytest tests/performance -o addopts="" -m "perf_smoke" --benchmark-only --benchmark-sort=mean
 
+  test-plugin-compat:
+    desc: Probe one plugin from the compatibility manifest in the current environment, e.g. task test-plugin-compat -- bedlevelvisualizer
+    cmds:
+      - python tools/ci/plugin_compat.py probe --id {{.CLI_ARGS}} --keep
+
+  plugin-compat-generate:
+    desc: Regenerate the plugin compatibility manifest from plugins.octoprint.org
+    cmds:
+      - python tools/ci/plugin_compat.py generate
+
   profile:
     desc: Profile the performance workloads with pyinstrument
     cmds:
