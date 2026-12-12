@@ -873,6 +873,61 @@ $(function () {
             return null;
         };
 
+        self.settingsSearchAdaptLayout = function () {
+            var $tabs = $("#settingsTabs", self.settingsDialog);
+            var $search = $("#settings_dialog_search", self.settingsDialog);
+            var $results = $(".settings-search-results-wrapper", self.settingsDialog);
+            var $content = $("#settings_dialog_content", self.settingsDialog);
+            if (!$tabs.length || !$search.length || !$results.length) return;
+            if (!$content.length) return;
+
+            var $detached = $(".settings-search-detached", self.settingsDialog);
+
+            if ($tabs.is(":visible")) {
+                // default layout: keep the search in the menu column
+                if ($detached.length) {
+                    $search.insertBefore($tabs);
+                    $results.insertBefore($tabs);
+                    $detached.remove();
+                }
+                return;
+            }
+
+            // A UI plugin replaced the menu column (UI Customizer at its default
+            // responsiveMode): keep the search visible in the replacement toolbar.
+            var $toolbar = $(
+                "#UICsettingsMenuNav .navbar-inner .container",
+                self.settingsDialog
+            );
+            if (!$toolbar.length) return;
+
+            if (!$detached.length) {
+                $detached = $('<div class="settings-search-detached pull-right"></div>');
+                $toolbar.append($detached);
+            }
+            if (!$search.parent().is($detached)) {
+                $detached.append($search);
+            }
+            if (!$results.parent().is($detached)) {
+                $detached.append($results);
+            }
+        };
+
+        self.settingsSearchScrollParent = function (element) {
+            var node = element.parentElement;
+            while (node) {
+                var style = window.getComputedStyle(node);
+                if (
+                    /(auto|scroll)/.test(style.overflowY) &&
+                    node.scrollHeight > node.clientHeight
+                ) {
+                    return node;
+                }
+                node = node.parentElement;
+            }
+            return undefined;
+        };
+
         self.settingsSearchTabLink = function (pane) {
             if (!pane || !pane.id || !self.settingsDialog) return $();
             return self.settingsDialog
@@ -915,13 +970,13 @@ $(function () {
             var visibleTarget = self.settingsSearchFindVisibleTarget(result.target);
             if (!visibleTarget) return false;
 
-            var container = $("#settings_dialog_content", self.settingsDialog)[0];
-            if (container && $.contains(container, visibleTarget)) {
+            var scroller = self.settingsSearchScrollParent(visibleTarget);
+            if (scroller) {
                 var targetRect = visibleTarget.getBoundingClientRect();
-                var containerRect = container.getBoundingClientRect();
-                container.scrollTop = Math.max(
+                var scrollerRect = scroller.getBoundingClientRect();
+                scroller.scrollTop = Math.max(
                     0,
-                    container.scrollTop + targetRect.top - containerRect.top - 24
+                    scroller.scrollTop + targetRect.top - scrollerRect.top - 24
                 );
             }
 
@@ -1137,6 +1192,11 @@ $(function () {
                 if (event.target.id == "settings_dialog") {
                     self.requestTranslationData();
                     callViewModels(allViewModels, "onSettingsShown");
+                }
+            });
+            self.settingsDialog.on("shown", function (event) {
+                if (event.target.id == "settings_dialog") {
+                    self.settingsSearchAdaptLayout();
                 }
             });
             self.settingsDialog.on("hidden", function (event) {

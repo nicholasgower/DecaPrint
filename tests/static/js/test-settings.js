@@ -501,6 +501,75 @@ QUnit.test("settings search keeps help text out of a label title", function (ass
     assert.strictEqual(entries[0].help, "This may cause unpredictable behaviour.");
 });
 
+QUnit.test(
+    "settings search moves into a replacement menu toolbar and back",
+    function (assert) {
+        const vm = settingsVm(this);
+        $("#qunit-fixture").html(`
+            <div id="settings_dialog">
+                <div id="settings_dialog_menu">
+                    <div id="settings_dialog_search"></div>
+                    <div class="settings-search-results-wrapper"></div>
+                    <ul id="settingsTabs" style="display: none"></ul>
+                </div>
+                <div id="UICsettingsMenuNav">
+                    <div class="navbar-inner"><div class="container"></div></div>
+                </div>
+                <div id="settings_dialog_content"></div>
+            </div>
+        `);
+        vm.settingsDialog = $("#qunit-fixture");
+
+        vm.settingsSearchAdaptLayout();
+
+        const host = $("#qunit-fixture .settings-search-detached");
+        assert.strictEqual(host.length, 1, "a host is added to the toolbar");
+        assert.ok(
+            host.closest("#UICsettingsMenuNav .navbar-inner .container").length,
+            "the host lives in the replacement toolbar"
+        );
+        assert.ok(
+            $("#settings_dialog_search").parent().is(host),
+            "the search moved into the host"
+        );
+        assert.ok(
+            $(".settings-search-results-wrapper").parent().is(host),
+            "the results moved into the host"
+        );
+
+        $("#settingsTabs").show();
+        vm.settingsSearchAdaptLayout();
+
+        assert.strictEqual(
+            $("#qunit-fixture .settings-search-detached").length,
+            0,
+            "the host is removed when the default menu returns"
+        );
+        assert.ok(
+            $("#settings_dialog_search").next().is(".settings-search-results-wrapper"),
+            "the search sits above the results again"
+        );
+        assert.ok(
+            $(".settings-search-results-wrapper").next().is("#settingsTabs"),
+            "the results sit above the tab list again"
+        );
+    }
+);
+
+QUnit.test("settings search finds the scrolling ancestor", function (assert) {
+    const vm = settingsVm(this);
+    $("#qunit-fixture").html(`
+        <div id="scroller" style="height: 50px; overflow-y: auto">
+            <div style="height: 200px"><span id="scroll-target"></span></div>
+        </div>
+    `);
+
+    assert.strictEqual(
+        vm.settingsSearchScrollParent($("#scroll-target")[0]).id,
+        "scroller"
+    );
+});
+
 QUnit.test("settings search ignores nested editor dialogs", function (assert) {
     const vm = settingsVm(this);
     $("#qunit-fixture").html(`
