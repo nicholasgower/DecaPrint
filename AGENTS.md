@@ -132,10 +132,54 @@ The weekly upstream sync is audited before its pull request is opened. The
 opens the sync pull request as a draft on a security finding, failing the run
 until it is resolved. The gate is `.github/workflows/upstream-sync.yml`.
 
+## UI design matches the existing interface
+
+The web UI is OctoPrint's Bootstrap 2 front end, not a greenfield app. Before writing
+markup or CSS, open the screen you are changing and the nearest existing screens, and
+build with the pieces they already use.
+
+- **Bootstrap 2, not 3/4/5.** Use the grid as it is used today: `row-fluid` with `span*`;
+  `form-horizontal` with `control-group`, `control-label`, `controls` and `help-block`
+  for settings and forms; `nav nav-list`, `nav nav-tabs` and `tabbable` for navigation;
+  `table table-striped table-hover table-condensed` for lists. There is no `col-*`,
+  `form-group` or `d-flex`, and no utility-class framework beyond Bootstrap 2's own helpers.
+- **Font Awesome 6 icons.** Write `<i class="fas fa-print"></i>` (or `far` for the regular
+  style), as the sidebar and dialog buttons do. Do not add new `icon-*` classes; the ones
+  still in the tree are legacy and kept for compatibility.
+- **Use the existing component vocabulary.** `btn-primary` for the one main action,
+  `btn-danger` for destructive ones, and `btn-mini` / `btn-small` / `btn-block` for size
+  and width; `text-error`, `text-warning`, `text-success` and `muted` for text states;
+  `alert alert-error`, `label label-info` / `label-important`; `modal hide fade-in` with
+  `modal-header` / `modal-body` / `modal-footer`; and `fas fa-spinner fa-spin` while work
+  is running.
+- **Author styles in LESS.** Change `src/octoprint/static/less/*.less` and its variables
+  (`@octoLight`, `@octoDark`, the Bootstrap variables), then run `task update-assets`.
+  Never edit a generated `static/css/*.css` by hand, and prefer an existing variable,
+  semantic class or the navbar color from the appearance settings over a new hard-coded
+  hex value.
+- **Templates are Jinja2 plus Knockout.** Put behavior in a view model under
+  `static/js/app/viewmodels/`, bind it with `data-bind`, and reuse the custom bindings in
+  `static/js/app/bindings/`. Do not introduce React, Vue, Tailwind, Bootstrap 5, a second
+  icon set or another CSS framework.
+- **Keep strings translatable and testable.** Use `{{ _("…") }}` or `{% trans %}` in
+  templates, `gettext` in JavaScript, and `|edq` / `|esq` when the text goes into an
+  attribute. Add `data-test-id` to the controls a Playwright test has to find.
+- **Keep it accessible.** Give each form control a matching `label for` and `id`, explain
+  it with `help-block` or `title`, and keep the `role` / `aria-*` attributes on tabs and
+  dialogs. CI runs axe over the login page, the core page and the settings dialog; a
+  serious WCAG 2.1 A/AA violation fails the E2E suite.
+- **Reuse the existing feedback helpers.** `showMessageDialog` and
+  `showConfirmationDialog` from `static/js/app/helpers.js` for messages and decisions,
+  and `PNotify` for transient notifications, rather than a new modal or toast library.
+- **Change only the screen in front of you.** Match the surrounding spacing, wording and
+  markup, and keep unrelated restyling out of the diff.
+
 ## UI changes must be looked at and shown
 
 A diff does not show whether a template or view-model change actually renders correctly,
-so a UI change is only done once someone has looked at it in a browser.
+so a UI change is only done once someone has looked at it in a browser. Build it as
+[UI design matches the existing interface](#ui-design-matches-the-existing-interface)
+describes, then inspect and show it:
 
 - Run the app and inspect the change yourself (`octoprint -b /tmp/basedir serve`), in the
   states it affects: default, empty/loading, error, permission-restricted, and on a narrow
@@ -471,6 +515,7 @@ full matrix.
 | New bundled plugin | `src/octoprint/plugins/<name>/` with `__plugin_*` metadata |
 | New CLI command | `src/octoprint/cli/<name>.py`, expose `cli`, register in `cli/__init__.py` |
 | UI text | `{{ _("…") }}` / `gettext`, then `task babel-refresh` |
+| UI change | start from the nearest existing template and view model; see [UI design matches the existing interface](#ui-design-matches-the-existing-interface) |
 | JS client method | `static/js/app/client/<area>.js`, document in `docs/jsclientlib/` |
 | New printer backend | implement `PrinterInterface` in `printer/`; serial comm lives in `plugins/serial_connector/serial_comm.py` |
 
@@ -479,9 +524,10 @@ full matrix.
 - `OctoPrint` is a **JavaScript global** (`window.OctoPrint`, `OctoPrintClient`) used
   throughout `static/js/app`. Renaming it in strings is safe; renaming the identifier
   breaks the UI. The same goes for Python API names such as `OctoPrintPlugin`.
-- The UI is Bootstrap **2.3** markup (`span*`, `control-group`, `icon-*`), not Bootstrap
-  4/5, and templates are server-rendered Jinja2 with Knockout bindings. Check the
-  surrounding template before reaching for modern UI idioms.
+- The UI is Bootstrap **2** markup (`span*`, `control-group`) with Font Awesome 6
+  `fas` / `far` icons, not Bootstrap 4/5, and templates are server-rendered Jinja2 with
+  Knockout bindings. Check the surrounding template before reaching for modern UI idioms;
+  see [UI design matches the existing interface](#ui-design-matches-the-existing-interface).
 - The import package and PyPI distribution are both `octoprint`/`OctoPrint`. Third-party
   plugins pin against that name, so renaming it breaks the plugin ecosystem.
 - `tests/plugin/_plugin_api_snapshot.json` is a compatibility baseline, not a
