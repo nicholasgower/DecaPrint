@@ -616,6 +616,8 @@ SECTION_SHAPES = {
         "rememberFileFolder",
         "printStartConfirmation",
         "printCancelConfirmation",
+        "printCancelConfirmationAfterMinutes",
+        "printCancelConfirmationAfterLayers",
         "uploadOverwriteConfirmation",
         "fileDeleteConfirmation",
         "g90InfluencesExtruder",

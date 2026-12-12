@@ -799,6 +799,74 @@ function showMessageDialog(msg, options) {
     return modal;
 }
 
+/**
+ * Decides whether cancelling an ongoing print job needs a confirmation dialog.
+ *
+ * The confirmation is skipped only while the print is still within the configured
+ * thresholds. If a threshold is configured but the corresponding progress value is
+ * unknown, it is ignored. If none of the configured thresholds can be evaluated, the
+ * confirmation is shown to keep cancelling a print that might already be running for a
+ * while as safe as before.
+ *
+ * @param {object} options
+ * @param {boolean} options.enabled whether cancel confirmation is enabled at all
+ * @param {number|string} options.minutes confirm only after this many minutes (0 or
+ *     unset disables the time based threshold)
+ * @param {number|string} options.layers confirm only after this many printed layers (0
+ *     or unset disables the layer based threshold)
+ * @param {number|string} options.elapsedMinutes elapsed print time in minutes, if known
+ * @param {number|string} options.layersPrinted number of printed layers, if known
+ * @returns {{required: boolean, reason: string}} the decision, with ``reason`` being one
+ *     of ``disabled``, ``early``, ``threshold``, ``unknown`` or ``always``
+ */
+function evaluateCancelPrintConfirmation(options) {
+    options = options || {};
+
+    const toNumber = function (value) {
+        if (value === undefined || value === null || value === "") return undefined;
+        const number = Number(value);
+        return Number.isFinite(number) ? number : undefined;
+    };
+
+    if (options.enabled === false) {
+        return {required: false, reason: "disabled"};
+    }
+
+    const minutes = toNumber(options.minutes);
+    const layers = toNumber(options.layers);
+    const minutesThreshold = minutes !== undefined && minutes > 0 ? minutes : undefined;
+    const layersThreshold = layers !== undefined && layers > 0 ? layers : undefined;
+
+    if (minutesThreshold === undefined && layersThreshold === undefined) {
+        return {required: true, reason: "always"};
+    }
+
+    const elapsedMinutes = toNumber(options.elapsedMinutes);
+    const layersPrinted = toNumber(options.layersPrinted);
+
+    let evaluated = false;
+
+    if (minutesThreshold !== undefined && elapsedMinutes !== undefined) {
+        evaluated = true;
+        if (elapsedMinutes >= minutesThreshold) {
+            return {required: true, reason: "threshold"};
+        }
+    }
+
+    if (layersThreshold !== undefined && layersPrinted !== undefined) {
+        evaluated = true;
+        if (layersPrinted >= layersThreshold) {
+            return {required: true, reason: "threshold"};
+        }
+    }
+
+    if (!evaluated) {
+        return {required: true, reason: "unknown"};
+    }
+
+    return {required: false, reason: "early"};
+}
+
 function showConfirmationDialog(msg, onacknowledge, options) {
     options = options || {};
     if (_.isPlainObject(msg)) {

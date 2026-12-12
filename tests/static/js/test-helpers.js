@@ -1054,3 +1054,147 @@ QUnit.test.each(
         );
     }
 );
+
+QUnit.test.each(
+    "evaluateCancelPrintConfirmation",
+    [
+        {
+            title: "Disabled",
+            options: {enabled: false, minutes: 5, elapsedMinutes: 10},
+            required: false,
+            reason: "disabled"
+        },
+        {
+            title: "NoThresholds",
+            options: {enabled: true},
+            required: true,
+            reason: "always"
+        },
+        {
+            title: "ZeroThresholds",
+            options: {enabled: true, minutes: 0, layers: 0},
+            required: true,
+            reason: "always"
+        },
+        {
+            title: "InvalidThresholds",
+            options: {enabled: true, minutes: -5, layers: "nope"},
+            required: true,
+            reason: "always"
+        },
+        {
+            title: "TimeEarly",
+            options: {enabled: true, minutes: 5, elapsedMinutes: 2},
+            required: false,
+            reason: "early"
+        },
+        {
+            title: "TimeExactlyAtThreshold",
+            options: {enabled: true, minutes: 5, elapsedMinutes: 5},
+            required: true,
+            reason: "threshold"
+        },
+        {
+            title: "TimePastThreshold",
+            options: {enabled: true, minutes: 5, elapsedMinutes: 42},
+            required: true,
+            reason: "threshold"
+        },
+        {
+            title: "LayersEarly",
+            options: {enabled: true, layers: 3, layersPrinted: 1},
+            required: false,
+            reason: "early"
+        },
+        {
+            title: "LayersExactlyAtThreshold",
+            options: {enabled: true, layers: 3, layersPrinted: 3},
+            required: true,
+            reason: "threshold"
+        },
+        {
+            title: "LayersPastThreshold",
+            options: {enabled: true, layers: 3, layersPrinted: 7},
+            required: true,
+            reason: "threshold"
+        },
+        {
+            title: "TimeEarlyLayersPastThreshold",
+            options: {
+                enabled: true,
+                minutes: 30,
+                layers: 3,
+                elapsedMinutes: 2,
+                layersPrinted: 5
+            },
+            required: true,
+            reason: "threshold"
+        },
+        {
+            title: "TimeEarlyLayersUnknown",
+            options: {
+                enabled: true,
+                minutes: 5,
+                layers: 3,
+                elapsedMinutes: 2
+            },
+            required: false,
+            reason: "early"
+        },
+        {
+            title: "TimePastThresholdLayersUnknown",
+            options: {
+                enabled: true,
+                minutes: 5,
+                layers: 3,
+                elapsedMinutes: 10
+            },
+            required: true,
+            reason: "threshold"
+        },
+        {
+            title: "LayersConfiguredTimeUnknown",
+            options: {
+                enabled: true,
+                minutes: 5,
+                layers: 3,
+                layersPrinted: 5
+            },
+            required: true,
+            reason: "threshold"
+        },
+        {
+            title: "OnlyLayersConfiguredButUnknown",
+            options: {enabled: true, layers: 3},
+            required: true,
+            reason: "unknown"
+        },
+        {
+            title: "ProgressUnknown",
+            options: {enabled: true, minutes: 5, layers: 3},
+            required: true,
+            reason: "unknown"
+        },
+        {
+            title: "NumericStrings",
+            options: {
+                enabled: true,
+                minutes: "5",
+                layers: "3",
+                elapsedMinutes: "2",
+                layersPrinted: "1"
+            },
+            required: false,
+            reason: "early"
+        }
+    ],
+    (assert, params) => {
+        const result = evaluateCancelPrintConfirmation(params.options);
+        assert.equal(
+            result.required,
+            params.required,
+            "Required as expected: " + String(params.required)
+        );
+        assert.equal(result.reason, params.reason, "Reason as expected");
+    }
+);

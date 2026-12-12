@@ -41,13 +41,58 @@
         </div>
     </div>
     <div class="control-group">
+        <label class="control-label">{{ _("Confirm before cancelling a print") }}</label>
         <div class="controls">
-            <label class="checkbox">
-                <input type="checkbox"
-                       data-bind="checked: feature_printCancelConfirmation"
-                       id="settings-printCancelConfirmation">
-                {{ _("Confirm before cancelling a print") }}
+            <label class="radio">
+                <input type="radio"
+                       name="printCancelConfirmationGroup"
+                       value="never"
+                       data-bind="checked: feature_printCancelConfirmationMode"
+                       id="settings-printCancelConfirmation-never">
+                {{ _("Never") }}
             </label>
+            <label class="radio">
+                <input type="radio"
+                       name="printCancelConfirmationGroup"
+                       value="always"
+                       data-bind="checked: feature_printCancelConfirmationMode"
+                       id="settings-printCancelConfirmation-always">
+                {{ _("Always") }}
+            </label>
+            <label class="radio">
+                <input type="radio"
+                       name="printCancelConfirmationGroup"
+                       value="threshold"
+                       data-bind="checked: feature_printCancelConfirmationMode"
+                       id="settings-printCancelConfirmation-threshold">
+                {{ _("Only once the print has been running for a while") }}
+            </label>
+            <span class="help-block">{{ _("Cancelling a print that is still in its first minutes or layers should be quick, while a print that has already produced something should not be cancelled by accident. Without a threshold, confirmation is always requested.") }}</span>
+        </div>
+    </div>
+    <div class="control-group"
+         data-bind="visible: feature_printCancelConfirmationMode() === 'threshold'">
+        <label class="control-label">{{ _("Cancel confirmation threshold") }}</label>
+        <div class="controls">
+            <div class="input-append">
+                <input type="number"
+                       min="0"
+                       step="1"
+                       class="input-mini text-right"
+                       data-bind="value: feature_printCancelConfirmationAfterMinutes"
+                       id="settings-printCancelConfirmationAfterMinutes">
+                <span class="add-on">{{ _("min") }}</span>
+            </div>
+            <div class="input-append">
+                <input type="number"
+                       min="0"
+                       step="1"
+                       class="input-mini text-right"
+                       data-bind="value: feature_printCancelConfirmationAfterLayers"
+                       id="settings-printCancelConfirmationAfterLayers">
+                <span class="add-on">{{ _("layers") }}</span>
+            </div>
+            <span class="help-block">{{ _("Confirmation is skipped until either threshold is reached. Set a threshold to 0 to disable it. If the number of printed layers is unknown, only the time threshold is used; if neither can be evaluated, confirmation is always requested.") }}</span>
         </div>
     </div>
     <div class="control-group">

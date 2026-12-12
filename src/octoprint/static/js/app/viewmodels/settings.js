@@ -165,6 +165,46 @@ $(function () {
         self.feature_rememberFileFolder = ko.observable(undefined);
         self.feature_printStartConfirmation = ko.observable(undefined);
         self.feature_printCancelConfirmation = ko.observable(undefined);
+        self.feature_printCancelConfirmationAfterMinutes = ko.observable(undefined);
+        self.feature_printCancelConfirmationAfterLayers = ko.observable(undefined);
+        self.feature_printCancelConfirmationMode = ko.pureComputed({
+            read: function () {
+                if (!self.feature_printCancelConfirmation()) {
+                    return "never";
+                }
+
+                const minutes = Number(
+                    self.feature_printCancelConfirmationAfterMinutes()
+                );
+                const layers = Number(self.feature_printCancelConfirmationAfterLayers());
+                if (minutes > 0 || layers > 0) {
+                    return "threshold";
+                }
+
+                return "always";
+            },
+            write: function (value) {
+                if (value === "never") {
+                    self.feature_printCancelConfirmation(false);
+                } else if (value === "always") {
+                    self.feature_printCancelConfirmation(true);
+                    self.feature_printCancelConfirmationAfterMinutes(0);
+                    self.feature_printCancelConfirmationAfterLayers(0);
+                } else if (value === "threshold") {
+                    self.feature_printCancelConfirmation(true);
+                    const minutes = Number(
+                        self.feature_printCancelConfirmationAfterMinutes()
+                    );
+                    const layers = Number(
+                        self.feature_printCancelConfirmationAfterLayers()
+                    );
+                    if (!(minutes > 0) && !(layers > 0)) {
+                        self.feature_printCancelConfirmationAfterMinutes(10);
+                    }
+                }
+            },
+            owner: self
+        });
         self.feature_uploadOverwriteConfirmation = ko.observable(undefined);
         self.feature_fileDeleteConfirmation = ko.observable(undefined);
         self.feature_g90InfluencesExtruder = ko.observable(undefined);

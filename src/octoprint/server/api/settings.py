@@ -367,6 +367,12 @@ def _build_settings_data(s, legacy_api, webcam_included):
             "printCancelConfirmation": s.getBoolean(
                 ["feature", "printCancelConfirmation"]
             ),
+            "printCancelConfirmationAfterMinutes": s.getFloat(
+                ["feature", "printCancelConfirmationAfterMinutes"]
+            ),
+            "printCancelConfirmationAfterLayers": s.getInt(
+                ["feature", "printCancelConfirmationAfterLayers"]
+            ),
             "uploadOverwriteConfirmation": s.getBoolean(
                 ["feature", "uploadOverwriteConfirmation"]
             ),
@@ -1070,6 +1076,18 @@ def _apply_settings(s, data):
             s.setBoolean(
                 ["feature", "printCancelConfirmation"],
                 data["feature"]["printCancelConfirmation"],
+            )
+        if "printCancelConfirmationAfterMinutes" in data["feature"]:
+            s.setFloat(
+                ["feature", "printCancelConfirmationAfterMinutes"],
+                data["feature"]["printCancelConfirmationAfterMinutes"],
+                min=0,
+            )
+        if "printCancelConfirmationAfterLayers" in data["feature"]:
+            s.setInt(
+                ["feature", "printCancelConfirmationAfterLayers"],
+                data["feature"]["printCancelConfirmationAfterLayers"],
+                min=0,
             )
         if "uploadOverwriteConfirmation" in data["feature"]:
             s.setBoolean(
