@@ -38,8 +38,11 @@ def _close(actual, expected, path="result"):
 
 
 def _load(path, backend, monkeypatch, **kwargs):
+    # Layered output stays on the Python interpreter: the native backend does
+    # not report the per-layer time and file position yet, so it is not used
+    # when layers are requested.
     monkeypatch.setenv(_native.BACKEND_ENV, backend)
-    interpreter = GcodeInterpreter(incl_layers=True)
+    interpreter = GcodeInterpreter(incl_layers=False)
     interpreter.load(str(path), **kwargs)
     return interpreter
 
@@ -47,7 +50,7 @@ def _load(path, backend, monkeypatch, **kwargs):
 def _python(path, monkeypatch, **kwargs):
     """The reference result, with the Python interpreter forced."""
     monkeypatch.setenv(_native.BACKEND_ENV, "python")
-    interpreter = GcodeInterpreter(incl_layers=True)
+    interpreter = GcodeInterpreter(incl_layers=False)
     interpreter.load(str(path), **kwargs)
     return interpreter
 
@@ -139,6 +142,21 @@ def test_native_backend_is_what_runs(monkeypatch):
 
 
 @requires_native
+def test_layered_runs_stay_on_the_python_interpreter(monkeypatch):
+    """The native result has no per-layer time or file position yet."""
+    calls = []
+    monkeypatch.setenv(_native.BACKEND_ENV, "native")
+    monkeypatch.setattr(_native, "analyze", lambda *args, **kwargs: calls.append(args))
+
+    interpreter = GcodeInterpreter(incl_layers=True)
+    interpreter.load(str(FIXTURES / "simple_cube.gcode"))
+
+    assert calls == [], "layered output must not use the native backend"
+    assert interpreter.layers
+    assert all("time" in layer and "filepos" in layer for layer in interpreter.layers)
+
+
+@requires_native
 def test_forcing_python_does_not_touch_the_extension(monkeypatch):
     def boom(*args, **kwargs):
         raise AssertionError("the native backend must not run")
@@ -146,7 +164,7 @@ def test_forcing_python_does_not_touch_the_extension(monkeypatch):
     monkeypatch.setenv(_native.BACKEND_ENV, "python")
     monkeypatch.setattr(_native, "analyze", boom)
 
-    interpreter = GcodeInterpreter(incl_layers=True)
+    interpreter = GcodeInterpreter(incl_layers=False)
     interpreter.load(str(FIXTURES / "simple_cube.gcode"))
 
     assert (
