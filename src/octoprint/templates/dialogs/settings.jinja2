@@ -18,7 +18,64 @@
         <div class="full-sized-box">
             <div class="tabbable row-fluid">
                 <div class="span3 scrollable" id="settings_dialog_menu">
-                    <ul class="nav nav-list" id="settingsTabs">
+                    <div id="settings_dialog_search"
+                         class="settings-dialog-search"
+                         role="search"
+                         aria-label="{{ _('Settings') }}">
+                        <div class="settings-search-field">
+                            <i class="fas fa-search settings-search-icon" aria-hidden="true"></i>
+                            <input type="search"
+                                   id="settings_dialog_search_input"
+                                   data-test-id="settings-search"
+                                   class="settings-search-input"
+                                   autocomplete="off"
+                                   spellcheck="false"
+                                   role="combobox"
+                                   aria-autocomplete="list"
+                                   aria-haspopup="listbox"
+                                   aria-expanded="false"
+                                   aria-controls="settings_dialog_search_results"
+                                   aria-label="{{ _('Search settings…') }}"
+                                   placeholder="{{ _('Search settings…') }}"
+                                   data-bind="value: settingsSearchQuery, valueUpdate: 'input', enable: !receiving(), attr: { 'aria-expanded': settingsSearchResults().length > 0 ? 'true' : 'false', 'aria-activedescendant': settingsSearchActiveDescendant() }, event: { keydown: settingsSearchKeydown, keyup: settingsSearchKeyup }" />
+                        </div>
+                        <div class="settings-search-actions"
+                             data-bind="visible: settingsSearchActive">
+                            <a href="#"
+                               class="settings-search-back"
+                               data-test-id="settings-search-back"
+                               data-bind="click: settingsSearchBack">{{ _("Back to settings tabs") }}</a>
+                        </div>
+                    </div>
+                    <div class="settings-search-results-wrapper"
+                         data-bind="visible: settingsSearchActive">
+                        <ul id="settings_dialog_search_results"
+                            class="settings-search-results"
+                            role="listbox"
+                            aria-label="{{ _('Settings') }}"
+                            data-bind="foreach: settingsSearchResults, visible: settingsSearchResults().length > 0">
+                            <li class="settings-search-result"
+                                role="option"
+                                tabindex="-1"
+                                data-bind="attr: { id: id, 'aria-selected': $parent.settingsSearchSelectedIndex() === $index() ? 'true' : 'false' }, css: { active: $parent.settingsSearchSelectedIndex() === $index() }, event: { click: function(data, event) { $parent.settingsSearchJump(data); return false; } }">
+                                <span class="settings-search-result-title" data-bind="text: title"></span>
+                                <span class="settings-search-result-breadcrumb"
+                                      data-bind="visible: breadcrumb, text: breadcrumb"></span>
+                                <span class="settings-search-result-help"
+                                      data-bind="visible: showHelp, text: helpSnippet"></span>
+                            </li>
+                        </ul>
+                        <p class="settings-search-empty"
+                           role="status"
+                           data-test-id="settings-search-empty"
+                           data-bind="visible: settingsSearchEmpty">{{ _("No settings found") }}</p>
+                        <p class="settings-search-more"
+                           data-test-id="settings-search-more"
+                           data-bind="visible: settingsSearchMoreCount() > 0, text: settingsSearchMoreText"></p>
+                    </div>
+                    <ul class="nav nav-list"
+                        id="settingsTabs"
+                        data-bind="visible: !settingsSearchActive()">
                         {% set ns = namespace(mark_active = True) %}
                         {% for key in templates.settings.order %}
                             {% set entry, data = templates.settings.entries[key] %}

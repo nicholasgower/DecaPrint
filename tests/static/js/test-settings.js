@@ -336,3 +336,290 @@ QUnit.test("saveData reauthenticates before saving protected changes", function 
     assert.strictEqual(this.reauthCalls, 1);
     assert.ok(savedAfterReauth);
 });
+
+QUnit.test(
+    "settings search folds case and diacritics and splits tokens",
+    function (assert) {
+        const vm = settingsVm(this);
+
+        assert.deepEqual(vm.settingsSearchTokenize("  Cafe\u0301   Stream "), [
+            "cafe",
+            "stream"
+        ]);
+        assert.deepEqual(vm.settingsSearchTokenize("WEBCAM"), ["webcam"]);
+        assert.deepEqual(vm.settingsSearchTokenize("   "), []);
+        assert.strictEqual(
+            vm.settingsSearchNormalize("Grüße"),
+            "gruße",
+            "only combining marks are stripped"
+        );
+    }
+);
+
+QUnit.test(
+    "settings search ranks title matches before breadcrumb and help",
+    function (assert) {
+        const vm = settingsVm(this);
+        const entries = [
+            {
+                title: "Help only",
+                breadcrumb: "Tab",
+                help: "Nothing to see here, no webcam mention",
+                target: null
+            },
+            {title: "Other", breadcrumb: "Webcam", help: "", target: null},
+            {
+                title: "The webcam",
+                breadcrumb: "Webcam",
+                help: "A webcam setting",
+                target: null
+            },
+            {
+                title: "Webcam settings",
+                breadcrumb: "Webcam",
+                help: "Pick a webcam",
+                target: null
+            }
+        ];
+
+        const result = vm.settingsSearchRank(entries, "webcam");
+        assert.deepEqual(
+            result.matches.map((match) => match.title),
+            ["Webcam settings", "The webcam", "Other", "Help only"]
+        );
+        assert.deepEqual(
+            result.matches.map((match) => match.rank),
+            [0, 1, 2, 3]
+        );
+        assert.notOk(result.matches[0].showHelp, "title match carries no help snippet");
+        assert.ok(result.matches[3].showHelp, "help-only match carries a help snippet");
+        assert.strictEqual(
+            result.matches[3].helpSnippet,
+            "Nothing to see here, no webcam mention"
+        );
+        assert.strictEqual(result.moreCount, 0);
+    }
+);
+
+QUnit.test("settings search requires every token in one entry", function (assert) {
+    const vm = settingsVm(this);
+    const entries = [
+        {title: "Webcam stream URL", help: "", breadcrumb: "", target: null},
+        {title: "Webcam snapshot URL", help: "", breadcrumb: "", target: null},
+        {title: "Stream timeout", help: "", breadcrumb: "", target: null}
+    ];
+
+    const result = vm.settingsSearchRank(entries, "webcam stream");
+    assert.deepEqual(
+        result.matches.map((match) => match.title),
+        ["Webcam stream URL"],
+        "a token missing from an entry excludes it"
+    );
+});
+
+QUnit.test("settings search caps results and reports the rest", function (assert) {
+    const vm = settingsVm(this);
+    const entries = [];
+    for (let i = 0; i < 55; i++) {
+        entries.push({title: "Webcam " + i, help: "", breadcrumb: "", target: null});
+    }
+
+    const result = vm.settingsSearchRank(entries, "webcam");
+    assert.strictEqual(result.matches.length, 50);
+    assert.strictEqual(result.moreCount, 5);
+    assert.strictEqual(result.matches[0].title, "Webcam 0");
+    assert.strictEqual(result.matches[49].title, "Webcam 49");
+
+    vm.settingsSearchMoreCount(result.moreCount);
+    assert.ok(vm.settingsSearchMoreText().includes("5 more matches"));
+});
+
+QUnit.test(
+    "settings search matches literally, never as a regular expression",
+    function (assert) {
+        const vm = settingsVm(this);
+        const entries = [
+            {title: "Timeout (seconds)", help: "", breadcrumb: "", target: null},
+            {title: "Timeout seconds", help: "", breadcrumb: "", target: null}
+        ];
+
+        const result = vm.settingsSearchRank(entries, "(seconds)");
+        assert.deepEqual(
+            result.matches.map((match) => match.title),
+            ["Timeout (seconds)"]
+        );
+    }
+);
+
+QUnit.test(
+    "settings search collects control groups, headings and bare labels",
+    function (assert) {
+        const vm = settingsVm(this);
+        $("#qunit-fixture").html(`
+        <div id="settings_dialog_content">
+            <div class="control-group">
+                <label class="control-label">Serial port</label>
+                <div class="controls"><input type="text" /></div>
+                <span class="help-block">Port to connect to</span>
+            </div>
+            <h3>Connection</h3>
+            <label class="checkbox">Auto connect</label>
+            <table><tbody><tr><td><label>Table label</label></td></tr></tbody></table>
+            <ul><li><label>List label</label></li></ul>
+        </div>
+    `);
+
+        const entries = vm.settingsSearchCollect($("#settings_dialog_content"));
+        const titles = entries.map((entry) => entry.title);
+
+        assert.deepEqual(titles, ["Serial port", "Connection", "Auto connect"]);
+        assert.strictEqual(entries[0].help, "Port to connect to");
+        assert.ok(!titles.includes("Table label"), "table rows are not indexed");
+        assert.ok(!titles.includes("List label"), "list items are not indexed");
+    }
+);
+
+QUnit.test("settings search keeps help text out of a label title", function (assert) {
+    const vm = settingsVm(this);
+    $("#qunit-fixture").html(`
+        <div id="settings_dialog_content">
+            <div class="control-group">
+                <div class="controls">
+                    <label class="checkbox">
+                        <input type="checkbox" />
+                        Enable cache buster
+                        <span class="help-block">This may cause unpredictable behaviour.</span>
+                    </label>
+                </div>
+            </div>
+        </div>
+    `);
+
+    const entries = vm.settingsSearchCollect($("#settings_dialog_content"));
+    assert.strictEqual(entries.length, 1);
+    assert.strictEqual(entries[0].title, "Enable cache buster");
+    assert.strictEqual(entries[0].help, "This may cause unpredictable behaviour.");
+});
+
+QUnit.test("settings search ignores nested editor dialogs", function (assert) {
+    const vm = settingsVm(this);
+    $("#qunit-fixture").html(`
+        <div id="settings_dialog" class="modal">
+            <div id="settings_dialog_content">
+                <div class="control-group">
+                    <label class="control-label">Visible setting</label>
+                </div>
+                <div class="modal hide">
+                    <div class="control-group">
+                        <label class="control-label">Editor field</label>
+                    </div>
+                </div>
+            </div>
+        </div>
+    `);
+    vm.settingsDialog = $("#qunit-fixture");
+
+    const entries = vm.settingsSearchCollect($("#settings_dialog_content"));
+    assert.deepEqual(
+        entries.map((entry) => entry.title),
+        ["Visible setting"]
+    );
+});
+
+QUnit.test("settings search breadcrumbs include nested tab labels", function (assert) {
+    const vm = settingsVm(this);
+    $("#qunit-fixture").html(`
+        <div id="settings_dialog">
+            <ul class="nav nav-list" id="settingsTabs">
+                <li><a href="#settings_users" data-toggle="tab">Access Control</a></li>
+            </ul>
+            <div id="settings_dialog_content">
+                <div class="tab-pane active" id="settings_users">
+                    <ul class="nav nav-pills">
+                        <li><a href="#settings_accesscontrol_users" data-toggle="tab">Users</a></li>
+                        <li><a href="#settings_accesscontrol_groups" data-toggle="tab">Groups</a></li>
+                    </ul>
+                    <div class="tab-content">
+                        <div class="tab-pane active" id="settings_accesscontrol_users"></div>
+                        <div class="tab-pane" id="settings_accesscontrol_groups">
+                            <div class="control-group">
+                                <label class="control-label">Group name</label>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    `);
+    vm.settingsDialog = $("#qunit-fixture");
+
+    const entries = vm.settingsSearchCollect($("#settings_dialog_content"));
+    assert.strictEqual(entries.length, 1);
+    assert.strictEqual(entries[0].breadcrumb, "Access Control › Groups");
+});
+
+QUnit.test(
+    "settings search falls back to the nearest visible ancestor",
+    function (assert) {
+        const vm = settingsVm(this);
+        $("#qunit-fixture").html(`
+        <div id="settings_dialog">
+            <div id="settings_dialog_content">
+                <div id="visible-parent">
+                    <div id="hidden-parent" style="display: none">
+                        <span id="hidden-target">hidden</span>
+                    </div>
+                </div>
+                <span id="visible-target">visible</span>
+            </div>
+        </div>
+    `);
+        vm.settingsDialog = $("#qunit-fixture");
+
+        assert.strictEqual(
+            vm.settingsSearchFindVisibleTarget($("#hidden-target")[0]).id,
+            "visible-parent"
+        );
+        assert.strictEqual(
+            vm.settingsSearchFindVisibleTarget($("#visible-target")[0]).id,
+            "visible-target"
+        );
+    }
+);
+
+QUnit.test(
+    "settings search scans the dialog and selects the first result",
+    function (assert) {
+        const vm = settingsVm(this);
+        $("#qunit-fixture").html(`
+        <div id="settings_dialog">
+            <ul class="nav nav-list" id="settingsTabs">
+                <li><a href="#settings_webcam" data-toggle="tab">Webcam</a></li>
+            </ul>
+            <div id="settings_dialog_content">
+                <div class="tab-pane active" id="settings_webcam">
+                    <div class="control-group">
+                        <label class="control-label">Webcam stream URL</label>
+                    </div>
+                </div>
+            </div>
+        </div>
+    `);
+        vm.settingsDialog = $("#qunit-fixture");
+        vm.settingsSearchQuery("webcam");
+
+        try {
+            vm._runSettingsSearch();
+            assert.strictEqual(vm.settingsSearchResults().length, 1);
+            assert.strictEqual(vm.settingsSearchResults()[0].title, "Webcam stream URL");
+            assert.strictEqual(vm.settingsSearchSelectedIndex(), 0);
+            assert.strictEqual(
+                vm.settingsSearchActiveDescendant(),
+                "settings_dialog_search_result_0"
+            );
+            assert.notOk(vm.settingsSearchEmpty());
+        } finally {
+            vm.clearSettingsSearch();
+        }
+    }
+);
