@@ -188,6 +188,12 @@ describes, then inspect and show it:
   `tools/dev/ui-shot.py` logs in, opens a named scenario and writes the PNG plus a JSON
   sidecar recording the URL, browser and viewport.
 - Capture a screenshot **before** and **after** the change.
+- **Repeat the inspection with the stock UI Customizer plugin enabled at its default
+  settings**, as well as with the default UI. At its default `responsiveMode: true` it
+  hides the original `#settings_dialog_menu`, rebuilds the tab list into its own dropdown
+  menu and reparents `#settings_dialog_content`, so a change that only works in the
+  default layout is not done. Include those screenshots and the result in the pull
+  request as well.
 - Include both screenshots in the pull request description as embedded images (upload them
   as GitHub user attachments per "Uploading screenshots to a pull request" below; do not
   commit image binaries to the repository unless the change is itself an image asset).
