@@ -26,6 +26,7 @@ from octoprint.printer.connection import (
     ConnectedPrinterState,
 )
 from octoprint.printer.job import JobProgress, PrintJob, UploadJob
+from octoprint.settings import ScriptRenderError
 
 from .ports import is_stable_id, resolve_port
 from .serial_comm import (
@@ -257,12 +258,21 @@ class ConnectedSerialPrinter(ConnectedPrinter, PrinterFilesMixin):
 
         eventManager().fire(event_start, payload)
 
-        result = self._comm.sendGcodeScript(
-            name,
-            part_of_job=part_of_job,
-            replacements=context,
-            tags=kwargs.get("tags"),
-        )
+        try:
+            result = self._comm.sendGcodeScript(
+                name,
+                part_of_job=part_of_job,
+                replacements=context,
+                tags=kwargs.get("tags"),
+            )
+        except ScriptRenderError:
+            # The low-level comm layer already logged the failure and fired
+            # GcodeScriptError; nothing was sent. This is a distinct condition
+            # from an unset script, so it never degrades into UnknownScript.
+            if must_be_set:
+                raise
+            return
+
         if not result and must_be_set:
             raise UnknownScript(name)
 

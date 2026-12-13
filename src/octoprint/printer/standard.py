@@ -54,7 +54,7 @@ from octoprint.printer.resume import (
     scan_gcode,
 )
 from octoprint.schema.config.controls import CustomControl, CustomControlContainer
-from octoprint.settings import settings
+from octoprint.settings import ScriptRenderError, settings
 from octoprint.util import InvariantContainer
 from octoprint.util import get_fully_qualified_classname as fqcn
 
@@ -980,6 +980,23 @@ class Printer(PrinterMixin, ConnectedPrinterListenerMixin):
             if not getattr(self._connection, "supports_resume_from_line", False):
                 raise ResumeUnsafeError(
                     "The connected printer does not support resuming from a g-code line"
+                )
+
+        if (
+            resume_line is None
+            and preamble is None
+            and settings().getBoolean(["scripts", "failOnBrokenBeforePrintStarted"])
+        ):
+            # The script runs after PRINT_STARTED has fired, so a broken one would
+            # otherwise abort a print that is already under way. The sample context
+            # validates the template statically; an unset script is valid.
+            validation = settings().validateScript("gcode", "beforePrintStarted")
+            if not validation["valid"]:
+                raise ScriptRenderError(
+                    "gcode",
+                    "beforePrintStarted",
+                    validation["error"],
+                    line=validation["line"],
                 )
 
         self._lastProgressReport = None

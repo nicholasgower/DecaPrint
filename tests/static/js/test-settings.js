@@ -54,6 +54,44 @@ QUnit.test("appearance color names fall back to the raw value", function (assert
     assert.strictEqual(vm.appearance_colorName("#00ff00"), "#00ff00");
 });
 
+QUnit.test(
+    "broken gcode scripts are listed and not sent back with a save",
+    function (assert) {
+        const vm = settingsVm(this);
+
+        vm.fromResponse({
+            scripts: {
+                gcode: {afterPrintDone: "G28"},
+                failOnBrokenBeforePrintStarted: true,
+                validation: {
+                    gcode: {
+                        afterPrintDone: {
+                            valid: false,
+                            error: "'gone' is undefined",
+                            line: 2
+                        }
+                    }
+                }
+            }
+        });
+
+        assert.strictEqual(vm.scripts_failOnBrokenBeforePrintStarted(), true);
+        const errors = vm.scriptValidationErrors();
+        assert.strictEqual(errors.length, 1);
+        assert.strictEqual(errors[0].name, "afterPrintDone");
+        assert.strictEqual(errors[0].line, 2);
+        assert.strictEqual(errors[0].error, "'gone' is undefined");
+
+        const data = vm.getLocalData();
+        assert.notOk(data.scripts.validation, "derived validation is not saved back");
+        assert.strictEqual(
+            data.scripts.failOnBrokenBeforePrintStarted,
+            true,
+            "the setting is part of the save payload"
+        );
+    }
+);
+
 QUnit.test("translation uploads only accept zip archives", function (assert) {
     const vm = settingsVm(this);
 

@@ -226,6 +226,18 @@ $(function () {
         self.scripts_gcode_beforePrinterDisconnected = ko.observable(undefined);
         self.scripts_gcode_afterToolChange = ko.observable(undefined);
         self.scripts_gcode_beforeToolChange = ko.observable(undefined);
+        self.scripts_failOnBrokenBeforePrintStarted = ko.observable(undefined);
+        self.scriptValidation = ko.observable({});
+        self.scriptValidationErrors = ko.pureComputed(function () {
+            const result = [];
+            const validation = self.scriptValidation();
+            _.forOwn((validation && validation.gcode) || {}, function (entry, name) {
+                if (entry && !entry.valid) {
+                    result.push({name: name, error: entry.error, line: entry.line});
+                }
+            });
+            return result;
+        });
 
         self.temperature_profiles = ko.observableArray(undefined);
         self.temperature_cutoff = ko.observable(undefined);
@@ -1512,6 +1524,13 @@ $(function () {
             var dataFromObservables = mapFromObservables(data, specialMappings);
 
             data = deepMerge(data, dataFromObservables);
+            if (data.scripts) {
+                // Validation results are derived from the stored scripts and must
+                // not be sent back with a save.
+                delete data.scripts.validation;
+                data.scripts.failOnBrokenBeforePrintStarted =
+                    self.scripts_failOnBrokenBeforePrintStarted();
+            }
             return data;
         };
 
@@ -1545,6 +1564,13 @@ $(function () {
                 self.settings = ko.mapping.fromJS(serverChangedData);
             } else {
                 ko.mapping.fromJS(serverChangedData, self.settings);
+            }
+
+            if (response.scripts) {
+                self.scripts_failOnBrokenBeforePrintStarted(
+                    !!response.scripts.failOnBrokenBeforePrintStarted
+                );
+                self.scriptValidation(response.scripts.validation || {});
             }
 
             // some special apply functions for various observables
@@ -1764,7 +1790,24 @@ $(function () {
                     .fail(function (xhr, status, error) {
                         self.sending(false);
                         self.active = false;
-                        if (options.error) options.error(xhr, status, error);
+                        if (options.error) {
+                            options.error(xhr, status, error);
+                        } else if (xhr.responseJSON && xhr.responseJSON.error) {
+                            showMessageDialog({
+                                title: gettext("Could not save settings"),
+                                message: $("<p>")
+                                    .text(xhr.responseJSON.error)
+                                    .addClass("text-error")
+                            });
+                        }
+
+                        // The server rejected the save; refresh the validation
+                        // results so a broken stored script is still visible.
+                        OctoPrint.settings.get().done(function (data) {
+                            if (data && data.scripts) {
+                                self.scriptValidation(data.scripts.validation || {});
+                            }
+                        });
                     })
                     .always(function (xhr, status) {
                         if (options.complete) options.complete(xhr, status);

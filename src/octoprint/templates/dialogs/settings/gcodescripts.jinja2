@@ -1,5 +1,20 @@
 <h3>{{ _("GCODE Scripts") }}</h3>
 <form class="form-horizontal" onsubmit="return false;">
+    <div class="alert alert-error"
+         data-test-id="gcode-scripts-validation"
+         data-bind="visible: scriptValidationErrors().length">
+        <p>
+            <i class="fas fa-exclamation-triangle"></i>
+            <strong>{{ _("The following G-code scripts cannot be rendered:") }}</strong>
+        </p>
+        <ul data-bind="foreach: scriptValidationErrors">
+            <li>
+                <strong data-bind="text: name"></strong>:
+                <span data-bind="text: error"></span>
+                <span data-bind="visible: line !== null && line !== undefined">({{ _("line") }} <span data-bind="text: line"></span>)</span>
+            </li>
+        </ul>
+    </div>
     <div class="control-group">
         <label class="control-label">{{ _("Before print job starts") }}</label>
         <div class="controls">
@@ -81,6 +96,19 @@
                       class="block monospace"
                       data-bind="value: scripts_gcode_beforePrinterDisconnected"></textarea>
             <small>{{ _("Anything you put here will only be executed when closing the serial connection actively. If the serial connection to the printer is suddenly lost nothing will be sent.") }}</small>
+        </div>
+    </div>
+    <div class="control-group">
+        <label class="control-label" for="settings-gcode-scripts-fail-on-broken">{{ _("Broken start script") }}</label>
+        <div class="controls">
+            <label class="checkbox">
+                <input type="checkbox"
+                       id="settings-gcode-scripts-fail-on-broken"
+                       data-test-id="gcode-scripts-fail-on-broken"
+                       data-bind="checked: scripts_failOnBrokenBeforePrintStarted">
+                {{ _("Refuse to start a print job when the <em>Before print job starts</em> script cannot be rendered.") }}
+            </label>
+            <span class="help-block">{{ _("By default a broken script is reported and skipped so the print continues.") }}</span>
         </div>
     </div>
 </form>

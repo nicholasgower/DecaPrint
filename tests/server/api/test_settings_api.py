@@ -627,7 +627,7 @@ SECTION_SHAPES = {
     },
     "folder": {"uploads", "timelapse", "watched"},
     "gcodeAnalysis": {"runAt", "bedZ"},
-    "scripts": {"gcode"},
+    "scripts": {"gcode", "failOnBrokenBeforePrintStarted", "validation"},
     "server": {"commands", "diskspace", "onlineCheck", "pluginBlacklist", "allowFraming"},
     "slicing": {"defaultSlicer"},
     "system": {"actions", "events"},
@@ -888,6 +888,95 @@ def test_write_scripts_section(api_client, config_file, gcode_scripts_dir):
     assert response.status_code == 200
     assert response.get_json()["scripts"]["gcode"]["afterPrintDone"] == script
     assert (gcode_scripts_dir / "afterPrintDone").read_text(encoding="utf-8") == script
+
+
+def test_broken_gcode_script_is_rejected_with_name_and_line(
+    api_client, config_file, gcode_scripts_dir
+):
+    script = "G28\n{{ plugins.gone.value }}\n"
+
+    response = _post(
+        api_client,
+        {"scripts": {"gcode": {"beforePrintStarted": script}}},
+    )
+
+    assert response.status_code == 400
+    error = _error(response)
+    assert "scripts.gcode.beforePrintStarted" in error
+    assert "line 2" in error
+    assert not (gcode_scripts_dir / "beforePrintStarted").exists()
+
+
+def test_gcode_script_with_unknown_but_runtime_variable_is_accepted(
+    api_client, config_file, gcode_scripts_dir
+):
+    script = "M117 {{ some_runtime_variable }}"
+
+    response = _post(
+        api_client,
+        {"scripts": {"gcode": {"afterPrintDone": script}}},
+    )
+
+    assert response.status_code == 200
+    assert response.get_json()["scripts"]["gcode"]["afterPrintDone"] == script
+    assert (gcode_scripts_dir / "afterPrintDone").read_text(encoding="utf-8") == script
+
+
+def test_existing_broken_script_does_not_block_an_unrelated_save(
+    api_client, config_file, gcode_scripts_dir
+):
+    broken = "G28\n{{ plugins.gone.value }}"
+    api_client.application.settings.saveScript("gcode", "beforePrintStarted", broken)
+
+    response = _post(
+        api_client,
+        {
+            "scripts": {
+                "gcode": {
+                    "beforePrintStarted": broken,
+                    "afterPrintDone": "M84",
+                }
+            }
+        },
+    )
+
+    assert response.status_code == 200
+    assert response.get_json()["scripts"]["gcode"]["afterPrintDone"] == "M84"
+
+
+def test_gcode_script_validation_is_reported_on_read(
+    api_client, config_file, gcode_scripts_dir
+):
+    valid = "G28"
+    response = _post(api_client, {"scripts": {"gcode": {"afterPrintDone": valid}}})
+    assert response.status_code == 200
+
+    api_client.application.settings.saveScript(
+        "gcode", "beforePrintStarted", "G28\n{{ plugins.gone.value }}"
+    )
+
+    scripts = _settings(api_client)["scripts"]
+    validation = scripts["validation"]["gcode"]
+    assert validation["afterPrintDone"] == {
+        "valid": True,
+        "error": None,
+        "line": None,
+        "script_type": "gcode",
+        "name": "afterPrintDone",
+    }
+    assert validation["beforePrintStarted"]["valid"] is False
+    assert validation["beforePrintStarted"]["line"] == 2
+
+
+def test_fail_on_broken_before_print_started_setting_round_trips(api_client, config_file):
+    response = _post(
+        api_client,
+        {"scripts": {"failOnBrokenBeforePrintStarted": True}},
+    )
+
+    assert response.status_code == 200
+    assert response.get_json()["scripts"]["failOnBrokenBeforePrintStarted"] is True
+    assert _settings(api_client)["scripts"]["failOnBrokenBeforePrintStarted"] is True
 
 
 def test_write_appearance_details(api_client, config_file):

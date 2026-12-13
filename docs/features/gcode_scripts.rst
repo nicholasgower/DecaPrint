@@ -206,6 +206,37 @@ As you can see, the ``disable_hotends`` and ``disable_bed`` snippets utilize the
 extruders and set their temperature to 0, and to also set the bed temperature
 to 0 if a heated bed is configured.
 
+.. _sec-features-gcode_scripts-validation:
+
+Validation and errors
+---------------------
+
+Scripts are validated when they are saved through the settings API and the
+Settings dialog. A template that cannot be compiled or rendered is rejected with the
+script's name and the 1-based line the error belongs to. Validation renders the
+template through the same sandboxed Jinja environment that is used at runtime, with a
+sample context that mirrors the variables documented above (the ``plugins`` object is
+empty). A simple reference to an unknown variable still renders as empty text, as it
+does at runtime, while an access to a member of an unknown plugin variable fails - which
+is what happens when a plugin that provided a variable has been uninstalled.
+
+The same check is available to plugins through
+:meth:`octoprint.settings.Settings.validateScript`, for example for snippet templates
+that a plugin injects through the :ref:`script hook
+<sec-plugins-hook-comm-protocol-scripts>`. Pass the variables the plugin provides at
+runtime as ``context`` to validate them together with the script.
+
+When rendering fails at runtime, OctoPrint sends nothing at all instead of a partial or
+empty script, logs the error, fires the :ref:`GcodeScriptError
+<sec-events-available_events-printing>` event, and shows a notification in the UI. An
+unset script still behaves as before and is skipped (or rejected by the connector when
+``must_be_set`` applies); a broken template is a distinct, visible condition.
+
+By default a broken ``beforePrintStarted`` script is reported and the print continues
+without it. Set ``scripts.failOnBrokenBeforePrintStarted`` to ``true`` in
+``config.yaml`` (or enable *Broken start script* under Settings > GCODE Scripts) to
+refuse the job start instead.
+
 .. _sec-features-gcode_scripts-examples:
 
 Examples

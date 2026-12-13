@@ -20,6 +20,7 @@ from octoprint.server.util.flask import (
     get_json_command_from_request,
     no_firstrun_access,
 )
+from octoprint.settings import ScriptRenderError
 
 
 @api.route("/job", methods=["POST"])
@@ -52,14 +53,20 @@ def controlJob():
                     409,
                     description="Printer already has an active print job, did you mean 'restart'?",
                 )
-            printer.start_print(tags=tags, user=user, params=params)
+            try:
+                printer.start_print(tags=tags, user=user, params=params)
+            except ScriptRenderError as exc:
+                abort(400, description=str(exc))
         elif command == "restart":
             if not printer.is_paused():
                 abort(
                     409,
                     description="Printer does not have an active print job or is not paused",
                 )
-            printer.start_print(tags=tags, user=user, params=params)
+            try:
+                printer.start_print(tags=tags, user=user, params=params)
+            except ScriptRenderError as exc:
+                abort(400, description=str(exc))
         elif command == "pause":
             if not activePrintjob:
                 abort(

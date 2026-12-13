@@ -33,6 +33,7 @@ SCENARIOS = {
     "login": "the logged-in application shell",
     "settings": "the settings dialog",
     "settings-features": "Settings -> Features",
+    "settings-gcodescripts": "Settings -> GCODE Scripts",
     "settings-softwareupdate": "Settings -> Software Update",
     "settings-printerprofiles": "Settings -> Printer Profiles",
     "gcode-viewer": "the GCode Viewer tab",
@@ -42,6 +43,7 @@ SCENARIOS = {
 SELECTORS = {
     "settings": "#settings_dialog",
     "settings-features": "#settings_dialog",
+    "settings-gcodescripts": "#settings_dialog",
     "settings-softwareupdate": "#settings_dialog",
     "settings-printerprofiles": "#settings_dialog",
     "gcode-viewer": "#gcode",
@@ -124,6 +126,13 @@ def main() -> int:
             if args.scenario == "settings-features":
                 page.click("#settings_features_link")
                 page.wait_for_timeout(1_000)
+            elif args.scenario == "settings-gcodescripts":
+                # UI Customizer moves the settings tabs into a dropdown, so the
+                # link can exist but stay hidden until the menu is opened.
+                page.eval_on_selector(
+                    "a[href='#settings_gcodeScripts']", "e => e.click()"
+                )
+                page.wait_for_timeout(1_500)
             elif args.scenario == "settings-softwareupdate":
                 page.click("#settings_plugin_softwareupdate_link")
                 page.wait_for_timeout(1_500)
