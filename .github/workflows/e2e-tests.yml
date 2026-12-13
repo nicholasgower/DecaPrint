@@ -12,7 +12,12 @@ on:
         required: true
         type: string
       shard:
-        description: Shard to run, as current/total (for example 1/2); empty runs the whole suite
+        description: Shard to run, 1-based, together with shards; empty runs the whole suite
+        required: false
+        type: string
+        default: ""
+      shards:
+        description: Number of shards the suite is split into
         required: false
         type: string
         default: ""
@@ -22,7 +27,7 @@ permissions:
 
 jobs:
   e2e:
-    name: "${{ inputs.python }}: E2E tests (${{ inputs.project }}${{ inputs.shard && format(', shard {0}', inputs.shard) || '' }})"
+    name: "${{ inputs.python }}: E2E tests (${{ inputs.project }}${{ inputs.shard && format(', shard {0}/{1}', inputs.shard, inputs.shards) || '' }})"
     env:
       PYTHON_VERSION: ${{ inputs.python }}
       # picked up by tests/playwright/playwright.config.js, which scopes every
@@ -30,7 +35,7 @@ jobs:
       # the split to Playwright itself. Playwright shards whole test files, so a
       # spec never runs in two shards at once.
       PLAYWRIGHT_PROJECT: ${{ inputs.project }}
-      PLAYWRIGHT_SHARD: ${{ inputs.shard }}
+      PLAYWRIGHT_SHARD: ${{ inputs.shard && format('{0}/{1}', inputs.shard, inputs.shards) || '' }}
     # Pinned, not `ubuntu-latest`: E2E is the only job that installs packages
     # from apt (the browsers' system libraries), and the rolling label had just
     # moved to 26.04 when one runner failed the whole job before a single test
@@ -79,4 +84,4 @@ jobs:
           python: ${{ inputs.python }}
           # The suffix names the artifacts; each shard uploads its own, so the
           # shard has to be part of it or upload-artifact rejects the duplicate.
-          suffix: "-py${{ inputs.python }}-${{ inputs.project }}${{ inputs.shard && format('-shard{0}', replace(inputs.shard, '/', 'of')) || '' }}"
+          suffix: "-py${{ inputs.python }}-${{ inputs.project }}${{ inputs.shard && format('-shard{0}of{1}', inputs.shard, inputs.shards) || '' }}"

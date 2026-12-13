@@ -237,11 +237,12 @@ jobs:
       fail-fast: false
       matrix:
         project: [chromium, firefox]
-        shard: ["1/2", "2/2"]
+        shard: ["1", "2"]
     with:
       python: "3.15"
       project: ${{ matrix.project }}
       shard: ${{ matrix.shard }}
+      shards: "2"
     needs: build
   test-315-http:
     uses: ./.github/workflows/http-tests.yml
@@ -269,11 +270,12 @@ jobs:
       fail-fast: false
       matrix:
         project: [chromium, firefox]
-        shard: ["1/2", "2/2"]
+        shard: ["1", "2"]
     with:
       python: "3.14"
       project: ${{ matrix.project }}
       shard: ${{ matrix.shard }}
+      shards: "2"
     needs: build
   test-314-http:
     uses: ./.github/workflows/http-tests.yml
@@ -299,11 +301,12 @@ jobs:
       fail-fast: false
       matrix:
         project: [chromium, firefox]
-        shard: ["1/2", "2/2"]
+        shard: ["1", "2"]
     with:
       python: "3.13"
       project: ${{ matrix.project }}
       shard: ${{ matrix.shard }}
+      shards: "2"
     needs: build
   test-313-http:
     uses: ./.github/workflows/http-tests.yml
@@ -330,11 +333,12 @@ jobs:
       fail-fast: false
       matrix:
         project: [chromium, firefox]
-        shard: ["1/2", "2/2"]
+        shard: ["1", "2"]
     with:
       python: "3.12"
       project: ${{ matrix.project }}
       shard: ${{ matrix.shard }}
+      shards: "2"
     needs: build
   test-312-http:
     uses: ./.github/workflows/http-tests.yml
@@ -360,11 +364,12 @@ jobs:
       fail-fast: false
       matrix:
         project: [chromium, firefox]
-        shard: ["1/2", "2/2"]
+        shard: ["1", "2"]
     with:
       python: "3.11"
       project: ${{ matrix.project }}
       shard: ${{ matrix.shard }}
+      shards: "2"
     needs: build
   test-311-http:
     uses: ./.github/workflows/http-tests.yml

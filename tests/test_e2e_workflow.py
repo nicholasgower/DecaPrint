@@ -35,15 +35,18 @@ def _e2e_step():
 def test_the_workflow_takes_a_shard_next_to_the_browser():
     # PyYAML reads the YAML 1.1 ``on`` key as the boolean True.
     inputs = _workflow()[True]["workflow_call"]["inputs"]
-    assert set(inputs) == {"python", "project", "shard"}
-    assert inputs["shard"]["type"] == "string"
+    assert set(inputs) == {"python", "project", "shard", "shards"}
     # Empty means the whole suite, which is what a local or manual run gets.
+    assert inputs["shard"]["type"] == "string"
     assert inputs["shard"]["default"] == ""
+    assert inputs["shards"]["default"] == ""
 
 
 def test_the_shard_reaches_playwright_through_the_environment():
+    # GitHub expressions have no string replace, so current and total are
+    # separate inputs and only the format call joins them.
     assert _workflow()["jobs"]["e2e"]["env"]["PLAYWRIGHT_SHARD"] == (
-        "${{ inputs.shard }}"
+        "${{ inputs.shard && format('{0}/{1}', inputs.shard, inputs.shards) || '' }}"
     )
     config = CONFIG.read_text(encoding="utf-8")
     assert "PLAYWRIGHT_SHARD" in config
@@ -64,10 +67,10 @@ def test_each_shard_names_its_own_job_and_artifacts():
     job = _workflow()["jobs"]["e2e"]
     assert "inputs.shard" in job["name"]
     suffix = _e2e_step()["with"]["suffix"]
-    assert "inputs.shard" in suffix
     # upload-artifact refuses two artifacts with one name in a run, so the shard
-    # has to change the suffix.
-    assert "replace(inputs.shard, '/', 'of')" in suffix
+    # has to change the suffix, and a slash is not allowed in an artifact name.
+    assert "format('-shard{0}of{1}', inputs.shard, inputs.shards)" in suffix
+    assert "/" not in suffix
 
 
 def test_every_e2e_version_runs_both_shards_of_both_browsers():
@@ -83,5 +86,6 @@ def test_every_e2e_version_runs_both_shards_of_both_browsers():
     for name, job in e2e.items():
         matrix = job["strategy"]["matrix"]
         assert matrix["project"] == ["chromium", "firefox"], name
-        assert matrix["shard"] == ["1/2", "2/2"], name
+        assert matrix["shard"] == ["1", "2"], name
         assert job["with"]["shard"] == "${{ matrix.shard }}", name
+        assert job["with"]["shards"] == "2", name
