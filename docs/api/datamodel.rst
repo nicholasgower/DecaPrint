@@ -70,7 +70,7 @@ Printer State
    * - ``fanSpeed``
      - 0..1
      - Integer
-     - Commanded (set) fan speed in percent (0-100), or ``null`` if no fan speed is known, e.g. because no fan
+     - **DecaPrint exclusive**. Commanded (set) fan speed in percent (0-100), or ``null`` if no fan speed is known, e.g. because no fan
        command has been sent yet or the connector does not report fan speeds. This is the speed that was set
        (for example via ``M106``), not a measured speed; firmware only reports a measured fan speed when
        ``REPORT_FAN_CHANGE`` is compiled in, which DecaPrint does not use. Connectors that cannot report fan
@@ -131,7 +131,7 @@ Historic Temperature Data Point
    * - ``fanSpeed``
      - 0..1
      - Integer
-     - Commanded (set) fan speed in percent (0-100) at the time of this data point, as described for
+     - **DecaPrint exclusive**. Commanded (set) fan speed in percent (0-100) at the time of this data point, as described for
        :ref:`Printer State <sec-api-datamodel-printer-state>`. Left out if no fan speed was known.
 
 .. _sec-api-datamodel-printer-tempoffset:
