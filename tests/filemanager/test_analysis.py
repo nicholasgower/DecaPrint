@@ -27,7 +27,11 @@ from octoprint.util.gcodeInterpreter import GcodeInterpreter
 FIXTURES = Path(__file__).parents[1] / "_fixtures" / "gcode"
 
 PRINTER_PROFILE = {
-    "axes": {"x": {"speed": 6000}, "y": {"speed": 3000}},
+    "axes": {
+        "x": {"speed": 6000},
+        "y": {"speed": 3000},
+        "z": {"speed": 200},
+    },
     "extruder": {"offsets": [(0, 0), (10, 0), (20, 0)]},
 }
 
@@ -453,6 +457,7 @@ def test_gcode_analysis_maps_the_interpreter_result(tmp_path, fake_settings, fak
     assert result["dimensions"] == interpreter_result["dimensions"]
     assert result["travelArea"] == interpreter_result["travel_area"]
     assert result["travelDimensions"] == interpreter_result["travel_dimensions"]
+    assert result["peakFeedrate"] == interpreter_result["peak_feedrate"]
     assert result["estimatedPrintTime"] == pytest.approx(
         interpreter_result["total_time"] * 60
     )
@@ -481,6 +486,7 @@ def test_gcode_analysis_builds_the_expected_command(tmp_path, fake_settings, fak
     ]
     assert "--speed-x=6000" in command
     assert "--speed-y=3000" in command
+    assert "--speed-z=200" in command
     assert "--max-t=5" in command
     assert "--throttle=1.0" in command
     assert "--throttle-lines=100" in command

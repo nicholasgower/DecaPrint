@@ -1596,6 +1596,13 @@ $(function () {
 
         self.getAdditionalData = function (data) {
             var output = "";
+
+            function _profileAxisSpeed(profile, axis) {
+                var axes = profile && profile.axes;
+                var entry = axes && axes[axis];
+                return entry ? ko.unwrap(entry.speed) : undefined;
+            }
+
             if (data["user"]) {
                 output += gettext("Uploaded by") + ": " + _.escape(data["user"]) + "<br>";
             }
@@ -1662,6 +1669,49 @@ $(function () {
                           )
                         : formatDuration(data["gcodeAnalysis"]["estimatedPrintTime"])) +
                     "<br>";
+
+                var peaks = data["gcodeAnalysis"]["peakFeedrate"];
+                if (peaks) {
+                    var axisPeaks = {
+                        x: Number(peaks.x) || 0,
+                        y: Number(peaks.y) || 0,
+                        z: Number(peaks.z) || 0
+                    };
+                    output +=
+                        gettext("Peak speed") +
+                        ": " +
+                        _.sprintf("%(speed).1f mm/s", {
+                            speed: Math.max(axisPeaks.x, axisPeaks.y, axisPeaks.z) / 60
+                        }) +
+                        "<br>";
+
+                    // Advisory only: the profile speed is not a guarantee, so
+                    // this never blocks loading or printing the file.
+                    var profile = self.printerProfiles.currentProfileData();
+                    var exceeded = [];
+                    _.each(["x", "y", "z"], function (axis) {
+                        var limit = _profileAxisSpeed(profile, axis);
+                        if (limit > 0 && axisPeaks[axis] > limit) {
+                            exceeded.push(
+                                _.sprintf(gettext("%(axis)s at %(peak).1f mm/s"), {
+                                    axis: axis.toUpperCase(),
+                                    peak: axisPeaks[axis] / 60
+                                })
+                            );
+                        }
+                    });
+                    if (exceeded.length > 0) {
+                        output +=
+                            '<span class="text-warning"><i class="fas fa-exclamation-triangle" aria-hidden="true"></i> ' +
+                            _.sprintf(
+                                gettext(
+                                    "Above the printer profile speed on %(axes)s. The printer may not be able to keep up."
+                                ),
+                                {axes: exceeded.join(", ")}
+                            ) +
+                            "</span><br>";
+                    }
+                }
             }
             if (data["prints"] && data["prints"]["last"]) {
                 output +=

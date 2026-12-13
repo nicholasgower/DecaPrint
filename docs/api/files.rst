@@ -1652,6 +1652,22 @@ Analysis result
    ApiAnalysisVolume = Volume
    ApiAnalysisDimensions = Dimensions
    octoprint.schema.api.files.ApiAnalysisFilamentUse = FilamentUse
+   ApiAnalysisFeedrate = PeakFeedrate
+   ApiAnalysisReferenceSpeeds = ReferenceSpeeds
+
+.. _sec-api-fileops-datamodel-peak-feedrate:
+
+Peak feedrate
+-------------
+
+.. pydantic-table:: octoprint.schema.api.files.ApiAnalysisFeedrate
+
+.. _sec-api-fileops-datamodel-reference-speeds:
+
+Reference speeds
+----------------
+
+.. pydantic-table:: octoprint.schema.api.files.ApiAnalysisReferenceSpeeds
 
 .. _sec-api-fileops-datamodel-filament:
 

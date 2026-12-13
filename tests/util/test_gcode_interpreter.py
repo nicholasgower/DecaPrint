@@ -152,6 +152,112 @@ def test_comments_and_metadata_fixture():
     assert result["travel_area"]["maxY"] == 15.0
 
 
+# -- peak feedrate ----------------------------------------------------------
+
+
+def load_peak_fixture(**kwargs):
+    interpreter = GcodeInterpreter()
+    interpreter.load(str(FIXTURES / "peak_feedrate.gcode"), **kwargs)
+    return interpreter.get_result()["peak_feedrate"]
+
+
+def test_peak_feedrate_fixture_is_exact():
+    peak = load_peak_fixture(speedx=6000, speedy=6000, speedz=600)
+
+    # 12000 on X from the G0 travel, 3000 on Y from the +Y move, 600 on Z from
+    # the relative move and 1800 for the pure extruder move.
+    assert peak["x"] == 12000.0
+    assert peak["y"] == 3000.0
+    assert peak["z"] == 600.0
+    assert peak["e"] == 1800.0
+    assert peak["reference"] == {"x": 6000.0, "y": 6000.0, "z": 600.0}
+    # Only the G0 travel exceeds its reference; the Z move is exactly at it.
+    assert peak["movesAboveReference"] == 1
+
+
+def test_g0_and_g1_both_contribute():
+    for command in ("G0", "G1"):
+        g = GcodeInterpreter()
+        g._load(["G90", f"{command} X10 F6000"])
+        assert g.get_result()["peak_feedrate"]["x"] == 6000.0
+
+
+def test_diagonal_moves_split_the_feedrate_between_the_axes():
+    g = GcodeInterpreter()
+    g._load(["G90", "G1 X10 Y10 F6000"])
+
+    peak = g.get_result()["peak_feedrate"]
+    expected = 6000.0 / math.sqrt(2)
+    assert peak["x"] == pytest.approx(expected)
+    assert peak["y"] == pytest.approx(expected)
+
+
+def test_relative_and_absolute_modes_use_the_same_delta():
+    g = GcodeInterpreter()
+    g._load(["G90", "G1 X10 F6000", "G91", "G1 X10 F3000", "G90", "G1 X30 F1200"])
+
+    peak = g.get_result()["peak_feedrate"]
+    # Relative +X at 3000 and absolute +X at 1200; the first move is the peak.
+    assert peak["x"] == 6000.0
+
+
+def test_g92_does_not_reset_the_peak():
+    g = GcodeInterpreter()
+    g._load(["G90", "G1 X10 F6000", "G92 X0", "G1 X1 F600"])
+
+    assert g.get_result()["peak_feedrate"]["x"] == 6000.0
+
+
+def test_arc_peak_uses_the_swept_axis_component():
+    g = GcodeInterpreter()
+    # Quarter circle at 6000 mm/min: both axes reach the commanded speed.
+    g._load(["G90", "G1 X10 Y0 F1200", "G3 X0 Y10 I-10 J0 E1 F6000"])
+
+    peak = g.get_result()["peak_feedrate"]
+    assert peak["x"] == pytest.approx(6000.0)
+    assert peak["y"] == pytest.approx(6000.0)
+
+
+def test_pure_extruder_move_uses_the_commanded_feedrate():
+    g = GcodeInterpreter()
+    g._load(["G90", "G1 E-5 F1800"])
+
+    peak = g.get_result()["peak_feedrate"]
+    assert peak["e"] == 1800.0
+    assert peak["x"] == peak["y"] == peak["z"] == 0.0
+
+
+def test_moves_above_reference_counts_only_exceeding_moves():
+    g = GcodeInterpreter()
+    g._load(
+        [
+            "G90",
+            "G1 X10 Y0 F6000",  # exactly at the X reference
+            "G1 X10 Y10 F6001",  # Y one above its reference
+            "G1 X20 Y10 F12000",  # X well above its reference
+            "G1 Z1 F600",  # exactly at the Z reference
+        ],
+        speedx=6000,
+        speedy=6000,
+        speedz=600,
+    )
+
+    peak = g.get_result()["peak_feedrate"]
+    assert peak["x"] == 12000.0
+    assert peak["y"] == 6001.0
+    assert peak["z"] == 600.0
+    assert peak["movesAboveReference"] == 2
+
+
+def test_zero_reference_means_no_limit():
+    g = GcodeInterpreter()
+    g._load(["G90", "G1 X10 F60000"], speedx=0, speedy=0, speedz=0)
+
+    peak = g.get_result()["peak_feedrate"]
+    assert peak["reference"] == {"x": 0.0, "y": 0.0, "z": 0.0}
+    assert peak["movesAboveReference"] == 0
+
+
 def test_malformed_lines_do_not_change_the_result():
     clean = GcodeInterpreter()
     clean._load(["G90", "M82", "G1 X5 Y5 Z0.3 F6000", "G1 X15 Y5 E1.5"])

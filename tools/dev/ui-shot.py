@@ -36,6 +36,7 @@ SCENARIOS = {
     "settings-softwareupdate": "Settings -> Software Update",
     "settings-printerprofiles": "Settings -> Printer Profiles",
     "gcode-viewer": "the GCode Viewer tab",
+    "file-details": "the first G-code file with its additional data expanded",
 }
 
 SELECTORS = {
@@ -44,6 +45,7 @@ SELECTORS = {
     "settings-softwareupdate": "#settings_dialog",
     "settings-printerprofiles": "#settings_dialog",
     "gcode-viewer": "#gcode",
+    "file-details": ".entry.machinecode",
 }
 
 
@@ -131,9 +133,14 @@ def main() -> int:
         elif args.scenario == "gcode-viewer":
             page.click("a[href='#gcode']")
             page.wait_for_timeout(3_000)
+        elif args.scenario == "file-details":
+            entry = page.locator(".entry.machinecode").first
+            entry.wait_for(state="visible", timeout=30_000)
+            entry.locator(".toggleAdditionalData").click()
+            page.wait_for_timeout(800)
 
         if selector:
-            target = page.locator(selector)
+            target = page.locator(selector).first
             target.wait_for(state="visible", timeout=30_000)
             page.wait_for_timeout(800)
             target.screenshot(path=str(image_path))

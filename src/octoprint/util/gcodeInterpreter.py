@@ -225,6 +225,28 @@ regex_command = re.compile(
 """Regex for a GCODE command."""
 
 
+def _peak_abs_sin(start, sweep):
+    """
+    The largest ``abs(sin(angle))`` over ``[start, start + sweep]``.
+
+    ``abs(sin)`` is monotonic between two consecutive odd multiples of pi/2, so
+    the maximum is either 1.0 (an extreme lies inside the interval) or the
+    larger of the two endpoints.
+    """
+    first = math.ceil((start - math.pi / 2) / math.pi) * math.pi + math.pi / 2
+    if first <= start + sweep:
+        return 1.0
+    return max(abs(math.sin(start)), abs(math.sin(start + sweep)))
+
+
+def _peak_abs_cos(start, sweep):
+    """The counterpart of :func:`_peak_abs_sin` for ``abs(cos(angle))``."""
+    first = math.ceil(start / math.pi) * math.pi
+    if first <= start + sweep:
+        return 1.0
+    return max(abs(math.cos(start)), abs(math.cos(start + sweep)))
+
+
 class GcodeInterpreter:
     def __init__(self, incl_layers=False, progress_callback=None):
         self._logger = logging.getLogger(__name__)
@@ -237,6 +259,7 @@ class GcodeInterpreter:
         self._filamentDiameter = 0
         self._print_minMax = MinMax3D()
         self._travel_minMax = MinMax3D()
+        self._peakFeedrate = None
         self._progress_callback = progress_callback
 
         self._incl_layers = incl_layers
@@ -316,6 +339,7 @@ class GcodeInterpreter:
         max_extruders=10,
         g90_extruder=False,
         bed_z=0.0,
+        speedz=200,
     ):
         self._print_minMax.min.z = self._travel_minMax.min.z = bed_z
         if os.path.isfile(filename):
@@ -334,6 +358,7 @@ class GcodeInterpreter:
                     filename,
                     speedx=speedx,
                     speedy=speedy,
+                    speedz=speedz,
                     offsets=offsets,
                     max_extruders=max_extruders,
                     g90_extruder=g90_extruder,
@@ -348,6 +373,7 @@ class GcodeInterpreter:
                     throttle=throttle,
                     speedx=speedx,
                     speedy=speedy,
+                    speedz=speedz,
                     offsets=offsets,
                     max_extruders=max_extruders,
                     g90_extruder=g90_extruder,
@@ -359,6 +385,7 @@ class GcodeInterpreter:
         *,
         speedx,
         speedy,
+        speedz,
         offsets,
         max_extruders,
         g90_extruder,
@@ -379,6 +406,7 @@ class GcodeInterpreter:
                 filename,
                 speed_x=speedx,
                 speed_y=speedy,
+                speed_z=speedz,
                 offsets=offsets,
                 max_extruders=max_extruders,
                 g90_extruder=g90_extruder,
@@ -419,6 +447,7 @@ class GcodeInterpreter:
         self._print_minMax = self._minmax_from(result["print"])
         self._travel_minMax = self._minmax_from(result["travel"])
         self.extrusionAmount = list(result["extrusion_length"])
+        self._peakFeedrate = dict(result["peak_feedrate"])
 
         radius = self._filamentDiameter / 2
         self.extrusionVolume = [
@@ -468,6 +497,7 @@ class GcodeInterpreter:
         offsets=None,
         max_extruders=10,
         g90_extruder=False,
+        speedz=200,
     ):
         lineNo = 0
         readBytes = 0
@@ -488,6 +518,51 @@ class GcodeInterpreter:
         if feedrate == 0:
             # some somewhat sane default if axes speeds are insane...
             feedrate = 2000
+
+        # Peak commanded speed per axis and for the extruder, in mm/min (the
+        # unit of F and of the printer profile's axis speeds), plus the number
+        # of moves that exceed the reference speeds the caller supplied.
+        # Reference values of 0 mean "no limit": there is nothing to compare
+        # against.
+        peakFeedrate = {"x": 0.0, "y": 0.0, "z": 0.0, "e": 0.0}
+        referenceSpeeds = {
+            "x": abs(float(speedx)),
+            "y": abs(float(speedy)),
+            "z": abs(float(speedz)),
+        }
+        movesAboveReference = 0
+
+        def track_feedrate(dx, dy, dz, e, pathLength, arc=None):
+            nonlocal movesAboveReference
+
+            speed = abs(feedrate)
+            if pathLength > 0:
+                if arc is not None:
+                    startAngle, arcAngle, radius = arc
+                    horizontalSpeed = (arcAngle * radius) / pathLength * speed
+                    vx = horizontalSpeed * _peak_abs_sin(startAngle, arcAngle)
+                    vy = horizontalSpeed * _peak_abs_cos(startAngle, arcAngle)
+                else:
+                    vx = abs(dx) / pathLength * speed
+                    vy = abs(dy) / pathLength * speed
+                vz = abs(dz) / pathLength * speed
+                ve = abs(e) / pathLength * speed
+            else:
+                # No axis travel: a pure extruder move runs at F.
+                vx = vy = vz = 0.0
+                ve = speed if e else 0.0
+
+            peakFeedrate["x"] = max(peakFeedrate["x"], vx)
+            peakFeedrate["y"] = max(peakFeedrate["y"], vy)
+            peakFeedrate["z"] = max(peakFeedrate["z"], vz)
+            peakFeedrate["e"] = max(peakFeedrate["e"], ve)
+
+            if (
+                (referenceSpeeds["x"] > 0 and vx > referenceSpeeds["x"])
+                or (referenceSpeeds["y"] > 0 and vy > referenceSpeeds["y"])
+                or (referenceSpeeds["z"] > 0 and vz > referenceSpeeds["z"])
+            ):
+                movesAboveReference += 1
 
         valid_extruders = range(max_extruders)
 
@@ -669,6 +744,16 @@ class GcodeInterpreter:
                 # time needed for extruding, will be 0 if no extrusion happened
                 extrudeTime = abs(e / feedrate)
 
+                # peak commanded speed; counts moves above the reference speeds
+                if move or e:
+                    track_feedrate(
+                        pos.x - oldPos.x,
+                        pos.y - oldPos.y,
+                        pos.z - oldPos.z,
+                        e,
+                        (oldPos - pos).length,
+                    )
+
                 # process layers if there's extrusion, before accounting the time so
                 # the move into a new layer is attributed to that layer
                 if e:
@@ -785,6 +870,17 @@ class GcodeInterpreter:
 
                 # time needed for extruding, will be 0 if no extrusion happened
                 extrudeTime = abs(e / feedrate)
+
+                # peak commanded speed; counts moves above the reference speeds
+                if move or e:
+                    track_feedrate(
+                        pos.x - oldPos.x,
+                        pos.y - oldPos.y,
+                        pos.z - oldPos.z,
+                        e,
+                        arcLengthXYZ,
+                        (startAngle, arcAngle, r),
+                    )
 
                 # process layers if there's extrusion, before accounting the time so
                 # the move into a new layer is attributed to that layer
@@ -971,6 +1067,14 @@ class GcodeInterpreter:
                 self.extrusionAmount[i] * (math.pi * radius * radius)
             ) / 1000
         self.totalMoveTimeMinute = totalMoveTimeMinute
+        self._peakFeedrate = {
+            "x": peakFeedrate["x"],
+            "y": peakFeedrate["y"],
+            "z": peakFeedrate["z"],
+            "e": peakFeedrate["e"],
+            "reference": referenceSpeeds,
+            "movesAboveReference": movesAboveReference,
+        }
 
     def _parseCuraProfileString(self, comment, prefix):
         return dict(
@@ -1014,6 +1118,8 @@ class GcodeInterpreter:
             "travel_dimensions": self.travel_dimensions,
             "travel_area": self.travel_area,
         }
+        if self._peakFeedrate is not None:
+            result["peak_feedrate"] = self._peakFeedrate
         if self._incl_layers:
             result["layers"] = self.layers
 

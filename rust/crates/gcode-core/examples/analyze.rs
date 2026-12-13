@@ -34,6 +34,17 @@ fn main() {
     }
     print_area("print_area", &outcome.print);
     print_area("travel_area", &outcome.travel);
+    println!(
+        "peak_feedrate\t{:?}\t{:?}\t{:?}\t{:?}\t{}\t{:?}\t{:?}\t{:?}",
+        outcome.peak.x,
+        outcome.peak.y,
+        outcome.peak.z,
+        outcome.peak.e,
+        outcome.peak.moves_above_reference,
+        outcome.peak.reference.x,
+        outcome.peak.reference.y,
+        outcome.peak.reference.z
+    );
     for (index, layer) in outcome.layers.iter().enumerate() {
         println!(
             "layer\t{index}\t{:?}\t{}\t{:?}\t{:?}\t{:?}\t{:?}",

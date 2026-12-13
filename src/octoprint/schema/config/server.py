@@ -292,6 +292,15 @@ class ServerConfig(BaseModel):
     maxSize: int = CONST_100KB
     """Maximum size of requests other than file uploads in bytes, defaults to 100KB."""
 
+    compressResponses: bool = True
+    """
+    Whether to gzip compress compressible responses such as the UI and the API's
+    JSON payloads. Compression only applies to complete responses of at least
+    1 KiB that are not downloads, do not set cookies, are not pre-compressed and
+    are not event streams. Set this to ``false`` if a reverse proxy in front of
+    OctoPrint already compresses responses, to avoid compressing twice.
+    """
+
     commands: CommandsConfig = CommandsConfig()
     """Commands to restart/shutdown octoprint or the system it's running on."""
 

@@ -34,6 +34,20 @@ def validate_result(result):
     def invalid_float(value):
         return value is None or value == float("inf") or value == float("-inf")
 
+    def validate_peak_feedrate(peak):
+        if not isinstance(peak, dict):
+            return False
+        if not validate_dict(peak, ("x", "y", "z", "e", "movesAboveReference")):
+            return False
+        reference = peak.get("reference")
+        if not isinstance(reference, dict) or not validate_dict(
+            reference, ("x", "y", "z")
+        ):
+            return False
+        return isinstance(peak["movesAboveReference"], int) and (
+            peak["movesAboveReference"] >= 0
+        )
+
     if "dimensions" not in result or not validate_dict(result["dimensions"], dimensions):
         return False
 
@@ -57,6 +71,11 @@ def validate_result(result):
     if "total_time" not in result or invalid_float(result["total_time"]):
         return False
 
+    if "peak_feedrate" not in result or not validate_peak_feedrate(
+        result["peak_feedrate"]
+    ):
+        return False
+
     return True
 
 
@@ -71,7 +90,7 @@ def cli():
 @click.option("--throttle-lines", "throttle_lines", type=int, default=None)
 @click.option("--speed-x", "speedx", type=float, default=6000)
 @click.option("--speed-y", "speedy", type=float, default=6000)
-@click.option("--speed-z", "speedz", type=float, default=300)
+@click.option("--speed-z", "speedz", type=float, default=200)
 @click.option("--offset", "offset", type=(float, float), multiple=True)
 @click.option("--max-t", "maxt", type=int, default=10)
 @click.option("--g90-extruder", "g90_extruder", is_flag=True)
@@ -132,6 +151,7 @@ def gcode_command(
         path,
         speedx=speedx,
         speedy=speedy,
+        speedz=speedz,
         offsets=offsets,
         throttle=throttle_callback,
         max_extruders=maxt,

@@ -37,6 +37,37 @@ def test_list_empty(api_client):
     assert payload["total"] > 0
 
 
+def test_peak_feedrate_conversion_carries_the_values():
+    peak = files_api._to_peak_feedrate(
+        {
+            "x": 12000.0,
+            "y": 3000.0,
+            "z": 600.0,
+            "e": 1800.0,
+            "reference": {"x": 6000.0, "y": 6000.0, "z": 200.0},
+            "movesAboveReference": 1,
+        }
+    )
+
+    assert peak.x == 12000.0
+    assert peak.y == 3000.0
+    assert peak.z == 600.0
+    assert peak.e == 1800.0
+    assert peak.movesAboveReference == 1
+    assert peak.reference.x == 6000.0
+    assert peak.reference.z == 200.0
+
+
+def test_peak_feedrate_conversion_tolerates_missing_data():
+    # The analysis is metadata of a user-supplied file: a corrupt sidecar costs
+    # the advisory, never the file listing.
+    assert files_api._to_peak_feedrate(None) is None
+    assert files_api._to_peak_feedrate({}) is None
+    assert files_api._to_peak_feedrate({"x": 1, "y": 2}) is None
+    assert files_api._to_peak_feedrate({"x": "nope", "y": 0, "z": 0, "e": 0}) is None
+    assert files_api._to_peak_feedrate({"x": 1, "y": 2, "z": 3, "e": 4}).reference is None
+
+
 def test_upload_creates_file(api_client):
     response = api_client.upload("cube.gcode", GCODE)
 

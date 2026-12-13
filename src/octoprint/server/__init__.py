@@ -1970,13 +1970,16 @@ class Server:
             enable_cors=enable_cors,
         )
 
-        transforms = [
+        transforms = []
+        if self._settings.getBoolean(["server", "compressResponses"]):
+            transforms.append(util.tornado.CompressionTransform)
+        transforms.append(
             util.tornado.GlobalHeaderTransform.for_headers(
                 "OctoPrintGlobalHeaderTransform",
                 headers=added_headers,
                 removed_headers=removed_headers,
             )
-        ]
+        )
 
         app = Application(handlers=handlers, transforms=transforms)
 
@@ -2304,6 +2307,9 @@ class Server:
                         ),
                         headers=added_headers,
                         removed_headers=removed_headers,
+                        compress_responses=self._settings.getBoolean(
+                            ["server", "compressResponses"]
+                        ),
                     ),
                     "path": uploadtemp,
                     "file_prefix": "octoprint-file-upload-",
