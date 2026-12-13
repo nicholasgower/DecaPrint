@@ -41,6 +41,10 @@ fn run_file(name: &str, incl_layers: bool) -> Outcome {
         incl_layers,
         ..Options::default()
     };
+    run_file_with(name, options)
+}
+
+fn run_file_with(name: &str, options: Options) -> Outcome {
     let mut hooks = NoHooks;
     analyze_file(&fixtures().join(name), &options, &mut hooks).expect("analysis failed")
 }
@@ -132,6 +136,130 @@ fn comments_and_metadata_fixture() {
     close(outcome.print.size().z, 0.3);
     close(outcome.travel.max.x, 15.0);
     close(outcome.travel.max.y, 15.0);
+}
+
+#[test]
+fn peak_feedrate_fixture_is_exact() {
+    let options = Options {
+        speed_x: 6000.0,
+        speed_y: 6000.0,
+        speed_z: 600.0,
+        ..Options::default()
+    };
+    let outcome = run_file_with("peak_feedrate.gcode", options);
+
+    assert_eq!(outcome.peak.x, 12000.0);
+    assert_eq!(outcome.peak.y, 3000.0);
+    assert_eq!(outcome.peak.z, 600.0);
+    assert_eq!(outcome.peak.e, 1800.0);
+    assert_eq!(outcome.peak.reference.x, 6000.0);
+    assert_eq!(outcome.peak.reference.y, 6000.0);
+    assert_eq!(outcome.peak.reference.z, 600.0);
+    assert_eq!(outcome.peak.moves_above_reference, 1);
+}
+
+#[test]
+fn g0_and_g1_both_contribute() {
+    let g0 = run_lines(&["G90", "G0 X10 F6000"], Options::default());
+    let g1 = run_lines(&["G90", "G1 X10 F6000"], Options::default());
+
+    assert_eq!(g0.peak.x, 6000.0);
+    assert_eq!(g1.peak.x, 6000.0);
+}
+
+#[test]
+fn diagonal_moves_split_the_feedrate_between_the_axes() {
+    let outcome = run_lines(&["G90", "G1 X10 Y10 F6000"], Options::default());
+
+    close(outcome.peak.x, 6000.0 / 2.0_f64.sqrt());
+    close(outcome.peak.y, 6000.0 / 2.0_f64.sqrt());
+}
+
+#[test]
+fn relative_and_absolute_modes_use_the_same_delta() {
+    let outcome = run_lines(
+        &[
+            "G90",
+            "G1 X10 F6000",
+            "G91",
+            "G1 X10 F3000",
+            "G90",
+            "G1 X30 F1200",
+        ],
+        Options::default(),
+    );
+
+    assert_eq!(outcome.peak.x, 6000.0);
+}
+
+#[test]
+fn g92_does_not_reset_the_peak() {
+    let outcome = run_lines(
+        &["G90", "G1 X10 F6000", "G92 X0", "G1 X1 F600"],
+        Options::default(),
+    );
+
+    assert_eq!(outcome.peak.x, 6000.0);
+}
+
+#[test]
+fn arc_peak_uses_the_swept_axis_component() {
+    let outcome = run_lines(
+        &["G90", "G1 X10 Y0 F1200", "G3 X0 Y10 I-10 J0 E1 F6000"],
+        Options::default(),
+    );
+
+    close(outcome.peak.x, 6000.0);
+    close(outcome.peak.y, 6000.0);
+}
+
+#[test]
+fn pure_extruder_move_uses_the_commanded_feedrate() {
+    let outcome = run_lines(&["G90", "G1 E-5 F1800"], Options::default());
+
+    assert_eq!(outcome.peak.e, 1800.0);
+    assert_eq!(outcome.peak.x, 0.0);
+    assert_eq!(outcome.peak.y, 0.0);
+    assert_eq!(outcome.peak.z, 0.0);
+}
+
+#[test]
+fn moves_above_reference_counts_only_exceeding_moves() {
+    let options = Options {
+        speed_x: 6000.0,
+        speed_y: 6000.0,
+        speed_z: 600.0,
+        ..Options::default()
+    };
+    let outcome = run_lines(
+        &[
+            "G90",
+            "G1 X10 Y0 F6000",
+            "G1 X10 Y10 F6001",
+            "G1 X20 Y10 F12000",
+            "G1 Z1 F600",
+        ],
+        options,
+    );
+
+    assert_eq!(outcome.peak.x, 12000.0);
+    assert_eq!(outcome.peak.y, 6001.0);
+    assert_eq!(outcome.peak.z, 600.0);
+    assert_eq!(outcome.peak.moves_above_reference, 2);
+}
+
+#[test]
+fn zero_reference_means_no_limit() {
+    let options = Options {
+        speed_x: 0.0,
+        speed_y: 0.0,
+        speed_z: 0.0,
+        ..Options::default()
+    };
+    let outcome = run_lines(&["G90", "G1 X10 F60000"], options);
+
+    assert_eq!(outcome.peak.reference.x, 0.0);
+    assert_eq!(outcome.peak.moves_above_reference, 0);
 }
 
 #[test]

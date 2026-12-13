@@ -98,12 +98,30 @@ impl MinMax {
     }
 }
 
+/// Peak commanded speed per axis and for the extruder, in mm/min.
+///
+/// The values are axis velocity components of the commanded feedrate: a move
+/// at `F` that only travels X commands `F` on X, a diagonal move splits `F`
+/// between the axes. Arcs use the largest component along the swept angle.
+/// The reference speeds come from the printer profile and are only used for
+/// `moves_above_reference`; a reference of zero means "no limit".
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Peak {
+    pub x: f64,
+    pub y: f64,
+    pub z: f64,
+    pub e: f64,
+    pub moves_above_reference: u64,
+    pub reference: V3,
+}
+
 /// Options for an analysis run, mirroring the keyword arguments of
 /// `GcodeInterpreter.load`.
 #[derive(Clone, Debug)]
 pub struct Options {
     pub speed_x: f64,
     pub speed_y: f64,
+    pub speed_z: f64,
     pub offsets: Vec<(f64, f64)>,
     pub max_extruders: usize,
     pub g90_extruder: bool,
@@ -116,6 +134,7 @@ impl Default for Options {
         Options {
             speed_x: 6000.0,
             speed_y: 6000.0,
+            speed_z: 200.0,
             offsets: Vec::new(),
             max_extruders: 10,
             g90_extruder: false,

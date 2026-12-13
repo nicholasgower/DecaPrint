@@ -5,7 +5,7 @@ use std::path::Path;
 
 use crate::cura;
 use crate::parse::{get_float, get_int, has_axis_flag, parse_command, parse_float, Command};
-use crate::{MinMax, Options, V3};
+use crate::{MinMax, Options, Peak, V3};
 
 const TAU: f64 = std::f64::consts::TAU;
 const PI: f64 = std::f64::consts::PI;
@@ -74,6 +74,7 @@ pub struct Outcome {
     pub print: MinMax,
     pub travel: MinMax,
     pub layers: Vec<Layer>,
+    pub peak: Peak,
 }
 
 pub fn analyze_file(
@@ -146,6 +147,7 @@ struct State {
     layers: Vec<Layer>,
     layer_z: Option<f64>,
     filament_diameter: f64,
+    peak: Peak,
     options: Options,
 }
 
@@ -182,6 +184,14 @@ impl State {
             layers: Vec::new(),
             layer_z: None,
             filament_diameter: 0.0,
+            peak: Peak {
+                reference: V3 {
+                    x: options.speed_x.abs(),
+                    y: options.speed_y.abs(),
+                    z: options.speed_z.abs(),
+                },
+                ..Peak::default()
+            },
             options: options.clone(),
         }
     }
@@ -201,6 +211,7 @@ impl State {
             print: self.print,
             travel: self.travel,
             layers: self.layers,
+            peak: self.peak,
         }
     }
 
@@ -413,7 +424,10 @@ impl State {
         let dx = old.x - self.pos.x;
         let dy = old.y - self.pos.y;
         let dz = old.z - self.pos.z;
-        let move_time = ((dx * dx + dy * dy + dz * dz).sqrt() / self.feedrate).abs();
+        let length = (dx * dx + dy * dy + dz * dz).sqrt();
+        self.peak
+            .record_linear(dx, dy, dz, e, self.feedrate, length);
+        let move_time = (length / self.feedrate).abs();
         let extrude_time = (e / self.feedrate).abs();
         self.total_time += move_time.max(extrude_time);
 
@@ -494,6 +508,15 @@ impl State {
 
         let dz = old.z - self.pos.z;
         let arc_length = (dz * dz + (arc_angle * radius) * (arc_angle * radius)).sqrt();
+        self.peak.record_arc(
+            dz,
+            e,
+            self.feedrate,
+            arc_length,
+            start_angle,
+            arc_angle,
+            radius,
+        );
         let move_time = (arc_length / self.feedrate).abs();
         let extrude_time = (e / self.feedrate).abs();
         self.total_time += move_time.max(extrude_time);
@@ -619,6 +642,85 @@ impl State {
             layer.commands += 1;
         }
     }
+}
+
+impl Peak {
+    fn record(&mut self, vx: f64, vy: f64, vz: f64, ve: f64) {
+        self.x = self.x.max(vx);
+        self.y = self.y.max(vy);
+        self.z = self.z.max(vz);
+        self.e = self.e.max(ve);
+
+        if (self.reference.x > 0.0 && vx > self.reference.x)
+            || (self.reference.y > 0.0 && vy > self.reference.y)
+            || (self.reference.z > 0.0 && vz > self.reference.z)
+        {
+            self.moves_above_reference += 1;
+        }
+    }
+
+    fn record_linear(&mut self, dx: f64, dy: f64, dz: f64, e: f64, feedrate: f64, length: f64) {
+        let speed = feedrate.abs();
+        if length > 0.0 {
+            self.record(
+                dx.abs() / length * speed,
+                dy.abs() / length * speed,
+                dz.abs() / length * speed,
+                e.abs() / length * speed,
+            );
+        } else {
+            // No axis travel: a pure extruder move runs at F.
+            let ve = if e != 0.0 { speed } else { 0.0 };
+            self.record(0.0, 0.0, 0.0, ve);
+        }
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn record_arc(
+        &mut self,
+        dz: f64,
+        e: f64,
+        feedrate: f64,
+        length: f64,
+        start: f64,
+        sweep: f64,
+        radius: f64,
+    ) {
+        let speed = feedrate.abs();
+        if length > 0.0 {
+            let horizontal_speed = (sweep * radius) / length * speed;
+            self.record(
+                horizontal_speed * peak_abs_sin(start, sweep),
+                horizontal_speed * peak_abs_cos(start, sweep),
+                dz.abs() / length * speed,
+                e.abs() / length * speed,
+            );
+        } else {
+            let ve = if e != 0.0 { speed } else { 0.0 };
+            self.record(0.0, 0.0, 0.0, ve);
+        }
+    }
+}
+
+/// The largest `abs(sin(angle))` over `[start, start + sweep]`.
+///
+/// Between two consecutive odd multiples of pi/2, `abs(sin)` is monotonic, so
+/// the maximum is either 1.0 or the larger endpoint.
+fn peak_abs_sin(start: f64, sweep: f64) -> f64 {
+    let first = ((start - PI / 2.0) / PI).ceil() * PI + PI / 2.0;
+    if first <= start + sweep {
+        return 1.0;
+    }
+    start.sin().abs().max((start + sweep).sin().abs())
+}
+
+/// The counterpart of [`peak_abs_sin`] for `abs(cos(angle))`.
+fn peak_abs_cos(start: f64, sweep: f64) -> f64 {
+    let first = (start / PI).ceil() * PI;
+    if first <= start + sweep {
+        return 1.0;
+    }
+    start.cos().abs().max((start + sweep).cos().abs())
 }
 
 fn add_arc_bounds(box_: &mut MinMax, arc: ArcInfo) {
