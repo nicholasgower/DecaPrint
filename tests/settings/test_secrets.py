@@ -460,6 +460,43 @@ def test_secrets_file_must_be_a_mapping(tmp_path):
     assert "mapping of names to values" in str(excinfo.value)
 
 
+def test_conversion_warnings_do_not_log_the_secret(tmp_path, monkeypatch, caplog):
+    monkeypatch.setenv("OCTOPRINT_TEST_PORT", "not-a-number")
+    _write_config(tmp_path, {"server": {"port": "${OCTOPRINT_TEST_PORT}"}})
+    settings = _settings(tmp_path)
+
+    with caplog.at_level("WARNING"):
+        assert settings.getInt(["server", "port"]) is None
+        assert settings.getFloat(["server", "port"]) is None
+        settings.setInt(["server", "port"], "still-not-a-number")
+        settings.setFloat(["server", "port"], "still-not-a-number")
+
+    assert "'server', 'port'" in caplog.text
+    assert "not-a-number" not in caplog.text
+
+
+def test_prevented_write_to_a_deprecated_path_does_not_log_the_secret(
+    tmp_path, monkeypatch, caplog
+):
+    monkeypatch.setenv("OCTOPRINT_TEST_TOKEN", "tok-4f19")
+    _write_config(tmp_path, {})
+    settings = _settings(tmp_path)
+    settings.add_overlay(
+        {"plugins": {"myplugin": {"token": "${OCTOPRINT_TEST_TOKEN}"}}},
+        key="legacy",
+        deprecated="legacy overlay",
+    )
+
+    with caplog.at_level("WARNING"):
+        settings.set(
+            ["plugins", "myplugin", "token"],
+            settings.get(["plugins", "myplugin", "token"]),
+        )
+
+    assert "deprecated settings path" in caplog.text
+    assert "tok-4f19" not in caplog.text
+
+
 def test_unreadable_secrets_file_names_the_file(tmp_path, monkeypatch):
     from octoprint.util import yaml as octoprint_yaml
 
