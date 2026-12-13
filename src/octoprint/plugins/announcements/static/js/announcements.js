@@ -47,6 +47,15 @@ $(function () {
         self.announcementDialogContent = undefined;
         self.announcementDialogTabs = undefined;
 
+        // The channel data is only fetched once the main interface has loaded.
+        // Fetching it during startup competes with the request for the settings
+        // and the first paint of the UI (see #40). Until then every request is
+        // coalesced into a single deferred fetch that onStartupComplete runs.
+        self._interfaceStartedUp = false;
+        self._queuedRetrieve = false;
+        self._queuedRetrieveForce = false;
+        self._queuedRetrieveTimer = undefined;
+
         self.setupTabLink = function (item) {
             $("a[data-toggle='tab']", item).on("show", self.resetContentScroll);
         };
@@ -180,13 +189,44 @@ $(function () {
             self.retrieveData(true);
         };
 
-        self.retrieveData = function (force) {
-            if (
-                !self.loginState.hasPermission(
-                    self.access.permissions.PLUGIN_ANNOUNCEMENTS_READ
-                )
-            )
+        self._flushQueuedRetrieve = function () {
+            self._queuedRetrieveTimer = undefined;
+            if (!self._queuedRetrieve || !self._interfaceStartedUp) {
+                // still loading, onStartupComplete re-arms the timer
                 return;
+            }
+
+            var force = self._queuedRetrieveForce;
+            self._queuedRetrieve = false;
+            self._queuedRetrieveForce = false;
+            self._fetchData(force);
+        };
+
+        self._queueRetrieve = function (force) {
+            self._queuedRetrieve = true;
+            self._queuedRetrieveForce = self._queuedRetrieveForce || !!force;
+
+            if (self._queuedRetrieveTimer !== undefined) {
+                // a queued fetch is already pending, the force flag was merged
+                return;
+            }
+
+            self._queuedRetrieveTimer = window.setTimeout(self._flushQueuedRetrieve, 0);
+        };
+
+        self._cancelQueuedRetrieve = function () {
+            if (self._queuedRetrieveTimer !== undefined) {
+                window.clearTimeout(self._queuedRetrieveTimer);
+                self._queuedRetrieveTimer = undefined;
+            }
+            self._queuedRetrieve = false;
+            self._queuedRetrieveForce = false;
+        };
+
+        self._fetchData = function (force) {
+            // a fetch running now supersedes a queued one, so two requests are
+            // never started for the same piece of data
+            self._cancelQueuedRetrieve();
 
             var url = PLUGIN_BASEURL + "announcements/channels";
             if (force) {
@@ -201,6 +241,24 @@ $(function () {
                     self.fromResponse(data);
                 }
             });
+        };
+
+        self.retrieveData = function (force) {
+            if (
+                !self.loginState.hasPermission(
+                    self.access.permissions.PLUGIN_ANNOUNCEMENTS_READ
+                )
+            ) {
+                self._cancelQueuedRetrieve();
+                return;
+            }
+
+            if (!self._interfaceStartedUp) {
+                self._queueRetrieve(force);
+                return;
+            }
+
+            self._fetchData(force);
         };
 
         self.fromResponse = function (data) {
@@ -469,6 +527,7 @@ $(function () {
                             self.access.permissions.PLUGIN_ANNOUNCEMENTS_READ
                         )
                     ) {
+                        self._cancelQueuedRetrieve();
                         self.hideAnnouncements();
                     } else {
                         self.retrieveData();
@@ -479,6 +538,23 @@ $(function () {
             self.announcementDialog = $("#plugin_announcements_dialog");
             self.announcementDialogContent = $("#plugin_announcements_dialog_content");
             self.announcementDialogTabs = $("#plugin_announcements_dialog_tabs");
+        };
+
+        self.onStartupComplete = function () {
+            self._interfaceStartedUp = true;
+
+            if (
+                !self._queuedRetrieve &&
+                !self.loginState.hasPermission(
+                    self.access.permissions.PLUGIN_ANNOUNCEMENTS_READ
+                )
+            ) {
+                // nothing to fetch for this user
+                return;
+            }
+
+            // Run the fetch right after startup, once the interface is usable.
+            self._queueRetrieve(false);
         };
 
         self.onEventConnectivityChanged = function (payload) {
