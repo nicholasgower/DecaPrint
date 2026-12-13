@@ -444,6 +444,8 @@ Copy this shape for a new audit:
 
 
 
+| V60 | 2026-12-13 | No findings | Files list "hide successfully printed" filter (`src/octoprint/static/js/app/viewmodels/files.js`) | The filter dropped a folder whose files had all printed successfully, and now keeps every folder while still hiding successfully printed files. Probes: (1) this is a display predicate only; no route, upload, parser, storage write, subprocess, dependency or outbound request is added. (2) It reads only the entry's existing `prints.success` number and the viewmodel's current selection, both already supplied by the file list API under the same `FILES_LIST` permission. (3) A missing or malformed `prints` object falls through to "visible" rather than hiding or revealing an entry on bad data. (4) Folders are recognised by the same `type` field the template already uses to pick the folder template, so a crafted entry cannot use the filter to reach another permission path. (5) No new string or HTML is rendered. Sources: OWASP Top 10 A01:2025 and A03:2025; CWE-20 and CWE-79 checked. | - | - | `tests/static/js/test-files.js` ("hide successfully printed keeps folders and hides successful files") |
+
 ---
 
 ## 7. How to reproduce the checks
