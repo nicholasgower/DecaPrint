@@ -85,6 +85,33 @@ a shell:
 A response line that says ``HTTP/2`` confirms the proxy, not the application,
 is terminating the protocol.
 
+Compression
+-----------
+
+DecaPrint gzip compresses compressible responses itself: the UI document, the
+API's JSON payloads and text based static assets above 1 KiB. Every such
+response carries ``Vary: Accept-Encoding``, and a conditional request is still
+answered with ``304 Not Modified`` without a body; the ETag identifies the
+entity, not the encoding.
+
+Left uncompressed are responses where compression would not help or would be
+unsafe: downloads (``Content-Disposition: attachment``), streamed responses and
+event streams, byte ranges, bodies that are already encoded (the generated
+webassets ship pre-compressed), responses that opt out with
+``Cache-Control: no-transform``, and responses whose body contains the value of
+a cookie the response sets. That last rule keeps the server from becoming a
+compression side channel for session and CSRF tokens; both are delivered only
+as cookies and read from the cookie jar, never rendered into a page.
+
+If your reverse proxy already compresses, turn the application's compression
+off to avoid doing the work twice:
+
+.. code-block:: yaml
+
+   server:
+     compressResponses: false
+
+
 What it does not fix
 --------------------
 

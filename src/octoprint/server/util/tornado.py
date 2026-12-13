@@ -4,6 +4,7 @@ __copyright__ = "Copyright (C) 2014 The OctoPrint Project - Released under terms
 
 import asyncio
 import collections
+import gzip
 import io
 import logging
 import mimetypes
@@ -960,6 +961,7 @@ class WsgiInputContainer:
         headers=None,
         forced_headers=None,
         removed_headers=None,
+        compress_responses=True,
     ):
         self.wsgi_application = wsgi_application
         self.executor = dummy_executor if executor is None else executor
@@ -974,6 +976,7 @@ class WsgiInputContainer:
         self.headers = headers
         self.forced_headers = forced_headers
         self.removed_headers = removed_headers
+        self.compress_responses = compress_responses
 
     def __call__(self, request, body=None):
         future = tornado.concurrent.Future()
@@ -1051,12 +1054,21 @@ class WsgiInputContainer:
                 if header.lower() not in self.removed_headers
             ]
 
-            start_line = tornado.httputil.ResponseStartLine(
-                "HTTP/1.1", status_code, reason
-            )
             header_obj = tornado.httputil.HTTPHeaders()
             for key, value in headers:
                 header_obj.add(key, value)
+
+            if self.compress_responses:
+                body = compress_response_body(
+                    status_code,
+                    header_obj,
+                    body,
+                    gzip_accepted=accepts_gzip(request.headers.get("Accept-Encoding")),
+                )
+
+            start_line = tornado.httputil.ResponseStartLine(
+                "HTTP/1.1", status_code, reason
+            )
             assert request.connection is not None
             request.connection.write_headers(start_line, header_obj, chunk=body)
             request.connection.finish()
@@ -2433,6 +2445,210 @@ class GlobalHeaderTransform(tornado.web.OutputTransform):
             headers[header] = value
         for header in self.REMOVED_HEADERS:
             del headers[header]
+        return status_code, headers, chunk
+
+
+# ~~ Response compression
+
+
+COMPRESSIBLE_CONTENT_TYPES = frozenset(
+    {
+        "application/atom+xml",
+        "application/javascript",
+        "application/json",
+        "application/ld+json",
+        "application/manifest+json",
+        "application/rss+xml",
+        "application/x-javascript",
+        "application/xhtml+xml",
+        "application/xml",
+        "image/svg+xml",
+    }
+)
+"""Mime types compressed in addition to everything starting with ``text/``."""
+
+INCOMPRESSIBLE_CONTENT_TYPES = frozenset({"text/event-stream"})
+"""Text types that have to reach the client chunk by chunk and stay uncompressed."""
+
+COMPRESSION_MIN_LENGTH = 1024
+"""Responses shorter than this are sent identity encoded."""
+
+COMPRESSION_LEVEL = 6
+"""gzip level, the CPU/size tradeoff ``gzip`` itself and Tornado use."""
+
+
+def is_compressible_content_type(content_type: str | None) -> bool:
+    """Whether a response with this ``Content-Type`` can benefit from gzip."""
+    ctype = (content_type or "").split(";")[0].strip().lower()
+    if not ctype or ctype in INCOMPRESSIBLE_CONTENT_TYPES:
+        return False
+    return ctype.startswith("text/") or ctype in COMPRESSIBLE_CONTENT_TYPES
+
+
+def accepts_gzip(accept_encoding: str | None) -> bool:
+    """Whether the client accepts a gzip encoded response."""
+    if not accept_encoding:
+        return False
+
+    explicit = None
+    wildcard = None
+    for item in accept_encoding.split(","):
+        coding, _, parameters = item.strip().partition(";")
+        coding = coding.strip().lower()
+        if coding not in ("gzip", "x-gzip", "*"):
+            continue
+
+        quality = 1.0
+        for parameter in parameters.split(";"):
+            name, _, value = parameter.partition("=")
+            if name.strip().lower() == "q":
+                try:
+                    quality = float(value)
+                except ValueError:
+                    quality = 0.0
+
+        if coding == "*":
+            wildcard = quality
+        else:
+            explicit = quality
+
+    if explicit is not None:
+        return explicit > 0
+    return wildcard is not None and wildcard > 0
+
+
+def _add_vary_accept_encoding(headers) -> None:
+    vary = headers.get("Vary")
+    if vary is None:
+        headers["Vary"] = "Accept-Encoding"
+    elif "accept-encoding" not in vary.lower():
+        headers["Vary"] = f"{vary}, Accept-Encoding"
+
+
+def _cookie_values(headers) -> list[str]:
+    """The values of the ``Set-Cookie`` headers, without attributes or quotes."""
+    values = []
+    for header in headers.get_list("Set-Cookie"):
+        _, _, rest = header.partition("=")
+        value = rest.split(";", 1)[0].strip()
+        if len(value) >= 2 and value[0] == value[-1] == '"':
+            value = value[1:-1]
+        if value:
+            values.append(value)
+    return values
+
+
+def may_compress_response(
+    status_code: int, headers, body: bytes, whole_response: bool
+) -> bool:
+    """
+    Whether a response may be gzip encoded.
+
+    Excluded are responses that must not be transformed (204, 206 and 304
+    responses), streamed responses (only a complete body in a single chunk is
+    compressed), bodies that are already encoded or already a partial
+    representation, downloads, responses that opt out with
+    ``Cache-Control: no-transform`` and responses that could leak a cookie
+    through the compression side channel (see :func:`_sets_cookie`).
+    """
+    if not whole_response or status_code < 200 or status_code in (204, 206, 304):
+        return False
+    if len(body) < COMPRESSION_MIN_LENGTH:
+        return False
+    if headers.get("Content-Encoding") or headers.get("Content-Range"):
+        return False
+    if headers.get("Transfer-Encoding"):
+        return False
+    if (headers.get("Content-Disposition") or "").lower().startswith("attachment"):
+        return False
+    if "no-transform" in (headers.get("Cache-Control") or "").lower():
+        return False
+    if _sets_cookie(headers, body):
+        return False
+    return True
+
+
+def _sets_cookie(headers, body: bytes) -> bool:
+    """
+    Whether compressing this response could leak a cookie it sets.
+
+    A compressed body is a compression side channel only when it carries the
+    secret at all, so every ``Set-Cookie`` value is looked up in the body. The
+    UI document and the API answers set the session and CSRF cookies on most
+    requests, but the web UI reads both from the cookie jar and neither value
+    is ever rendered into a body - a response that did contain one is sent
+    identity encoded.
+    """
+    if "Set-Cookie" not in headers:
+        return False
+    return any(value.encode() in body for value in _cookie_values(headers))
+
+
+def compress_response_body(
+    status_code: int, headers, body: bytes, *, gzip_accepted: bool, whole_response=True
+) -> bytes:
+    """
+    gzip encode a complete response body when it is safe to do so.
+
+    ``headers`` is mutated in place: a compressible response gains
+    ``Vary: Accept-Encoding``, a compressed one also gains
+    ``Content-Encoding: gzip`` and a corrected ``Content-Length``. ETags are
+    left alone; the validator identifies the entity, not the encoding, and
+    ``Vary`` tells caches that the encoding is negotiable. Returns the body to
+    send, compressed or unchanged.
+    """
+    if status_code == 304:
+        # A 304 carries the validator but none of the representation headers,
+        # so record the negotiation for the cache here.
+        _add_vary_accept_encoding(headers)
+        return body
+
+    if not is_compressible_content_type(headers.get("Content-Type")):
+        return body
+
+    _add_vary_accept_encoding(headers)
+
+    if not gzip_accepted or not may_compress_response(
+        status_code, headers, body, whole_response
+    ):
+        return body
+
+    compressed = gzip.compress(body, compresslevel=COMPRESSION_LEVEL, mtime=0)
+    headers["Content-Encoding"] = "gzip"
+    headers["Content-Length"] = str(len(compressed))
+    # a byte range of the encoded body is not a byte range of the entity
+    headers.pop("Accept-Ranges", None)
+    return compressed
+
+
+class CompressionTransform(tornado.web.OutputTransform):
+    """
+    A ``GZipContentEncoding`` clone for the Tornado transform chain.
+
+    Tornado's ``compress_response`` setting only takes effect while no output
+    transform is registered, and the application registers
+    :class:`GlobalHeaderTransform`, so text responses served by Tornado
+    handlers would otherwise stay uncompressed. Register this transform before
+    the global header transform to gzip complete, compressible responses.
+
+    Unlike Tornado's transform this never compresses a streamed response (the
+    first chunk is only compressed when it also finishes the response), skips
+    downloads, pre-encoded bodies and a body that contains a cookie value the
+    response sets, and applies the ``COMPRESSION_MIN_LENGTH`` threshold to
+    every response.
+    """
+
+    def __init__(self, request):
+        self._gzip_accepted = accepts_gzip(request.headers.get("Accept-Encoding"))
+
+    def transform_first_chunk(self, status_code, headers, chunk, finishing):
+        chunk = compress_response_body(
+            status_code,
+            headers,
+            chunk,
+            gzip_accepted=self._gzip_accepted,
+            whole_response=finishing,
+        )
         return status_code, headers, chunk
 
 
