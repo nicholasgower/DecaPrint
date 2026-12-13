@@ -2982,25 +2982,6 @@ msgid ""
 "surface as much as possible, even in local setups."
 msgstr ""
 
-#: src/octoprint/plugins/health_check/static/js/health_check.js:365
-msgid "Slow plugin detected"
-msgstr ""
-
-#: src/octoprint/plugins/health_check/static/js/health_check.js:373
-#, python-format
-msgid "p95 %(p95)s ms"
-msgstr ""
-
-#: src/octoprint/plugins/health_check/static/js/health_check.js:381
-msgid ""
-"One or more plugins are taking a long time to run their hooks or methods."
-" Slow plugins can make OctoPrint feel unresponsive."
-msgstr ""
-
-#: src/octoprint/plugins/health_check/static/js/health_check.js:390
-msgid "View plugin timings in the Plugin Manager settings"
-msgstr ""
-
 #: src/octoprint/plugins/health_check/static/js/health_check.js:404
 msgid "GCODE Thumbnail Tool unavailable"
 msgstr ""
