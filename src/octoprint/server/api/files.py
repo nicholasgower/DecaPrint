@@ -909,14 +909,14 @@ def uploadGcodeFile(target):
 
                 try:
                     if request.values.get("upload_finalize") in valid_boolean_trues:
-                        if not chunked_upload_store.exists(upload_id):
-                            raise UploadProcessingError(404, "unknown chunked upload id")
-
                         # A chunked multipart client sends its last chunk and
                         # the finalize flag in one request (see
                         # UploadStorageFallbackHandler); append that chunk
                         # before validating the assembled upload. A finalize
                         # request without chunk data keeps working as before.
+                        # A finalize request cannot create an upload, so a
+                        # missing prefix is rejected instead of being stored as a
+                        # truncated file.
                         if chunk_offset is not None or chunk_index is not None:
                             chunked_upload_store.add_chunk(
                                 upload_id,

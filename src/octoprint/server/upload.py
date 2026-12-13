@@ -491,14 +491,6 @@ class ChunkedUploadStore:
             upload_size=meta.get("upload_size"),
         )
 
-    def exists(self, upload_id):
-        """Whether an upload with this id has been started already."""
-        try:
-            self._validate_id(upload_id)
-        except UploadProcessingError:
-            return False
-        return os.path.isfile(self._meta_path(upload_id))
-
     def finalize(self, upload_id, user=None, expected_size=None):
         """
         Validate a complete chunked upload and return its staged data.
