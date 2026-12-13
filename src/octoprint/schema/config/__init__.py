@@ -22,6 +22,7 @@ from .server import ServerConfig
 from .slicing import SlicingConfig
 from .system import SystemConfig
 from .temperature import TemperatureConfig
+from .terminal import TerminalConfig
 from .terminalfilters import DEFAULT_TERMINAL_FILTERS, TerminalFilterEntry
 from .webcam import WebcamConfig
 
@@ -46,5 +47,6 @@ class Config(BaseModel):
     slicing: SlicingConfig = SlicingConfig()
     system: SystemConfig = SystemConfig()
     temperature: TemperatureConfig = TemperatureConfig()
+    terminal: TerminalConfig = TerminalConfig()
     terminalFilters: list[TerminalFilterEntry] = DEFAULT_TERMINAL_FILTERS
     webcam: WebcamConfig = WebcamConfig()
