@@ -1088,23 +1088,29 @@ ul.dropdown-menu li a {
   border-bottom: 1px solid @tableBorder;
 
   .settings-search-field {
-    position: relative;
+    display: flex;
+    align-items: stretch;
   }
 
-  .settings-search-icon {
-    position: absolute;
-    left: 8px;
-    top: 50%;
-    margin-top: -0.5em;
+  .settings-search-addon {
+    box-sizing: border-box;
+    flex: 0 0 30px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
     color: @grayLight;
-    pointer-events: none;
+    background-color: @inputBackground;
+    border: 1px solid @inputBorder;
+    border-right: 0;
+    border-radius: @inputBorderRadius 0 0 @inputBorderRadius;
   }
 
   .settings-search-input {
-    width: 100%;
-    box-sizing: border-box;
-    padding-left: 26px;
+    flex: 1 1 auto;
+    width: auto;
+    min-width: 0;
     margin-bottom: 0;
+    border-radius: 0 @inputBorderRadius @inputBorderRadius 0;
   }
 
   .settings-search-actions {
@@ -1174,10 +1180,6 @@ ul.dropdown-menu li a {
     padding: 0;
     background: transparent;
     border-bottom: 0;
-  }
-
-  .settings-search-input {
-    width: 100%;
   }
 
   .settings-search-actions {
