@@ -1,3 +1,4 @@
+import os
 from unittest import mock
 
 import pytest
@@ -7,6 +8,7 @@ from octoprint.plugins.serial_connector.ports import (
     enumerate_port_infos,
     find_port_info,
     format_stable_id,
+    is_serial_link,
     is_stable_id,
     parse_stable_id,
     resolve_port,
@@ -393,3 +395,244 @@ def test_connection_options_are_additive():
     assert options["port"] == ["/dev/ttyUSB0"]
     assert options["baudrate"] == [115200]
     assert "portDescriptors" in options
+
+
+#
+# stable symlinks below /dev/serial (udev by-id and by-path)
+#
+
+
+def _dev_tree(tmp_path):
+    dev = tmp_path / "dev"
+    (dev / "serial" / "by-id").mkdir(parents=True)
+    (dev / "serial" / "by-path").mkdir(parents=True)
+    return dev
+
+
+def _symlink(link, target):
+    try:
+        os.symlink(target, link)
+    except (OSError, NotImplementedError) as exc:  # pragma: no cover - platform
+        pytest.skip(f"cannot create symlinks here: {exc}")
+
+
+def test_is_serial_link():
+    assert is_serial_link("/dev/serial/by-id/usb-Prusa_XL-if00")
+    assert is_serial_link("/dev/serial/by-path/pci-0000:00:14.0-usb-0:1:1.0")
+    assert not is_serial_link("/dev/ttyACM0")
+    assert not is_serial_link("/dev/serial/by-id")
+    assert not is_serial_link("/dev/serial/by-id/")
+    assert not is_serial_link("/dev/serial/by-id/sub/usb-X")
+    assert not is_serial_link("COM3")
+    assert not is_serial_link(None)
+
+
+def test_serial_link_label_is_its_name():
+    info = SerialPortInfo(port="/dev/serial/by-id/usb-Prusa_XL_10381-if00")
+    assert info.label == "usb-Prusa_XL_10381-if00"
+    assert info.to_dict()["label"] == "usb-Prusa_XL_10381-if00"
+    # the symlink path is the value clients store, it has no USB descriptor
+    assert info.to_dict()["port"] == "/dev/serial/by-id/usb-Prusa_XL_10381-if00"
+    assert info.to_dict()["id"] is None
+
+
+def test_list_stable_port_links_lists_by_id_and_by_path(tmp_path):
+    from octoprint.plugins.serial_connector import serial_comm
+
+    dev = _dev_tree(tmp_path)
+    (dev / "ttyACM0").touch()
+    (dev / "ttyACM1").touch()
+
+    _symlink(dev / "serial" / "by-id" / "usb-Prusa_XL_1-if00", "../../ttyACM0")
+    _symlink(dev / "serial" / "by-id" / "usb-Prusa_MK4_2-if00", "../../ttyACM1")
+    _symlink(
+        dev / "serial" / "by-path" / "pci-0000:00:14.0-usb-0:1:1.0",
+        "../../ttyACM0",
+    )
+
+    assert serial_comm.list_stable_port_links(str(dev / "serial")) == [
+        str(dev / "serial" / "by-id" / "usb-Prusa_MK4_2-if00"),
+        str(dev / "serial" / "by-id" / "usb-Prusa_XL_1-if00"),
+        str(dev / "serial" / "by-path" / "pci-0000:00:14.0-usb-0:1:1.0"),
+    ]
+
+
+def test_list_stable_port_links_missing_directory_is_not_an_error(tmp_path):
+    from octoprint.plugins.serial_connector import serial_comm
+
+    assert serial_comm.list_stable_port_links(str(tmp_path / "dev" / "serial")) == []
+
+
+def test_list_stable_port_links_ignores_files_and_outside_links(tmp_path):
+    from octoprint.plugins.serial_connector import serial_comm
+
+    dev = _dev_tree(tmp_path)
+    (tmp_path / "outside").touch()
+    (dev / "serial" / "by-id" / "not-a-link").touch()
+    _symlink(dev / "serial" / "by-id" / "escape", "../../../outside")
+
+    assert serial_comm.list_stable_port_links(str(dev / "serial")) == []
+
+
+def test_list_stable_port_links_is_bounded(tmp_path):
+    from octoprint.plugins.serial_connector import serial_comm
+
+    dev = _dev_tree(tmp_path)
+    for index in range(serial_comm.MAX_STABLE_PORT_LINKS + 2):
+        _symlink(
+            dev / "serial" / "by-id" / f"usb-Device_{index}-if00",
+            f"../../ttyACM{index}",
+        )
+
+    assert (
+        len(serial_comm.list_stable_port_links(str(dev / "serial")))
+        == serial_comm.MAX_STABLE_PORT_LINKS
+    )
+
+
+def test_posix_serial_ports_include_stable_links(tmp_path):
+    from octoprint.plugins.serial_connector import serial_comm
+
+    dev = _dev_tree(tmp_path)
+    (dev / "ttyACM0").touch()
+    (dev / "ttyACM1").touch()
+    (dev / "ttyS0").touch()
+    _symlink(dev / "serial" / "by-id" / "usb-Prusa_XL_1-if00", "../../ttyACM0")
+    _symlink(dev / "serial" / "by-id" / "usb-Prusa_MK4_2-if00", "../../ttyACM1")
+    _symlink(
+        dev / "serial" / "by-path" / "pci-0000:00:14.0-usb-0:1:1.0",
+        "../../ttyACM0",
+    )
+
+    ports = serial_comm._list_posix_serial_ports(str(dev))
+
+    # the plain device nodes and the stable by-id names are both listed
+    assert str(dev / "ttyACM0") in ports
+    assert str(dev / "ttyACM1") in ports
+    assert str(dev / "ttyS0") in ports
+    assert str(dev / "serial" / "by-id" / "usb-Prusa_XL_1-if00") in ports
+    assert str(dev / "serial" / "by-id" / "usb-Prusa_MK4_2-if00") in ports
+    # a by-path name for a device that already has a by-id name is not repeated
+    assert str(dev / "serial" / "by-path" / "pci-0000:00:14.0-usb-0:1:1.0") not in ports
+
+
+def test_posix_serial_ports_use_by_path_without_a_by_id_name(tmp_path):
+    from octoprint.plugins.serial_connector import serial_comm
+
+    dev = _dev_tree(tmp_path)
+    (dev / "ttyS0").touch()
+    _symlink(dev / "serial" / "by-path" / "pci-0000:00:16.3", "../../ttyS0")
+
+    ports = serial_comm._list_posix_serial_ports(str(dev))
+
+    assert str(dev / "serial" / "by-path" / "pci-0000:00:16.3") in ports
+
+
+def test_posix_serial_ports_without_stable_links(tmp_path):
+    from octoprint.plugins.serial_connector import serial_comm
+
+    dev = tmp_path / "dev"
+    dev.mkdir()
+    (dev / "ttyACM0").touch()
+    (dev / "ttyACM1").touch()
+    (dev / "null").touch()
+
+    assert set(serial_comm._list_posix_serial_ports(str(dev))) == {
+        str(dev / "ttyACM0"),
+        str(dev / "ttyACM1"),
+    }
+
+
+class _FakeEntry:
+    def __init__(self, path, name, is_symlink):
+        self.path = path
+        self.name = name
+        self._is_symlink = is_symlink
+
+    def is_symlink(self):
+        if isinstance(self._is_symlink, Exception):
+            raise self._is_symlink
+        return self._is_symlink
+
+
+def test_is_inside(tmp_path):
+    from octoprint.plugins.serial_connector import serial_comm
+
+    dev = tmp_path / "dev"
+    assert serial_comm._is_inside(os.path.join(str(dev), "ttyACM0"), str(dev))
+    assert not serial_comm._is_inside(str(tmp_path / "elsewhere"), str(dev))
+    # mixed absolute and relative input cannot be compared
+    assert not serial_comm._is_inside(str(dev / "ttyACM0"), "dev")
+
+
+def test_list_stable_port_links_scan_error_is_logged(tmp_path, monkeypatch):
+    from octoprint.plugins.serial_connector import serial_comm
+
+    def failing_scandir(path):
+        raise PermissionError("bzzzt")
+
+    monkeypatch.setattr(serial_comm.os, "scandir", failing_scandir)
+
+    assert serial_comm.list_stable_port_links(str(tmp_path / "dev" / "serial")) == []
+
+
+def test_list_stable_port_links_skips_unreadable_entries(tmp_path, monkeypatch):
+    from octoprint.plugins.serial_connector import serial_comm
+
+    dev = _dev_tree(tmp_path)
+    directory = str(dev / "serial" / "by-id")
+    readable = str(dev / "serial" / "by-id" / "usb-Prusa_XL_1-if00")
+    entries = {
+        directory: [
+            _FakeEntry(str(dev / "serial" / "by-id" / "broken"), "broken", OSError()),
+            _FakeEntry(readable, "usb-Prusa_XL_1-if00", True),
+        ]
+    }
+
+    def fake_scandir(path):
+        try:
+            return entries[os.fspath(path)]
+        except KeyError:
+            raise FileNotFoundError(path) from None
+
+    monkeypatch.setattr(serial_comm.os, "scandir", fake_scandir)
+
+    assert serial_comm.list_stable_port_links(str(dev / "serial")) == [readable]
+
+
+def test_with_stable_port_links_keeps_an_already_listed_link(tmp_path):
+    from octoprint.plugins.serial_connector import serial_comm
+
+    dev = _dev_tree(tmp_path)
+    (dev / "ttyACM0").touch()
+    link = dev / "serial" / "by-id" / "usb-Prusa_XL_1-if00"
+    _symlink(link, "../../ttyACM0")
+
+    candidates = [str(link)]
+    assert serial_comm._with_stable_port_links(candidates, str(dev)) == candidates
+
+
+def test_posix_serial_ports_survive_a_scan_error(tmp_path, monkeypatch):
+    from octoprint.plugins.serial_connector import serial_comm
+
+    def failing_scandir(path):
+        raise OSError("bzzzt")
+
+    monkeypatch.setattr(serial_comm.os, "scandir", failing_scandir)
+
+    assert serial_comm._list_posix_serial_ports(str(tmp_path)) == []
+
+
+def test_posix_serial_ports_survive_a_link_scan_error(tmp_path, monkeypatch):
+    from octoprint.plugins.serial_connector import serial_comm
+
+    dev = tmp_path / "dev"
+    dev.mkdir()
+    (dev / "ttyACM0").touch()
+
+    def failing_links(*args, **kwargs):
+        raise RuntimeError("bzzzt")
+
+    monkeypatch.setattr(serial_comm, "_with_stable_port_links", failing_links)
+
+    assert serial_comm._list_posix_serial_ports(str(dev)) == [str(dev / "ttyACM0")]
