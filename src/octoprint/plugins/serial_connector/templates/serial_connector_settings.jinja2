@@ -891,6 +891,18 @@
                         </label>
                     </div>
                 </div>
+                <div class="control-group">
+                    <label class="control-label" for="settings-serialMaxMalformedLines">{{ _("Garbled line tolerance") }}</label>
+                    <div class="controls">
+                        <input type="number"
+                               min="0"
+                               step="1"
+                               class="input-mini text-right"
+                               id="settings-serialMaxMalformedLines"
+                               data-bind="value: settings.settings.plugins.serial_connector.maxMalformedLines">
+                        <span class="help-block">{{ _("How many consecutive garbled responses from the printer are tolerated before the error handling above runs. Applies immediately, no reconnect needed. Set to 0 to disable.") }}</span>
+                    </div>
+                </div>
                 <div class="controls">
                     <label class="checkbox">
                         <input type="checkbox"

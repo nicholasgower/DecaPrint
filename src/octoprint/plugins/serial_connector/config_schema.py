@@ -265,6 +265,20 @@ class SerialConfig(BaseModel):
     maxConsecutiveResends: int = 10
     """Number of times to allow to resend the same line before the print job gets considered as failed."""
 
+    maxMalformedLines: int = 3
+    """
+    Number of consecutive garbled responses from the printer to tolerate before the configured
+    error handling runs.
+
+    Printer to host lines carry no checksum, so a single bit flip can turn a known communication
+    error (e.g. ``Error:checksum mismatch``) into something that no longer matches, or garble the
+    line number of a resend request. Such a line is logged and ignored while this budget lasts;
+    the budget is reset by every ``ok`` the printer sends and by every resend that is acted on.
+    Unknown errors are never tolerated, and fatal errors (``kill() called``, ``fatal:``, thermal
+    failures) always run the configured error handling immediately. Set to ``0`` to disable the
+    tolerance entirely.
+    """
+
     sendM112OnError: bool = True
     """Whether to send an ``M112`` on encountered errors."""
 
