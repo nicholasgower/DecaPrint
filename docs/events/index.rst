@@ -708,6 +708,8 @@ GcodeScript${ScriptName}Finished
    .. versionadded:: 1.6.0
 
 GcodeScriptError
+   **DecaPrint exclusive**
+
    A custom :ref:`GCODE script <sec-features-gcode_scripts>` could not be rendered and
    was not sent.
 
@@ -865,6 +867,8 @@ CaptureFailed
    .. versionadded:: 1.3.0
 
 CaptureDiskFull
+   **DecaPrint exclusive**
+
    Timelapse capture has been stopped for the current print because the free disk space reached the
    ``server.diskspace.critical`` threshold and ``webcam.timelapse.stopOnLowDisk`` is enabled. The
    print continues, the frames captured so far are kept and can still be rendered, and the post

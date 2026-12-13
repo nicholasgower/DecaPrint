@@ -652,7 +652,7 @@ Profile
    * - ``connection``
      - 0..1
      - Object
-     - Optional connection settings to use this printer profile with. Values not set
+     - **DecaPrint exclusive**. Optional connection settings to use this printer profile with. Values not set
        here (``null``) fall back to the global connection settings and the client's
        explicit connection parameters.
    * - ``connection.connector``
@@ -677,7 +677,7 @@ Profile
    * - ``temperature``
      - 0..1
      - Object
-     - Optional temperature settings specific to this printer.
+     - **DecaPrint exclusive**. Optional temperature settings specific to this printer.
    * - ``temperature.profiles``
      - 0..1
      - Array of Object

@@ -196,6 +196,8 @@ onDataUpdaterReconnect()
    Called when the connection to the server has been reestablished after a disconnect.
 
 onDataUpdaterResync(reason)
+   **DecaPrint exclusive**
+
    Called when the connection to the server was discarded and reestablished in order to
    resynchronize the client's state with the server, e.g. because the browser tab was
    hidden for a while and would otherwise have to replay a stale backlog of messages.

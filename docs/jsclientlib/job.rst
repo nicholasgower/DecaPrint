@@ -84,6 +84,8 @@
 
 .. js:function:: getResumeInfo(opts)
 
+   **DecaPrint exclusive**
+
    Retrieves the resume information of the last interrupted job, including a generated
    but not yet sent resume preamble.
 
@@ -94,6 +96,8 @@
 
 .. js:function:: previewResume(line, opts)
 
+   **DecaPrint exclusive**
+
    Retrieves the resume information for a different g-code line.
 
    See :ref:`Retrieve resume information <sec-api-job-resume-info>` for details.
@@ -103,6 +107,8 @@
    :returns Promise: A `jQuery Promise <http://api.jquery.com/Types/#Promise>`_ for the request's response
 
 .. js:function:: resumeFromLine(parameters, opts)
+
+   **DecaPrint exclusive**
 
    Resumes the last interrupted job from a g-code line. ``parameters`` has to contain
    ``confirm: true`` and may contain ``line`` and a reviewed ``preamble``.

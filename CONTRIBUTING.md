@@ -397,6 +397,10 @@ Two things worth knowing before you read on:
 * **Document behaviour changes where the documentation lives:** `docs/`, the field
   docstrings in `src/octoprint/schema/config/` for new configuration options, and
   `docs/plugins/hooks.rst` for anything a plugin author can hook into.
+* **Label DecaPrint-exclusive API.** Every documented API feature that DecaPrint adds and
+  OctoPrint does not have carries the bold label **DecaPrint exclusive**; where exactly it
+  goes is described in
+  [`docs/development/documentation.rst`](docs/development/documentation.rst).
 * **Don't send typo-only pull requests.** `codespell`, `prettier` and `djlint` already run
   over the repository, and `upstream #4603` and `#4608` were closed because of exactly that.
   If a tool is missing a case, improve the tool's configuration instead.

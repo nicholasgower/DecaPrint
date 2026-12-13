@@ -594,7 +594,7 @@ Retrieve data of specific storage
          :param storage: The storage from which to retrieve the files. Must be one of the currently registered storages.
          :param force: If set to ``true``, forces a refresh, overriding the cache.
          :param recursive: If set to ``true``, return all files and folders recursively. Otherwise only return items on same level.
-         :param path: The folder within ``storage`` whose entries should be returned. Defaults to the storage's root folder.
+         :param path: **DecaPrint exclusive**. The folder within ``storage`` whose entries should be returned. Defaults to the storage's root folder.
          :statuscode 200: No error
          :statuscode 404: If `storage` is not one of the registered storages (stock: ``local``, ``printer``)
 
@@ -667,7 +667,7 @@ Retrieve data of specific storage
                            referring to files stored on the printer's internal storage (if available).
          :param force: If set to ``true``, forces a refresh, overriding the cache.
          :param recursive: If set to ``true``, return all files and folders recursively. Otherwise only return items on same level.
-         :param path: The folder within ``storage`` whose entries should be returned. Defaults to the storage's root folder. The direct children of folders in the response are then only included if ``recursive`` is set.
+         :param path: **DecaPrint exclusive**. The folder within ``storage`` whose entries should be returned. Defaults to the storage's root folder. The direct children of folders in the response are then only included if ``recursive`` is set.
          :statuscode 200: No error
          :statuscode 404: If ``storage`` is unknown
 
@@ -1043,6 +1043,8 @@ Upload file or create folder
 Compressed uploads
 ------------------
 
+**DecaPrint exclusive**
+
 Both API versions accept compressed uploads. If the ``file`` part's filename ends in
 ``.gz``, ``.xz`` or ``.zip``, the payload is decompressed while it is being stored and
 everything downstream (file listing, analysis, printing) sees a regular gcode file.
@@ -1072,6 +1074,8 @@ to the decompressed file.
 
 Chunked uploads
 ---------------
+
+**DecaPrint exclusive**
 
 Both API versions also accept chunked, resumable uploads, which allows retrying
 individual chunks of a large file instead of restarting the whole transfer when the
@@ -1660,12 +1664,16 @@ Analysis result
 Peak feedrate
 -------------
 
+**DecaPrint exclusive**
+
 .. pydantic-table:: octoprint.schema.api.files.ApiAnalysisFeedrate
 
 .. _sec-api-fileops-datamodel-reference-speeds:
 
 Reference speeds
 ----------------
+
+**DecaPrint exclusive**
 
 .. pydantic-table:: octoprint.schema.api.files.ApiAnalysisReferenceSpeeds
 

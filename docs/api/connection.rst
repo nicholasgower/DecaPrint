@@ -119,6 +119,8 @@ Get connection settings
                }
              }
  
+         **DecaPrint exclusive**
+
          In addition to the plain device paths in ``port``, the serial connector
          reports a ``portDescriptors`` list for the same ports. Each entry contains a
          human readable ``label``, the USB ``vid``, ``pid`` and ``serial`` if available,
@@ -342,7 +344,7 @@ Issue a connection command
  
          :json string command:      The command to issue, either ``connect``, ``disconnect`` or ``repair``.
          :json string connector:    ``connect`` command: The connector to use for connecting to the printer.
-         :json object parameters:   ``connect`` command: The connection parameters to use for connecting to the printer.
+         :json object parameters:   **DecaPrint exclusive**. ``connect`` command: The connection parameters to use for connecting to the printer.
                                      For the serial connector, ``port`` may be a plain device path or a stable port
                                      identifier of the form ``usb:VID:PID[:SERIAL]`` as reported in
                                      ``options.connectors[].parameters.portDescriptors[].id``. Parameters left out
@@ -447,7 +449,7 @@ Issue a connection command
              HTTP/1.1 204 No Content
              
          :json string command:      The command to issue, either ``connect``, ``disconnect`` or ``fake_ack``.
-         :json string port:         ``connect`` command: The port to connect to. If left out either the existing ``portPreference``
+         :json string port:         **DecaPrint exclusive**. ``connect`` command: The port to connect to. If left out either the existing ``portPreference``
                                      will be used, or if that is not available OctoPrint will attempt auto detection. Must be part
                                      of the available ports, or a stable port identifier (``usb:VID:PID[:SERIAL]``).
          :json number baudrate:     ``connect`` command: The baudrate to connect with. If left out either the existing

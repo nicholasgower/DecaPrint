@@ -11,6 +11,7 @@ Developing OctoPrint
    nightly-builds.md
    branches.rst
    commits.md
+   documentation.rst
    environment.md
    testing-roadmap.md
    testing-roadmap-2.md

@@ -64,7 +64,7 @@ Plugins can easily add their own hooks too. For example, the `Software Update Pl
 declares a custom hook "octoprint.plugin.softwareupdate.check_config" which other plugins can add handlers for in order
 to register themselves with the Software Update Plugin by returning their own update check configuration.
 
-Every hook handler and mixin method call is timed server-side. The durations are kept in a bounded rolling window (the last 500 calls per plugin and hook or method, or 24 hours, whichever is smaller) and can be inspected via
+**DecaPrint exclusive**. Every hook handler and mixin method call is timed server-side. The durations are kept in a bounded rolling window (the last 500 calls per plugin and hook or method, or 24 hours, whichever is smaller) and can be inspected via
 :ref:`GET /api/plugins/timings <sec-api-plugins-timings>` and in the Plugin Manager settings. When ``devel.pluginTimings`` is enabled, the raw
 ``PLUGIN_TIMINGS`` log lines are written as well. Slow hooks block the main thread synchronously, so keep handlers fast and consider deferring work.
 
