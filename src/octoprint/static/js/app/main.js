@@ -350,7 +350,10 @@ $(function () {
                 notice.options.title = desktopOptions.title;
             }
             if (typeof notice.options.title === "string") {
-                notice.options.title = notice.options.title.replace(/<[^>]*>/g, "");
+                // The OS notification title is plain text. Drop the markup
+                // characters outright rather than stripping tags with a
+                // regex, which can leave a partial tag behind.
+                notice.options.title = notice.options.title.replace(/[<>]/g, "");
             }
             notice.options.text =
                 desktopOptions && typeof desktopOptions.body === "string"
