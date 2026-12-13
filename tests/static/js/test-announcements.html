@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html>
+    <head>
+        <meta charset="utf-8" />
+        <title>src/octoprint/plugins/announcements/static/js/announcements.js Tests</title>
+        <link rel="stylesheet" href="lib/qunit-3.0.0.css" />
+    </head>
+    <body>
+        <div id="qunit"></div>
+        <div id="qunit-fixture"></div>
+        <script src="lib/qunit-3.0.0.js"></script>
+        <script src="../../../src/octoprint/static/js/lib/jquery/jquery.min.js"></script>
+        <script src="../../../src/octoprint/static/js/lib/knockout.js"></script>
+        <script src="../../../src/octoprint/static/js/lib/lodash.min.js"></script>
+        <script src="../../../src/octoprint/static/js/lib/sprintf.min.js"></script>
+        <script src="../../../src/octoprint/static/js/lib/babel.js"></script>
+        <script src="../../../src/octoprint/static/js/app/helpers.js"></script>
+        <script>
+            _.mixin({sprintf: sprintf, vsprintf: vsprintf});
+
+            babel.Translations.load({
+                messages: undefined,
+                plural_expr: undefined,
+                locale: undefined,
+                domain: undefined
+            }).install();
+
+            window.Modernizr = {localstorage: false};
+            window.log = {
+                getLevel: () => 0,
+                levels: {DEBUG: 0},
+                trace: () => {},
+                debug: () => {},
+                info: () => {},
+                warn: () => {},
+                error: () => {}
+            };
+            window.notices = [];
+            window.PNotify = function (options) {
+                this.options = options;
+                this.remove = function () {};
+                notices.push(options);
+            };
+            window.formatTimeAgo = () => "just now";
+            window.formatDate = () => "now";
+
+            // the page normally supplies these template globals
+            window.BASEURL = "";
+            window.PLUGIN_BASEURL = "plugin/";
+
+            // record every channel request the viewmodel makes
+            window.requests = [];
+
+            window.OCTOPRINT_VIEWMODELS = [];
+        </script>
+        <script src="../../../src/octoprint/plugins/announcements/static/js/announcements.js"></script>
+        <script src="test-announcements.js"></script>
+    </body>
+</html>
