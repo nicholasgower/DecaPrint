@@ -103,9 +103,10 @@ https://redirect.github.com/OctoPrint/OctoPrint/pull/5678
 A bare cross-reference such as `OctoPrint/OctoPrint#1234` also creates a backlink and
 cannot carry the redirect host. Write it as the full redirect URL instead.
 
-A bot rewrites these links in an issue or pull request and leaves a comment with the
-corrected addresses. For a bare reference it keeps the visible `OctoPrint#1234` text and
-only changes the hyperlink target, so the text reads as it did before.
+A bot rewrites these links in an issue, pull request, comment or review and leaves a
+comment with the corrected addresses. For a bare reference it keeps the visible
+`OctoPrint#1234` text and only changes the hyperlink target, so the text reads as it did
+before.
 
 ## How to file a bug report
 
