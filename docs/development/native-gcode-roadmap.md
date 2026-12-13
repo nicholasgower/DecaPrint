@@ -150,16 +150,17 @@ src/octoprint/util/gcodeInterpreter.py   # public API unchanged, backend switch
 analyze(path, opts, progress_cb, abort_cb) -> dict
 ```
 
-`opts` carries `speed_x`, `speed_y`, `offsets`, `max_extruders`, `g90_extruder`,
-`bed_z`. The returned dict is flat and primitive: total time in minutes, per-extruder
-extrusion length and volume, filament diameter, print and travel min/max tuples, and,
-when requested, `[{"z", "commands", "bounds"}]`. No Rust types leak, no buffers are
-shared, no NumPy is involved.
+`opts` carries `speed_x`, `speed_y`, `speed_z`, `offsets`, `max_extruders`,
+`g90_extruder`, `bed_z`. The returned dict is flat and primitive: total time in minutes,
+per-extruder extrusion length and volume, filament diameter, print and travel min/max
+tuples, the peak commanded feedrate per axis and for E (with its reference speeds and a
+count of moves above them), and, when requested, `[{"z", "commands", "bounds"}]`. No Rust
+types leak, no buffers are shared, no NumPy is involved.
 
 The facade (`GcodeInterpreter.load`) assigns those aggregates into the existing
 `MinMax3D`/`Vector3D` attributes. `get_result()`, `dimensions`, `layers`,
-`printing_area` and `travel_area` therefore keep their exact shape, and plugins that
-subclass or call the interpreter cannot tell which backend ran.
+`printing_area`, `travel_area` and `peak_feedrate` therefore keep their exact shape, and
+plugins that subclass or call the interpreter cannot tell which backend ran.
 
 **Version.** Both sides carry `API_VERSION`. A mismatch logs once at `warning` and
 falls back to Python. A stale extension is never half-used.
