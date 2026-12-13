@@ -1779,6 +1779,9 @@ def robotsTxt():
     )
 )
 def localeJs(locale, domain):
+    if not _valid_i18n_args(locale, domain):
+        abort(404)
+
     messages = {}
     plural_expr = None
 
@@ -1893,8 +1896,32 @@ def _get_all_assets():
     return get_all_asset_paths(app.jinja_env.assets_environment, verifyExist=False)
 
 
+_I18N_LOCALE_PATTERN = re.compile(r"[A-Za-z0-9_-]{1,32}")
+_I18N_DOMAIN_PATTERN = re.compile(r"[A-Za-z0-9_-]+(\.[A-Za-z0-9_-]+)*")
+
+
+def _valid_i18n_args(locale, domain):
+    """Whether locale and domain may be used as path segments.
+
+    Both come from the URL of the public i18n route, so they are restricted to
+    the shape OctoPrint and its plugins actually use: a locale such as ``de``
+    or ``de_DE`` and a domain such as ``messages`` or ``plugin.<identifier>``.
+    A dot is allowed inside the domain but not as a segment of its own, so a
+    ``..`` cannot reach outside the translations folder.
+    """
+    return bool(
+        isinstance(locale, str)
+        and isinstance(domain, str)
+        and _I18N_LOCALE_PATTERN.fullmatch(locale)
+        and _I18N_DOMAIN_PATTERN.fullmatch(domain)
+    )
+
+
 def _get_all_translationfiles(locale, domain):
     from flask import current_app
+
+    if not _valid_i18n_args(locale, domain):
+        return []
 
     def get_po_path(basedir, locale, domain):
         return os.path.join(basedir, locale, "LC_MESSAGES", f"{domain}.po")
