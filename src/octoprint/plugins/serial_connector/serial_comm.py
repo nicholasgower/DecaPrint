@@ -4539,7 +4539,7 @@ class MachineCom:
                     return
 
         self._to_logfile_with_terminal(
-            "Received an error from the printer's firmware: {}".format(stripped_error),
+            f"Received an error from the printer's firmware: {stripped_error}",
             level=logging.WARN,
         )
 
