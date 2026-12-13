@@ -3,6 +3,10 @@ rules:
     ignore:
       - add_to_backlog.yml
       - pr_automation.yml
+      # It needs the write token to comment on a pull request from a fork and
+      # never checks out or executes pull request code; see the workflow and
+      # docs/security.md V42.
+      - upstream-link-guard.yml
   unpinned-uses:
     config:
       policies:

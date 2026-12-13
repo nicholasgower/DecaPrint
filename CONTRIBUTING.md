@@ -6,6 +6,7 @@ or **[creating pull requests](#pull-requests)**.
 ## Contents
 
   * [Issues, Tickets, however you may call them](#issues-tickets-however-you-may-call-them)
+  * [Linking to OctoPrint issues and pull requests](#linking-to-octoprint-issues-and-pull-requests)
   * [How to file a bug report](#how-to-file-a-bug-report)
     * [What should I do before submitting a bug report?](#what-should-i-do-before-submitting-a-bug-report)
     * [What should I include in a bug report?](#what-should-i-include-in-a-bug-report)
@@ -84,6 +85,28 @@ into one ticket: One ticket per bug, request, brainstorming thread please.
 > `[Request]` in the title) without the complete template, and it
 > will do that only to ensure that all information needed to solve the issue is
 > available for the maintainers to directly start tackling that problem.
+
+## Linking to OctoPrint issues and pull requests
+
+DecaPrint is a fork of OctoPrint. A link from one of our issues, pull requests or
+comments to an OctoPrint issue or pull request makes GitHub add a backlink to the
+upstream tracker, and upstream maintainers asked us to stop doing that.
+
+Point the link at `redirect.github.com` instead of `github.com`. It redirects to the
+same page without creating a backlink:
+
+```text
+https://redirect.github.com/OctoPrint/OctoPrint/issues/1234
+https://redirect.github.com/OctoPrint/OctoPrint/pull/5678
+```
+
+A bare cross-reference such as `OctoPrint/OctoPrint#1234` also creates a backlink and
+cannot carry the redirect host. Write it as the full redirect URL instead.
+
+A bot rewrites these links in an issue, pull request, comment or review and leaves a
+comment with the corrected addresses. For a bare reference it keeps the visible
+`OctoPrint#1234` text and only changes the hyperlink target, so the text reads as it did
+before.
 
 ## How to file a bug report
 
