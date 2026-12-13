@@ -658,6 +658,11 @@ def _analyse_and_convert_recursively(
                             )
                         return result
 
+                    analysis_additional = dict(entry.metadata.analysis.additional or {})
+                    peak_feedrate = _to_peak_feedrate(
+                        analysis_additional.pop("peakFeedrate", None)
+                    )
+
                     analysis = apischema.ApiEntryAnalysis(
                         printingArea=_to_volume(entry.metadata.analysis.printingArea),
                         dimensions=_to_dimensions(entry.metadata.analysis.dimensions),
@@ -667,7 +672,8 @@ def _analyse_and_convert_recursively(
                         ),
                         estimatedPrintTime=entry.metadata.analysis.estimatedPrintTime,
                         filament=_to_filament_use(entry.metadata.analysis.filament),
-                        **entry.metadata.analysis.additional,
+                        peakFeedrate=peak_feedrate,
+                        **analysis_additional,
                     )
 
                 # convert history
@@ -762,6 +768,46 @@ def _to_api_timestamp(timestamp: datetime.datetime | None) -> int | None:
     if timestamp is None:
         return None
     return int(timestamp.astimezone(None).timestamp())
+
+
+def _to_peak_feedrate(val) -> apischema.ApiAnalysisFeedrate | None:
+    """
+    Converts stored peak feedrate data, tolerating old or malformed values.
+
+    The analysis is metadata of a user-supplied file, so a corrupt sidecar must
+    cost the advisory, never the file listing.
+    """
+
+    if not isinstance(val, dict):
+        return None
+
+    def _float(value):
+        value = float(value)
+        if value != value or value in (float("inf"), float("-inf")):
+            raise ValueError("not a finite number")
+        return value
+
+    if not all(key in val for key in ("x", "y", "z", "e")):
+        return None
+
+    try:
+        reference = val.get("reference")
+        return apischema.ApiAnalysisFeedrate(
+            x=_float(val["x"]),
+            y=_float(val["y"]),
+            z=_float(val["z"]),
+            e=_float(val["e"]),
+            movesAboveReference=int(val.get("movesAboveReference", 0)),
+            reference=apischema.ApiAnalysisReferenceSpeeds(
+                x=_float(reference.get("x", 0.0)),
+                y=_float(reference.get("y", 0.0)),
+                z=_float(reference.get("z", 0.0)),
+            )
+            if isinstance(reference, dict)
+            else None,
+        )
+    except (TypeError, ValueError):
+        return None
 
 
 def _verifyFileExists(origin, filename):
