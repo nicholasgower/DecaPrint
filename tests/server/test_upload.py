@@ -9,6 +9,7 @@ import pytest
 from octoprint.server.upload import (
     ChunkedUploadStore,
     UploadProcessingError,
+    compressed_upload_extensions,
     decompress_upload,
     decompressed_upload_name,
     is_compressed_upload,
@@ -34,6 +35,37 @@ def _zip(path, members):
 def _read(path):
     with open(path, "rb") as f:
         return f.read()
+
+
+def _decompress_temp_files(path):
+    return [
+        entry.name
+        for entry in path.iterdir()
+        if entry.name.startswith("octoprint-decompress-")
+    ]
+
+
+class TestCompressedUploadExtensions:
+    def test_offers_the_supported_compressed_gcode_names(self):
+        extensions = compressed_upload_extensions()
+
+        for extension in (
+            ".gcode.gz",
+            ".gco.gz",
+            ".g.gz",
+            ".gcode.xz",
+            ".gco.xz",
+            ".g.xz",
+            ".gcode.zip",
+            ".zip",
+        ):
+            assert extension in extensions
+
+    def test_does_not_offer_compressed_non_gcode_names(self):
+        extensions = compressed_upload_extensions()
+
+        assert ".stl.gz" not in extensions
+        assert ".stl.zip" not in extensions
 
 
 class TestCompressedUploadNames:
@@ -214,6 +246,54 @@ class TestDecompression:
         with pytest.raises(UploadProcessingError) as exc:
             decompress_upload(str(source), "model.stl.gz", str(tmp_path), 1024 * 1024)
         assert exc.value.status_code == 400
+
+    @pytest.mark.parametrize("kind", ["gz", "xz"])
+    def test_decompress_truncated_archive_rejected(self, tmp_path, kind):
+        source = tmp_path / f"model.gcode.{kind}"
+        payload = b"G1 X0 Y0\n" * 1024
+        if kind == "gz":
+            _gz(source, payload)
+        else:
+            _xz(source, payload)
+
+        data = source.read_bytes()
+        source.write_bytes(data[: len(data) // 2])
+
+        with pytest.raises(UploadProcessingError) as exc:
+            decompress_upload(
+                str(source), f"model.gcode.{kind}", str(tmp_path), 1024 * 1024
+            )
+        assert exc.value.status_code == 400
+        assert _decompress_temp_files(tmp_path) == []
+
+    def test_decompress_wrong_magic_xz_rejected(self, tmp_path):
+        source = tmp_path / "model.gcode.xz"
+        source.write_bytes(b"this is not xz data")
+
+        with pytest.raises(UploadProcessingError) as exc:
+            decompress_upload(str(source), "model.gcode.xz", str(tmp_path), 1024 * 1024)
+        assert exc.value.status_code == 400
+        assert _decompress_temp_files(tmp_path) == []
+
+    def test_decompress_truncated_zip_rejected(self, tmp_path):
+        source = tmp_path / "model.zip"
+        _zip(source, [("model.gcode", b"G1 X0 Y0\n" * 1024)])
+        data = source.read_bytes()
+        source.write_bytes(data[: len(data) // 2])
+
+        with pytest.raises(UploadProcessingError) as exc:
+            decompress_upload(str(source), "model.zip", str(tmp_path), 1024 * 1024)
+        assert exc.value.status_code == 400
+        assert _decompress_temp_files(tmp_path) == []
+
+    def test_decompress_bomb_leaves_no_partial(self, tmp_path):
+        source = tmp_path / "model.gcode.gz"
+        _gz(source, b"0" * (1024 * 1024))
+
+        with pytest.raises(UploadProcessingError) as exc:
+            decompress_upload(str(source), "model.gcode.gz", str(tmp_path), 1024)
+        assert exc.value.status_code == 413
+        assert _decompress_temp_files(tmp_path) == []
 
 
 class TestChunkedUploadStore:

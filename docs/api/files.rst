@@ -851,6 +851,7 @@ Upload file or create folder
          :statuscode 404:  If ``location`` is not among the registered storages (e.g. ``local``, ``printer``)
          :statuscode 409:  If the upload of the file would override the file that is currently being printed or if an upload
                            to SD card was requested and the printer is either not operational or currently busy with a print job.
+         :statuscode 413:  If a compressed upload would decompress to more than ``server.uploads.decompressMaxSize`` bytes.
          :statuscode 415:  If the file is neither a ``gcode`` nor an ``stl`` file (or it is an ``stl`` file but slicing support
                            is disabled)
          :statuscode 500:  If the upload failed internally
@@ -1032,6 +1033,7 @@ Upload file or create folder
          :statuscode 404:  If ``location`` is not among the registered storages (e.g. ``local``, ``printer`` or its deprecated alias ``sdcard``)
          :statuscode 409:  If the upload of the file would override the file that is currently being printed or if an upload
                            to SD card was requested and the printer is either not operational or currently busy with a print job.
+         :statuscode 413:  If a compressed upload would decompress to more than ``server.uploads.decompressMaxSize`` bytes.
          :statuscode 415:  If the file is neither a ``gcode`` nor an ``stl`` file (or it is an ``stl`` file but slicing support
                            is disabled)
          :statuscode 500:  If the upload failed internally
@@ -1054,8 +1056,14 @@ everything downstream (file listing, analysis, printing) sees a regular gcode fi
   as ``model.gcode``).
 * Archive members with absolute paths, path traversal (``..``) or symlinks are rejected,
   as are archives with more than one file.
-* Decompression is streamed and capped at ``server.uploads.decompressMaxSize``
-  (``2GB`` by default) to protect against decompression bombs.
+* Decompression is streamed in fixed size blocks and capped at
+  ``server.uploads.decompressMaxSize`` (twice the default maximum upload size, ``2GB``
+  by default) to protect against decompression bombs. A payload that exceeds the cap is
+  rejected with :http:statuscode:`413`; a truncated, corrupt or otherwise invalid
+  archive is rejected with :http:statuscode:`400`.
+* When the target storage supports metadata, the original upload name is kept as the
+  ``source`` metadata entry, e.g. ``{"source": {"name": "model.gcode.gz"}}``. The stored
+  file itself uses the decompressed name.
 
 The response is the same as for an uncompressed upload, with ``name``/``path`` referring
 to the decompressed file.

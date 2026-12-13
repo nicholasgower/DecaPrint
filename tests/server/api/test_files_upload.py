@@ -1,5 +1,6 @@
 import gzip
 import inspect
+import lzma
 import zipfile
 from types import SimpleNamespace
 from unittest import mock
@@ -129,6 +130,14 @@ def _upload_file(tmp_path, name, content):
     return str(path)
 
 
+def _decompress_temp_files(env):
+    return [
+        entry.name
+        for entry in env.tmp_path.iterdir()
+        if entry.name.startswith("octoprint-decompress-")
+    ]
+
+
 class TestLegacyUpload:
     def test_plain_gcode_upload_unchanged(self, env):
         path = _upload_file(env.tmp_path, "model.gcode", b"G1 X0 Y0\n")
@@ -159,6 +168,19 @@ class TestLegacyUpload:
         assert body["files"]["local"]["name"] == "model.gcode"
         assert env.added[0].filename == "model.gcode"
 
+    def test_plain_upload_does_not_add_source_metadata(self, env):
+        env.file_manager.capabilities.return_value.metadata = True
+        path = _upload_file(env.tmp_path, "model.gcode", b"G1 X0 Y0\n")
+
+        status, _ = _post(
+            env,
+            {"file.name": "model.gcode", "file.path": path},
+            api_version="2.0.0",
+        )
+
+        assert status == 201
+        env.file_manager.set_additional_metadata.assert_not_called()
+
 
 class TestCompressedUpload:
     def test_gz_upload_is_decompressed(self, env):
@@ -177,6 +199,76 @@ class TestCompressedUpload:
         assert len(env.added) == 1
         assert env.added[0].filename == "model.gcode"
         assert env.added[0].content == b"G1 X0 Y0\n" * 100
+
+    def test_xz_upload_is_decompressed(self, env):
+        source = env.tmp_path / "model.gcode.xz"
+        with lzma.open(source, "wb") as f:
+            f.write(b"G1 X0 Y0\n" * 100)
+
+        status, body = _post(
+            env,
+            {"file.name": "model.gcode.xz", "file.path": str(source)},
+            api_version="2.0.0",
+        )
+
+        assert status == 201
+        assert body["file"]["name"] == "model.gcode"
+        assert env.added[0].filename == "model.gcode"
+        assert env.added[0].content == b"G1 X0 Y0\n" * 100
+        assert _decompress_temp_files(env) == []
+
+    def test_source_name_metadata(self, env):
+        env.file_manager.capabilities.return_value.metadata = True
+        source = env.tmp_path / "model.gcode.gz"
+        with gzip.open(source, "wb") as f:
+            f.write(b"G1 X0 Y0\n" * 100)
+
+        status, _ = _post(
+            env,
+            {"file.name": "model.gcode.gz", "file.path": str(source)},
+            api_version="2.0.0",
+        )
+
+        assert status == 201
+        env.file_manager.set_additional_metadata.assert_called_once_with(
+            "local", "model.gcode", "source", {"name": "model.gcode.gz"}
+        )
+
+    def test_collision_is_checked_against_the_decompressed_name(self, env):
+        env.file_manager.file_exists.side_effect = lambda target, path: (
+            path == "model.gcode"
+        )
+        source = env.tmp_path / "model.gcode.gz"
+        with gzip.open(source, "wb") as f:
+            f.write(b"G1 X0 Y0\n")
+
+        error = _post_error(
+            env,
+            {
+                "file.name": "model.gcode.gz",
+                "file.path": str(source),
+                "noOverwrite": "true",
+            },
+        )
+
+        assert error.code == 409
+        assert env.added == []
+        assert _decompress_temp_files(env) == []
+
+    def test_invalid_archive_rejected_without_residue(self, env):
+        source = env.tmp_path / "model.gcode.gz"
+        with gzip.open(source, "wb") as f:
+            f.write(b"G1 X0 Y0\n" * 100)
+        data = source.read_bytes()
+        source.write_bytes(data[: len(data) // 2])
+
+        error = _post_error(
+            env, {"file.name": "model.gcode.gz", "file.path": str(source)}
+        )
+
+        assert error.code == 400
+        assert env.added == []
+        assert _decompress_temp_files(env) == []
 
     def test_zip_upload_is_decompressed(self, env):
         source = env.tmp_path / "model.zip"
@@ -215,7 +307,7 @@ class TestCompressedUpload:
         assert error.code == 400
         assert env.added == []
 
-    def test_decompression_bomb_rejected(self, env):
+    def test_compression_bomb_rejected_without_residue(self, env):
         env.max_decompress = 1024
         source = env.tmp_path / "model.gcode.gz"
         with gzip.open(source, "wb") as f:
@@ -227,6 +319,7 @@ class TestCompressedUpload:
 
         assert error.code == 413
         assert env.added == []
+        assert _decompress_temp_files(env) == []
 
     def test_compressed_upload_disabled(self, env):
         env.max_decompress = 0
@@ -417,3 +510,34 @@ class TestChunkedUpload:
         assert body["file"]["name"] == "model.gcode"
         assert env.added[0].filename == "model.gcode"
         assert env.added[0].content == b"G1 X0 Y0\n" * 10
+
+    def test_decompression_failure_discards_staged_upload(self, env):
+        compressed = env.tmp_path / "model.gcode.gz"
+        with gzip.open(compressed, "wb") as f:
+            f.write(b"G1 X0 Y0\n" * 100)
+        content = compressed.read_bytes()[:-8]
+
+        _post(
+            env,
+            self._chunk_form(env, "chunk1", content, 0, filename="model.gcode.gz"),
+        )
+        upload_dir = env.tmp_path / "chunked" / self.upload_id
+        assert upload_dir.exists()
+
+        error = _post_error(
+            env,
+            self._chunk_form(
+                env,
+                "chunk2",
+                b"",
+                len(content),
+                filename="model.gcode.gz",
+                upload_finalize="true",
+                upload_size=str(len(content)),
+            ),
+        )
+
+        assert error.code == 400
+        assert env.added == []
+        assert not upload_dir.exists()
+        assert _decompress_temp_files(env) == []

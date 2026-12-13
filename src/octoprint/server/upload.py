@@ -89,6 +89,21 @@ def is_gcode_filename(filename):
     return any(lowered.endswith(suffix) for suffix in GCODE_SUFFIXES)
 
 
+def compressed_upload_extensions():
+    """
+    Return the compressed upload extensions the web UI should offer.
+
+    These are the gcode suffixes combined with the supported compression
+    suffixes, plus a bare ``.zip`` because the stored name of a zip upload is
+    derived from the upload's own name.
+    """
+    extensions = [
+        f"{gcode}{suffix}" for gcode in GCODE_SUFFIXES for suffix in COMPRESSED_SUFFIXES
+    ]
+    extensions.append(".zip")
+    return extensions
+
+
 def decompressed_upload_name(filename):
     """
     Return the name a compressed upload will be stored under, or ``None`` if it

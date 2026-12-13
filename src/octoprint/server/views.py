@@ -43,6 +43,7 @@ from octoprint.server import (  # noqa: F401
     preemptiveCache,
     userManager,
 )
+from octoprint.server.upload import compressed_upload_extensions
 from octoprint.server.util import (
     has_permissions,
     require_fresh_login_with,
@@ -881,6 +882,11 @@ def _get_render_kwargs(templates, plugin_names, plugin_vars, now):
     permissions = [permission.as_dict() for permission in Permissions.all()]
     filetypes = sorted(full_extension_tree().keys())
     extensions = [f".{ext}" for ext in get_all_extensions()]
+    extensions += [
+        extension
+        for extension in compressed_upload_extensions()
+        if extension not in extensions
+    ]
 
     default_terminal_filters = [f.model_dump() for f in DEFAULT_TERMINAL_FILTERS]
 

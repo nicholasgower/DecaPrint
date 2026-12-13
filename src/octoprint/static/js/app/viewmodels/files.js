@@ -1,4 +1,29 @@
 $(function () {
+    const COMPRESSED_UPLOAD_SUFFIXES = [".gz", ".xz", ".zip"];
+    const GCODE_UPLOAD_SUFFIXES = [".gcode", ".gco", ".g"];
+
+    function decompressedUploadName(filename) {
+        const name = filename || "";
+        const lower = name.toLowerCase();
+        const suffix = COMPRESSED_UPLOAD_SUFFIXES.find((candidate) =>
+            lower.endsWith(candidate)
+        );
+        if (!suffix) return name;
+
+        const stripped = name.slice(0, -suffix.length);
+        if (!stripped) return name;
+
+        if (
+            GCODE_UPLOAD_SUFFIXES.some((extension) =>
+                stripped.toLowerCase().endsWith(extension)
+            )
+        ) {
+            return stripped;
+        }
+        if (suffix === ".zip") return stripped + ".gcode";
+        return name;
+    }
+
     function FilesViewModel(parameters) {
         var self = this;
 
@@ -8,6 +33,8 @@ $(function () {
         self.slicing = parameters[3];
         self.printerProfiles = parameters[4];
         self.access = parameters[5];
+
+        self._decompressedUploadName = decompressedUploadName;
 
         self.allViewModels = undefined;
 
@@ -2365,6 +2392,7 @@ $(function () {
             var file = data.files[0];
             var path = self.currentPath();
             var fileSizeTooBig = file.size > self.currentStorageUsageFree();
+            var storedName = self._decompressedUploadName(file.name);
 
             var formData = {};
             if (path !== "") {
@@ -2373,7 +2401,7 @@ $(function () {
 
             if (self.settingsViewModel.feature_uploadOverwriteConfirmation()) {
                 OctoPrint.files
-                    .exists(storage, path, file.name)
+                    .exists(storage, path, storedName)
                     .done(function (response) {
                         if (response.exists) {
                             const queueEntry = {

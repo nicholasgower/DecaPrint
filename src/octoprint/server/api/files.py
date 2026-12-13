@@ -872,6 +872,11 @@ def uploadGcodeFile(target):
 
     user = current_user.get_name()
 
+    prepared_upload = None
+    chunked_upload_store = None
+    finalized_upload_id = None
+    original_upload_name = None
+
     try:
         if input_upload_name in request.values and input_upload_path in request.values:
             upload_name = request.values[input_upload_name]
@@ -885,8 +890,6 @@ def uploadGcodeFile(target):
             # all chunks have been received. Without an upload_id this is a
             # regular single request upload and nothing below changes.
             upload_id = request.values.get("upload_id")
-            chunked_upload_store = None
-            finalized_upload_id = None
             if upload_id:
                 if not settings().getBoolean(
                     ["server", "uploads", "chunkedUploads", "enabled"]
@@ -932,8 +935,8 @@ def uploadGcodeFile(target):
 
             # Decompress .gz, .xz and .zip uploads (OctoPrint/OctoPrint#969) so
             # that everything downstream sees a normal gcode file.
-            prepared_upload = None
             if is_compressed_upload(upload_name):
+                original_upload_name = upload_name
                 try:
                     prepared_upload = decompress_upload(
                         upload_path,
@@ -1085,13 +1088,24 @@ def uploadGcodeFile(target):
                 )
             except (OSError, StorageError) as e:
                 _abortWithException(e)
-            finally:
-                # add_file (and thus the storage's save()) has either returned or
-                # raised by now, so the finalized chunk data is no longer needed.
-                if prepared_upload is not None:
-                    prepared_upload.cleanup()
-                if finalized_upload_id is not None:
-                    chunked_upload_store.discard(finalized_upload_id)
+
+            if (
+                original_upload_name is not None
+                and fileManager.capabilities(target).metadata
+            ):
+                # The stored file carries the decompressed name; remember what
+                # the client actually sent so the file list can show it later.
+                source_name = os.path.basename(original_upload_name.replace("\\", "/"))
+                try:
+                    fileManager.set_additional_metadata(
+                        target, added_file, "source", {"name": source_name}
+                    )
+                except (OSError, StorageError):
+                    _logger.warning(
+                        "Could not store the original upload name for %s",
+                        added_file,
+                        exc_info=True,
+                    )
 
             if octoprint.filemanager.valid_file_type(added_file, "gcode") and (
                 to_select or to_print or reselect
@@ -1231,6 +1245,13 @@ def uploadGcodeFile(target):
 
     except octoprint.filemanager.NoSuchStorage:
         abort(404)
+    finally:
+        # add_file moves the prepared file or raises; any abort before that has
+        # to leave neither the decompressed file nor staged chunks behind.
+        if prepared_upload is not None:
+            prepared_upload.cleanup()
+        if chunked_upload_store is not None and finalized_upload_id is not None:
+            chunked_upload_store.discard(finalized_upload_id)
 
 
 @api.route("/files/<string:storage>/", methods=["POST"])
