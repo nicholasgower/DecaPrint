@@ -41,7 +41,7 @@ class ApiJobInfo(BaseModel):
     user: str | None = None
     """The user who started the job, if known"""
     validation: ApiJobValidation | None = None
-    """Completeness check result for the selected file, if available"""
+    """**DecaPrint exclusive**. Completeness check of the selected file, if available"""
 
 
 class ApiJobInfo_pre_2_0_0(ApiJobInfo):
