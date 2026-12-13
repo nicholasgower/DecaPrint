@@ -78,6 +78,23 @@ QUnit.test("validURL accepts http urls and bare host names", function (assert) {
     assert.ok(vm.validURL("example.com"));
     assert.notOk(vm.validURL("not a url"));
     assert.notOk(vm.validURL("ftp://example.com"));
+    assert.notOk(vm.validURL("javascript:alert(1)"));
+    assert.notOk(vm.validURL(""));
+    assert.notOk(vm.validURL(undefined));
+});
+
+QUnit.test("validURL does not backtrack exponentially", function (assert) {
+    const vm = settingsVm(this);
+
+    // A nested quantifier in the old pattern took exponential time on a long
+    // run of zeros, which froze the settings dialog; parsing is linear now.
+    const input = "0".repeat(20000);
+    const start = performance.now();
+    vm.validURL(input);
+    vm.validURL("http://" + input);
+    const elapsed = performance.now() - start;
+
+    assert.ok(elapsed < 1000, `took ${elapsed} ms`);
 });
 
 QUnit.test("fromResponse maps nested settings onto observables", function (assert) {

@@ -112,17 +112,10 @@ $(function () {
 
         _.each(options, (mfa) => {
             const formTemplate = $(`#mfa_login_${mfa}`);
-            const title = formTemplate.data("title");
+            const title = formTemplate.data("title") || "";
             const form = formTemplate.html();
 
-            const container = $(`<div class="accordion-group"></div>`);
-            const heading = $(
-                `<div class="accordion-heading"><a role="heading" aria-level="2" aria-label="${title.replace(/"/g, '\\"')}" class="accordion-toggle" data-toggle="collapse" data-parent="#mfa-options" href="#mfa-form-${mfa}">${title}</a></div>`
-            );
-            const body = $(
-                `<div class="accordion-body collapse in" id="mfa-form-${mfa}">${form}</div>`
-            );
-            container.append(heading).append(body);
+            const container = window.OctoPrintMfa.buildMfaSection(mfa, title, form);
 
             mfaOptions.append(container);
 

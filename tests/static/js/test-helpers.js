@@ -557,6 +557,34 @@ QUnit.test.each(
             expected: "first"
         },
         {
+            title: "DotInParameterName",
+            inputName: "a.b",
+            inputUrl: "https://localhost/stream?a.b=value&axb=other",
+            windowLocation: undefined,
+            expected: "value"
+        },
+        {
+            title: "PlusInParameterName",
+            inputName: "a+b",
+            inputUrl: "https://localhost/stream?a+b=value",
+            windowLocation: undefined,
+            expected: "value"
+        },
+        {
+            title: "BackslashInParameterName",
+            inputName: "a\\b",
+            inputUrl: "https://localhost/stream?a\\b=value",
+            windowLocation: undefined,
+            expected: "value"
+        },
+        {
+            title: "ParenthesisInParameterName",
+            inputName: "a(b",
+            inputUrl: "https://localhost/stream?a(b=value",
+            windowLocation: undefined,
+            expected: "value"
+        },
+        {
             title: "NoParameters",
             inputName: "array[0]",
             inputUrl: "https://localhost/stream",
