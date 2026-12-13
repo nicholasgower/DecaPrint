@@ -107,7 +107,7 @@ request job; the nightly startup benchmark pays about two seconds. It does not
 remove the larger run-to-run term: three runs of the same commit moved the
 calibration median from 0.71 to 1.35 ms and the normalized medians by 5-23%.
 That residual is machine state, not sample count, which is why
-``thresholds.toml`` still stays advisory at 50%.
+``thresholds.toml`` stays advisory with a 2x (100%) threshold.
 
 Continuous integration
 ----------------------
@@ -152,7 +152,7 @@ changes do not leave a stale baseline behind.
 .. code-block:: toml
 
    mode = "advisory"
-   regression_pct = 50
+   regression_pct = 100
 
 ``advisory`` reports regressions without failing the run. ``blocking`` fails the
 run when a normalized median regresses by more than ``regression_pct``. Switch

@@ -3,13 +3,18 @@
 # "advisory": regressions are reported but do not fail a pull request.
 # "blocking": a median regression above regression_pct fails the run.
 #
-# The threshold is 1.5x (50%). The fixed-round benchmarks now take 200 samples
+# The threshold is 2x (100%). The fixed-round benchmarks take 200 samples
 # (policy.py), which removes their sampling error, but three runs of the same
 # commit still moved the normalized medians by 5-23%. That is run-to-run
-# machine state on the shared runners, and a tighter threshold would report it
+# machine state on the shared runners. Calibration normalizes CPU time but not
+# the filesystem, so disk-bound benchmarks such as the storage listing can move
+# further than the CPU-bound ones in the same run. The last comparison had a
+# 1.5x calibration drift with every CPU-bound benchmark at 1.00-1.12x after
+# normalization, while the storage benchmark sat at 1.55x with identical code.
+# A 2x threshold keeps real regressions visible without reporting that variance
 # as a regression.
 #
 # Stay advisory until the nightly baseline has collected data for about a week,
 # then switch to "blocking" (see docs/development/performance-roadmap.md).
 mode = "advisory"
-regression_pct = 50
+regression_pct = 100

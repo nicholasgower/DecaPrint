@@ -146,12 +146,17 @@ Thresholds live in `tests/performance/thresholds.toml`:
 
 ```toml
 mode = "advisory" # "advisory" until a stable baseline week has passed, then "blocking"
-regression_pct = 50
+regression_pct = 100
 ```
 
 Flipping `mode` to `blocking` is a separate pull request after a week of stable nightly
 runs. From then on, a median regression above the threshold fails the pull request;
 noisy metrics remain advisory.
+
+The threshold is 2x because calibration normalizes CPU time but not the filesystem.
+Disk-bound benchmarks can therefore move further than the CPU-bound ones in the same
+run even when the code did not change; the measurements behind the value are in
+`tests/performance/thresholds.toml`.
 
 ## Phases
 
@@ -193,7 +198,7 @@ reds the manifest test.
 
 | Risk | Mitigation |
 | --- | --- |
-| Shared runners make timings noisy | Calibration ratios, medians, a 1.5x threshold, and advisory-first rollout |
+| Shared runners make timings noisy | Calibration ratios, medians, a 2x threshold, and advisory-first rollout |
 | Benchmarks become stale or deleted | Manifest test enforces coverage and exclusion reasons |
 | Suite slows down developer machines | Each benchmark under ~2 s; full suite opt-in via `task test-performance` |
 | Fixtures add large binaries | Generate data deterministically at test time |
