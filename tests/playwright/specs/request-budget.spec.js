@@ -30,3 +30,69 @@ test("logged-in boot stays within its request budget", async ({page, ui}) => {
     expect(requests.length, "requests during boot").toBeLessThanOrEqual(REQUEST_BUDGET);
     expect(appMs, "summed server handler time").toBeLessThanOrEqual(APP_MS_BUDGET);
 });
+
+// The announcements plugin must not fetch its channel data while the interface
+// is still starting up (#40). Both timestamps are recorded inside the page, so
+// the assertion does not depend on how fast the runner relays network events.
+test("the announcements request starts after the interface is up", async ({page, ui}) => {
+    await page.addInitScript(() => {
+        window.__startedUpAt = undefined;
+        window.__announcementRequests = [];
+
+        let octoprint;
+        Object.defineProperty(window, "OctoPrint", {
+            configurable: true,
+            get: () => octoprint,
+            set: (value) => {
+                octoprint = value;
+                if (!value) return;
+
+                let coreui;
+                Object.defineProperty(value, "coreui", {
+                    configurable: true,
+                    get: () => coreui,
+                    set: (value) => {
+                        coreui = value;
+                        let startedUp = false;
+                        Object.defineProperty(value, "startedUp", {
+                            configurable: true,
+                            get: () => startedUp,
+                            set: (newValue) => {
+                                startedUp = newValue;
+                                if (newValue && window.__startedUpAt === undefined) {
+                                    window.__startedUpAt = performance.now();
+                                }
+                            }
+                        });
+                    }
+                });
+            }
+        });
+
+        const open = XMLHttpRequest.prototype.open;
+        XMLHttpRequest.prototype.open = function (method, url) {
+            this.__requestUrl = String(url);
+            return open.apply(this, arguments);
+        };
+        const send = XMLHttpRequest.prototype.send;
+        XMLHttpRequest.prototype.send = function () {
+            if (this.__requestUrl.includes("announcements/channels")) {
+                window.__announcementRequests.push(performance.now());
+            }
+            return send.apply(this, arguments);
+        };
+    });
+
+    await ui.gotoLoggedInCore();
+    await page.waitForFunction(() => window.__announcementRequests.length > 0, {
+        timeout: 20_000
+    });
+
+    const timing = await page.evaluate(() => ({
+        startedUpAt: window.__startedUpAt,
+        requestAt: window.__announcementRequests[0]
+    }));
+
+    expect(timing.startedUpAt).toEqual(expect.any(Number));
+    expect(timing.requestAt).toBeGreaterThan(timing.startedUpAt);
+});
