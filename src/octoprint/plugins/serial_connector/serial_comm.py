@@ -13,6 +13,7 @@ import difflib
 import fnmatch
 import glob
 import io
+import itertools
 import logging
 import os
 import queue
@@ -54,6 +55,8 @@ from octoprint.util.files import m20_timestamp_to_unix_timestamp, sanitize_filen
 from octoprint.util.platform import get_os, set_close_exec
 
 from .ports import (
+    SERIAL_LINK_ROOT,
+    SERIAL_LINK_SUBDIRS,
     SerialPortInfo,
     enumerate_port_infos,
     is_stable_id,
@@ -247,6 +250,135 @@ SDFileData = namedtuple("SDFileData", ["name", "size", "timestamp", "longname"])
 
 BLOCKED_WHILE_STREAMING = re.compile(r"(?:^|\s)M0*(?:29|33)(?:[^0-9]|$)")
 
+MAX_STABLE_PORT_LINKS = 64
+"""Upper bound on the number of directory entries read per symlink directory.
+
+More entries than this are not a normal serial setup, and neither the
+connection dialog nor autodetection may grow without bound because of them. The
+bound applies to the read itself: only the first
+:data:`MAX_STABLE_PORT_LINKS` entries of a directory are pulled from
+``os.scandir``, and that batch (not the whole directory) is sorted afterwards.
+"""
+
+
+def _is_inside(path: str, parent: str) -> bool:
+    try:
+        return os.path.commonpath([path, parent]) == parent
+    except ValueError:
+        return False
+
+
+def list_stable_port_links(serial_root: str = SERIAL_LINK_ROOT) -> list[str]:
+    """
+    Returns the stable serial port symlinks below ``serial_root``.
+
+    ``udev`` maintains the ``by-id`` and ``by-path`` subdirectories there and
+    links each entry to the device node, with a name that survives a reboot and
+    a different ``ttyACM`` or ``ttyUSB`` number. The symlink paths themselves
+    are returned, not their targets, because the path is the stable identifier.
+
+    A missing directory is not an error, not every system has udev. Only
+    symlinks that stay inside the device tree containing ``serial_root`` are
+    returned, and no file contents are read. At most
+    :data:`MAX_STABLE_PORT_LINKS` directory entries are pulled from
+    ``os.scandir`` per directory before that batch is sorted, so a directory
+    with many entries is never read to the end. ``serial_root`` exists for tests
+    and is never request input.
+    """
+    dev_root = os.path.dirname(os.path.realpath(serial_root))
+    links: list[str] = []
+
+    for subdir in SERIAL_LINK_SUBDIRS:
+        directory = os.path.join(serial_root, subdir)
+        try:
+            # islice bounds the read itself; the iterator is closed by the
+            # context manager and the bounded batch is sorted below
+            with os.scandir(directory) as scandir_result:
+                batch = list(itertools.islice(scandir_result, MAX_STABLE_PORT_LINKS))
+        except FileNotFoundError:
+            continue
+        except OSError:
+            _logger.exception(f"Could not scan {directory} for stable serial ports")
+            continue
+
+        if len(batch) >= MAX_STABLE_PORT_LINKS:
+            _logger.warning(
+                f"Only considering the first {MAX_STABLE_PORT_LINKS} entries "
+                f"of {directory} for stable serial ports"
+            )
+
+        for entry in sorted(batch, key=lambda entry: entry.name):
+            try:
+                if not entry.is_symlink():
+                    continue
+                target = os.path.realpath(entry.path)
+            except OSError:
+                continue
+
+            if not _is_inside(target, dev_root):
+                _logger.warning(
+                    f"Ignoring stable serial port {entry.path}, "
+                    f"it does not point inside {dev_root}"
+                )
+                continue
+
+            links.append(entry.path)
+
+    return links
+
+
+def _with_stable_port_links(candidates: list[str], dev_root: str) -> list[str]:
+    """
+    Returns the candidates with the stable serial port symlinks appended.
+
+    The symlink path is what ends up in the list, so a port that was stored once
+    keeps pointing at the same printer across a renumbering. A symlink is only
+    resolved to detect duplicates: the device it points at may already be
+    offered under an earlier stable name, ``by-id`` is read before ``by-path``.
+    """
+    stable_devices = set()
+    additional = []
+
+    for link in list_stable_port_links(os.path.join(dev_root, "serial")):
+        if link in candidates or link in additional:
+            continue
+
+        device = os.path.realpath(link)
+        if device in stable_devices:
+            # the device is already listed under its by-id name
+            continue
+
+        stable_devices.add(device)
+        additional.append(link)
+
+    return candidates + additional
+
+
+def _list_posix_serial_ports(dev_root: str = "/dev") -> list[str]:
+    """
+    Lists the serial ports below ``dev_root``, a POSIX ``/dev`` tree.
+
+    Besides the device nodes matching :data:`regex_serial_devices`, the stable
+    symlinks udev maintains under ``serial/by-id`` and ``serial/by-path`` are
+    listed. ``dev_root`` exists for tests and is never request input.
+    """
+    candidates = []
+    try:
+        for entry in os.scandir(dev_root):
+            if regex_serial_devices.match(entry.name):
+                candidates.append(entry.path)
+    except Exception:
+        _logger.exception(f"Could not scan {dev_root} for serial ports on the system")
+
+    try:
+        candidates = _with_stable_port_links(candidates, dev_root)
+    except Exception:
+        _logger.exception(
+            f"Could not scan {dev_root}/serial for stable serial port names"
+        )
+
+    return candidates
+
 
 def serialList():
     if os.name == "nt":
@@ -272,13 +404,7 @@ def serialList():
             _logger.exception("Error while enumerating the available serial ports")
 
     else:
-        candidates = []
-        try:
-            for entry in os.scandir("/dev"):
-                if regex_serial_devices.match(entry.name):
-                    candidates.append(entry.path)
-        except Exception:
-            _logger.exception("Could not scan /dev for serial ports on the system")
+        candidates = _list_posix_serial_ports()
 
     # additional ports
     additionalPorts = settings().get(["plugins", "serial_connector", "additionalPorts"])
