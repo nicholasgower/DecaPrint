@@ -830,6 +830,113 @@ def test_resend_with_unparsable_line_is_ignored(machine_factory):
     assert machine.callback.errors == []
 
 
+def test_garbled_checksum_mismatch_then_resend(machine_factory):
+    """The first captured sequence from upstream #5119 recovers instead of cancelling."""
+    machine = machine_factory(config=CHECKSUM_CONFIG)
+    connect(machine)
+
+    machine.comm.sendCommand("G1 X1")
+    assert machine.wait_for_write(lambda line: "G1 X1" in line)
+    number = _line_number_for(machine, "G1 X1")
+
+    machine.serial.feed_lines(f"Error:c:ecksum mismatch, Last Line: {number - 1}")
+    machine.serial.feed_lines(f"Resend: {number}")
+
+    assert machine.callback._wait(
+        lambda: _count_command(machine, number, "G1 X1") == 2,
+        machine.responder.write_event,
+        5,
+    )
+    assert machine.comm.getState() == STATE.STATE_OPERATIONAL
+    assert machine.callback.errors == []
+    # the resend we acted on reset the malformed line budget
+    assert machine.comm._malformed_lines == 0
+
+
+def test_garbled_resend_number_is_ignored(machine_factory):
+    """The second captured sequence: a lost digit must not cancel or resend a wrong line."""
+    machine = machine_factory(config={"sendChecksum": "always", "lastLineBufferSize": 1})
+    connect(machine)
+
+    for index in range(6):
+        machine.comm.sendCommand(f"M117 {index}")
+    assert machine.wait_for_write(lambda line: "M117 5" in line)
+    number = _line_number_for(machine, "M117 5")
+
+    machine.serial.feed_lines(f"Error:checksum mismatch, Last Line: {number - 1}")
+    machine.serial.feed_lines("Resend: 5 553")
+
+    assert machine.callback._wait(
+        lambda: machine.comm._malformed_lines == 1,
+        machine.responder.write_event,
+        2,
+    )
+    assert machine.comm.getState() == STATE.STATE_OPERATIONAL
+    assert machine.callback.errors == []
+    # nothing was resent, in particular not one of the digits of the request
+    assert _count_command(machine, number, "M117 5") == 1
+
+
+def test_garbled_resend_requests_beyond_tolerance_error(machine_factory):
+    machine = machine_factory(
+        config={
+            "sendChecksum": "always",
+            "lastLineBufferSize": 1,
+            "maxMalformedLines": 1,
+        }
+    )
+    connect(machine)
+
+    for index in range(6):
+        machine.comm.sendCommand(f"M117 {index}")
+    assert machine.wait_for_write(lambda line: "M117 5" in line)
+
+    # two unusable requests in a row, without an ok in between
+    machine.serial.feed_lines("Resend: 5 553", "Resend: 5 553")
+
+    assert machine.callback.error_event.wait(5)
+    assert machine.comm.getState() == STATE.STATE_CLOSED_WITH_ERROR
+    assert machine.callback.errors
+
+
+def test_printing_survives_garbled_checksum_error(machine_factory, tmp_path):
+    machine = machine_factory(config={"sendChecksum": "always"})
+    connect(machine)
+
+    path = write_gcode(tmp_path, [f"G1 X{index}" for index in range(1, 501)] + ["M400"])
+    machine.comm.selectFile(str(path), False)
+    assert machine.callback.file_selected_event.wait(2)
+
+    machine.comm.startPrint()
+    assert machine.callback.wait_for_state(STATE.STATE_PRINTING)
+
+    progress_before = machine.callback.progress
+    machine.serial.feed_lines("Error:c:ecksum mismatch, Last Line: 0")
+
+    # the print keeps streaming instead of being cancelled
+    assert machine.callback._wait(
+        lambda: machine.callback.progress > progress_before + 10,
+        machine.callback.progress_event,
+        10,
+    )
+    assert not machine.callback.print_job_cancelled.is_set()
+    assert machine.callback.errors == []
+    assert machine.comm.getState() == STATE.STATE_PRINTING
+
+    machine.comm.cancelPrint()
+    assert machine.callback.print_job_cancelled.wait(5)
+
+
+def test_unknown_error_still_stops_the_job(machine_factory):
+    machine = machine_factory()
+    connect(machine)
+
+    machine.serial.feed_lines("Error: Printer on fire")
+
+    assert machine.callback.error_event.wait(2)
+    assert machine.comm.getState() == STATE.STATE_CLOSED_WITH_ERROR
+
+
 # ---------------------------------------------------------------------------
 # 4. timeouts
 # ---------------------------------------------------------------------------
