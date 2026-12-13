@@ -2358,7 +2358,7 @@ class Settings:
         return self._keep_references(value, raw)
 
     def _keep_references(self, submitted, raw):
-        if isinstance(raw, str) and contains_reference(raw):
+        if isinstance(raw, str) and "${" in raw and contains_reference(raw):
             try:
                 resolved, _ = self._secrets.resolve_string(raw, redacted=False)
             except SecretError:
@@ -2468,7 +2468,12 @@ class Settings:
             value = self._preprocess_value(value, preprocessor)
 
             resolver = getattr(self, "_secrets", None)
-            if resolver is not None:
+            # only values that can actually carry a reference take the resolution
+            # path; the common scalar read stays a fast check
+            if resolver is not None and (
+                isinstance(value, (dict, list, tuple))
+                or (isinstance(value, str) and "${" in value)
+            ):
                 value, touched = resolver.resolve(
                     value, parent_path + [key], redacted=redacted
                 )

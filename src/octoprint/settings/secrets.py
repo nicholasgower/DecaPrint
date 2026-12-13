@@ -438,6 +438,8 @@ class SecretsResolver:
             redacted = is_redacted()
 
         if isinstance(value, str):
+            if "${" not in value:
+                return value, False
             return self.resolve_string(value, _format_key(key), redacted=redacted)
 
         if isinstance(value, dict):
