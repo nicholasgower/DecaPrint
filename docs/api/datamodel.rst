@@ -194,7 +194,7 @@ Job progress
    * - ``source``
      - 0..1
      - String
-     - Origin of ``completion``: ``file`` if derived from the file position, ``printer`` if supplied by the
+     - **DecaPrint exclusive**. Origin of ``completion``: ``file`` if derived from the file position, ``printer`` if supplied by the
        printer/connector, or ``plugin:<identifier>`` if supplied by the plugin with that identifier via the
        ``octoprint.printer.progress`` hook.
 

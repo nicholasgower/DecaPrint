@@ -176,7 +176,7 @@ Issue a job command
 Retrieve information about the current job
 ==========================================
 
-``progress.completion`` is the percentage clients should display to users. It may be
+**DecaPrint exclusive**. ``progress.completion`` is the percentage clients should display to users. It may be
 derived from the position in the file (``progress.source`` is ``file``), supplied by the
 printer/connector (``printer``) or supplied by a plugin
 (``plugin:<identifier>``). ``progress.filepos`` always remains the raw position in the

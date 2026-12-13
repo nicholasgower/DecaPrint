@@ -1375,6 +1375,8 @@ octoprint.printer.progress
 
 .. py:function:: printer_progress_hook(job, filepos, progress, elapsed, left_estimate, *args, **kwargs)
 
+   **DecaPrint exclusive**
+
    .. versionadded:: 2.1.0
 
    Allows plugins to supply the print progress percentage that is shown to clients as
