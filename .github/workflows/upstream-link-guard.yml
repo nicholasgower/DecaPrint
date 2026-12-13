@@ -39,6 +39,11 @@ jobs:
           ref: ${{ github.event.repository.default_branch }}
           persist-credentials: false
       - name: Rewrite upstream links and comment on the item
-        run: python3 tools/ci/upstream_links.py guard
+        run: |
+          if [ ! -f tools/ci/upstream_links.py ]; then
+            echo "The guard script is not on the default branch yet; nothing to run."
+            exit 0
+          fi
+          python3 tools/ci/upstream_links.py guard
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

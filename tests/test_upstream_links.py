@@ -265,10 +265,14 @@ def test_the_guard_comment_only_shows_the_redirect_addresses():
         policy_url="https://example.invalid/CONTRIBUTING.md",
     )
     assert tool.COMMENT_MARKER in message
-    assert "https://redirect.github.com/OctoPrint/OctoPrint/issues/1" in message
-    assert (
-        "[OctoPrint#3985](https://redirect.github.com/OctoPrint/OctoPrint/issues/3985)"
-        in message
+    assert any(
+        line == "- <https://redirect.github.com/OctoPrint/OctoPrint/issues/1>"
+        for line in message.splitlines()
+    )
+    assert any(
+        line
+        == "- [OctoPrint#3985](https://redirect.github.com/OctoPrint/OctoPrint/issues/3985)"
+        for line in message.splitlines()
     )
     assert "https://github.com/OctoPrint" not in message
     assert "OctoPrint/OctoPrint#1" not in message
@@ -288,7 +292,10 @@ def test_it_creates_a_comment_when_the_issue_body_has_an_upstream_link():
         (42, "https://redirect.github.com/OctoPrint/OctoPrint/issues/1")
     ]
     assert client.created[0][0] == 42
-    assert "redirect.github.com" in client.created[0][1]
+    assert any(
+        line == "- <https://redirect.github.com/OctoPrint/OctoPrint/issues/1>"
+        for line in client.created[0][1].splitlines()
+    )
     assert "https://github.com/OctoPrint" not in client.created[0][1]
 
 

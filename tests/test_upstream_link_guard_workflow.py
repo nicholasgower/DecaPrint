@@ -69,7 +69,8 @@ def test_it_checks_out_the_default_branch_and_never_the_pull_request():
 
 def test_it_runs_the_checked_in_guard_script():
     run = _steps()[1]
-    assert run["run"] == "python3 tools/ci/upstream_links.py guard"
+    assert "python3 tools/ci/upstream_links.py guard" in run["run"]
+    assert "[ ! -f tools/ci/upstream_links.py ]" in run["run"]
     assert run["env"]["GITHUB_TOKEN"] == "${{ secrets.GITHUB_TOKEN }}"
 
 
