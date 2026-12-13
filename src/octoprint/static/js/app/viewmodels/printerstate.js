@@ -619,13 +619,23 @@ $(function () {
                         "This will restart the print job from the beginning. Please ensure that the print bed is clear."
                     ),
                     onproceed: function () {
-                        OctoPrint.job.restart();
+                        OctoPrint.job.restart().fail((xhr) => {
+                            self.showJobCommandError(
+                                xhr,
+                                gettext("Could not restart print job")
+                            );
+                        });
                     }
                 });
             } else {
                 const proceed = function (p) {
                     const callback = function (params) {
-                        OctoPrint.job.start({params: params});
+                        OctoPrint.job.start({params: params}).fail((xhr) => {
+                            self.showJobCommandError(
+                                xhr,
+                                gettext("Could not start print job")
+                            );
+                        });
                     };
 
                     let prevented = false;
@@ -928,6 +938,40 @@ $(function () {
                     self.errorInfoAvailable(false);
                     self.errorInfo = {};
                 }
+            });
+        };
+
+        self.showJobCommandError = (xhr, title) => {
+            const message =
+                (xhr.responseJSON && xhr.responseJSON.error) ||
+                gettext("Please check octoprint.log for details.");
+            showMessageDialog({
+                title: title,
+                message: $("<p>").text(message).addClass("text-error")
+            });
+        };
+
+        self.onEventGcodeScriptError = (payload) => {
+            payload = payload || {};
+            const name = payload.name || gettext("unknown");
+            let text = _.sprintf(
+                gettext(
+                    "The G-code script '%(name)s' could not be rendered and was not sent."
+                ),
+                {name: name}
+            );
+            if (payload.line !== null && payload.line !== undefined) {
+                text += " " + _.sprintf(gettext("Line %(line)s."), {line: payload.line});
+            }
+            if (payload.error) {
+                text += " " + payload.error;
+            }
+
+            new PNotify({
+                title: gettext("G-code script error"),
+                text: _.escape(text),
+                type: "error",
+                hide: false
             });
         };
 

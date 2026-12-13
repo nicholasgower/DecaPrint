@@ -30,6 +30,36 @@ function file(name, extra) {
     );
 }
 
+QUnit.test(
+    "GcodeScriptError shows a persistent notification with name and line",
+    function (assert) {
+        const calls = [];
+        const original = window.PNotify;
+        window.PNotify = function (options) {
+            calls.push(options);
+            this.remove = function () {};
+        };
+
+        try {
+            this.vm.onEventGcodeScriptError({
+                type: "gcode",
+                name: "beforePrintStarted",
+                error: "'gone' is undefined",
+                line: 3
+            });
+        } finally {
+            window.PNotify = original;
+        }
+
+        assert.strictEqual(calls.length, 1);
+        assert.strictEqual(calls[0].type, "error");
+        assert.notOk(calls[0].hide, "the notification stays until dismissed");
+        assert.ok(calls[0].text.includes("beforePrintStarted"));
+        assert.ok(calls[0].text.includes("3"));
+        assert.ok(calls[0].text.includes("undefined"));
+    }
+);
+
 QUnit.test("isBusy covers all active states", function (assert) {
     const vm = this.vm;
 
