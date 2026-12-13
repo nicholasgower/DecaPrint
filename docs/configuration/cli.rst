@@ -24,6 +24,7 @@ OctoPrint provides a basic command line interface for manipulation of :ref:`conf
      insert_value  Inserts value at index of list behind config key.
      remove        Removes a config path.
      remove_value  Removes value from list at config path.
+     secrets       Reports secret references and whether they resolve.
      set           Sets a config path to the provided value.
 
 .. code-block::
@@ -94,6 +95,25 @@ OctoPrint provides a basic command line interface for manipulation of :ref:`conf
    Options:
      --json
      --help  Show this message and exit.
+
+.. code-block::
+
+   $ octoprint config secrets --help
+   Usage: octoprint config secrets [OPTIONS] [PATH]
+
+     Reports secret references and whether they resolve, without printing a value.
+
+     Scans config.yaml and any configured overlay for ${NAME} and ${secret:NAME}
+     references. A PATH argument limits the report to that settings subtree. The
+     command exits with a non-zero status when a reference cannot be resolved.
+
+   Options:
+     --help  Show this message and exit.
+
+The ``get`` command prints a value that resolves from a
+:ref:`secret reference <sec-configuration-config_yaml-secrets>` as ``<secret>``, never
+as the resolved value. ``effective`` shows the layered configuration as stored, with
+each reference as written, so it contains no resolved value either.
 
 .. code-block::
 
