@@ -1363,6 +1363,26 @@ class FileManager:
             # if there's no storage configured where to log the print, we'll just not log it
             pass
 
+    def clear_history(self, location, path):
+        """
+        Clears the print history of ``location``/``path`` together with the
+        statistics derived from it.
+
+        The file, its analysis and every other piece of metadata are kept. The
+        storage raises a :class:`StorageError` with code ``unsupported`` when it
+        does not keep a print history, so the caller can report the operation as
+        unavailable.
+
+        Fires :class:`~octoprint.events.Events.METADATA_STATISTICS_UPDATED` after
+        a successful clear.
+        """
+        self._storage(location).clear_history(path)
+
+        eventManager().fire(
+            Events.METADATA_STATISTICS_UPDATED,
+            {"storage": location, "path": path},
+        )
+
     def save_recovery_data(self, location, path, pos, resume=None):
         import time
 

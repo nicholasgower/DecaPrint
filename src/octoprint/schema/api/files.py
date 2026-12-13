@@ -162,6 +162,17 @@ class ApiStorageFile(ApiStorageEntry):
     """Print statistics"""
 
 
+class ClearStatisticsResponse(ApiStorageFile):
+    """The file entry returned after its print statistics were cleared.
+
+    It is the same entry :ref:`the file details route
+    <sec-api-fileops-retrievefileinfo>` returns: ``prints`` is gone because the
+    history it was derived from was removed and the ``statistics`` maps are
+    empty, while ``gcodeAnalysis``, the file itself and every other field are
+    unchanged.
+    """
+
+
 class ApiAddedEntry(BaseModel):
     name: str
     """Internal name"""

@@ -334,6 +334,37 @@ def test_log_print(manager):
     manager.log_print("ghost", "cube.gcode", 1, 10, True, "_default")
 
 
+def test_clear_history(manager):
+    _add(manager)
+    manager.log_print("local", "cube.gcode", 1, 10, True, "_default")
+    assert manager.get_metadata("local", "cube.gcode")["history"]
+
+    events = octoprint.filemanager.eventManager.return_value.fire
+    events.reset_mock()
+
+    manager.clear_history("local", "cube.gcode")
+
+    metadata = manager.get_metadata("local", "cube.gcode")
+    assert "history" not in metadata
+    assert "statistics" not in metadata
+    events.assert_called_once_with(
+        octoprint.filemanager.Events.METADATA_STATISTICS_UPDATED,
+        {"storage": "local", "path": "cube.gcode"},
+    )
+
+    # a storage without a print history reports the operation as unavailable
+    from octoprint.filemanager.storage import StorageInterface
+
+    manager._storage_managers["nohistory"] = StorageInterface()
+    events.reset_mock()
+
+    with pytest.raises(StorageError) as exc:
+        manager.clear_history("nohistory", "cube.gcode")
+
+    assert exc.value.code == StorageError.UNSUPPORTED
+    assert not events.called
+
+
 def test_slicing_progress_callbacks(manager):
     callback = mock.Mock()
 

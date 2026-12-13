@@ -822,6 +822,10 @@ class LocalFileStorage(StorageInterface):
         path, name = self.sanitize(path)
         self._delete_history(name, path, index)
 
+    def clear_history(self, path):
+        path, name = self.sanitize(path)
+        self._clear_history(name, path)
+
     def has_thumbnail(self, path) -> bool:
         path, name = self.sanitize(path)
         thumbnails = self._get_thumbnails(path, name)
@@ -1205,6 +1209,20 @@ class LocalFileStorage(StorageInterface):
             self._save_metadata(path, metadata)
         except IndexError:
             pass
+
+    def _clear_history(self, name, path):
+        metadata = self._get_metadata(path)
+
+        if name not in metadata:
+            return
+
+        if "history" not in metadata[name] and "statistics" not in metadata[name]:
+            return
+
+        metadata = self._copied_metadata(metadata, name)
+        metadata[name].pop("history", None)
+        metadata[name].pop("statistics", None)
+        self._save_metadata(path, metadata)
 
     def _calculate_stats_from_history(self, name, path, metadata=None, save=True):
         if metadata is None:
