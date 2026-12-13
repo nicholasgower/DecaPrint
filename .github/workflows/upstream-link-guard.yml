@@ -1,0 +1,44 @@
+name: "Upstream Link Guard"
+
+# A link to an OctoPrint issue or pull request from a DecaPrint issue, pull
+# request or comment makes GitHub add a backlink to the upstream tracker.
+# Upstream asked us to stop doing that (DecaPrint issue #89), so this workflow
+# rewrites those references and keeps one bot comment on the item that names the
+# redirect.github.com form.
+on:
+  issues:
+    types: [opened, edited]
+  # pull_request_target, not pull_request: a comment on a pull request from a
+  # fork needs the write token. The job never checks out or runs pull request
+  # code; it checks out the default branch and runs the checked-in script.
+  pull_request_target:
+    types: [opened, edited]
+  issue_comment:
+    types: [created, edited, deleted]
+  pull_request_review_comment:
+    types: [created, edited, deleted]
+  pull_request_review:
+    types: [submitted, edited, dismissed]
+
+permissions:
+  contents: read
+  issues: write
+  pull-requests: write
+
+concurrency:
+  group: upstream-link-guard-${{ github.event.issue.number || github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  guard:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+      - name: Rewrite upstream links and comment on the item
+        run: python3 tools/ci/upstream_links.py guard
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

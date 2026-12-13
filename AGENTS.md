@@ -31,6 +31,31 @@ Check that the URL `gh` prints points at `github.com/nicholasgower/DecaPrint` be
 doing anything else. If a pull request was opened upstream by mistake, close it
 immediately and reopen it against this fork.
 
+## Link to upstream issues and pull requests through redirect.github.com
+
+A link from a DecaPrint issue, pull request or comment to an OctoPrint issue or pull
+request makes GitHub add a backlink to the upstream tracker. Upstream asked us to stop
+doing that (issue #89). Write the link with the redirect host instead; it opens the same
+page without creating the backlink:
+
+```text
+https://redirect.github.com/OctoPrint/OctoPrint/issues/1234
+https://redirect.github.com/OctoPrint/OctoPrint/pull/5678
+```
+
+This applies when you open or edit an issue, a pull request, a review or a comment. A bare
+cross-reference such as `OctoPrint/OctoPrint#1234` also creates a backlink and cannot
+carry the redirect host, so write it as a full
+`https://redirect.github.com/OctoPrint/OctoPrint/issues/1234` link. The `Upstream Link
+Guard` workflow rewrites both forms in issue and pull request bodies and comments,
+keeping the visible text for the shorthand (it becomes
+`[OctoPrint#1234](https://redirect.github.com/...)`) and leaving a comment listing the
+corrected addresses; `python3 tools/ci/upstream_links.py check FILE` finds the links
+locally. For a one-time pass over every open issue and pull request, run `python3
+tools/ci/upstream_links.py migrate` (dry run) and add `--apply` to write. Do not rewrite
+links to code, commits, releases or a repository's home page: only references to one
+upstream issue or pull request create backlinks.
+
 ## Before and after opening a pull request
 
 CI is not a formatter. The `🧹 Pre-commit` job runs `prek run --all-files`, and every
