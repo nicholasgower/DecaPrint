@@ -182,6 +182,13 @@ def test_temperature_units_are_accepted(printer, unit):
     assert printer.get_sensors()["probe"]["unit"] == unit
 
 
+@pytest.mark.parametrize("value", [0, 1])
+def test_switch_sensor_accepts_zero_and_one(printer, value):
+    printer.set_sensors({"door": {"value": value, "type": "switch", "unit": ""}})
+
+    assert printer.get_sensors()["door"]["value"] == float(value)
+
+
 @pytest.mark.parametrize(
     "entry",
     [
@@ -239,3 +246,9 @@ def test_sensors_must_be_a_mapping(printer, sensors):
 def test_error_names_the_sensor(printer):
     with pytest.raises(ValueError, match=re.escape("'enclosure' is invalid")):
         printer.set_sensors({"enclosure": {"value": 2, "type": "switch", "unit": ""}})
+
+
+@pytest.mark.parametrize("entry", [42, "humidity", None, ["value"]])
+def test_entry_must_be_a_mapping(printer, entry):
+    with pytest.raises(ValueError, match="must be a mapping"):
+        printer.set_sensors({"sensor": entry})

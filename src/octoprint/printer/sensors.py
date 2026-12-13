@@ -88,10 +88,6 @@ class SensorRegistry:
         self._lock = threading.Lock()
         self._sensors = {}
 
-    def __len__(self):
-        with self._lock:
-            return len(self._sensors)
-
     def set_many(self, sensors):
         """
         Merges ``sensors`` into the registry.
