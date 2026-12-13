@@ -44,6 +44,8 @@ DEFAULT_CAPABILITIES = [
 ]
 
 DEFAULT_POSITION = "X:10.00 Y:20.00 Z:5.00 E:1.50"
+# a machine without an extruder, e.g. a CNC mill, reports only X/Y/Z (see #68)
+POSITION_WITHOUT_E = "X:10.00 Y:20.00 Z:5.00"
 
 REPETIER_FIRMWARE = (
     "FIRMWARE_NAME:Repetier_0.92.9 "
@@ -1087,6 +1089,45 @@ def test_action_pause_and_resume(machine_factory, tmp_path):
     assert machine.comm.isPrinting()
 
 
+def test_action_pause_without_e_axis_logs_the_position(machine_factory, tmp_path):
+    machine = machine_factory(
+        position=POSITION_WITHOUT_E,
+        config={"timeout": {"temperature": 60.0}},
+    )
+    connect(machine)
+    machine.responder.hold("G1", "M400", "M114")
+
+    path = write_gcode(tmp_path, [f"G1 X{i}" for i in range(50)])
+    machine.comm.selectFile(str(path), False)
+    machine.comm.startPrint()
+    assert machine.callback.wait_for_state(STATE.STATE_PRINTING)
+    assert machine.wait_for_write(lambda line: "G1 X0" in line)
+
+    machine.serial.feed_lines("// action:pause")
+    assert machine.callback.wait_for_state(STATE.STATE_PAUSING)
+    machine.serial.feed("ok")
+
+    assert machine.wait_for_write(lambda line: _strip_protocol(line) == "M400")
+    for _ in range(3):
+        machine.serial.feed("ok")
+        if machine.wait_for_write(
+            lambda line: _strip_protocol(line) == "M114", timeout=0.5
+        ):
+            break
+    else:
+        pytest.fail("M114 was never requested after M400")
+
+    machine.serial.feed_lines(POSITION_WITHOUT_E)
+    machine.serial.feed("ok")
+    assert machine.callback.print_job_paused.wait(5)
+    assert machine.wait_for_current_state(STATE.STATE_PAUSED)
+    assert machine.comm.pause_position.valid
+    assert machine.comm.pause_position.x == 10.0
+    assert machine.comm.pause_position.z == 5.0
+    assert machine.comm.pause_position.e is None
+    assert not hasattr(machine.comm.pause_position, "e0")
+
+
 # ---------------------------------------------------------------------------
 # 7. SD card file handling
 # ---------------------------------------------------------------------------
@@ -1388,6 +1429,38 @@ def test_cancel_with_position_logging_waits_for_m114(machine_factory, tmp_path):
     assert machine.wait_for_current_state(STATE.STATE_OPERATIONAL)
     assert machine.comm.cancel_position is not None
     assert machine.comm.cancel_position.x == 10.0
+
+
+def test_cancel_with_position_logging_without_e_axis(machine_factory, tmp_path):
+    machine = machine_factory(
+        config={"logPositionOnCancel": True},
+        position=POSITION_WITHOUT_E,
+    )
+    connect(machine)
+    machine.responder.hold("G1")
+    _start_long_print(machine, tmp_path)
+
+    machine.comm.cancelPrint()
+
+    assert machine.callback.wait_for_state(STATE.STATE_CANCELLING)
+    # let the held G1 finish so the cancel preparation can go out
+    assert _feed_ok_until(
+        machine,
+        lambda: any(_strip_protocol(line) == "M400" for line in machine.written),
+    )
+    assert _feed_ok_until(
+        machine,
+        lambda: any(_strip_protocol(line) == "M114" for line in machine.written),
+    )
+    machine.serial.feed_lines(POSITION_WITHOUT_E)
+    machine.serial.feed("ok")
+
+    assert machine.callback.print_job_cancelled.wait(5)
+    assert machine.wait_for_current_state(STATE.STATE_OPERATIONAL)
+    assert machine.comm.cancel_position.valid
+    assert machine.comm.cancel_position.x == 10.0
+    assert machine.comm.cancel_position.e is None
+    assert not hasattr(machine.comm.cancel_position, "e0")
 
 
 def test_cancel_without_position_logging_is_immediate(machine_factory, tmp_path):

@@ -155,12 +155,20 @@ Groups will be as follows:
   * ``target``: new target temperature (float)
 """
 
+# The guard after the Z value keeps the float from backtracking into a partial
+# number when the optional E part does not match; without it "Z:0.2 E:" would
+# record Z as 0.0.
 regex_position = re.compile(
-    r"X:\s*(?P<x>{float})\s*Y:\s*(?P<y>{float})\s*Z:\s*(?P<z>{float})\s*((E:\s*(?P<e>{float}))|(?P<es>(E\d+:\s*{float}\s*)+))".format(
-        float=regex_float_pattern
-    )
+    r"X:\s*(?P<x>{float})\s*Y:\s*(?P<y>{float})\s*Z:\s*(?P<z>{float})(?![\d.])"
+    r"(?:\s*(?:(?:E:\s*(?P<e>{float}))|(?P<es>(?:E\d+:\s*{float}\s*)+))"
+    r"|(?!\s*E\d*:))".format(float=regex_float_pattern)
 )
 """Regex for matching position reporting.
+
+X, Y and Z are always required. The extruder part is optional, because a machine
+without an extruder (a CNC mill or a laser cutter, for example) reports only the
+axes it has. A report that starts an E field but does not complete it still does
+not match.
 
 Groups will be as follows:
 
@@ -3007,7 +3015,8 @@ class MachineCom:
                         if "e" in parsed:
                             self.last_position.e = parsed.get("e")
                         else:
-                            # multiple extruder coordinates provided, find current one
+                            # a report without an E axis, or multiple extruder
+                            # coordinates provided, find current one
                             self.last_position.e = (
                                 parsed.get(f"e{self._currentTool}")
                                 if not self.isSdFileSelected()
@@ -7476,9 +7485,8 @@ def parse_position_line(line):
             for m in regex_e_positions.finditer(es):
                 result["e{}".format(m.group("id"))] = float(m.group("value"))
 
-        else:
-            # apparently no E at all, should never happen but let's still handle this
-            return None
+        # no E at all: a machine without an extruder reports only X/Y/Z, and its
+        # position is still worth recording (see #68)
 
         return result
 
