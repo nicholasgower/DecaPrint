@@ -19,7 +19,7 @@ _logger = logging.getLogger(__name__)
 EXTENSION = "octoprint.util._gcode_core"
 
 #: Bumped together with the Rust ``API_VERSION`` when the returned dict changes.
-API_VERSION = 2
+API_VERSION = 3
 
 #: Environment variable that forces a backend: ``auto``, ``python`` or ``native``.
 BACKEND_ENV = "OCTOPRINT_GCODE_BACKEND"

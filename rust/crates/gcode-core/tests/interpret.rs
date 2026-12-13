@@ -105,6 +105,23 @@ fn simple_cube_fixture_layers_match_markers() {
 }
 
 #[test]
+fn layers_record_their_time_and_file_position() {
+    // Byte offsets: 4 + 16 + 9 + 11 = 40. The layer-creating move is
+    // attributed to the new layer before its own print time is accounted.
+    let outcome = run_text("M83\nG1 Z0.2 E1 F600\nG1 X1 E1\nG1 Z0.4 E1\n", layers());
+
+    assert_eq!(outcome.layers.len(), 2);
+    assert_eq!(outcome.layers[0].filepos, 20);
+    assert_eq!(outcome.layers[1].filepos, 40);
+    close(outcome.layers[0].time, 2.0 / 600.0);
+    close(outcome.layers[1].time, 1.0 / 600.0);
+    close(
+        outcome.layers[0].time + outcome.layers[1].time,
+        outcome.total_time,
+    );
+}
+
+#[test]
 fn relative_arcs_fixture() {
     let outcome = run_file("relative_arcs.gcode", true);
 

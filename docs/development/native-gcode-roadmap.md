@@ -154,8 +154,9 @@ analyze(path, opts, progress_cb, abort_cb) -> dict
 `g90_extruder`, `bed_z`. The returned dict is flat and primitive: total time in minutes,
 per-extruder extrusion length and volume, filament diameter, print and travel min/max
 tuples, the peak commanded feedrate per axis and for E (with its reference speeds and a
-count of moves above them), and, when requested, `[{"z", "commands", "bounds"}]`. No Rust
-types leak, no buffers are shared, no NumPy is involved.
+count of moves above them), and, when requested,
+`[{"z", "commands", "bounds", "time", "filepos"}]`. No Rust types leak, no buffers are
+shared, no NumPy is involved.
 
 The facade (`GcodeInterpreter.load`) assigns those aggregates into the existing
 `MinMax3D`/`Vector3D` attributes. `get_result()`, `dimensions`, `layers`,

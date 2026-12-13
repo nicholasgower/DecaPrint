@@ -63,6 +63,10 @@ pub struct Layer {
     pub z: f64,
     pub commands: u64,
     pub minmax: MinMax,
+    /// Print time attributed to this layer, in minutes.
+    pub time: f64,
+    /// Bytes of the file read when the layer was created.
+    pub filepos: u64,
 }
 
 #[derive(Debug)]
@@ -120,6 +124,7 @@ pub fn analyze<R: BufRead>(
             }
         }
 
+        state.file_pos = read_bytes;
         state.process(&line);
     }
 
@@ -128,6 +133,7 @@ pub fn analyze<R: BufRead>(
 
 struct State {
     pos: V3,
+    file_pos: u64,
     current_e: Vec<f64>,
     total_e: Vec<f64>,
     max_e: Vec<f64>,
@@ -165,6 +171,7 @@ impl State {
 
         State {
             pos: V3::default(),
+            file_pos: 0,
             current_e: vec![0.0],
             total_e: vec![0.0],
             max_e: vec![0.0],
@@ -233,14 +240,14 @@ impl State {
             Command::G(3, _) => self.arc_move(line, false),
             Command::G(4, _) => {
                 if let Some(seconds) = get_float(line, 'S') {
-                    self.total_time += seconds / 60.0;
+                    self.track_time(seconds / 60.0);
                 }
                 if let Some(milliseconds) = get_float(line, 'P') {
-                    self.total_time += milliseconds / 60.0 / 1000.0;
+                    self.track_time(milliseconds / 60.0 / 1000.0);
                 }
             }
-            Command::G(10, _) => self.total_time += self.firmware_retract_time,
-            Command::G(11, _) => self.total_time += self.firmware_recover_time,
+            Command::G(10, _) => self.track_time(self.firmware_retract_time),
+            Command::G(11, _) => self.track_time(self.firmware_recover_time),
             Command::G(20, _) => self.scale = 25.4,
             Command::G(21, _) => self.scale = 1.0,
             Command::G(28, _) => {
@@ -429,11 +436,13 @@ impl State {
             .record_linear(dx, dy, dz, e, self.feedrate, length);
         let move_time = (length / self.feedrate).abs();
         let extrude_time = (e / self.feedrate).abs();
-        self.total_time += move_time.max(extrude_time);
 
+        // Process the layer before accounting the time, as Python does, so the
+        // move into a new layer is attributed to that layer.
         if e != 0.0 {
             self.track_layer(self.pos, None);
         }
+        self.track_time(move_time.max(extrude_time));
     }
 
     fn arc_move(&mut self, line: &str, clockwise: bool) {
@@ -519,11 +528,11 @@ impl State {
         );
         let move_time = (arc_length / self.feedrate).abs();
         let extrude_time = (e / self.feedrate).abs();
-        self.total_time += move_time.max(extrude_time);
 
         if e != 0.0 {
             self.track_layer(self.pos, Some(arc));
         }
+        self.track_time(move_time.max(extrude_time));
     }
 
     fn set_position(&mut self, line: &str) {
@@ -623,6 +632,8 @@ impl State {
                 z: pos.z,
                 commands: 1,
                 minmax: MinMax::empty(),
+                time: 0.0,
+                filepos: self.file_pos,
             });
         }
 
@@ -631,6 +642,13 @@ impl State {
             if let Some(arc) = arc {
                 add_arc_bounds(&mut layer.minmax, arc);
             }
+        }
+    }
+
+    fn track_time(&mut self, minutes: f64) {
+        self.total_time += minutes;
+        if let Some(layer) = self.layers.last_mut() {
+            layer.time += minutes;
         }
     }
 

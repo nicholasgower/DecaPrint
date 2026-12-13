@@ -15,7 +15,7 @@ use pyo3::types::{PyDict, PyList};
 
 /// Bumped whenever the returned dict changes shape. The Python boundary refuses
 /// to use an extension whose version it does not know.
-const API_VERSION: u32 = 2;
+const API_VERSION: u32 = 3;
 
 /// How often the abort callback is consulted, in lines.
 ///
@@ -140,6 +140,8 @@ fn outcome_to_python<'py>(py: Python<'py>, outcome: &Outcome) -> PyResult<Bound<
         item.set_item("z", layer.z)?;
         item.set_item("commands", layer.commands)?;
         item.set_item("bounds", area(&layer.minmax))?;
+        item.set_item("time", layer.time)?;
+        item.set_item("filepos", layer.filepos)?;
         layers.append(item)?;
     }
     result.set_item("layers", layers)?;
