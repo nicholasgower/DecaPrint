@@ -13,6 +13,7 @@ import difflib
 import fnmatch
 import glob
 import io
+import itertools
 import logging
 import os
 import queue
@@ -250,10 +251,13 @@ SDFileData = namedtuple("SDFileData", ["name", "size", "timestamp", "longname"])
 BLOCKED_WHILE_STREAMING = re.compile(r"(?:^|\s)M0*(?:29|33)(?:[^0-9]|$)")
 
 MAX_STABLE_PORT_LINKS = 64
-"""Upper bound on the number of stable symlinks read per directory.
+"""Upper bound on the number of directory entries read per symlink directory.
 
 More entries than this are not a normal serial setup, and neither the
-connection dialog nor autodetection may grow without bound because of them.
+connection dialog nor autodetection may grow without bound because of them. The
+bound applies to the read itself: only the first
+:data:`MAX_STABLE_PORT_LINKS` entries of a directory are pulled from
+``os.scandir``, and that batch (not the whole directory) is sorted afterwards.
 """
 
 
@@ -275,9 +279,11 @@ def list_stable_port_links(serial_root: str = SERIAL_LINK_ROOT) -> list[str]:
 
     A missing directory is not an error, not every system has udev. Only
     symlinks that stay inside the device tree containing ``serial_root`` are
-    returned, at most :data:`MAX_STABLE_PORT_LINKS` per directory, and no file
-    contents are read. ``serial_root`` exists for tests and is never request
-    input.
+    returned, and no file contents are read. At most
+    :data:`MAX_STABLE_PORT_LINKS` directory entries are pulled from
+    ``os.scandir`` per directory before that batch is sorted, so a directory
+    with many entries is never read to the end. ``serial_root`` exists for tests
+    and is never request input.
     """
     dev_root = os.path.dirname(os.path.realpath(serial_root))
     links: list[str] = []
@@ -285,22 +291,23 @@ def list_stable_port_links(serial_root: str = SERIAL_LINK_ROOT) -> list[str]:
     for subdir in SERIAL_LINK_SUBDIRS:
         directory = os.path.join(serial_root, subdir)
         try:
-            entries = sorted(os.scandir(directory), key=lambda entry: entry.name)
+            # islice bounds the read itself; the iterator is closed by the
+            # context manager and the bounded batch is sorted below
+            with os.scandir(directory) as scandir_result:
+                batch = list(itertools.islice(scandir_result, MAX_STABLE_PORT_LINKS))
         except FileNotFoundError:
             continue
         except OSError:
             _logger.exception(f"Could not scan {directory} for stable serial ports")
             continue
 
-        found = 0
-        for entry in entries:
-            if found >= MAX_STABLE_PORT_LINKS:
-                _logger.warning(
-                    f"Not listing more than {MAX_STABLE_PORT_LINKS} stable "
-                    f"serial ports from {directory}"
-                )
-                break
+        if len(batch) >= MAX_STABLE_PORT_LINKS:
+            _logger.warning(
+                f"Only considering the first {MAX_STABLE_PORT_LINKS} entries "
+                f"of {directory} for stable serial ports"
+            )
 
+        for entry in sorted(batch, key=lambda entry: entry.name):
             try:
                 if not entry.is_symlink():
                     continue
@@ -316,7 +323,6 @@ def list_stable_port_links(serial_root: str = SERIAL_LINK_ROOT) -> list[str]:
                 continue
 
             links.append(entry.path)
-            found += 1
 
     return links
 

@@ -555,6 +555,60 @@ class _FakeEntry:
         return self._is_symlink
 
 
+class _FakeScandir:
+    """Stand-in for the ``os.scandir`` context manager that counts its reads."""
+
+    def __init__(self, entries):
+        self._entries = iter(entries)
+        self.reads = 0
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc_info):
+        return False
+
+    def __iter__(self):
+        return self
+
+    def __next__(self):
+        entry = next(self._entries)
+        self.reads += 1
+        return entry
+
+
+def test_list_stable_port_links_stops_reading_at_the_bound(tmp_path, monkeypatch):
+    from octoprint.plugins.serial_connector import serial_comm
+
+    dev = _dev_tree(tmp_path)
+    directory = str(dev / "serial" / "by-id")
+    bound = serial_comm.MAX_STABLE_PORT_LINKS
+    entries = [
+        _FakeEntry(
+            str(dev / "serial" / "by-id" / f"usb-Device_{index:03d}"),
+            f"usb-Device_{index:03d}",
+            True,
+        )
+        for index in range(bound + 10)
+    ]
+    scandir = _FakeScandir(entries)
+
+    def fake_scandir(path):
+        if os.fspath(path) != directory:
+            raise FileNotFoundError(path)
+        return scandir
+
+    monkeypatch.setattr(serial_comm.os, "scandir", fake_scandir)
+
+    links = serial_comm.list_stable_port_links(str(dev / "serial"))
+
+    # the directory is never read past the bound, not only not listed past it
+    assert scandir.reads == bound
+    assert len(links) == bound
+    # an entry beyond the bound was never even pulled from the directory
+    assert entries[bound].path not in links
+
+
 def test_is_inside(tmp_path):
     from octoprint.plugins.serial_connector import serial_comm
 
@@ -591,7 +645,7 @@ def test_list_stable_port_links_skips_unreadable_entries(tmp_path, monkeypatch):
 
     def fake_scandir(path):
         try:
-            return entries[os.fspath(path)]
+            return _FakeScandir(entries[os.fspath(path)])
         except KeyError:
             raise FileNotFoundError(path) from None
 
