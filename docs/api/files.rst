@@ -1087,16 +1087,24 @@ containing the chunk instead of the whole file, for every chunk:
 
 * ``upload_id``: A client chosen id for this upload, 8 to 64 characters of ``a-z``,
   ``A-Z``, ``0-9``, ``_`` or ``-``. It identifies the upload for all following
-  requests and should be random enough to not collide with other clients.
+  requests and should be random enough to not collide with other clients. A
+  request that carries chunk metadata but no ``upload_id`` gets one derived by
+  the server instead, see :ref:`sec-api-fileops-uploadfile-chunked-multipart`.
 * ``chunk_offset``: Byte offset of this chunk in the resulting file. Has to match the
   number of bytes already received, otherwise a :http:statuscode:`409` is returned.
+* ``chunk_index``: Zero based position of this chunk, an alternative to
+  ``chunk_offset`` for clients that do not track byte offsets. Has to match the
+  number of chunks received so far, otherwise a :http:statuscode:`409` is
+  returned.
 * ``chunk_size``: Optional length of the chunk in bytes. If set, it has to match the
   size of the uploaded chunk.
 * ``upload_size``: Optional total size of the file in bytes. Chunks that would exceed
   it are rejected, and the finalize request verifies that the assembled file has
   exactly this size.
 * ``upload_finalize``: Set to ``true`` on the last request. The assembled file is then
-  stored like a regular upload and the normal upload response is returned.
+  stored like a regular upload and the normal upload response is returned. The
+  last request may carry the last chunk together with this flag; it is appended
+  before the assembled file is validated.
 
 The ``file`` part's filename has to stay the same for all chunks and determines the
 name of the stored file. Each chunk is acknowledged with a :http:statuscode:`202` and a
@@ -1133,6 +1141,54 @@ Errors are reported as follows:
   the existing upload, or the final size does not match
 * ``413``: The upload exceeds the declared total size or the configured maximum upload
   size
+
+.. _sec-api-fileops-uploadfile-chunked-multipart:
+
+Chunked multipart uploads
+^^^^^^^^^^^^^^^^^^^^^^^^^
+
+**DecaPrint exclusive**
+
+The file upload API also accepts the chunked multipart requests that
+`jQuery File Upload <https://github.com/blueimp/jQuery-File-Upload>`_ sends when it is
+configured with ``maxChunkSize``. Such a request is a normal multipart request to
+:http:post:`/api/files/(string:target)`, with the ``file`` part containing one slice of the
+file instead of the whole file. Clients that use this form do not need to manage an
+``upload_id``, a byte offset or a final request: the server recognises the chunk
+sequence, stages the slices and stores the assembled file when the last slice arrives,
+exactly like a single request upload (including ``select``, ``print``, ``path``,
+``userdata``, analysis and events).
+
+A request is treated as a chunk when either
+
+* it carries a ``Content-Range`` header of the form
+  ``Content-Range: bytes <start>-<end>/<total>``, where ``<total>`` is the size of the
+  whole file and ``<end> - <start> + 1`` is the size of the ``file`` part, or
+* it carries the form fields ``chunk`` (zero based index of this slice) and ``chunks``
+  (number of slices) instead.
+
+All slices of one upload have to use the same ``file`` part filename, which becomes the
+stored file name. The server derives an unguessable upload id from the target, the file
+name, the total size and the requesting credentials, or uses an ``upload_id`` form field
+if the client sends one. That id is bound to the authenticated user, so slices cannot be
+mixed between users, and a slice from another user is rejected with
+:http:statuscode:`403`. A client that may run two chunked uploads of the same file under
+the same credentials at the same time has to send distinct ``upload_id`` values, otherwise
+the second upload is treated as a duplicate slice of the first and rejected.
+
+Every slice except the last is acknowledged with :http:statuscode:`202`, the last one with
+the regular :http:statuscode:`201` upload response. Slices have to arrive in order; a
+slice at the wrong offset or with the wrong index is rejected with
+:http:statuscode:`409`, and a slice that is larger than the ``file`` part declared or
+larger than ``server.uploads.chunkedUploads.maxChunkSize`` is rejected with
+:http:statuscode:`413`. Inconsistent or malformed chunk metadata is rejected with
+:http:statuscode:`400`.
+
+A request whose single slice already covers the whole file is handled as a regular
+single request upload, so a client that chunks only above a threshold keeps working
+unchanged for small files. Slices are staged in OctoPrint's temporary upload folder and
+an incomplete upload is removed after ``server.uploads.chunkedUploads.ttl`` seconds or on
+the next server start.
 
 .. _sec-api-fileops-retrievefileinfo:
 

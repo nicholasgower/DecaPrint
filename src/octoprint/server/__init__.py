@@ -2315,6 +2315,12 @@ class Server:
                     "file_prefix": "octoprint-file-upload-",
                     "file_suffix": ".tmp",
                     "suffixes": upload_suffixes,
+                    "max_chunk_size": self._settings.getInt(
+                        ["server", "uploads", "chunkedUploads", "maxChunkSize"]
+                    ),
+                    "max_upload_size": self._settings.getInt(
+                        ["server", "uploads", "maxSize"]
+                    ),
                 },
             )
         )
