@@ -30,6 +30,7 @@ from octoprint.server.util.flask import (
     with_revalidation_checking,
 )
 from octoprint.settings import _validate_folder, settings, valid_boolean_trues
+from octoprint.settings.secrets import redacted
 from octoprint.timelapse import configure_timelapse
 from octoprint.webcams import (
     get_default_webcam,
@@ -304,7 +305,11 @@ def getSettings():
     key = _settings_cache_key(s, legacy_api, webcam_included)
     payload = _settings_cache_get(key)
     if payload is None:
-        data = _build_settings_data(s, legacy_api, webcam_included)
+        # Every value that resolves from a secret reference is handed out as the
+        # placeholder: the resolved secret never leaves the process through this
+        # endpoint, and neither does it reach the payload cache.
+        with redacted():
+            data = _build_settings_data(s, legacy_api, webcam_included)
         payload = jsonify(data).get_data()
         _settings_cache_put(key, payload)
 
@@ -894,14 +899,19 @@ def _format_validation_errors(errors):
 def _saveSettings(data):
     logger = logging.getLogger(__name__)
 
+    s = settings()
+
+    # A client posts the placeholder back for every value it received in redacted
+    # form; turn each one into the reference it stands for before validating, so the
+    # save cannot inline a resolved secret into config.yaml.
+    data = s.apply_secret_placeholders(data)
+
     errors = _validate_settings_data(data)
     if errors:
         abort(400, description=_format_validation_errors(errors))
 
     if octoprint.util.dict_contains_any_keys(_reauth_requirements(), data):
         ensure_credentials_checked_recently()
-
-    s = settings()
 
     try:
         _apply_settings(s, data)
