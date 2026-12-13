@@ -540,3 +540,17 @@ def test_a_restart_from_pause_is_not_gated(printer, file_manager, connection):
     printer.start_print()
 
     assert len(connection.calls_named("start_print")) == 1
+
+
+def test_a_resume_from_line_is_not_gated(printer, file_manager, connection):
+    # resuming continues a job that was already accepted, and the resume
+    # endpoint has no force flag, so the check must not strand it
+    file_manager.read_file.side_effect = lambda storage, path: io.BytesIO(b"G1 X0 Y0\n")
+    connection.supports_resume_from_line = True
+    job = select_job(printer)
+    assert job.validation.state == "incomplete"
+    connection.clear_calls()
+
+    printer.start_print(resume_line=2, preamble=["G28"])
+
+    assert len(connection.calls_named("start_print")) == 1

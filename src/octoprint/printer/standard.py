@@ -985,9 +985,14 @@ class Printer(PrinterMixin, ConnectedPrinterListenerMixin):
                 and self._selected_job.validation.state == "incomplete"
             )
 
-        # a restart from pause is not a fresh start, so the check does not
-        # apply to it
-        if incomplete and not force and not self._connection.is_paused():
+        # a restart from pause and a resume from a line continue a job that was
+        # already accepted, so the check does not apply to them
+        if (
+            incomplete
+            and not force
+            and resume_line is None
+            and not self._connection.is_paused()
+        ):
             raise IncompleteGcodeFileError(INCOMPLETE_GCODE_FILE_MESSAGE)
 
         if resume_line is not None or preamble is not None:
