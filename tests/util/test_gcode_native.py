@@ -1,5 +1,6 @@
 __license__ = "GNU Affero General Public License http://www.gnu.org/licenses/agpl.html"
 
+import math
 import os
 import subprocess
 import sys
@@ -59,6 +60,7 @@ def _python(path, monkeypatch, incl_layers=False, **kwargs):
         "relative_arcs.gcode",
         "comments_and_metadata.gcode",
         "peak_feedrate.gcode",
+        "volumetric_extrusion.gcode",
     ],
 )
 @requires_native
@@ -85,6 +87,7 @@ def test_large_file_results_match_the_python_interpreter(monkeypatch):
         "relative_arcs.gcode",
         "comments_and_metadata.gcode",
         "peak_feedrate.gcode",
+        "volumetric_extrusion.gcode",
     ],
 )
 @requires_native
@@ -102,6 +105,24 @@ def test_layered_large_file_results_match_the_python_interpreter(monkeypatch):
         _load(BP_CASE, "native", monkeypatch, incl_layers=True).get_result(),
         _python(BP_CASE, monkeypatch, incl_layers=True).get_result(),
     )
+
+
+@requires_native
+def test_volumetric_extrusion_matches_the_python_interpreter(monkeypatch):
+    """The fixture's numbers, so a shared mistake cannot make both agree."""
+    path = FIXTURES / "volumetric_extrusion.gcode"
+
+    native = _load(path, "native", monkeypatch).get_result()
+    python = _python(path, monkeypatch).get_result()
+    _close(native, python)
+
+    # 2 + 3 + 3 mm³ at 1.75 mm and 2 mm³ at 3 mm, plus 2 mm of linear filament.
+    area_175 = math.pi * (1.75 / 2) ** 2
+    area_3 = math.pi * (3.0 / 2) ** 2
+    assert python["extrusion_length"][0] == pytest.approx(
+        8.0 / area_175 + 2.0 / area_3 + 2.0
+    )
+    assert python["extrusion_volume"][0] == pytest.approx((10.0 + 2.0 * area_175) / 1000)
 
 
 SLICER_FIXTURES = sorted((FIXTURES / "slicers").glob("*.gcode"))

@@ -9,6 +9,34 @@ stored as the file's analysis metadata: the print and travel bounding boxes, the
 filament use per tool, the estimated print time and, since this change, the peak
 commanded feedrate.
 
+Volumetric extrusion
+====================
+
+**DecaPrint exclusive**
+
+Files sliced with volumetric extrusion carry ``M200 D<diameter>`` in their start
+G-code. Until ``M200 D0``, ``E`` is a volume in mm³ rather than a length in
+millimetres of filament, so the analysis credits that value as volume directly
+instead of multiplying it by the filament cross-section a second time. The
+filament length is derived from the diameter the file selected, which makes
+``filament.length`` and ``filament.volume`` describe the same amount of plastic
+instead of disagreeing by the cross-section.
+
+``M200 D0`` returns to linear extrusion, a positive ``D`` selects the diameter
+for the moves that follow, and an ``M200`` without ``D`` keeps the diameter that
+is already selected. A diameter outside 0.1 to 25.4 mm is ignored, and each ``E``
+delta is bounded, so a malformed or hostile command cannot reach an infinite
+estimate. The filament diameter from a slicer comment or the printer profile
+still applies to linear extrusion; ``M200`` does not change it.
+
+An analysis that was stored before this behaviour existed keeps its numbers.
+The corrected values appear when the file is analysed again, for example after
+removing and re-uploading it.
+
+The native G-code backend implements the same state machine; the parity test in
+``tests/util/test_gcode_native.py`` compares both backends on
+``tests/_fixtures/gcode/volumetric_extrusion.gcode``.
+
 Peak feedrate
 =============
 

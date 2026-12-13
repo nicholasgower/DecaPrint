@@ -7,7 +7,9 @@
 use std::io::Cursor;
 use std::path::PathBuf;
 
-use gcode_core::{analyze, analyze_file, Error, Hooks, NoHooks, Options, Outcome};
+use gcode_core::{
+    analyze, analyze_file, Error, Hooks, NoHooks, Options, Outcome, MAX_EXTRUSION_DELTA,
+};
 
 const PI: f64 = std::f64::consts::PI;
 
@@ -602,6 +604,145 @@ fn filament_diameter_invalid_value_falls_back_to_zero() {
     );
 
     assert_eq!(outcome.extrusion_volume, vec![0.0]);
+}
+
+// -- volumetric extrusion ---------------------------------------------------
+
+fn cross_section(diameter: f64) -> f64 {
+    let radius = diameter / 2.0;
+    PI * radius * radius
+}
+
+#[test]
+fn volumetric_extrusion_fixture() {
+    let outcome = run_file("volumetric_extrusion.gcode", true);
+
+    // 2 + 3 + 3 mm³ at 1.75 mm and 2 mm³ at 3 mm, plus 2 mm of linear filament.
+    let expected_length = 8.0 / cross_section(1.75) + 2.0 / cross_section(3.0) + 2.0;
+    let expected_volume = (10.0 + 2.0 * cross_section(1.75)) / 1000.0;
+
+    close(outcome.extrusion_length[0], expected_length);
+    close(outcome.extrusion_volume[0], expected_volume);
+    close(outcome.print.size().x, 10.0);
+    close(outcome.print.size().y, 10.0);
+    close(outcome.print.size().z, 0.2);
+    assert_eq!(outcome.layers.len(), 1);
+}
+
+#[test]
+fn volumetric_e_is_a_volume_not_a_length() {
+    let outcome = run_lines(
+        &["G90", "M82", "M200 D1.75", "G1 X10 E2.0 F1800"],
+        Options::default(),
+    );
+
+    close(outcome.extrusion_length[0], 2.0 / cross_section(1.75));
+    // 2 mm³ is 0.002 cm³; the cross-section must not be applied a second time.
+    close(outcome.extrusion_volume[0], 2.0 / 1000.0);
+}
+
+#[test]
+fn m200_d0_switches_back_to_linear_at_that_line() {
+    let volumetric = run_lines(
+        &["G90", "M82", "M200 D1.75", "G1 X10 E2.0", "G1 X20 E4.0"],
+        Options::default(),
+    );
+    let linear = run_lines(
+        &[
+            "G90",
+            "M82",
+            "M200 D1.75",
+            "G1 X10 E2.0",
+            "M200 D0",
+            "G1 X20 E4.0",
+        ],
+        Options::default(),
+    );
+
+    close(volumetric.extrusion_length[0], 4.0 / cross_section(1.75));
+    // The first move stays volumetric, the second is 2 mm of filament.
+    close(linear.extrusion_length[0], 2.0 / cross_section(1.75) + 2.0);
+}
+
+#[test]
+fn m200_d0_without_volumetric_mode_keeps_linear() {
+    let outcome = run_lines(
+        &[
+            "; filament_diameter = 1.75",
+            "G90",
+            "M82",
+            "M200 D0",
+            "G1 X10 E5.0",
+        ],
+        Options::default(),
+    );
+
+    assert_eq!(outcome.extrusion_length, vec![5.0]);
+    close(
+        outcome.extrusion_volume[0],
+        5.0 * cross_section(1.75) / 1000.0,
+    );
+}
+
+#[test]
+fn m200_without_d_keeps_the_previous_diameter() {
+    let outcome = run_lines(
+        &["G90", "M82", "M200 D2.85", "M200", "G1 X10 E3.0"],
+        Options::default(),
+    );
+
+    close(outcome.extrusion_length[0], 3.0 / cross_section(2.85));
+}
+
+#[test]
+fn m200_diameter_change_applies_to_the_following_moves() {
+    let outcome = run_lines(
+        &[
+            "G90",
+            "M82",
+            "M200 D1.75",
+            "G1 X10 E2.0",
+            "M200 D3.0",
+            "G1 X20 E4.0",
+        ],
+        Options::default(),
+    );
+
+    close(
+        outcome.extrusion_length[0],
+        2.0 / cross_section(1.75) + 2.0 / cross_section(3.0),
+    );
+    close(outcome.extrusion_volume[0], 4.0 / 1000.0);
+}
+
+#[test]
+fn absurd_volumetric_diameter_is_ignored() {
+    for diameter in ["0.0000001", "1000", "-1.75"] {
+        let line = format!("M200 D{diameter}");
+        let outcome = run_lines(&["G90", "M82", &line, "G1 X10 E5.0"], Options::default());
+
+        // The command is ignored, so the extrusion stays linear.
+        assert_eq!(outcome.extrusion_length, vec![5.0]);
+        assert!(outcome.extrusion_volume[0].is_finite());
+    }
+}
+
+#[test]
+fn absurd_volumetric_e_deltas_stay_finite() {
+    let outcome = run_lines(
+        &["G90", "M82", "M200 D0.1", "G1 X10 E1e300", "G1 X20 E2e300"],
+        Options::default(),
+    );
+
+    // Each delta is bounded before it is converted to a length.
+    let expected = 2.0 * MAX_EXTRUSION_DELTA / cross_section(0.1);
+    let length = outcome.extrusion_length[0];
+    assert!(length.is_finite());
+    assert!((length - expected).abs() / expected < 1e-12);
+    close(
+        outcome.extrusion_volume[0],
+        2.0 * MAX_EXTRUSION_DELTA / 1000.0,
+    );
 }
 
 #[test]
