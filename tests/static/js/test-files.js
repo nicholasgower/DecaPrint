@@ -23,6 +23,24 @@ QUnit.module("FilesViewModel", {
     }
 });
 
+QUnit.test("compressed uploads map to the decompressed storage name", function (assert) {
+    const names = {
+        "model.gcode.gz": "model.gcode",
+        "model.gco.xz": "model.gco",
+        "model.g.zip": "model.g",
+        "model.zip": "model.gcode",
+        "model.gcode.zip": "model.gcode",
+        "model.gcode": "model.gcode",
+        "model.stl.gz": "model.stl.gz",
+        ".gz": ".gz",
+        "model.stl.zip": "model.stl.gcode"
+    };
+
+    Object.keys(names).forEach((name) => {
+        assert.equal(this.vm._decompressedUploadName(name), names[name], name);
+    });
+});
+
 function makeVm(context) {
     const registration = OCTOPRINT_VIEWMODELS.find(
         (entry) => entry.construct.name === "FilesViewModel"
