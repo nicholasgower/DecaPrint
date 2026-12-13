@@ -595,11 +595,545 @@ $(function () {
             });
         };
 
+        // settings search
+
+        self.settingsSearchQuery = ko.observable("");
+        self.settingsSearchResults = ko.observableArray([]);
+        self.settingsSearchSelectedIndex = ko.observable(-1);
+        self.settingsSearchMoreCount = ko.observable(0);
+        self.settingsSearchPending = ko.observable(false);
+
+        var settingsSearchTimer = undefined;
+        var settingsSearchHighlightTimer = undefined;
+        self._settingsSearchSwallowEscape = false;
+
+        self.settingsSearchActive = ko.pureComputed(function () {
+            return self.settingsSearchQuery().trim().length > 0;
+        });
+
+        self.settingsSearchEmpty = ko.pureComputed(function () {
+            return (
+                self.settingsSearchActive() &&
+                !self.settingsSearchPending() &&
+                self.settingsSearchResults().length === 0
+            );
+        });
+
+        self.settingsSearchActiveDescendant = ko.pureComputed(function () {
+            var results = self.settingsSearchResults();
+            var index = self.settingsSearchSelectedIndex();
+            if (!self.settingsSearchActive() || index < 0 || index >= results.length) {
+                return undefined;
+            }
+            return results[index].id;
+        });
+
+        self.settingsSearchMoreText = ko.pureComputed(function () {
+            var count = self.settingsSearchMoreCount();
+            if (!count) return "";
+            return _.sprintf(gettext("%(count)s more matches — keep typing"), {
+                count: count
+            });
+        });
+
+        self.settingsSearchNormalize = function (value) {
+            var text = value === undefined || value === null ? "" : String(value);
+            if (text.normalize) {
+                text = text.normalize("NFD");
+            }
+            return text
+                .replace(/[\u0300-\u036f]/g, "")
+                .toLowerCase()
+                .replace(/\s+/g, " ")
+                .trim();
+        };
+
+        self.settingsSearchTokenize = function (query) {
+            var normalized = self.settingsSearchNormalize(query);
+            if (!normalized) return [];
+            return normalized.split(" ");
+        };
+
+        self.settingsSearchHelpSnippet = function (help, tokens) {
+            var text = String(help || "")
+                .replace(/\s+/g, " ")
+                .trim();
+            if (text.length <= 160) return text;
+
+            var normalized = self.settingsSearchNormalize(text);
+            var index = -1;
+            _.each(tokens || [], function (token) {
+                var found = normalized.indexOf(token);
+                if (found !== -1 && (index === -1 || found < index)) {
+                    index = found;
+                }
+            });
+
+            var start = index > 40 ? index - 40 : 0;
+            var snippet = text.substring(start, start + 160);
+            if (start > 0) snippet = "…" + snippet;
+            if (start + 160 < text.length) snippet += "…";
+            return snippet;
+        };
+
+        self.settingsSearchTabLabels = function () {
+            var labels = {};
+            if (!self.settingsDialog || !self.settingsDialog.length) return labels;
+
+            self.settingsDialog.find('a[data-toggle="tab"]').each(function () {
+                var href = $(this).attr("href");
+                if (!href || href.charAt(0) !== "#") return;
+                var target = href.substring(1);
+                if (labels[target] !== undefined) return;
+                labels[target] = $.trim($(this).text());
+            });
+
+            return labels;
+        };
+
+        self.settingsSearchBreadcrumb = function (element, labelsByTarget) {
+            labelsByTarget = labelsByTarget || self.settingsSearchTabLabels();
+
+            var labels = [];
+            $(element)
+                .parents(".tab-pane")
+                .toArray()
+                .reverse()
+                .forEach(function (pane) {
+                    var label = labelsByTarget[pane.id];
+                    if (label && !_.includes(labels, label)) {
+                        labels.push(label);
+                    }
+                });
+            return labels.join(" › ");
+        };
+
+        self.settingsSearchCollect = function (root) {
+            var $root = root
+                ? $(root)
+                : $("#settings_dialog_content", self.settingsDialog);
+            if (!$root.length) return [];
+
+            var labelsByTarget = self.settingsSearchTabLabels();
+            var entries = [];
+            var seen = [];
+            var labelText = function ($label) {
+                var $copy = $label.clone();
+                $copy.find(".help-block, .help-inline").remove();
+                return $.trim($copy.text());
+            };
+
+            $root.find(".control-group, h3, h4, h5, legend, label").each(function () {
+                if (_.includes(seen, this)) return;
+
+                // Editors and other dialogs are rendered inside a settings pane
+                // but are not settings; only the settings dialog itself counts.
+                var modal = $(this).closest(".modal");
+                if (modal.length && !modal.is("#settings_dialog")) return;
+
+                var $element = $(this);
+                var title = "";
+                var help = "";
+
+                if ($element.is(".control-group")) {
+                    title = labelText($element.find(".control-label").first());
+                    if (!title) {
+                        title = labelText($element.find("label").first());
+                    }
+                    if (!title) {
+                        title = $.trim(
+                            $element.find("legend, h3, h4, h5").first().text()
+                        );
+                    }
+                    help = $element
+                        .find(".help-block")
+                        .map(function () {
+                            return $.trim($(this).text());
+                        })
+                        .get()
+                        .join(" ");
+                } else if ($element.is("label")) {
+                    // only labels that are not already part of a control group
+                    // and not part of a table row or list item
+                    if ($element.parents(".control-group").length) return;
+                    if ($element.closest("table, li").length) return;
+                    title = $.trim($element.text());
+                } else {
+                    if ($element.parents(".control-group").length) return;
+                    title = $.trim($element.text());
+                }
+
+                if (!title && !help) return;
+
+                seen.push(this);
+                entries.push({
+                    target: this,
+                    title: title,
+                    help: help,
+                    breadcrumb: self.settingsSearchBreadcrumb(this, labelsByTarget)
+                });
+            });
+
+            return entries;
+        };
+
+        self.settingsSearchRank = function (entries, query, limit) {
+            limit = limit || 50;
+
+            var tokens = self.settingsSearchTokenize(query);
+            if (!entries || !entries.length || !tokens.length) {
+                return {matches: [], moreCount: 0};
+            }
+
+            var ranked = [];
+            _.each(entries, function (entry, order) {
+                var title = self.settingsSearchNormalize(entry.title);
+                var breadcrumb = self.settingsSearchNormalize(entry.breadcrumb);
+                var help = self.settingsSearchNormalize(entry.help);
+                var titleAndBreadcrumb = title + " " + breadcrumb;
+                var haystack = titleAndBreadcrumb + " " + help;
+
+                var matches = _.every(tokens, function (token) {
+                    return haystack.indexOf(token) !== -1;
+                });
+                if (!matches) return;
+
+                var inTitle = _.every(tokens, function (token) {
+                    return title.indexOf(token) !== -1;
+                });
+                var inTitleAndBreadcrumb = _.every(tokens, function (token) {
+                    return titleAndBreadcrumb.indexOf(token) !== -1;
+                });
+
+                var rank;
+                if (inTitle && title.indexOf(tokens[0]) === 0) {
+                    rank = 0;
+                } else if (inTitle) {
+                    rank = 1;
+                } else if (inTitleAndBreadcrumb) {
+                    rank = 2;
+                } else {
+                    rank = 3;
+                }
+
+                ranked.push({entry: entry, rank: rank, order: order});
+            });
+
+            ranked.sort(function (a, b) {
+                return a.rank - b.rank || a.order - b.order;
+            });
+
+            var total = ranked.length;
+            var matches = _.map(ranked.slice(0, limit), function (item, index) {
+                return {
+                    id: "settings_dialog_search_result_" + index,
+                    title: item.entry.title,
+                    breadcrumb: item.entry.breadcrumb,
+                    helpSnippet:
+                        item.rank === 3
+                            ? self.settingsSearchHelpSnippet(item.entry.help, tokens)
+                            : "",
+                    showHelp: item.rank === 3,
+                    target: item.entry.target,
+                    rank: item.rank
+                };
+            });
+
+            return {matches: matches, moreCount: Math.max(0, total - limit)};
+        };
+
+        self.settingsSearchIsVisible = function (element) {
+            if (!element || element.nodeType !== 1) return false;
+            if (!$.contains(document.documentElement, element)) return false;
+
+            var node = element;
+            while (node && node.nodeType === 1) {
+                if (window.getComputedStyle) {
+                    var style = window.getComputedStyle(node);
+                    if (style.display === "none" || style.visibility === "hidden") {
+                        return false;
+                    }
+                }
+                node = node.parentElement;
+            }
+            return true;
+        };
+
+        self.settingsSearchFindVisibleTarget = function (element, container) {
+            if (!element) return null;
+            container =
+                container || $("#settings_dialog_content", self.settingsDialog)[0];
+
+            var node = element;
+            while (node && node.nodeType === 1) {
+                if (self.settingsSearchIsVisible(node)) return node;
+                if (container && node === container) break;
+                node = node.parentElement;
+            }
+            return null;
+        };
+
+        self.settingsSearchAdaptLayout = function () {
+            var $tabs = $("#settingsTabs", self.settingsDialog);
+            var $search = $("#settings_dialog_search", self.settingsDialog);
+            var $results = $(".settings-search-results-wrapper", self.settingsDialog);
+            var $content = $("#settings_dialog_content", self.settingsDialog);
+            if (!$tabs.length || !$search.length || !$results.length) return;
+            if (!$content.length) return;
+
+            var $detached = $(".settings-search-detached", self.settingsDialog);
+
+            if ($tabs.is(":visible")) {
+                // default layout: keep the search in the menu column
+                if ($detached.length) {
+                    $search.insertBefore($tabs);
+                    $results.insertBefore($tabs);
+                    $detached.remove();
+                }
+                return;
+            }
+
+            // A UI plugin replaced the menu column (UI Customizer at its default
+            // responsiveMode): keep the search visible in the replacement toolbar.
+            var $toolbar = $(
+                "#UICsettingsMenuNav .navbar-inner .container",
+                self.settingsDialog
+            );
+            if (!$toolbar.length) return;
+
+            if (!$detached.length) {
+                $detached = $('<div class="settings-search-detached pull-right"></div>');
+                $toolbar.append($detached);
+            }
+            if (!$search.parent().is($detached)) {
+                $detached.append($search);
+            }
+            if (!$results.parent().is($detached)) {
+                $detached.append($results);
+            }
+        };
+
+        self.settingsSearchScrollParent = function (element) {
+            var node = element.parentElement;
+            while (node) {
+                var style = window.getComputedStyle(node);
+                if (
+                    /(auto|scroll)/.test(style.overflowY) &&
+                    node.scrollHeight > node.clientHeight
+                ) {
+                    return node;
+                }
+                node = node.parentElement;
+            }
+            return undefined;
+        };
+
+        self.settingsSearchTabLink = function (pane) {
+            if (!pane || !pane.id || !self.settingsDialog) return $();
+            return self.settingsDialog
+                .find('a[data-toggle="tab"]')
+                .filter(function () {
+                    return $(this).attr("href") === "#" + pane.id;
+                })
+                .first();
+        };
+
+        self.settingsSearchHighlight = function (element) {
+            if (settingsSearchHighlightTimer) {
+                clearTimeout(settingsSearchHighlightTimer);
+                settingsSearchHighlightTimer = undefined;
+            }
+            $(".settings-search-hit", self.settingsDialog).removeClass(
+                "settings-search-hit"
+            );
+            $(element).addClass("settings-search-hit");
+            settingsSearchHighlightTimer = setTimeout(function () {
+                $(element).removeClass("settings-search-hit");
+                settingsSearchHighlightTimer = undefined;
+            }, 2000);
+        };
+
+        self.settingsSearchJump = function (result) {
+            if (!result || !result.target) return false;
+            if (!self.settingsDialog || !self.settingsDialog.length) return false;
+            if (!$.contains(self.settingsDialog[0], result.target)) return false;
+
+            // outermost pane first: showing a top-level tab resets nested tabs
+            var panes = $(result.target).parents(".tab-pane").toArray().reverse();
+            _.each(panes, function (pane) {
+                var link = self.settingsSearchTabLink(pane);
+                if (link.length) {
+                    link.tab("show");
+                }
+            });
+
+            var visibleTarget = self.settingsSearchFindVisibleTarget(result.target);
+            if (!visibleTarget) return false;
+
+            var scroller = self.settingsSearchScrollParent(visibleTarget);
+            if (scroller) {
+                var targetRect = visibleTarget.getBoundingClientRect();
+                var scrollerRect = scroller.getBoundingClientRect();
+                scroller.scrollTop = Math.max(
+                    0,
+                    scroller.scrollTop + targetRect.top - scrollerRect.top - 24
+                );
+            }
+
+            self.settingsSearchHighlight(visibleTarget);
+            return false;
+        };
+
+        self.settingsSearchMoveSelection = function (delta) {
+            var results = self.settingsSearchResults();
+            if (!results.length) return;
+
+            var index = self.settingsSearchSelectedIndex();
+            if (index < 0) {
+                index = delta > 0 ? -1 : 0;
+            }
+            index = (index + delta + results.length) % results.length;
+            self.settingsSearchSelectedIndex(index);
+
+            var element = document.getElementById(results[index].id);
+            if (element && element.scrollIntoView) {
+                element.scrollIntoView({block: "nearest"});
+            }
+        };
+
+        self.settingsSearchKeydown = function (data, event) {
+            var key = event.key;
+            var which = event.which;
+
+            if (key === "ArrowDown" || which === 40) {
+                event.preventDefault();
+                event.stopPropagation();
+                self.settingsSearchMoveSelection(1);
+                return false;
+            }
+            if (key === "ArrowUp" || which === 38) {
+                event.preventDefault();
+                event.stopPropagation();
+                self.settingsSearchMoveSelection(-1);
+                return false;
+            }
+            if (key === "Enter" || which === 13) {
+                if (self.settingsSearchActive()) {
+                    event.preventDefault();
+                    event.stopPropagation();
+
+                    var results = self.settingsSearchResults();
+                    if (!results.length) return false;
+
+                    var index = self.settingsSearchSelectedIndex();
+                    if (index < 0 || index >= results.length) index = 0;
+                    return self.settingsSearchJump(results[index]);
+                }
+            }
+            if (key === "Escape" || key === "Esc" || which === 27) {
+                if (self.settingsSearchQuery()) {
+                    event.preventDefault();
+                    event.stopPropagation();
+                    self.clearSettingsSearch();
+                    self._settingsSearchSwallowEscape = true;
+                    return false;
+                }
+            }
+            return true;
+        };
+
+        self.settingsSearchKeyup = function (data, event) {
+            if (!self._settingsSearchSwallowEscape) return true;
+            self._settingsSearchSwallowEscape = false;
+            if (event.key === "Escape" || event.key === "Esc" || event.which === 27) {
+                event.preventDefault();
+                event.stopPropagation();
+                return false;
+            }
+            return true;
+        };
+
+        self.focusSettingsSearch = function () {
+            var input = $("#settings_dialog_search_input", self.settingsDialog);
+            if (!input.length) return;
+            input.trigger("focus");
+            if (input[0].select) {
+                input[0].select();
+            }
+        };
+
+        self.settingsSearchBack = function () {
+            self.clearSettingsSearch();
+            self.focusSettingsSearch();
+            return false;
+        };
+
+        self.clearSettingsSearch = function () {
+            if (settingsSearchTimer) {
+                clearTimeout(settingsSearchTimer);
+                settingsSearchTimer = undefined;
+            }
+            if (settingsSearchHighlightTimer) {
+                clearTimeout(settingsSearchHighlightTimer);
+                settingsSearchHighlightTimer = undefined;
+            }
+            $(".settings-search-hit", self.settingsDialog).removeClass(
+                "settings-search-hit"
+            );
+
+            self.settingsSearchQuery("");
+            self.settingsSearchResults([]);
+            self.settingsSearchMoreCount(0);
+            self.settingsSearchSelectedIndex(-1);
+            self.settingsSearchPending(false);
+        };
+
+        self._runSettingsSearch = function () {
+            var root = $("#settings_dialog_content", self.settingsDialog);
+            if (!root.length) {
+                self.settingsSearchResults([]);
+                self.settingsSearchMoreCount(0);
+                self.settingsSearchSelectedIndex(-1);
+                self.settingsSearchPending(false);
+                return;
+            }
+
+            var entries = self.settingsSearchCollect(root);
+            var ranked = self.settingsSearchRank(entries, self.settingsSearchQuery());
+
+            self.settingsSearchResults(ranked.matches);
+            self.settingsSearchMoreCount(ranked.moreCount);
+            self.settingsSearchSelectedIndex(ranked.matches.length ? 0 : -1);
+            self.settingsSearchPending(false);
+        };
+
+        self.settingsSearchQuery.subscribe(function (query) {
+            if (settingsSearchTimer) {
+                clearTimeout(settingsSearchTimer);
+                settingsSearchTimer = undefined;
+            }
+
+            if (!query || !query.trim()) {
+                self.settingsSearchResults([]);
+                self.settingsSearchMoreCount(0);
+                self.settingsSearchSelectedIndex(-1);
+                self.settingsSearchPending(false);
+                return;
+            }
+
+            self.settingsSearchPending(true);
+            settingsSearchTimer = setTimeout(function () {
+                settingsSearchTimer = undefined;
+                self._runSettingsSearch();
+            }, 120);
+        });
+
         self.onSettingsHidden = function () {
             self.webcam_ffmpegPathReset();
             self.server_onlineCheckReset();
             self.server_onlineCheckResolutionReset();
             self.testFolderConfigReset();
+            self.clearSettingsSearch();
         };
 
         self.isDialogActive = function () {
@@ -660,6 +1194,11 @@ $(function () {
                     callViewModels(allViewModels, "onSettingsShown");
                 }
             });
+            self.settingsDialog.on("shown", function (event) {
+                if (event.target.id == "settings_dialog") {
+                    self.settingsSearchAdaptLayout();
+                }
+            });
             self.settingsDialog.on("hidden", function (event) {
                 OctoPrint.coreui.settingsOpen = false;
                 if (event.target.id == "settings_dialog") {
@@ -690,6 +1229,19 @@ $(function () {
                     self._resetScrollPosition();
                 }
             );
+
+            // Ctrl/Cmd+F focuses the settings search while the dialog is open
+            $(document)
+                .off("keydown.settingsSearch")
+                .on("keydown.settingsSearch", function (event) {
+                    var key = event.key || String.fromCharCode(event.which);
+                    if (!event.ctrlKey && !event.metaKey) return;
+                    if (String(key).toLowerCase() !== "f") return;
+                    if (!self.isDialogActive()) return;
+
+                    event.preventDefault();
+                    self.focusSettingsSearch();
+                });
         };
 
         self.show = function (tab) {

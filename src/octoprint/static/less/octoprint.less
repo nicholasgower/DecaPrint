@@ -1078,6 +1078,144 @@ ul.dropdown-menu li a {
   margin-left: 0;
 }
 
+#settings_dialog_search {
+  position: -webkit-sticky;
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  padding: 0 8px 8px 8px;
+  background-color: @bodyBackground;
+  border-bottom: 1px solid @tableBorder;
+
+  .settings-search-field {
+    display: flex;
+    align-items: stretch;
+  }
+
+  .settings-search-addon {
+    box-sizing: border-box;
+    flex: 0 0 30px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: @grayLight;
+    background-color: @inputBackground;
+    border: 1px solid @inputBorder;
+    border-right: 0;
+    border-radius: @inputBorderRadius 0 0 @inputBorderRadius;
+  }
+
+  .settings-search-input {
+    flex: 1 1 auto;
+    width: auto;
+    min-width: 0;
+    margin-bottom: 0;
+    border-radius: 0 @inputBorderRadius @inputBorderRadius 0;
+  }
+
+  .settings-search-actions {
+    margin-top: 5px;
+    font-size: 0.9em;
+  }
+}
+
+.settings-search-results {
+  list-style: none;
+  margin: 0 0 8px 0;
+
+  .settings-search-result {
+    padding: 3px 8px;
+    border-radius: @baseBorderRadius;
+    cursor: pointer;
+
+    .settings-search-result-title {
+      display: block;
+    }
+
+    .settings-search-result-breadcrumb,
+    .settings-search-result-help {
+      display: block;
+      font-size: 0.9em;
+      line-height: 1.3;
+      color: @gray;
+    }
+
+    .settings-search-result-help {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    &:hover {
+      background-color: @grayLighter;
+    }
+
+    &.active {
+      color: @white;
+      background-color: @linkColorHover;
+
+      .settings-search-result-breadcrumb,
+      .settings-search-result-help {
+        color: @white;
+      }
+    }
+  }
+}
+
+.settings-search-empty,
+.settings-search-more {
+  margin: 5px 8px;
+  font-size: 0.9em;
+  color: @gray;
+}
+
+.settings-search-detached {
+  position: relative;
+  width: 240px;
+  margin: 5px 0 0 10px;
+
+  #settings_dialog_search {
+    position: static;
+    z-index: auto;
+    padding: 0;
+    background: transparent;
+    border-bottom: 0;
+  }
+
+  .settings-search-actions {
+    display: none;
+  }
+
+  .settings-search-results-wrapper {
+    position: absolute;
+    top: 100%;
+    right: 0;
+    z-index: @zindexDropdown;
+    width: 420px;
+    max-height: 360px;
+    padding: 6px 0;
+    overflow-y: auto;
+    background-color: @dropdownBackground;
+    border: 1px solid @dropdownBorder;
+    border-radius: @baseBorderRadius;
+    box-shadow: 0 5px 15px @dropdownBorder;
+  }
+}
+
+.settings-search-hit {
+  animation: settings-search-hit-fade 2s ease-out;
+}
+
+@keyframes settings-search-hit-fade {
+  0% {
+    background-color: @warningBackground;
+  }
+
+  100% {
+    background-color: transparent;
+  }
+}
+
 #wizard_firstrun_acl {
   .acl_decision {
     margin-top: 1em;
