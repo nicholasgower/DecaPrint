@@ -1164,6 +1164,57 @@ def test_sd_file_listing_and_delete(machine_factory):
     assert machine.wait_for_written("M30 test.gco")
 
 
+def test_sd_file_list_skips_dot_files(machine_factory):
+    """A plain M20 listing hides dot-files and dot-directories, nothing else."""
+    machine = machine_factory(
+        globals_=SD_GLOBALS,
+        config={"waitToLoadSdFileList": False},
+        sd_files=[".bootup.gco", ".git", "part.v2.gcode", "VISIBLE.GCO"],
+    )
+    connect(machine)
+    assert machine.callback.sd_files_event.wait(5)
+
+    names = [entry[0] for entry in machine.comm.getSdFiles()]
+    # only the leading dot hides an entry: a dot inside the name stays visible
+    assert names == ["part.v2.gcode", "VISIBLE.GCO"]
+
+
+def test_sd_extended_file_list_skips_dot_entries(machine_factory):
+    """The extended M20 form keeps its metadata and still filters dot entries.
+
+    Firmwares list directories as ordinary lines, so the filter runs before the
+    machinecode check and covers a directory whose name ends in such an
+    extension as well.
+    """
+    machine = machine_factory(
+        globals_=SD_GLOBALS,
+        config={"waitToLoadSdFileList": False},
+        sd_files=[
+            ".bootup.gco 512 0x5F5E1000 .bootup",
+            ".git 0 0x5F5E1000 .git",
+            ".cache.gcode 0 0x5F5E1000 .cache.gcode",
+            "part.v2.gcode 2048 0x5F5E1000 part.v2",
+            "VISIBLE.GCO 1024 0x5F5E1000 Visible print",
+        ],
+    )
+    connect(machine)
+    assert machine.callback.sd_files_event.wait(5)
+
+    files = {entry[0]: entry for entry in machine.comm.getSdFiles()}
+    assert list(files) == ["part.v2.gcode", "VISIBLE.GCO"]
+    assert files["part.v2.gcode"][1] == 2048
+    assert files["part.v2.gcode"][2] == "part.v2"
+    assert files["VISIBLE.GCO"][1] == 1024
+    assert files["VISIBLE.GCO"][2] == "Visible print"
+    assert files["VISIBLE.GCO"][3] is not None  # timestamp was parsed
+
+    # the filter only trims the listing: selecting by path still reaches the printer
+    machine.comm.selectFile(".bootup.gco", True)
+    assert machine.callback.file_selected_event.wait(2)
+    assert machine.callback.file_selected[-1]["filename"] == ".bootup.gco"
+    assert ".bootup.gco" not in {entry[0] for entry in machine.comm.getSdFiles()}
+
+
 def test_sd_file_upload(machine_factory, tmp_path):
     machine = machine_factory(
         globals_=SD_GLOBALS,

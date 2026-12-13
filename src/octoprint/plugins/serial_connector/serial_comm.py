@@ -46,6 +46,7 @@ from octoprint.util import (
     get_bom,
     get_dos_filename,
     get_exception_string,
+    is_hidden_path,
     sanitize_ascii,
     to_unicode,
 )
@@ -2802,6 +2803,12 @@ class MachineCom:
                 # if we are currently receiving an sd file list, each line is just a filename, so just read it and abort processing
                 if self._sdEnabled and self._sdFileList and "End file list" not in line:
                     (filename, size, timestamp, longname) = parse_file_list_line(line)
+
+                    if is_hidden_path(filename):
+                        # Hide dot-files and dot-directories on the printer's SD card
+                        # from the file list, just like LocalFileStorage.list_files
+                        # hides them for local uploads
+                        continue
 
                     if valid_file_type(filename, "machinecode"):
                         if filter_non_ascii(filename):
