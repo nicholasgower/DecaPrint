@@ -12,6 +12,82 @@ settings.
 Note that many of these settings are available from the "Settings" menu in OctoPrint itself.
 They can also be configured via :ref:`config command line interface <sec-configuration-cli>`.
 
+.. _sec-configuration-config_yaml-secrets:
+
+Secret references
+-----------------
+
+**DecaPrint exclusive.** OctoPrint has no way to keep a secret out of ``config.yaml``:
+an API key, a webcam password or a plugin token has to be written into the file in
+plaintext. DecaPrint resolves a reference instead, whenever the value is read.
+
+Any string value in ``config.yaml``, including a plugin setting, may be a reference:
+
+``${NAME}``
+    Resolved from the environment variable ``NAME``, falling back to ``secrets.yaml``.
+
+``${secret:NAME}``
+    The same lookup, written so that a reader of the configuration can tell that the
+    value is a secret.
+
+The lookup order is: the environment first, then ``secrets.yaml`` next to
+``config.yaml``. A value written literally in ``config.yaml`` is used as it is and is not
+looked up. A name may address a nested entry of ``secrets.yaml`` with dots, for example
+``${secret:plugin_tokens.my_plugin}``. Write ``$${NAME}`` for a literal ``${NAME}``. A
+value read from the environment or from the file is used exactly as written; only
+``config.yaml`` carries references.
+
+``secrets.yaml`` is a YAML mapping of names to values, next to ``config.yaml``:
+
+.. code-block:: yaml
+
+   webcam_password: hunter2
+   plugin_tokens:
+     my_plugin: 0123456789abcdef
+
+Create it read- and writable by its owner only:
+
+.. code-block:: none
+
+   chmod 600 ~/.octoprint/secrets.yaml
+
+On Linux and macOS a secrets file that group or other users can read is refused at
+startup. On Windows the permission bits cannot be checked, so protect the file with its
+ACLs instead. Keep ``secrets.yaml`` out of version control (add it to ``.gitignore``);
+``config.yaml`` itself can be committed.
+
+A reference that cannot be resolved is a startup error. It names the configuration key
+and the reference, never a value or a candidate value:
+
+.. code-block:: none
+
+   Secret references in the configuration cannot be resolved:
+     - The secret reference ${secret:plugin_token} for plugins.myplugin.token cannot be
+       resolved: the environment variable plugin_token is not set and
+       /home/pi/.octoprint/secrets.yaml has no entry named plugin_token
+   Set the environment variables or add the entries to
+   /home/pi/.octoprint/secrets.yaml (mode 0600) and restart.
+
+Resolution happens when a value is read, so every consumer - the core application, a
+bundled plugin and a third party plugin - receives the resolved string and no plugin has
+to change. The reference stays in ``config.yaml``: saving the settings writes it back
+and never inlines the resolved value.
+
+Neither the settings REST API nor the settings dialog receives a resolved value. They
+receive the placeholder ``<secret>`` in its place, and sending that placeholder back
+keeps the reference. A value without a reference is returned exactly as before.
+
+:ref:`octoprint config <sec-configuration-cli>` reports whether references resolve,
+without printing a value:
+
+.. code-block:: none
+
+   $ octoprint config secrets
+   server.secretKey: ${secret:boot_key} resolves from /home/pi/.octoprint/secrets.yaml
+
+A backup deliberately leaves ``secrets.yaml`` out of the archive, so a restore needs the
+secrets file copied to the new installation separately.
+
 .. _sec-configuration-config_yaml-accesscontrol:
 
 Access Control

@@ -27,6 +27,19 @@ from .webcam import WebcamConfig
 
 
 class Config(BaseModel):
+    """The core configuration, read from ``config.yaml``.
+
+    Any string value may be a secret reference instead of a literal:
+    ``${NAME}`` or ``${secret:NAME}``. The name is looked up in the environment
+    first and in ``secrets.yaml`` next to ``config.yaml`` second. A reference is
+    resolved whenever the value is read, so the file keeps the reference and the
+    resolved value never reaches the settings API. A reference that does not resolve
+    is a startup error.
+
+    See :ref:`sec-configuration-config_yaml-secrets`. Plugin settings may use the
+    same syntax; the resolution happens in the settings chain, not per section.
+    """
+
     accessControl: AccessControlConfig = AccessControlConfig()
     api: ApiConfig = ApiConfig()
     appearance: AppearanceConfig = AppearanceConfig()

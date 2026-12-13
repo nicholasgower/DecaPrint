@@ -34,6 +34,13 @@ from typing import Any
 from yaml import YAMLError
 
 from octoprint.schema.config import DEFAULT_TERMINAL_FILTERS, Config
+from octoprint.settings.secrets import (
+    PLACEHOLDER,
+    SecretError,
+    SecretsResolver,
+    contains_reference,
+    is_redacted,
+)
 from octoprint.util import (
     CaseInsensitiveSet,
     atomic_write,
@@ -784,7 +791,9 @@ class Settings:
             self._configfile = configfile
         else:
             self._configfile = os.path.join(self._basedir, "config.yaml")
+        self._secrets = SecretsResolver(self._configfile, logger=self._logger)
         self.load(migrate=True)
+        self._validate_secret_references()
 
         self._script_env = self._init_script_templating()
 
@@ -856,6 +865,21 @@ class Settings:
             self._logger.warning(
                 "CSRF Protection is disabled, this is a security risk. Do not run this in production."
             )
+
+    def _validate_secret_references(self):
+        """Fails the startup when a secret reference of the loaded config does not
+        resolve.
+
+        Only the user supplied layers are checked: defaults ship with the
+        application and overlays and ``config.yaml`` are what an administrator
+        writes. The raised error names every affected key and reference, never a
+        value.
+        """
+        layers = [self._map._unflatten(layer) for layer in self._map.all_layers[:-1]]
+        try:
+            self._secrets.validate(*layers)
+        except SecretError as exc:
+            raise InvalidSettings(str(exc)) from exc
 
     def _is_deprecated_path(self, path):
         if path and isinstance(path[-1], (list, tuple)):
@@ -1378,6 +1402,10 @@ class Settings:
 
         self._map.top_map = config
         self._mtime = mtime
+        # the secrets file may have changed alongside the configuration
+        secrets = getattr(self, "_secrets", None)
+        if secrets is not None:
+            secrets.invalidate()
 
         if migrate:
             self._migrate_config()
@@ -2282,6 +2310,79 @@ class Settings:
 
         return value
 
+    def apply_secret_placeholders(self, data):
+        """Maps the redaction placeholder in a submitted settings tree onto the
+        references stored in the configuration.
+
+        The settings API hands clients :data:`~octoprint.settings.secrets.PLACEHOLDER`
+        where a value resolves from a secret reference. A client that sends such a
+        view back would otherwise persist the marker, so every placeholder is replaced
+        with the reference it stands for before the payload is validated or applied.
+        The marker is never written, and a placeholder without a reference behind it
+        is dropped.
+        """
+        if not _contains_placeholder(data):
+            return data
+        return _restore_placeholders(data, self._map.deep_dict())
+
+    def _restore_secret_placeholders(self, path, value, chain):
+        """Turns a redaction placeholder back into the reference it stands for.
+
+        A client that read the settings received :data:`~octoprint.settings.secrets.PLACEHOLDER`
+        instead of a resolved secret. Writing that marker back would either persist a
+        meaningless value or, worse, replace the reference with a resolved one later,
+        so the submitted value is mapped onto the raw value of the configuration. Used
+        by every setter, which is what keeps plugin saves from inlining a secret.
+        """
+        try:
+            raw = chain.get_by_path(path)
+        except KeyError:
+            raw = _MISSING
+
+        restored = _restore_placeholders(value, raw)
+        return restored
+
+    def _preserve_secret_references(self, path, value, chain):
+        """Keeps a reference when a caller writes back the value it resolves to.
+
+        Plugins sometimes persist what they read, for example
+        ``self._settings.set(["token"], self._settings.get(["token"]))``. Passing the
+        resolved secret through unchanged would replace the reference with its value,
+        so a submitted value that equals the resolution of the stored reference is
+        swapped back for the reference.
+        """
+        try:
+            raw = chain.get_by_path(path)
+        except KeyError:
+            return value
+        return self._keep_references(value, raw)
+
+    def _keep_references(self, submitted, raw):
+        if isinstance(raw, str) and contains_reference(raw):
+            try:
+                resolved, _ = self._secrets.resolve_string(raw, redacted=False)
+            except SecretError:
+                return submitted
+            return raw if submitted == resolved else submitted
+
+        if isinstance(submitted, dict) and isinstance(raw, dict):
+            return {
+                key: self._keep_references(child, raw[key]) if key in raw else child
+                for key, child in submitted.items()
+            }
+
+        if (
+            isinstance(submitted, (list, tuple))
+            and isinstance(raw, (list, tuple))
+            and len(submitted) == len(raw)
+        ):
+            return [
+                self._keep_references(child, raw_child)
+                for child, raw_child in zip(submitted, raw)
+            ]
+
+        return submitted
+
     def _get_value(
         self,
         path,
@@ -2304,6 +2405,7 @@ class Settings:
             config = {}
 
         cache_key = None
+        redacted = is_redacted()
         if (
             config is None
             and defaults is None
@@ -2311,7 +2413,7 @@ class Settings:
             and not is_deprecated
         ):
             cache_key = self._value_cache_key(
-                path, asdict, merged, incl_defaults, do_copy
+                path, asdict, merged, incl_defaults, do_copy, redacted
             )
             if cache_key is not None:
                 generation, cached = self._value_cache.get(cache_key, (None, None))
@@ -2342,6 +2444,8 @@ class Settings:
         else:
             results = []
 
+        resolved_secret = False
+
         for key in keys:
             try:
                 value = chain.get_by_path(
@@ -2363,6 +2467,13 @@ class Settings:
 
             value = self._preprocess_value(value, preprocessor)
 
+            resolver = getattr(self, "_secrets", None)
+            if resolver is not None:
+                value, touched = resolver.resolve(
+                    value, parent_path + [key], redacted=redacted
+                )
+                resolved_secret = resolved_secret or touched
+
             if do_copy:
                 if isinstance(value, KeysView):
                     value = list(value)
@@ -2378,27 +2489,32 @@ class Settings:
                 value = list(results.values()).pop()
             else:
                 value = results.pop()
-            self._remember_value(cache_key, value)
+            self._remember_value(cache_key, value, resolved=resolved_secret)
             return value
         else:
             return results
 
     @staticmethod
-    def _value_cache_key(path, asdict, merged, incl_defaults, do_copy):
+    def _value_cache_key(path, asdict, merged, incl_defaults, do_copy, redacted=False):
         """Builds a hashable cache key, or ``None`` for an uncacheable path."""
         try:
-            key = (tuple(path), asdict, merged, incl_defaults, do_copy)
+            key = (tuple(path), asdict, merged, incl_defaults, do_copy, redacted)
             hash(key)
         except TypeError:
             return None
         return key
 
-    def _remember_value(self, cache_key, value):
+    def _remember_value(self, cache_key, value, resolved=False):
         # Only immutable leaves are cached; a dict or list handed out from the
         # cache could be mutated by the caller and would poison later reads.
         if cache_key is None or not isinstance(
             value, (str, int, float, bool, bytes, type(None))
         ):
+            return
+        if resolved:
+            # A resolved secret is never cached: the environment and the secrets
+            # file are read at read time, and a cached value would outlive a change
+            # to either and sit in the process longer than it has to.
             return
         if len(self._value_cache) >= self.VALUE_CACHE_SIZE:
             self._value_cache.clear()
@@ -2672,6 +2788,21 @@ class Settings:
 
         value = self._preprocess_value(value, preprocessor)
 
+        secrets = getattr(self, "_secrets", None)
+        if secrets is not None:
+            if _contains_placeholder(value):
+                value = self._restore_secret_placeholders(path, value, chain)
+                if value is _NO_CHANGE:
+                    self._logger.debug(
+                        f"Ignoring the placeholder submitted for settings path "
+                        f"{path}: it does not stand for a secret reference"
+                    )
+                    return
+            else:
+                # A caller that writes back a value it read earlier must not inline
+                # the resolved secret; keep the reference that produced it.
+                value = self._preserve_secret_references(path, value, chain)
+
         try:
             current = chain.get_by_path(path)
         except KeyError:
@@ -2864,3 +2995,59 @@ def _paths(prefix, data):
             yield from _paths(prefix + [k], v)
     else:
         yield prefix
+
+
+_NO_CHANGE = object()
+_MISSING = object()
+
+
+def _contains_placeholder(value):
+    if isinstance(value, str):
+        return PLACEHOLDER in value
+    if isinstance(value, dict):
+        return any(_contains_placeholder(v) for v in value.values())
+    if isinstance(value, (list, tuple)):
+        return any(_contains_placeholder(v) for v in value)
+    return False
+
+
+def _restore_placeholders(submitted, raw):
+    """Maps every placeholder in ``submitted`` onto the raw value behind it.
+
+    ``raw`` is the value as stored in the configuration, so a placeholder that stands
+    for a reference is replaced with the reference text and a placeholder without one
+    falls back to what is stored. The marker itself is never written.
+    """
+    if raw is _MISSING:
+        return _NO_CHANGE if _contains_placeholder(submitted) else submitted
+
+    if isinstance(submitted, str):
+        if PLACEHOLDER not in submitted:
+            return submitted
+        if isinstance(raw, str) and contains_reference(raw):
+            return raw
+        return raw
+
+    if isinstance(submitted, dict):
+        if not isinstance(raw, dict):
+            return submitted
+        result = {}
+        for key, child in submitted.items():
+            restored = _restore_placeholders(child, raw.get(key, _MISSING))
+            if restored is _NO_CHANGE:
+                continue
+            result[key] = restored
+        return result
+
+    if isinstance(submitted, (list, tuple)):
+        if not isinstance(raw, (list, tuple)) or len(raw) != len(submitted):
+            return submitted
+        result = []
+        for child, raw_child in zip(submitted, raw):
+            restored = _restore_placeholders(child, raw_child)
+            if restored is _NO_CHANGE:
+                continue
+            result.append(restored)
+        return result
+
+    return submitted
