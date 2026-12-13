@@ -33,7 +33,7 @@ def printerState():
         if len(excludeStr.strip()) > 0:
             excludes = list(
                 filter(
-                    lambda x: x in ["temperature", "storage", "sd", "state"],
+                    lambda x: x in ["temperature", "storage", "sd", "state", "sensors"],
                     (x.strip() for x in excludeStr.split(",")),
                 )
             )
@@ -53,6 +53,10 @@ def printerState():
             processor = _delete_chamber
 
         result.update({"temperature": _get_temperature_data(processor)})
+
+    # add sensor information
+    if "sensors" not in excludes:
+        result.update({"sensors": printer.get_sensors()})
 
     # add storage information
     if api_version_matches(">=2.0.0"):
