@@ -104,6 +104,38 @@ def test_layered_large_file_results_match_the_python_interpreter(monkeypatch):
     )
 
 
+SLICER_FIXTURES = sorted((FIXTURES / "slicers").glob("*.gcode"))
+
+
+@pytest.mark.parametrize("path", SLICER_FIXTURES, ids=lambda path: path.name)
+@requires_native
+def test_real_slicer_output_matches_the_python_interpreter(path, monkeypatch):
+    for incl_layers in (False, True):
+        _close(
+            _load(path, "native", monkeypatch, incl_layers=incl_layers).get_result(),
+            _python(path, monkeypatch, incl_layers=incl_layers).get_result(),
+        )
+
+
+CORPUS = os.environ.get("OCTOPRINT_GCODE_CORPUS")
+
+
+@pytest.mark.skipif(not CORPUS, reason="OCTOPRINT_GCODE_CORPUS is not set")
+@requires_native
+def test_external_corpus_matches_the_python_interpreter(monkeypatch):
+    """Compare any local library of real slicer output, outside the repository."""
+    paths = sorted(Path(CORPUS).glob("*.gcode"))
+    assert paths, f"no G-code files in {CORPUS}"
+
+    for path in paths:
+        for incl_layers in (False, True):
+            _close(
+                _load(path, "native", monkeypatch, incl_layers=incl_layers).get_result(),
+                _python(path, monkeypatch, incl_layers=incl_layers).get_result(),
+                path=str(path),
+            )
+
+
 @pytest.mark.parametrize(
     "arguments",
     [
@@ -126,22 +158,21 @@ def test_load_arguments_match_the_python_interpreter(arguments, monkeypatch):
     )
 
 
-def test_a_throttle_keeps_the_python_reference(monkeypatch, tmp_path):
-    """The native backend has no per-line throttle, so it must step aside.
-
-    ``octoprint analysis gcode --throttle`` relies on this callback to keep the
-    analysis from starving the rest of the host. A caller that asks for it has
-    to get the Python interpreter, even when the extension is installed.
-    """
+@requires_native
+def test_a_throttle_is_honoured_by_the_native_backend(monkeypatch, tmp_path):
+    """``octoprint analysis gcode --throttle`` keeps its pacing on the native path."""
     path = tmp_path / "throttle.gcode"
-    path.write_text("G1 X1\nG1 Y1\n", encoding="utf-8")
+    path.write_text("G1 X1\nG1 Y1\n", encoding="utf-8", newline="\n")
 
-    native_used = []
-    monkeypatch.setattr(
-        GcodeInterpreter,
-        "_load_native",
-        lambda self, *args, **kwargs: native_used.append(True) or True,
-    )
+    calls = []
+    original = _native.analyze
+
+    def spy(*args, **kwargs):
+        calls.append(kwargs.get("throttle"))
+        return original(*args, **kwargs)
+
+    monkeypatch.setenv(_native.BACKEND_ENV, "native")
+    monkeypatch.setattr(_native, "analyze", spy)
 
     throttled = []
     interpreter = GcodeInterpreter()
@@ -150,9 +181,22 @@ def test_a_throttle_keeps_the_python_reference(monkeypatch, tmp_path):
         throttle=lambda line, read_bytes: throttled.append((line, read_bytes)),
     )
 
-    assert native_used == [], "the native path cannot honour a throttle callback"
-    assert [line for line, _ in throttled] == [1, 2]
-    assert all(read_bytes > 0 for _, read_bytes in throttled)
+    assert calls, "the native backend was not used"
+    assert calls[0] is not None, "the throttle callback was not passed through"
+    assert throttled == [(1, 6), (2, 12)]
+    assert interpreter.get_result() == _python(path, monkeypatch).get_result()
+
+
+@requires_native
+def test_a_failing_throttle_surfaces_instead_of_becoming_a_result(monkeypatch):
+    monkeypatch.setenv(_native.BACKEND_ENV, "native")
+
+    def throttle(line, read_bytes):
+        raise RuntimeError("throttle boom")
+
+    interpreter = GcodeInterpreter()
+    with pytest.raises(RuntimeError, match="throttle boom"):
+        interpreter.load(str(FIXTURES / "simple_cube.gcode"), throttle=throttle)
 
 
 @requires_native
@@ -233,6 +277,31 @@ def test_abort_is_honoured_by_the_native_backend(monkeypatch):
         interpreter.load(str(BP_CASE))
 
     assert exc_info.value.reenqueue is False
+
+
+@requires_native
+def test_abort_before_load_is_honoured_for_a_small_file(monkeypatch, tmp_path):
+    """The first line is polled, not only every ``ABORT_POLL_INTERVAL`` lines."""
+    path = tmp_path / "small.gcode"
+    path.write_text("G1 X1\nG1 Y1\n", encoding="utf-8")
+
+    calls = []
+    original = _native.analyze
+
+    def spy(*args, **kwargs):
+        calls.append(args)
+        return original(*args, **kwargs)
+
+    monkeypatch.setenv(_native.BACKEND_ENV, "native")
+    monkeypatch.setattr(_native, "analyze", spy)
+
+    interpreter = GcodeInterpreter()
+    interpreter.abort(reenqueue=False)
+
+    with pytest.raises(AnalysisAborted):
+        interpreter.load(str(path))
+
+    assert calls, "the native backend was not used"
 
 
 @requires_native

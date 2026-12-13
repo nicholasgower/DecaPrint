@@ -7,7 +7,7 @@
 use std::io::Cursor;
 use std::path::PathBuf;
 
-use gcode_core::{analyze, analyze_file, Hooks, NoHooks, Options, Outcome};
+use gcode_core::{analyze, analyze_file, Error, Hooks, NoHooks, Options, Outcome};
 
 const PI: f64 = std::f64::consts::PI;
 
@@ -61,6 +61,53 @@ fn close(actual: f64, expected: f64) {
         (actual - expected).abs() < 1e-9,
         "expected {expected}, got {actual}"
     );
+}
+
+#[derive(Default)]
+struct RecordingHooks {
+    throttled: Vec<(u64, u64)>,
+}
+
+impl Hooks for RecordingHooks {
+    fn throttle(&mut self, line_number: u64, read_bytes: u64) -> bool {
+        self.throttled.push((line_number, read_bytes));
+        true
+    }
+}
+
+struct FailingThrottle;
+
+impl Hooks for FailingThrottle {
+    fn throttle(&mut self, _line_number: u64, _read_bytes: u64) -> bool {
+        false
+    }
+}
+
+#[test]
+fn throttle_sees_every_line_with_its_byte_offset() {
+    let text = "G1 X1\nG1 Y1\n";
+    let mut hooks = RecordingHooks::default();
+    analyze(
+        Cursor::new(text.as_bytes().to_vec()),
+        Some(text.len() as u64),
+        &Options::default(),
+        &mut hooks,
+    )
+    .expect("analysis failed");
+
+    assert_eq!(hooks.throttled, vec![(1, 6), (2, 12)]);
+}
+
+#[test]
+fn a_failing_throttle_stops_the_run() {
+    let result = analyze(
+        Cursor::new(b"G1 X1\n".to_vec()),
+        Some(6),
+        &Options::default(),
+        &mut FailingThrottle,
+    );
+
+    assert!(matches!(result, Err(Error::Throttle)));
 }
 
 #[test]

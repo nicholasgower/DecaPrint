@@ -346,10 +346,7 @@ class GcodeInterpreter:
             self.filename = filename
             self._fileSize = os.stat(filename).st_size
 
-            # The native backend has no per-line throttle. A caller that asks
-            # for one (the analysis CLI does, to keep the host responsive) must
-            # stay on the Python reference implementation.
-            if throttle is None and self._load_native(
+            if self._load_native(
                 filename,
                 speedx=speedx,
                 speedy=speedy,
@@ -358,6 +355,7 @@ class GcodeInterpreter:
                 max_extruders=max_extruders,
                 g90_extruder=g90_extruder,
                 bed_z=bed_z,
+                throttle=throttle,
             ):
                 return
 
@@ -384,6 +382,7 @@ class GcodeInterpreter:
         max_extruders,
         g90_extruder,
         bed_z,
+        throttle,
     ):
         """
         Runs the native backend over ``filename`` and adopts its result.
@@ -409,6 +408,7 @@ class GcodeInterpreter:
                 progress=self._native_progress
                 if self._progress_callback is not None
                 else None,
+                throttle=throttle,
                 abort=lambda: self._abort,
             )
         except _native.Aborted as exc:

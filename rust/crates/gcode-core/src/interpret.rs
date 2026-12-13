@@ -14,6 +14,7 @@ const PI: f64 = std::f64::consts::PI;
 pub enum Error {
     Io(std::io::Error),
     Aborted,
+    Throttle,
 }
 
 impl std::fmt::Display for Error {
@@ -21,6 +22,7 @@ impl std::fmt::Display for Error {
         match self {
             Error::Io(error) => write!(f, "I/O error: {error}"),
             Error::Aborted => write!(f, "analysis aborted"),
+            Error::Throttle => write!(f, "the throttle callback failed"),
         }
     }
 }
@@ -37,6 +39,13 @@ impl From<std::io::Error> for Error {
 pub trait Hooks {
     /// Called every 1000 lines with the fraction of the file read so far.
     fn progress(&mut self, _percentage: f64) {}
+
+    /// Called after every line with the 1-based line number and the bytes read
+    /// so far, mirroring the Python interpreter's ``throttle`` callback.
+    /// Returning false stops the run with [`Error::Throttle`].
+    fn throttle(&mut self, _line_number: u64, _read_bytes: u64) -> bool {
+        true
+    }
 
     /// Polled once per line. Returning true ends the run with `Error::Aborted`.
     fn abort_requested(&mut self) -> bool {
@@ -126,6 +135,9 @@ pub fn analyze<R: BufRead>(
 
         state.file_pos = read_bytes;
         state.process(&line);
+        if !hooks.throttle(line_number, read_bytes) {
+            return Err(Error::Throttle);
+        }
     }
 
     Ok(state.finish())
