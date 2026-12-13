@@ -707,9 +707,20 @@ $(function () {
             if (this.tagName.toLowerCase() !== "img") return;
 
             var src = this.getAttribute("data-src");
-            if (src) {
-                this.setAttribute("src", src);
-                this.removeAttribute("data-src");
+            this.removeAttribute("data-src");
+            if (!src) return;
+
+            // Only http(s) sources are loaded; a data-src of any other scheme
+            // (javascript:, data:, ...) would be a script or content injection.
+            var url;
+            try {
+                url = new URL(src, document.baseURI);
+            } catch (e) {
+                return;
+            }
+
+            if (url.protocol === "http:" || url.protocol === "https:") {
+                this.setAttribute("src", url.href);
             }
         });
     };

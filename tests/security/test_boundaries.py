@@ -49,3 +49,20 @@ def test_api_key_validator_error_does_not_log_the_key(monkeypatch, caplog):
 
     assert "failing" in caplog.text
     assert "super-secret-api-key" not in caplog.text
+
+
+def test_deprecated_settings_write_does_not_log_the_value(tmp_path, caplog):
+    from octoprint.settings import Settings
+
+    settings = Settings(basedir=str(tmp_path))
+    settings.add_overlay(
+        {"server": {"secretKey": "overlay-secret"}},
+        key="deprecated-key",
+        deprecated="use the replacement key instead",
+    )
+
+    with caplog.at_level(logging.WARNING):
+        settings.set(["server", "secretKey"], "super-secret-value")
+
+    assert "secretKey" in caplog.text
+    assert "super-secret-value" not in caplog.text

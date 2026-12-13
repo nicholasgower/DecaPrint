@@ -408,6 +408,52 @@ def test_malformed_input_does_not_produce_a_server_error(client, path):
     assert "Traceback (most recent call last)" not in response.text
 
 
+@pytest.mark.parametrize(
+    "path",
+    [
+        "/i18n/./messages.js",
+        "/i18n/../messages.js",
+        "/i18n/de/..js",
+        "/i18n/de/plugin..js",
+    ],
+)
+def test_i18n_route_rejects_path_segments(client, path):
+    assert client.get(path).status == 404
+
+
+@pytest.mark.parametrize(
+    ("locale", "domain"),
+    [
+        ("de", "messages"),
+        ("de_DE", "messages"),
+        ("pt_BR", "plugin.my_plugin"),
+    ],
+)
+def test_i18n_args_accept_real_values(locale, domain):
+    from octoprint.server.views import _valid_i18n_args
+
+    assert _valid_i18n_args(locale, domain)
+
+
+@pytest.mark.parametrize(
+    ("locale", "domain"),
+    [
+        (".", "messages"),
+        ("..", "messages"),
+        ("de", "."),
+        ("de", ".."),
+        ("de", ""),
+        ("de", "plugin..x"),
+        ("de/x", "messages"),
+        (None, "messages"),
+    ],
+)
+def test_i18n_args_reject_path_segments(locale, domain):
+    from octoprint.server.views import _valid_i18n_args
+
+    assert not _valid_i18n_args(locale, domain)
+
+
 # -- caching ----------------------------------------------------------------
 
 

@@ -1740,7 +1740,7 @@ var getQueryParameterByName = function (name, url) {
     if (!url) {
         url = fetchWindowLocation().href;
     }
-    name = name.replace(/[\[\]]/g, "\\$&");
+    name = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
     var regex = new RegExp("[?&]" + name + "(=([^&#]*)|&|#|$)"),
         results = regex.exec(url);
     if (!results) return null;

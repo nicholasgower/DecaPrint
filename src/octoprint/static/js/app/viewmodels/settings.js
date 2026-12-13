@@ -1905,16 +1905,27 @@ $(function () {
         };
 
         self.validURL = function (str) {
-            var pattern = new RegExp(
-                "^(https?:\\/\\/)?" + // protocol
-                    "((([a-z\\d]([a-z\\d-]*[a-z\\d])*)\\.)+[a-z]{2,}|" + // domain name
-                    "((\\d{1,3}\\.){3}\\d{1,3}))" + // OR ip (v4) address
-                    "(\\:\\d+)?(\\/[-a-z\\d%_.~+]*)*" + // port and path
-                    "(\\?[;&a-z\\d%_.~+=-]*)?" + // query string
-                    "(\\#[-a-z\\d_]*)?$",
-                "i"
-            ); // fragment locator
-            return !!pattern.test(str);
+            if (typeof str !== "string") return false;
+
+            var candidate = str.trim();
+            if (!candidate || /\s/.test(candidate)) return false;
+
+            if (!/^[a-z][a-z0-9+.-]*:\/\//i.test(candidate)) {
+                // no scheme given, assume http so that a bare host name is accepted
+                candidate = "http://" + candidate;
+            }
+
+            var url;
+            try {
+                url = new URL(candidate);
+            } catch (e) {
+                return false;
+            }
+
+            return (
+                (url.protocol === "http:" || url.protocol === "https:") &&
+                url.hostname.length > 0
+            );
         };
     }
 

@@ -2397,8 +2397,10 @@ class Settings:
 
         is_deprecated = self._is_deprecated_path(path)
         if is_deprecated:
+            # The value itself is not logged: settings values can be secrets, and a
+            # rejected write is still a write attempt worth logging without them.
             self._logger.warning(
-                f"[Deprecation] Prevented write of `{value}` to deprecated settings path {path}. {is_deprecated if isinstance(is_deprecated, str) else ''}"
+                f"[Deprecation] Prevented write to deprecated settings path {path}. {is_deprecated if isinstance(is_deprecated, str) else ''}"
             )
             return
 

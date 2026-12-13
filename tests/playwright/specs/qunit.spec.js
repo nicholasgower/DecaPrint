@@ -22,7 +22,8 @@ const PAGES = [
     "test-timelapse.html",
     "test-slicing.html",
     "test-system.html",
-    "test-loginstate.html"
+    "test-loginstate.html",
+    "test-login-mfa.html"
 ];
 
 for (const pageName of PAGES) {
