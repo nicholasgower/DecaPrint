@@ -22,6 +22,13 @@ class TimelapseTest(unittest.TestCase):
     def setUp(self):
         self.addCleanup(self.cleanUp)
 
+        # The valid-extension list is cached for the whole process, which under
+        # pytest-xdist means one worker: a test that listed timelapse files
+        # before this one has already populated it, and the mocked plugin
+        # manager below would never be consulted. Start from a clean cache.
+        self._previous_extensions = octoprint.timelapse._extensions
+        octoprint.timelapse._extensions = None
+
         # mock settings
         self.settings_patcher = mock.patch("octoprint.timelapse.settings")
         self.settings_getter = self.settings_patcher.start()
@@ -49,6 +56,7 @@ class TimelapseTest(unittest.TestCase):
         octoprint.timelapse.register_callback(self.callback)
 
     def cleanUp(self):
+        octoprint.timelapse._extensions = self._previous_extensions
         octoprint.timelapse.unregister_callback(self.callback)
         self.settings_patcher.stop()
         self.plugin_manager_patcher.stop()
