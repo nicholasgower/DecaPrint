@@ -27,6 +27,9 @@ class ApiJobInfo(BaseModel):
     """Filament usage information as mapping from printer profile to mappings from tool to used length, if known"""
     user: str | None = None
     """The user who started the job, if known"""
+    id: str | None = None
+    """**DecaPrint exclusive**. Unique id of the job, a random UUID4 created when the
+    job is selected and kept for the lifetime of that job"""
 
 
 class ApiJobInfo_pre_2_0_0(ApiJobInfo):

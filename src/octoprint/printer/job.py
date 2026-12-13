@@ -1,4 +1,7 @@
 import datetime
+import uuid
+
+from pydantic import Field
 
 from octoprint.schema import BaseModel
 
@@ -27,6 +30,9 @@ class PrintJob(BaseModel):
     path_on_disk: str | None = None
 
     params: dict | None = None
+
+    id: str = Field(default_factory=lambda: str(uuid.uuid4()))
+    """Unique id of this job, a random UUID4 created with the job object"""
 
     def __str__(self):
         return f"{self.storage}:{self.path}"

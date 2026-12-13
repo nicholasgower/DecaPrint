@@ -187,6 +187,13 @@ Retrieve information about the current job
          Returns a :http:statuscode:`200` with a :ref:`sec-api-job-datamodel-response-pre-1_12` in the body.
  
          Requires the ``STATUS`` permission.
+
+         The ``job.id`` field is a random UUID4 that identifies the selected job. It is
+         created when the job is selected, kept for the lifetime of that job (across
+         pause, resume, reconnect and ``restart``) and replaced when the next job is
+         selected, so two prints of the same file have different ids. It is not
+         persisted across a server restart: a restart re-selects the file and the new
+         job gets a fresh id.
  
          **Example**
  
@@ -203,6 +210,7 @@ Retrieve information about the current job
  
              {
                "job": {
+                 "id": "6f1c3a1e-6a2e-4f7f-9d1e-2b8f9c0a4d61",
                  "file": {
                    "name": "whistle_v2.gcode",
                    "origin": "local",
@@ -255,6 +263,7 @@ Retrieve information about the current job
  
              {
                "job": {
+                 "id": "6f1c3a1e-6a2e-4f7f-9d1e-2b8f9c0a4d61",
                  "file": {
                    "name": "whistle_v2.gcode",
                    "origin": "local",

@@ -150,6 +150,7 @@ def jobState():
 
     job_info = response.job
     job_info_pre_2_0_0 = apischema.ApiJobInfo_pre_2_0_0(
+        id=job_info.id,
         file=job_info.file,
         estimatedPrintTime=job_info.estimatedPrintTime,
         lastPrintTime=None,
@@ -191,6 +192,7 @@ def _get_api_job_response() -> apischema.ApiJobResponse:
         )
 
         job = apischema.ApiJobInfo(
+            id=job_data.get("id"),
             file=file,
             estimatedPrintTime=job_data.get("estimatedPrintTime"),
             filament=job_data.get("filament"),
