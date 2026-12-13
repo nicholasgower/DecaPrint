@@ -80,6 +80,23 @@ def test_create_backup_contains_config_and_excludes_defaults(plugin, backup_sett
     assert metadata["version"]
 
 
+def test_create_backup_leaves_the_secrets_file_out(plugin, backup_settings):
+    basedir = backup_settings._basedir
+    secrets_path = os.path.join(basedir, "secrets.yaml")
+    with open(secrets_path, "w", encoding="utf-8") as f:
+        f.write("token: top-secret\n")
+
+    path = _create_backup(plugin, name="test-backup.zip")
+
+    with zipfile.ZipFile(path) as archive:
+        names = archive.namelist()
+        contents = b"".join(archive.read(name) for name in names)
+
+    assert not any("secrets.yaml" in name for name in names)
+    assert b"top-secret" not in contents
+    assert "basedir/config.yaml" in names
+
+
 def test_create_backup_adds_timelapse_tmp_exclude(plugin, backup_settings):
     path = _create_backup(plugin, name="test-backup.zip", exclude=("timelapse",))
 
