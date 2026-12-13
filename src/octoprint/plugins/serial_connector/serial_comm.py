@@ -9,6 +9,7 @@ The code in this file is based on Cura.util.machineCom from the Cura project fro
 
 import contextlib
 import copy
+import difflib
 import fnmatch
 import glob
 import io
@@ -184,6 +185,23 @@ regex_firmware_splitter = re.compile(r"(^|\s+)([A-Z][A-Z0-9_]*):")
 
 regex_resend_linenumber = re.compile(r"(N|N:)?(?P<n>%s)" % regex_int_pattern)
 """Regex to use for request line numbers in resend requests"""
+
+regex_canonical_error_response = re.compile(r"[^a-z0-9]")
+"""Regex to strip everything but lowercase letters and digits from a printer response.
+
+Used to compare a response that might have been garbled by line noise against the
+known communication error classes: punctuation, whitespace and capitalisation are
+removed so that a flipped byte inside a word does not hide the error.
+"""
+
+fuzzy_communication_error_threshold = 0.8
+"""Similarity at or above which a response is classified as a known communication error.
+
+Calculated on canonicalized (lowercase, alphanumeric only) text with
+:func:`communication_error_similarity`. The two captured garbled responses from
+https://redirect.github.com/OctoPrint/OctoPrint/issues/5119 score 0.88, while unrelated
+errors such as ``Error: Printer on fire`` stay below 0.6.
+"""
 
 regex_invalid_extruder = re.compile(
     r"(?:t(?=\d+\s*invalid extruder)|invalid extruder\s*t?)(?P<value>-?%s)"
@@ -747,6 +765,9 @@ class MachineCom:
         self._currentConsecutiveResendNumber = None
         self._currentConsecutiveResendCount = 0
         self._maxConsecutiveResends = self._settings.get_int(["maxConsecutiveResends"])
+
+        # consecutive garbled responses that looked like a known communication error
+        self._malformed_lines = 0
 
         self._errorValue = ""
 
@@ -2525,6 +2546,7 @@ class MachineCom:
         suppress_2nd_hello = self._settings.get_boolean(["suppressSecondHello"])
 
         self._consecutive_timeouts = 0
+        self._malformed_lines = 0
 
         # Open the serial port
         needs_detection = not (self._port and self._port != PORT_AUTO and self._baudrate)
@@ -2850,6 +2872,9 @@ class MachineCom:
                 if line.startswith("ok") or (
                     self.isPrinting() and supportWait and line == "wait"
                 ):
+                    # a real ack means the communication works again, so the
+                    # malformed line budget starts over
+                    self._malformed_lines = 0
                     # ok only considered handled if it's alone on the line, might be
                     # a response to an M105 or an M114
                     self._handle_ok()
@@ -4390,8 +4415,14 @@ class MachineCom:
                 self._handle_ok()
 
             elif any(x in lower_line for x in self._resend_request_communication_errors):
-                # skip comm errors that the printer sends a resend request for anyhow
-                self._lastCommError = stripped_error
+                if self._is_garbled_recoverable_error(lower_line):
+                    # e.g. "No Line Number with c:ecksum": the exact match misses the
+                    # recoverable class, but the printer still will not send a resend
+                    # request on its own, so it has to be handled as one of those
+                    self._handle_malformed_error(line, lower_line, stripped_error)
+                else:
+                    # skip comm errors that the printer sends a resend request for anyhow
+                    self._lastCommError = stripped_error
 
             elif any(x in lower_line for x in self._sd_card_errors):
                 # skip errors with the SD card
@@ -4401,60 +4432,147 @@ class MachineCom:
                 # ignore unknown command errors, it could be a typo or some missing feature
                 pass
 
-            elif not self.isError():
-                # handle everything else
-                for name, hook in self._error_message_hooks.items():
-                    try:
-                        ret = hook(self, stripped_error)
-                    except Exception:
-                        self._logger.exception(
-                            f"Error while processing hook {name}:",
-                            extra={"plugin": name},
-                        )
-                    else:
-                        if ret:
-                            return line
-
-                self._to_logfile_with_terminal(
-                    "Received an error from the printer's firmware: {}".format(
-                        stripped_error
-                    ),
-                    level=logging.WARN,
-                )
-
-                if self._error_handling != "ignore":
-                    if self._error_handling == "disconnect" or any(
-                        x in lower_line for x in self._fatal_errors
-                    ):
-                        self._trigger_error(stripped_error, "firmware")
-
-                    elif self.isPrinting():
-                        consequence = "cancel"
-                        payload = self._payload_for_error(
-                            "firmware", consequence=consequence, error=stripped_error
-                        )
-                        self._callback.on_comm_error(
-                            stripped_error,
-                            "firmware",
-                            consequence=consequence,
-                            faq=payload.get("faq"),
-                            logs=payload.get("logs"),
-                        )
-
-                        self.cancelPrint(firmware_error=stripped_error)
-                        self._clear_to_send.set()
-
-                else:
-                    self._log(
-                        "WARNING! Received an error from the printer's firmware, ignoring that as configured "
-                        "but you might want to investigate what happened here! Error: {}".format(
-                            stripped_error
-                        )
-                    )
-                    self._clear_to_send.set()
+            else:
+                # handle everything else, tolerating garbled variants of the known
+                # communication error classes within the configured bound
+                self._handle_malformed_error(line, lower_line, stripped_error)
 
         # finally return the line
         return line
+
+    def _handle_malformed_error(self, line, lower_line, stripped_error):
+        if any(
+            x in lower_line for x in self._fatal_errors
+        ) or regex_marlinKillError.search(lower_line):
+            # fatal errors are never tolerated, no matter how garbled the line is
+            self._handle_unknown_firmware_error(stripped_error, lower_line)
+            return
+
+        matched = self._match_malformed_communication_error(lower_line)
+        if matched is None:
+            self._handle_unknown_firmware_error(stripped_error, lower_line)
+            return
+
+        if not self._consume_malformed_line(line, "a checksum or line number error"):
+            # tolerance disabled or used up, let the regular error handling run
+            self._handle_unknown_firmware_error(stripped_error, lower_line)
+            return
+
+        if matched == "recoverable":
+            # manually trigger an ack, exactly as for the un-garbled variant
+            self._handle_ok()
+        else:
+            # the printer is expected to send a resend request, exactly as for
+            # the un-garbled variant
+            self._lastCommError = stripped_error
+
+    def _match_malformed_communication_error(self, lower_line):
+        recoverable_score = communication_error_similarity(
+            lower_line, self._recoverable_communication_errors
+        )
+        if recoverable_score >= fuzzy_communication_error_threshold:
+            return "recoverable"
+
+        resend_request_score = communication_error_similarity(
+            lower_line, self._resend_request_communication_errors
+        )
+        if resend_request_score >= fuzzy_communication_error_threshold:
+            return "resend_request"
+
+        return None
+
+    def _is_garbled_recoverable_error(self, lower_line):
+        return (
+            communication_error_similarity(
+                lower_line, self._recoverable_communication_errors
+            )
+            >= fuzzy_communication_error_threshold
+        )
+
+    def _consume_malformed_line(self, line, description):
+        """Counts a tolerated line and reports whether it may be tolerated.
+
+        Returns False when the configured tolerance is disabled or used up, in which
+        case the caller has to run the regular error handling.
+        """
+        limit = max(0, self._settings.get_int(["maxMalformedLines"]))
+        if limit == 0:
+            self._to_logfile_with_terminal(
+                "Received a garbled response from the printer that looks like {} but "
+                "tolerating malformed lines is disabled: {!r}".format(description, line),
+                level=logging.WARNING,
+            )
+            return False
+
+        self._malformed_lines += 1
+        if self._malformed_lines > limit:
+            self._to_logfile_with_terminal(
+                "Received {} consecutive garbled responses from the printer, more than "
+                "the configured tolerance of {}: {!r}".format(
+                    self._malformed_lines, limit, line
+                ),
+                level=logging.WARNING,
+            )
+            return False
+
+        self._to_logfile_with_terminal(
+            "Ignoring garbled response from the printer, it looks like {} ({} of {} "
+            "tolerated): {!r}".format(description, self._malformed_lines, limit, line),
+            level=logging.WARNING,
+        )
+        return True
+
+    def _handle_unknown_firmware_error(self, stripped_error, lower_line):
+        if self.isError():
+            return
+
+        for name, hook in self._error_message_hooks.items():
+            try:
+                ret = hook(self, stripped_error)
+            except Exception:
+                self._logger.exception(
+                    f"Error while processing hook {name}:",
+                    extra={"plugin": name},
+                )
+            else:
+                if ret:
+                    return
+
+        self._to_logfile_with_terminal(
+            f"Received an error from the printer's firmware: {stripped_error}",
+            level=logging.WARN,
+        )
+
+        if self._error_handling != "ignore":
+            if self._error_handling == "disconnect" or any(
+                x in lower_line for x in self._fatal_errors
+            ):
+                self._trigger_error(stripped_error, "firmware")
+
+            elif self.isPrinting():
+                consequence = "cancel"
+                payload = self._payload_for_error(
+                    "firmware", consequence=consequence, error=stripped_error
+                )
+                self._callback.on_comm_error(
+                    stripped_error,
+                    "firmware",
+                    consequence=consequence,
+                    faq=payload.get("faq"),
+                    logs=payload.get("logs"),
+                )
+
+                self.cancelPrint(firmware_error=stripped_error)
+                self._clear_to_send.set()
+
+        else:
+            self._log(
+                "WARNING! Received an error from the printer's firmware, ignoring that as configured "
+                "but you might want to investigate what happened here! Error: {}".format(
+                    stripped_error
+                )
+            )
+            self._clear_to_send.set()
 
     def _trigger_error(self, text, reason, close=True):
         self._errorValue = text
@@ -4660,9 +4778,9 @@ class MachineCom:
         self._reevaluate_resend_ratio()
 
         try:
-            lineToResend = parse_resend_line(line)
+            lineToResend = self._resolve_resend_line(line)
             if lineToResend is None:
-                return False
+                return self._ignore_malformed_resend_request(line)
 
             if self._resendDelta is None and lineToResend == self._current_line == 1:
                 # We probably just handled a resend and this request originates from lines sent before that
@@ -4729,6 +4847,9 @@ class MachineCom:
             self._lastResendNumber = lineToResend
             self._currentResendCount = 0
 
+            # we are acting on a resend request, so communication works
+            self._malformed_lines = 0
+
             self._resendCheckPossibility(lineToResend)
 
             # if we log resends, make sure we don't log more resends than the set rate within a window
@@ -4764,6 +4885,37 @@ class MachineCom:
                     self._timeout_intervals.get("resendOk", 1.0), self._resendSimulateOk
                 )
                 self._resend_ok_timer.start()
+
+    def _resolve_resend_line(self, line):
+        candidates = parse_resend_candidates(line)
+        if not candidates:
+            return None
+
+        history_size = len(self._lastLines)
+        plausible = []
+        for candidate in candidates:
+            delta = self._current_line - candidate
+            if 0 <= delta <= history_size:
+                plausible.append((delta, candidate))
+
+        if not plausible:
+            return None
+
+        # a printer normally asks for the line it failed to acknowledge, so the
+        # most recently sent candidate wins if the number is ambiguous
+        return min(plausible)[1]
+
+    def _ignore_malformed_resend_request(self, line):
+        if not self._consume_malformed_line(
+            line, "a resend request with an unusable line number"
+        ):
+            error_text = (
+                "Could not determine which line the printer wants to resend: {!r}".format(
+                    line
+                )
+            )
+            self._handle_unknown_firmware_error(error_text, line.lower())
+        return False
 
     def _resendSimulateOk(self):
         self._resend_ok_timer = None
@@ -7204,6 +7356,96 @@ def parse_resend_line(line):
         return int(match.group("n"))
 
     return None
+
+
+def parse_resend_candidates(line):
+    """
+    Parses the provided resend line and returns every line number it could be asking for.
+
+    A printer to host line carries no checksum, so a resend request can be garbled. This
+    returns all numbers that appear in it, plus the number formed by two runs that are only
+    separated by whitespace (a space inserted into the middle of a number is a common bit
+    flip). The caller decides which candidate is plausible for its line history.
+
+    Args:
+            line (str): the line to parse
+
+    Returns:
+            list: the extracted candidate line numbers, in the order they appear
+    """
+
+    matches = list(regex_resend_linenumber.finditer(line))
+    candidates = []
+    for match in matches:
+        candidate = int(match.group("n"))
+        if candidate not in candidates:
+            candidates.append(candidate)
+
+    for first, second in zip(matches, matches[1:]):
+        if line[first.end() : second.start()].strip():
+            continue
+        candidate = int(first.group("n") + second.group("n"))
+        if candidate not in candidates:
+            candidates.append(candidate)
+
+    return candidates
+
+
+def canonicalize_error_response(text):
+    """
+    Canonicalizes a printer response for approximate comparison with known error classes.
+
+    Lowercases the text and removes everything that is not a letter or a digit, so that
+    capitalization, whitespace and a byte flipped to punctuation cannot hide a known
+    communication error.
+
+    Args:
+            text (str): the response to canonicalize
+
+    Returns:
+            str: the canonical form
+    """
+
+    return regex_canonical_error_response.sub("", text.lower())
+
+
+def communication_error_similarity(line, fragments):
+    """
+    Returns the highest similarity of a response to any of the given error fragments.
+
+    Both the response and the fragments are canonicalized first. Each fragment is then
+    compared against every window of the response with the same length, so a fragment can
+    still be found after a byte was deleted or inserted in front of it.
+
+    Args:
+            line (str): the response to compare
+            fragments (Iterable[str]): the known fragments of the error class
+
+    Returns:
+            float: similarity between 0.0 and 1.0, the highest over all fragments and windows
+    """
+
+    canonical_line = canonicalize_error_response(line)
+    if not canonical_line:
+        return 0.0
+
+    best = 0.0
+    for fragment in fragments:
+        canonical_fragment = canonicalize_error_response(fragment)
+        if not canonical_fragment or len(canonical_fragment) > len(canonical_line):
+            continue
+
+        length = len(canonical_fragment)
+        for start in range(len(canonical_line) - length + 1):
+            ratio = difflib.SequenceMatcher(
+                None, canonical_fragment, canonical_line[start : start + length]
+            ).ratio()
+            if ratio > best:
+                best = ratio
+                if best >= 1.0:
+                    return best
+
+    return best
 
 
 def parse_position_line(line):

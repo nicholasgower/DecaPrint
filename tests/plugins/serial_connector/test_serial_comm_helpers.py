@@ -588,3 +588,64 @@ class TestTemperatureRecord(unittest.TestCase):
 
     def _create_temperature(self, **kwargs):
         return comm.TemperatureRecord(**kwargs)
+
+
+@ddt
+class TestMalformedResponseHelpers(unittest.TestCase):
+    def test_canonicalize_error_response(self):
+        self.assertEqual(
+            "errorcecksummismatchlastline47202",
+            comm.canonicalize_error_response("Error:c:ecksum mismatch, Last Line: 47202"),
+        )
+
+    @data(
+        # the captured lines from upstream #5119
+        ("resend_request", "error:c:ecksum mismatch, last line: 47202"),
+        ("resend_request", "error: checksum mismatch, last line: 51552"),
+        # words split by inserted whitespace
+        ("resend_request", "error: c h e c k s u m mismatch"),
+        # 'h' flipped to ':', in the recoverable phrase
+        ("recoverable", "error: no line number with c:ecksum"),
+    )
+    @unpack
+    def test_known_communication_error_is_recognised(self, error_class, line):
+        fragments = (
+            comm.MachineCom._recoverable_communication_errors
+            if error_class == "recoverable"
+            else comm.MachineCom._resend_request_communication_errors
+        )
+        self.assertGreaterEqual(
+            comm.communication_error_similarity(line, fragments),
+            comm.fuzzy_communication_error_threshold,
+        )
+
+    @data(
+        "error: printer on fire",
+        "error: heater failed",
+        "error: volume.init failed",
+        'error: unknown command: "abc"',
+        "error: extruder switched off",
+    )
+    def test_unrelated_error_is_not_recognised(self, line):
+        self.assertLess(
+            comm.communication_error_similarity(
+                line, comm.MachineCom._resend_request_communication_errors
+            ),
+            comm.fuzzy_communication_error_threshold,
+        )
+
+    @data(
+        ("Resend: 47203", [47203]),
+        ("Resend: 5 553", [5, 553, 5553]),
+        ("Resend: 47 203", [47, 203, 47203]),
+        ("N:123", [123]),
+        ("Resend: not-a-number", []),
+    )
+    @unpack
+    def test_parse_resend_candidates(self, line, expected):
+        self.assertEqual(expected, comm.parse_resend_candidates(line))
+
+    def test_parse_resend_line_is_unchanged(self):
+        self.assertEqual(5, comm.parse_resend_line("Resend: 5 553"))
+        self.assertEqual(47203, comm.parse_resend_line("Resend: 47203"))
+        self.assertIsNone(comm.parse_resend_line("Resend: not-a-number"))

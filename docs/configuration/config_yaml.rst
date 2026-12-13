@@ -392,7 +392,16 @@ Data model
 Serial
 ------
 
-The serial settings have been moved into the bundled "Serial Connector" plugin.
+The serial settings have been moved into the bundled "Serial Connector" plugin. They live
+under ``plugins.serial_connector`` in ``config.yaml`` and are documented in the plugin's
+configuration schema.
+
+Printer to host lines carry no checksum, so a single bit flip can turn a known communication
+error into a line that is no longer recognised, or garble the line number in a resend request.
+``plugins.serial_connector.maxMalformedLines`` (default ``3``) is the number of consecutive
+such lines that are logged and ignored before the configured error handling runs. Unknown
+errors are never tolerated, fatal errors always run the error handling immediately, and the
+budget resets with every ``ok`` the printer sends and with every resend that is acted on.
 
 .. _sec-configuration-config_yaml-server:
 
