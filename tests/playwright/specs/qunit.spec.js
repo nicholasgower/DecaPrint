@@ -23,7 +23,8 @@ const PAGES = [
     "test-slicing.html",
     "test-system.html",
     "test-loginstate.html",
-    "test-login-mfa.html"
+    "test-login-mfa.html",
+    "test-announcements.html"
 ];
 
 for (const pageName of PAGES) {
