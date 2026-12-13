@@ -33,6 +33,36 @@ class TestSerialCommErrorHandling(unittest.TestCase):
             comm.MachineCom._resend_request_communication_errors
         )
         self._comm._sd_card_errors = comm.MachineCom._sd_card_errors
+        self._comm._fatal_errors = comm.MachineCom._fatal_errors
+        self._comm._handle_malformed_error = (
+            lambda *args, **kwargs: comm.MachineCom._handle_malformed_error(
+                self._comm, *args, **kwargs
+            )
+        )
+        self._comm._match_malformed_communication_error = (
+            lambda *args, **kwargs: comm.MachineCom._match_malformed_communication_error(
+                self._comm, *args, **kwargs
+            )
+        )
+        self._comm._is_garbled_recoverable_error = (
+            lambda *args, **kwargs: comm.MachineCom._is_garbled_recoverable_error(
+                self._comm, *args, **kwargs
+            )
+        )
+        self._comm._consume_malformed_line = (
+            lambda *args, **kwargs: comm.MachineCom._consume_malformed_line(
+                self._comm, *args, **kwargs
+            )
+        )
+        self._comm._handle_unknown_firmware_error = (
+            lambda *args, **kwargs: comm.MachineCom._handle_unknown_firmware_error(
+                self._comm, *args, **kwargs
+            )
+        )
+        self._comm._malformed_lines = 0
+        self._comm._settings = mock.Mock()
+        self._comm._settings.get_int.return_value = 3
+        self._comm._readline.return_value = ""
         self._comm._lastCommError = None
         self._comm._errorValue = None
         self._comm._clear_to_send = mock.Mock()
@@ -137,6 +167,90 @@ class TestSerialCommErrorHandling(unittest.TestCase):
         result = self._comm._handle_errors(line)
         self.assertEqual(line, result)
         self.assert_nop()
+
+    ##~~ garbled printer to host lines
+
+    @ddt.data(
+        # 'h' byte flipped to ':' (upstream #5119)
+        "Error:c:ecksum mismatch, Last Line: 47202",
+        # spaces inserted into the word
+        "Error: c h e c k s u m mismatch, Last Line: 47202",
+        # punctuation and capitalization only
+        "ERROR: Check.Sum mismatch, Last Line: 47202",
+    )
+    def test_garbled_checksum_mismatch(self, line):
+        """Should be tolerated and prepare for the resend request"""
+        result = self._comm._handle_errors(line)
+        self.assertEqual(line, result)
+
+        self.assert_last_comm_error()
+        self.assertEqual(1, self._comm._malformed_lines)
+        self.assert_not_handle_ok()
+        self.assert_not_print_cancelled()
+        self.assert_not_disconnected()
+
+        # every lenient decision is logged with the original line
+        self._comm._to_logfile_with_terminal.assert_called_once()
+        message = self._comm._to_logfile_with_terminal.call_args.args[0]
+        self.assertIn(line, message)
+
+    @ddt.data(
+        "Error: no line number with c:ecksum, Last Line: 1",
+        "Error: missing linenum ber",
+    )
+    def test_garbled_recoverable_error(self, line):
+        """Should simulate an ok, just like the un-garbled variant"""
+        result = self._comm._handle_errors(line)
+        self.assertEqual(line, result)
+
+        self.assert_handle_ok()
+        self.assert_not_last_comm_error()
+        self.assert_not_print_cancelled()
+        self.assert_not_disconnected()
+
+    def test_garbled_error_up_to_limit_is_tolerated(self):
+        self._comm._settings.get_int.return_value = 2
+
+        for _ in range(2):
+            self._comm._handle_errors("Error:c:ecksum mismatch, Last Line: 1")
+
+        self.assertEqual(2, self._comm._malformed_lines)
+        self.assert_not_print_cancelled()
+        self.assert_not_disconnected()
+
+    def test_garbled_error_beyond_limit_escalates(self):
+        self._comm._settings.get_int.return_value = 1
+
+        self._comm._handle_errors("Error:c:ecksum mismatch, Last Line: 1")
+        self.assert_not_disconnected()
+
+        self._comm._handle_errors("Error:c:ecksum mismatch, Last Line: 2")
+        self.assert_disconnected()
+
+    def test_garbled_error_with_tolerance_disabled_escalates(self):
+        self._comm._settings.get_int.return_value = 0
+
+        self._comm._handle_errors("Error:c:ecksum mismatch, Last Line: 1")
+
+        self.assertEqual(0, self._comm._malformed_lines)
+        self.assert_disconnected()
+
+    @ddt.data("Error: kill() called", "Error: fatal: heater error")
+    def test_fatal_error_is_never_tolerated(self, line):
+        self._comm._settings.get_int.return_value = 10
+
+        result = self._comm._handle_errors(line)
+
+        self.assertEqual(line, result)
+        self.assert_disconnected()
+        self.assert_not_print_cancelled()
+
+    def test_unrelated_error_does_not_consume_the_budget(self):
+        result = self._comm._handle_errors("Error: Printer on fire")
+        self.assertEqual("Error: Printer on fire", result)
+
+        self.assertEqual(0, self._comm._malformed_lines)
+        self.assert_disconnected()
 
     @ddt.data("Error: Printer on fire")
     def test_other_error_disconnect(self, line):
