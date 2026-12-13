@@ -224,6 +224,34 @@ well inside the low-microsecond budget, so the sampling fallback
 (`PluginTimingsRecorder(sample_every=N)`) is not enabled. The full
 performance harness was not run for this change.
 
+## Announcement channel fetch after startup (issue 40)
+
+The announcements view model used to fetch its channel data from every startup
+callback: the login/permission callbacks and the connectivity event all ran
+from the binding phase, so the request was in the middle of the startup work,
+together with the request for the settings. It now queues a single request and
+runs it from `onStartupComplete`.
+
+Measured on 2026-12-13 against a throwaway instance
+(`tools/dev/isolated-server.ps1`, Edge 159 headless, viewport 1500x1000). The
+page records the moment the XHR is started (`XMLHttpRequest.send`) and the
+moment `OctoPrint.coreui.startedUp` becomes true, so the ordering does not
+depend on runner network latency. Three alternating runs each, request start
+relative to startup complete:
+
+| Run | Before | After |
+| --- | --- | --- |
+| 1 | -141.5 ms | +106.0 ms |
+| 2 | -129.4 ms | +105.8 ms |
+| 3 | -138.5 ms | +120.3 ms |
+
+Before, the request was issued during startup in every run; after, it is issued
+about 110 ms after the interface is up, i.e. roughly 245 ms later in the startup
+timeline. Exactly one channel request is sent per load in both cases, so the
+deferral adds no duplicate traffic. The visible result (unread badge, priority
+notification, reader dialog) is unchanged; the change only moves when the work
+happens.
+
 ## Reproducing
 
 ```bash
