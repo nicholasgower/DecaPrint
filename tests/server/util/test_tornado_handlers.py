@@ -15,14 +15,17 @@ import zipfile
 from unittest import mock
 
 import pytest
+import tornado.websocket
 from tornado.httputil import HTTPHeaders, ResponseStartLine
 from tornado.testing import AsyncHTTPTestCase
 from tornado.web import Application, HTTPError
 
 from octoprint.server.util.tornado import (
+    CompressionTransform,
     CorsSupportMixin,
     DeprecatedEndpointHandler,
     GeneratingDataHandler,
+    GlobalHeaderTransform,
     LargeResponseHandler,
     StaticDataHandler,
     StaticZipBundleHandler,
@@ -699,3 +702,354 @@ def test_wsgi_environ_default_ports():
 
     assert environ["SERVER_NAME"] == "example.com"
     assert environ["SERVER_PORT"] == "80"
+
+
+##~~ response compression
+
+
+HTML_BODY = b"<html><body>" + b"compress me " * 400 + b"</body></html>"
+JSON_BODY = b'{"items":[' + b'"abcdef",' * 300 + b'"end"]}'
+SMALL_BODY = b"<html><body>small</body></html>"
+PNG_BODY = b"\x89PNG\r\n\x1a\n" + b"\x00" * 4096
+
+
+def _wsgi_app(body, content_type="text/html; charset=utf-8", headers=None, etag=None):
+    """Build a WSGI app answering every request with a fixed response."""
+
+    def app(environ, start_response):
+        if etag is not None and environ.get("HTTP_IF_NONE_MATCH") == etag:
+            start_response("304 Not Modified", [("ETag", etag)])
+            return [b""]
+
+        response_headers = [
+            ("Content-Type", content_type),
+            ("Content-Length", str(len(body))),
+        ]
+        response_headers.extend(headers or [])
+        if etag is not None:
+            response_headers.append(("ETag", etag))
+        start_response("200 OK", response_headers)
+        return [body]
+
+    return app
+
+
+class _StreamingHandler(tornado.web.RequestHandler):
+    """Writes and flushes in several chunks, like a download handler."""
+
+    async def get(self):
+        self.set_header("Content-Type", "text/plain; charset=utf-8")
+        for chunk in (b"a" * 2048, b"b" * 2048):
+            self.write(chunk)
+            await self.flush()
+        self.finish()
+
+
+class _EtagHandler(tornado.web.RequestHandler):
+    def get(self):
+        if self.request.headers.get("If-None-Match") == '"v1"':
+            self.set_status(304)
+            self.set_header("ETag", '"v1"')
+            return
+
+        self.set_header("ETag", '"v1"')
+        self.set_header("Content-Type", "text/html; charset=utf-8")
+        self.finish(HTML_BODY)
+
+
+class _EchoWebSocket(tornado.websocket.WebSocketHandler):
+    def check_origin(self, origin):
+        return True
+
+    def open(self):
+        self.write_message("hello")
+
+    def on_message(self, message):
+        self.write_message("echo:" + message)
+
+
+def _compression_app(wsgi_responses, compress=True):
+    def wsgi_app(environ, start_response):
+        return wsgi_responses[environ["PATH_INFO"]](environ, start_response)
+
+    transforms = []
+    if compress:
+        transforms.append(CompressionTransform)
+    transforms.append(
+        GlobalHeaderTransform.for_headers("TestGlobalHeaderTransform", headers={})
+    )
+
+    return Application(
+        [
+            (r"/stream", _StreamingHandler),
+            (r"/tornado-etag", _EtagHandler),
+            (r"/ws", _EchoWebSocket),
+            (
+                r".*",
+                UploadStorageFallbackHandler,
+                {"fallback": WsgiInputContainer(wsgi_app, compress_responses=compress)},
+            ),
+        ],
+        transforms=transforms,
+    )
+
+
+def _wsgi_responses():
+    return {
+        "/html": _wsgi_app(HTML_BODY),
+        "/json": _wsgi_app(JSON_BODY, "application/json"),
+        "/small": _wsgi_app(SMALL_BODY),
+        "/png": _wsgi_app(PNG_BODY, "image/png"),
+        "/cookie": _wsgi_app(
+            HTML_BODY, headers=[("Set-Cookie", "csrf_token=csrf-secret; Path=/")]
+        ),
+        "/cookie-echo": _wsgi_app(
+            HTML_BODY + b"csrf-secret",
+            headers=[("Set-Cookie", "csrf_token=csrf-secret; Path=/")],
+        ),
+        "/cookie-json": _wsgi_app(
+            JSON_BODY,
+            "application/json",
+            headers=[("Set-Cookie", "session=a-session-token; Path=/")],
+        ),
+        "/cookie-json-echo": _wsgi_app(
+            JSON_BODY + b"a-session-token",
+            "application/json",
+            headers=[("Set-Cookie", "session=a-session-token; Path=/")],
+        ),
+        "/download": _wsgi_app(
+            HTML_BODY,
+            headers=[("Content-Disposition", 'attachment; filename="test.html"')],
+        ),
+        "/no-transform": _wsgi_app(
+            HTML_BODY, headers=[("Cache-Control", "private, no-transform")]
+        ),
+        "/pre": _wsgi_app(
+            gzip.compress(HTML_BODY),
+            headers=[("Content-Encoding", "gzip")],
+        ),
+        "/etag": _wsgi_app(HTML_BODY, etag='"v1"'),
+    }
+
+
+class CompressionTest(AsyncHTTPTestCase):
+    def get_app(self):
+        return _compression_app(_wsgi_responses())
+
+    def fetch_raw(self, path, headers=None):
+        return self.fetch(
+            path,
+            headers={"Accept-Encoding": "gzip", **(headers or {})},
+            decompress_response=False,
+        )
+
+    def test_html_is_gzipped(self):
+        response = self.fetch_raw("/html")
+
+        assert response.code == 200
+        assert response.headers["Content-Encoding"] == "gzip"
+        assert gzip.decompress(response.body) == HTML_BODY
+        assert response.headers["Content-Length"] == str(len(response.body))
+        assert "Accept-Encoding" in response.headers["Vary"]
+
+    def test_html_is_not_gzipped_without_gzip_support(self):
+        response = self.fetch_raw("/html", {"Accept-Encoding": "identity"})
+
+        assert response.code == 200
+        assert "Content-Encoding" not in response.headers
+        assert response.body == HTML_BODY
+        assert "Accept-Encoding" in response.headers["Vary"]
+
+    def test_json_is_gzipped(self):
+        response = self.fetch_raw("/json")
+
+        assert response.headers["Content-Encoding"] == "gzip"
+        assert gzip.decompress(response.body) == JSON_BODY
+
+    def test_short_response_is_not_gzipped(self):
+        response = self.fetch_raw("/small")
+
+        assert "Content-Encoding" not in response.headers
+        assert response.body == SMALL_BODY
+        assert "Accept-Encoding" in response.headers["Vary"]
+
+    def test_incompressible_type_is_not_gzipped(self):
+        response = self.fetch_raw("/png")
+
+        assert "Content-Encoding" not in response.headers
+        assert response.body == PNG_BODY
+        assert "Vary" not in response.headers
+
+    def test_ui_document_that_sets_a_cookie_is_gzipped(self):
+        response = self.fetch_raw("/cookie")
+
+        assert response.headers["Content-Encoding"] == "gzip"
+        assert gzip.decompress(response.body) == HTML_BODY
+        assert response.headers["Set-Cookie"] == "csrf_token=csrf-secret; Path=/"
+
+    def test_document_that_contains_its_cookie_is_not_gzipped(self):
+        response = self.fetch_raw("/cookie-echo")
+
+        assert "Content-Encoding" not in response.headers
+        assert response.body == HTML_BODY + b"csrf-secret"
+
+    def test_json_that_sets_a_cookie_is_gzipped(self):
+        response = self.fetch_raw("/cookie-json")
+
+        assert response.headers["Content-Encoding"] == "gzip"
+        assert gzip.decompress(response.body) == JSON_BODY
+
+    def test_json_that_contains_its_cookie_is_not_gzipped(self):
+        response = self.fetch_raw("/cookie-json-echo")
+
+        assert "Content-Encoding" not in response.headers
+        assert response.body == JSON_BODY + b"a-session-token"
+
+    def test_download_is_not_gzipped(self):
+        response = self.fetch_raw("/download")
+
+        assert "Content-Encoding" not in response.headers
+        assert response.body == HTML_BODY
+
+    def test_no_transform_is_respected(self):
+        response = self.fetch_raw("/no-transform")
+
+        assert "Content-Encoding" not in response.headers
+        assert response.body == HTML_BODY
+
+    def test_pre_encoded_body_is_not_gzipped_twice(self):
+        response = self.fetch_raw("/pre")
+
+        assert response.headers["Content-Encoding"] == "gzip"
+        assert gzip.decompress(response.body) == HTML_BODY
+        assert "Accept-Encoding" in response.headers["Vary"]
+
+    def test_not_modified_keeps_validator_and_vary(self):
+        first = self.fetch_raw("/etag")
+        etag = first.headers["ETag"]
+        response = self.fetch_raw("/etag", {"If-None-Match": etag})
+
+        assert response.code == 304
+        assert response.body == b""
+        assert response.headers["ETag"] == etag
+        assert "Accept-Encoding" in response.headers["Vary"]
+        assert "Content-Encoding" not in response.headers
+
+    def test_tornado_handler_response_is_gzipped(self):
+        response = self.fetch_raw("/tornado-etag")
+
+        assert response.headers["Content-Encoding"] == "gzip"
+        assert gzip.decompress(response.body) == HTML_BODY
+        assert response.headers["ETag"] == '"v1"'
+
+    def test_tornado_not_modified_keeps_vary(self):
+        response = self.fetch_raw("/tornado-etag", {"If-None-Match": '"v1"'})
+
+        assert response.code == 304
+        assert response.headers["ETag"] == '"v1"'
+        assert "Accept-Encoding" in response.headers["Vary"]
+
+    def test_streamed_response_is_not_gzipped(self):
+        response = self.fetch_raw("/stream")
+
+        assert response.code == 200
+        assert "Content-Encoding" not in response.headers
+        assert response.body == b"a" * 2048 + b"b" * 2048
+        assert "Accept-Encoding" in response.headers["Vary"]
+
+    def test_websocket_traffic_is_unaffected(self):
+        async def run():
+            connection = await tornado.websocket.websocket_connect(
+                self.get_url("/ws").replace("http://", "ws://")
+            )
+            try:
+                first = await connection.read_message()
+                connection.write_message("ping")
+                second = await connection.read_message()
+            finally:
+                connection.close()
+            return first, second
+
+        first, second = self.io_loop.run_sync(run, timeout=5)
+
+        assert first == "hello"
+        assert second == "echo:ping"
+
+
+class CompressionDisabledTest(AsyncHTTPTestCase):
+    def get_app(self):
+        return _compression_app(_wsgi_responses(), compress=False)
+
+    def test_setting_off_sends_everything_identity_encoded(self):
+        response = self.fetch(
+            "/html",
+            headers={"Accept-Encoding": "gzip"},
+            decompress_response=False,
+        )
+
+        assert "Content-Encoding" not in response.headers
+        assert response.body == HTML_BODY
+        assert "Vary" not in response.headers
+
+    def test_setting_off_keeps_tornado_handler_uncompressed(self):
+        response = self.fetch(
+            "/tornado-etag",
+            headers={"Accept-Encoding": "gzip"},
+            decompress_response=False,
+        )
+
+        assert "Content-Encoding" not in response.headers
+        assert response.body == HTML_BODY
+
+
+class CompressionStaticAssetTest(AsyncHTTPTestCase):
+    def setUp(self):
+        self.tmpdir = tempfile.mkdtemp()
+        self.original = b"/* javascript */\n" + b"var x = 'y';\n" * 20000
+        with open(os.path.join(self.tmpdir, "app.js"), "wb") as handle:
+            handle.write(self.original)
+        with open(os.path.join(self.tmpdir, "app.js.gz"), "wb") as handle:
+            handle.write(gzip.compress(self.original))
+        super().setUp()
+
+    def tearDown(self):
+        super().tearDown()
+        shutil.rmtree(self.tmpdir, ignore_errors=True)
+
+    def get_app(self):
+        return Application(
+            [
+                (
+                    r"/pre/(.*)",
+                    LargeResponseHandler,
+                    {"path": self.tmpdir, "is_pre_compressed": True},
+                ),
+                (
+                    r"/stream/(.*)",
+                    LargeResponseHandler,
+                    {"path": self.tmpdir, "stream_body": True},
+                ),
+            ],
+            transforms=[CompressionTransform],
+        )
+
+    def test_precompressed_asset_is_not_double_encoded(self):
+        response = self.fetch(
+            "/pre/app.js",
+            headers={"Accept-Encoding": "gzip"},
+            decompress_response=False,
+        )
+
+        assert response.headers["Content-Encoding"] == "gzip"
+        assert gzip.decompress(response.body) == self.original
+        assert "Accept-Encoding" in response.headers["Vary"]
+
+    def test_streamed_static_file_is_not_gzipped(self):
+        response = self.fetch(
+            "/stream/app.js",
+            headers={"Accept-Encoding": "gzip"},
+            decompress_response=False,
+        )
+
+        assert "Content-Encoding" not in response.headers
+        assert response.body == self.original
