@@ -707,6 +707,19 @@ GcodeScript${ScriptName}Finished
 
    .. versionadded:: 1.6.0
 
+GcodeScriptError
+   A custom :ref:`GCODE script <sec-features-gcode_scripts>` could not be rendered and
+   was not sent.
+
+   Payload:
+
+   * ``type``: the script's type, e.g. ``gcode``
+   * ``name``: the script's name, e.g. ``beforePrintStarted``
+   * ``error``: the rendering error message
+   * ``line``: the 1-based template line the error belongs to, or ``null`` if unknown
+
+   .. versionadded:: 2.1.0
+
 ChartMarked
    A time-based marking has been made on the UI's temperature chart.
 

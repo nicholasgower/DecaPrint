@@ -415,7 +415,11 @@ def _build_settings_data(s, legacy_api, webcam_included):
                 "beforeToolChange": None,
                 "afterToolChange": None,
                 "snippets": {},
-            }
+            },
+            "failOnBrokenBeforePrintStarted": s.getBoolean(
+                ["scripts", "failOnBrokenBeforePrintStarted"]
+            ),
+            "validation": {"gcode": {}},
         },
         "server": {
             "commands": {
@@ -453,9 +457,10 @@ def _build_settings_data(s, legacy_api, webcam_included):
 
     gcode_scripts = s.listScripts("gcode")
     if gcode_scripts:
-        data["scripts"] = {"gcode": {}}
+        data["scripts"]["gcode"] = {}
         for name in gcode_scripts:
             data["scripts"]["gcode"][name] = s.loadScript("gcode", name, source=True)
+            data["scripts"]["validation"]["gcode"][name] = s.validateScript("gcode", name)
 
     plugin_settings = _get_plugin_settings()
     if len(plugin_settings):
@@ -811,6 +816,43 @@ def _validate_webcam_data(data):
     return errors
 
 
+def _validate_script_data(data):
+    if "scripts" not in data or not isinstance(data["scripts"], dict):
+        return []
+
+    gcode = data["scripts"].get("gcode")
+    if not isinstance(gcode, dict):
+        return []
+
+    s = settings()
+    errors = []
+    for name, script in gcode.items():
+        if name == "snippets" or not isinstance(script, str):
+            # Snippets are not written through this endpoint and non-string
+            # values are rejected by the section model if the field is known.
+            continue
+
+        script = script.replace("\r\n", "\n").replace("\r", "\n")
+        current = s.loadScript("gcode", name, source=True)
+        if isinstance(current, str) and current == script:
+            # Already stored and already reported by the read payload. Do not
+            # reject an unrelated settings save because of a pre-existing broken
+            # script; the UI keeps showing its validation warning.
+            continue
+
+        result = s.validateScript("gcode", name, script=script)
+        if result["valid"]:
+            continue
+
+        if result["line"] is not None:
+            message = f"template error at line {result['line']}: {result['error']}"
+        else:
+            message = f"template error: {result['error']}"
+        errors.append((f"scripts.gcode.{name}", message))
+
+    return errors
+
+
 def _validate_settings_data(data):
     """Collect every validation error before the live settings tree is touched."""
     errors = []
@@ -839,6 +881,7 @@ def _validate_settings_data(data):
 
     errors.extend(_validate_folder_data(data))
     errors.extend(_validate_webcam_data(data))
+    errors.extend(_validate_script_data(data))
     return errors
 
 
@@ -1196,6 +1239,11 @@ def _apply_settings(s, data):
             s.set(["events"], data["system"]["events"])
 
     if "scripts" in data:
+        if "failOnBrokenBeforePrintStarted" in data["scripts"]:
+            s.setBoolean(
+                ["scripts", "failOnBrokenBeforePrintStarted"],
+                data["scripts"]["failOnBrokenBeforePrintStarted"],
+            )
         if "gcode" in data["scripts"] and isinstance(data["scripts"]["gcode"], dict):
             for name, script in data["scripts"]["gcode"].items():
                 if name == "snippets":

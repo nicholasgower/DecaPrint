@@ -118,6 +118,33 @@ class InvalidYaml(InvalidSettings):
         return message
 
 
+class ScriptRenderError(Exception):
+    """A G-code script template could not be resolved or rendered.
+
+    ``script_type`` and ``name`` identify the script, ``error`` is the message
+    of the underlying Jinja error (without the template source) and ``line`` is
+    the 1-based line in the template the error belongs to, when it can be
+    determined.
+
+    The template is rendered through the same sandboxed environment that is
+    used at runtime. Neither this exception nor :meth:`Settings.validateScript`
+    exposes the rendered result or the rendering context.
+    """
+
+    def __init__(self, script_type, name, error, line=None):
+        self.script_type = script_type
+        self.name = name
+        self.error = error
+        self.line = line
+        super().__init__(str(self))
+
+    def __str__(self):
+        message = f"Error rendering {self.script_type} script {self.name}: {self.error}"
+        if self.line is not None:
+            message += f" (line {self.line})"
+        return message
+
+
 class DuplicateFolderPaths(InvalidSettings):
     def __init__(self, folders):
         self.folders = folders
@@ -977,7 +1004,7 @@ class Settings:
         )
         return RelEnvironment(loader=select_loader, extensions=[SnippetExtension])
 
-    def _get_script_template(self, script_type, name, source=False):
+    def _get_script_template(self, script_type, name, source=False, raise_errors=False):
         from jinja2 import TemplateNotFound
 
         template_name = script_type + "/" + name
@@ -991,7 +1018,15 @@ class Settings:
                 return self._script_env.get_template(template_name)
         except TemplateNotFound:
             return None
-        except Exception:
+        except Exception as exc:
+            if raise_errors:
+                raise ScriptRenderError(
+                    script_type,
+                    name,
+                    str(exc),
+                    line=self._template_error_line(exc),
+                ) from exc
+
             self._logger.exception(
                 f"Exception while trying to resolve template {template_name}"
             )
@@ -1001,6 +1036,205 @@ class Settings:
         return self._script_env.list_templates(
             filter_func=lambda x: x.startswith(script_type + "/")
         )
+
+    @staticmethod
+    def _template_error_line(exc, template=None):
+        """Return the template line an exception belongs to, if it is known."""
+        line = getattr(exc, "lineno", None)
+        if line is not None:
+            return line
+
+        if template is None:
+            return None
+
+        filename = getattr(template, "filename", None)
+        if filename is None:
+            return None
+
+        line = None
+        tb = exc.__traceback__
+        while tb is not None:
+            if tb.tb_frame.f_code.co_filename == filename:
+                line = tb.tb_lineno
+            tb = tb.tb_next
+        return line
+
+    def _script_validation_context(self, script_type, name):
+        """Build the documented sample context used to validate a script.
+
+        The values mirror what a connected printer provides at runtime through
+        :meth:`octoprint.plugins.serial_connector.serial_comm.MachineCom._getGcodeScript`;
+        see ``docs/features/gcode_scripts.rst`` for the documented variables.
+        ``plugins`` is intentionally empty, so a reference to a variable of a
+        plugin that is no longer installed fails validation just like it fails
+        at runtime.
+        """
+        return {
+            "printer_profile": {
+                "id": "_default",
+                "name": "Default",
+                "model": "Generic RepRap Printer",
+                "heatedBed": True,
+                "heatedChamber": False,
+                "extruder": {
+                    "count": 1,
+                    "sharedNozzle": True,
+                    "offsets": [[0.0, 0.0]],
+                    "nozzleDiameter": 0.4,
+                },
+                "volume": {
+                    "formFactor": "rectangular",
+                    "origin": "lowerleft",
+                    "width": 200.0,
+                    "depth": 200.0,
+                    "height": 200.0,
+                    "custom_box": False,
+                },
+                "axes": {
+                    "x": {"speed": 6000, "inverted": False},
+                    "y": {"speed": 6000, "inverted": False},
+                    "z": {"speed": 200, "inverted": False},
+                    "e": {"speed": 300, "inverted": False},
+                },
+            },
+            "last_position": {
+                "x": 0.0,
+                "y": 0.0,
+                "z": 0.0,
+                "e": 0.0,
+                "f": None,
+                "t": None,
+            },
+            "last_temperature": {
+                0: {"actual": 0.0, "target": 0.0},
+                "b": {"actual": 0.0, "target": 0.0},
+                "c": {"actual": 0.0, "target": 0.0},
+            },
+            "last_fanspeed": 0,
+            "relative_axes_requested": False,
+            "relative_extruder_requested": False,
+            "event": {
+                "name": None,
+                "path": None,
+                "origin": None,
+                "size": None,
+                "owner": None,
+                "user": None,
+                "time": 0,
+            },
+            "plugins": {},
+            "context": {},
+            "tool": {"old": 0, "new": 0},
+            "pause_position": {
+                "x": 0.0,
+                "y": 0.0,
+                "z": 0.0,
+                "e": 0.0,
+                "f": None,
+                "t": None,
+            },
+            "pause_temperature": {
+                0: {"actual": 0.0, "target": 0.0},
+                "b": {"actual": 0.0, "target": 0.0},
+                "c": {"actual": 0.0, "target": 0.0},
+            },
+            "pause_fanspeed": 0,
+            "cancel_position": {
+                "x": 0.0,
+                "y": 0.0,
+                "z": 0.0,
+                "e": 0.0,
+                "f": None,
+                "t": None,
+            },
+            "cancel_temperature": {
+                0: {"actual": 0.0, "target": 0.0},
+                "b": {"actual": 0.0, "target": 0.0},
+                "c": {"actual": 0.0, "target": 0.0},
+            },
+            "cancel_fanspeed": 0,
+            "script": {"type": script_type, "name": name},
+        }
+
+    def validateScript(self, script_type, name, script=None, context=None):
+        """Validate a G-code script template without executing it.
+
+        The template is compiled and rendered through the same sandboxed Jinja
+        environment that :meth:`loadScript` uses at runtime, with a documented
+        sample context. The rendered result is discarded; only the outcome is
+        reported. This makes the method safe for plugin-provided snippets and
+        for the settings API.
+
+        ``script`` may be passed to validate a template that has not been
+        saved yet. When it is ``None``, the stored script ``script_type``/``name``
+        is validated; an unset script is reported as valid because it is not a
+        broken template.
+
+        ``context`` may add or override sample values when a caller knows more
+        about the variables it provides at runtime, for example a plugin that
+        supplies ``plugins.<name>`` values through the
+        :ref:`sec-plugins-hook-comm-protocol-scripts` hook.
+
+        Returns:
+            dict: ``valid`` (bool), ``error`` (str or ``None``) and ``line``
+            (1-based int or ``None``), plus the ``script_type`` and ``name``.
+        """
+        result = {
+            "valid": True,
+            "error": None,
+            "line": None,
+            "script_type": script_type,
+            "name": name,
+        }
+
+        template = None
+        if script is None:
+            try:
+                template = self._get_script_template(script_type, name, raise_errors=True)
+            except ScriptRenderError as exc:
+                result.update(valid=False, error=exc.error, line=exc.line)
+                return result
+
+            if template is None:
+                # An unset script is not a broken template. must_be_set semantics
+                # are enforced by the connector, not here.
+                return result
+        else:
+            if not isinstance(script, str):
+                result.update(valid=False, error="template must be a string")
+                return result
+
+            # A temporary template needs a real name so that relative snippet
+            # includes resolve the same way they do for a saved script.
+            from jinja2 import ChoiceLoader, DictLoader
+
+            template_name = f"{script_type}/{name}"
+            env = self._script_env.overlay(
+                loader=ChoiceLoader(
+                    [DictLoader({template_name: script}), self._script_env.loader]
+                )
+            )
+            try:
+                template = env.get_template(template_name)
+            except Exception as exc:
+                result.update(
+                    valid=False, error=str(exc), line=getattr(exc, "lineno", None)
+                )
+                return result
+
+        try:
+            script_context = self._script_validation_context(script_type, name)
+            if context:
+                script_context.update(context)
+            script_context["script"] = {"type": script_type, "name": name}
+            template.render(**script_context)
+        except Exception as exc:
+            result.update(
+                valid=False,
+                error=str(exc),
+                line=self._template_error_line(exc, template),
+            )
+        return result
 
     def _process_custom_controls(self, controls):
         def process_control(c):
@@ -2335,12 +2569,24 @@ class Settings:
             )
         ]
 
-    def loadScript(self, script_type, name, context=None, source=False):
+    def loadScript(
+        self, script_type, name, context=None, source=False, raise_errors=False
+    ):
+        """Load and optionally render a script template.
+
+        ``raise_errors`` is additive and defaults to ``False``, which keeps the
+        historical behaviour of logging a rendering failure and returning
+        ``None``. With ``raise_errors=True`` a broken template raises
+        :class:`ScriptRenderError` instead, so a caller can tell it apart from
+        an unset script (which still returns ``None``).
+        """
         if context is None:
             context = {}
         context.update({"script": {"type": script_type, "name": name}})
 
-        template = self._get_script_template(script_type, name, source=source)
+        template = self._get_script_template(
+            script_type, name, source=source, raise_errors=raise_errors
+        )
         if template is None:
             return None
 
@@ -2349,7 +2595,13 @@ class Settings:
         else:
             try:
                 script = template.render(**context)
-            except Exception:
+            except Exception as exc:
+                line = self._template_error_line(exc, template)
+                if raise_errors:
+                    raise ScriptRenderError(
+                        script_type, name, str(exc), line=line
+                    ) from exc
+
                 self._logger.exception(
                     f"Exception while trying to render script {script_type}:{name}"
                 )

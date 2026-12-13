@@ -108,6 +108,9 @@ class Events:
     INVALID_TOOL_REPORTED = "InvalidToolReported"
     FILAMENT_CHANGE = "FilamentChange"
 
+    # G-code scripts
+    GCODE_SCRIPT_ERROR = "GcodeScriptError"
+
     # Timelapse
     CAPTURE_START = "CaptureStart"
     CAPTURE_DONE = "CaptureDone"

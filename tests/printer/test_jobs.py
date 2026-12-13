@@ -16,6 +16,7 @@ from _fakes.printer import make_job
 from octoprint.events import Events
 from octoprint.filemanager import FileDestinations
 from octoprint.printer.connection import ConnectedPrinterState
+from octoprint.settings import ScriptRenderError
 
 
 def last(connection, name):
@@ -247,6 +248,49 @@ def test_start_print_clears_recovery_data_and_delegates(
         "tags": {"source:test", "trigger:printer.start_print"},
         "params": {"a": 1},
     }
+
+
+def test_start_print_refuses_a_broken_before_print_started_script(
+    printer, connection, printer_settings
+):
+    select_job(printer)
+    printer_settings.values[("scripts", "failOnBrokenBeforePrintStarted")] = True
+    printer_settings.validateScript = MagicMock(
+        return_value={
+            "valid": False,
+            "error": "'gone' is undefined",
+            "line": 3,
+            "script_type": "gcode",
+            "name": "beforePrintStarted",
+        }
+    )
+
+    with pytest.raises(ScriptRenderError) as exc_info:
+        printer.start_print()
+
+    assert exc_info.value.name == "beforePrintStarted"
+    assert exc_info.value.line == 3
+    assert connection.calls_named("start_print") == []
+
+
+def test_start_print_ignores_a_broken_script_when_the_setting_is_off(
+    printer, connection, printer_settings
+):
+    select_job(printer)
+    printer_settings.validateScript = MagicMock(
+        return_value={
+            "valid": False,
+            "error": "boom",
+            "line": 1,
+            "script_type": "gcode",
+            "name": "beforePrintStarted",
+        }
+    )
+
+    printer.start_print()
+
+    printer_settings.validateScript.assert_not_called()
+    assert len(connection.calls_named("start_print")) == 1
 
 
 def test_pause_print_is_a_noop_when_already_paused(printer, connection):

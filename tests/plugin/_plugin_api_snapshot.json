@@ -2140,6 +2140,7 @@
     "FOLDER_ADDED": "FolderAdded",
     "FOLDER_MOVED": "FolderMoved",
     "FOLDER_REMOVED": "FolderRemoved",
+    "GCODE_SCRIPT_ERROR": "GcodeScriptError",
     "HOME": "Home",
     "INVALID_TOOL_REPORTED": "InvalidToolReported",
     "METADATA_ANALYSIS_FINISHED": "MetadataAnalysisFinished",

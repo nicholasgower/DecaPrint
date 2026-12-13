@@ -12,6 +12,7 @@ import pytest
 import octoprint.plugins.serial_connector.connector as connector_module
 from octoprint.plugins.serial_connector.connector import ConnectedSerialPrinter
 from octoprint.printer import UnknownScript
+from octoprint.settings import ScriptRenderError
 
 
 @pytest.fixture
@@ -87,6 +88,29 @@ def test_unknown_script_can_be_ignored(connector, recording_events):
         "GcodeScriptDoesNotExistRunning",
         "GcodeScriptDoesNotExistFinished",
     ]
+
+
+def test_render_error_is_not_reported_as_unknown_script(connector):
+    connector._comm.sendGcodeScript.side_effect = ScriptRenderError(
+        "gcode", "test", "'gone' is undefined", line=2
+    )
+
+    with pytest.raises(ScriptRenderError):
+        connector.script("test")
+
+    assert connector._comm.sendGcodeScript.call_count == 1
+
+
+def test_optional_render_error_is_swallowed_without_a_finished_event(
+    connector, recording_events
+):
+    connector._comm.sendGcodeScript.side_effect = ScriptRenderError(
+        "gcode", "beforePrintStarted", "'gone' is undefined", line=2
+    )
+
+    connector.script("beforePrintStarted", must_be_set=False)
+
+    assert recording_events.names() == ["GcodeScriptBeforePrintStartedRunning"]
 
 
 def test_name_is_required(connector):

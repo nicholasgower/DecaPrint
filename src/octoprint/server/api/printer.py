@@ -15,7 +15,7 @@ from octoprint.server.util.flask import (
     get_json_command_from_request,
     no_firstrun_access,
 )
-from octoprint.settings import settings, valid_boolean_trues
+from octoprint.settings import ScriptRenderError, settings, valid_boolean_trues
 
 # ~~ Printer
 
@@ -455,6 +455,8 @@ def printerCommand():
             printer.script(script_name, context=context, tags=tags)
         except UnknownScript:
             abort(404, description="Unknown script")
+        except ScriptRenderError as exc:
+            abort(400, description=str(exc))
 
     return NO_CONTENT
 

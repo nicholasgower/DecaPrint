@@ -29,7 +29,7 @@ import octoprint.plugin
 from octoprint.events import Events, eventManager
 from octoprint.filemanager import valid_file_type
 from octoprint.filemanager.destinations import FileDestinations
-from octoprint.settings import settings
+from octoprint.settings import ScriptRenderError, settings
 from octoprint.systemcommands import system_command_manager
 from octoprint.util import (
     CountedEvent,
@@ -1332,7 +1332,12 @@ class MachineCom:
 
         if self._serial is not None:
             if not is_error and self._state in self.OPERATIONAL_STATES:
-                self.sendGcodeScript("beforePrinterDisconnected")
+                try:
+                    self.sendGcodeScript("beforePrinterDisconnected")
+                except ScriptRenderError:
+                    # Already logged and fired as GcodeScriptError; the
+                    # disconnect must still happen.
+                    pass
                 if wait:
                     if timeout is not None:
                         stop = time.monotonic() + timeout
@@ -1515,7 +1520,11 @@ class MachineCom:
                     variables = retval[2]
                     context = dict_merge(context, {"plugins": {name: variables}})
 
-        template = self._settings.loadScript("gcode", scriptName, context=context)
+        # A rendering failure must never be mistaken for an empty script: raise it
+        # so sendGcodeScript can report it and nothing is sent.
+        template = self._settings.loadScript(
+            "gcode", scriptName, context=context, raise_errors=True
+        )
         if template is None:
             scriptLines = []
         else:
@@ -1542,13 +1551,29 @@ class MachineCom:
             )
         )
 
+    def _report_script_error(self, error):
+        self._logger.error(str(error))
+        eventManager().fire(
+            Events.GCODE_SCRIPT_ERROR,
+            {
+                "type": error.script_type,
+                "name": error.name,
+                "error": error.error,
+                "line": error.line,
+            },
+        )
+
     def sendGcodeScript(
         self, scriptName, replacements=None, tags=None, part_of_job=False
     ):
         if tags is None:
             tags = set()
 
-        scriptLines = self._getGcodeScript(scriptName, replacements=replacements)
+        try:
+            scriptLines = self._getGcodeScript(scriptName, replacements=replacements)
+        except ScriptRenderError as exc:
+            self._report_script_error(exc)
+            raise
         tags_to_use = tags | {
             "trigger:comm.send_gcode_script",
             "source:script",
@@ -4064,7 +4089,12 @@ class MachineCom:
 
         payload = {"connector": "serial", "port": self._port, "baudrate": self._baudrate}
         eventManager().fire(Events.CONNECTED, payload)
-        self.sendGcodeScript("afterPrinterConnected", replacements={"event": payload})
+        try:
+            self.sendGcodeScript("afterPrinterConnected", replacements={"event": payload})
+        except ScriptRenderError:
+            # Already logged and fired as GcodeScriptError; the connection is
+            # established regardless.
+            pass
 
     def _on_external_reset(self):
         # hold queue processing, clear queues and acknowledgements, reset line number and last lines

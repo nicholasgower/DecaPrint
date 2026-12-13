@@ -44,3 +44,10 @@ class GcodeScriptsConfig(BaseModel):
 class ScriptsConfig(BaseModel):
     gcode: GcodeScriptsConfig = GcodeScriptsConfig()
     """GCODE scripts configuration"""
+
+    failOnBrokenBeforePrintStarted: bool = False
+    """Refuse to start a print job when the ``beforePrintStarted`` script cannot be
+    rendered.
+
+    A broken script is reported and skipped by default so an existing print workflow
+    keeps running; enable this to abort the job start instead. Defaults to ``False``."""
