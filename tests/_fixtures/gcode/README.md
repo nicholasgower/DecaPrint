@@ -12,4 +12,3 @@ tests. They are not slicer output and contain no third-party content.
 `slicers/` holds captured Cura output with its provenance; the parity test runs
 both backends over it as well. `OCTOPRINT_GCODE_CORPUS` adds an uncommitted
 directory of real files to that comparison.
-
