@@ -30,7 +30,7 @@
        below.
 
    ``OctoPrintClient.socket.options.visibilityResyncThreshold``
-       Time in milliseconds the page has to be hidden before the connection is
+       **DecaPrint exclusive**. Time in milliseconds the page has to be hidden before the connection is
        discarded and reestablished when it becomes visible again, so the client
        resynchronizes with the server state instead of replaying a stale backlog
        of messages (e.g. after a sleeping background tab). Defaults to ``15000``.
@@ -51,6 +51,8 @@
 
 .. js:function:: resync(reason)
 
+   **DecaPrint exclusive**
+
    Discards the current connection and establishes a new one in order to
    resynchronize the client with the server state. Messages still queued for the
    discarded connection are ignored.
@@ -58,6 +60,8 @@
    :param string reason: Human readable reason, passed on to :js:func:`onResync`
 
 .. js:function:: onResync(reason)
+
+   **DecaPrint exclusive**
 
    Called before the socket client resynchronizes with the server, e.g. because
    the page was hidden for a while and would otherwise have to replay a stale

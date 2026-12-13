@@ -9,6 +9,8 @@ Plugins
 Plugin timings
 ==============
 
+**DecaPrint exclusive**
+
 .. http:get:: /api/plugins/timings
 
    Retrieves bounded rolling timing statistics for plugin hooks and mixin

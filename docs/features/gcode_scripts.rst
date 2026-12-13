@@ -221,7 +221,7 @@ does at runtime, while an access to a member of an unknown plugin variable fails
 is what happens when a plugin that provided a variable has been uninstalled.
 
 The same check is available to plugins through
-:meth:`octoprint.settings.Settings.validateScript`, for example for snippet templates
+:meth:`octoprint.settings.Settings.validateScript` (**DecaPrint exclusive**), for example for snippet templates
 that a plugin injects through the :ref:`script hook
 <sec-plugins-hook-comm-protocol-scripts>`. Pass the variables the plugin provides at
 runtime as ``context`` to validate them together with the script.

@@ -535,6 +535,25 @@ when those tools are absent.
 Python is supported on 3.11–3.15 (`requires-python = ">=3.11, <3.16"`); CI runs the
 full matrix.
 
+## Documentation for DecaPrint-exclusive API
+
+DecaPrint adds API on top of OctoPrint's frozen API. Every documented API feature that
+DecaPrint has and OctoPrint does not carries the bold label **DecaPrint exclusive**. The
+rule and its examples live in
+[`docs/development/documentation.rst`](docs/development/documentation.rst).
+
+- The label covers REST endpoints, parameters, response fields and status codes, the JS
+  client, events, plugin hooks, mixin methods and callbacks, and any addition to an
+  existing OctoPrint API.
+- A new endpoint, event, hook, callback, method or standalone section carries the label on
+  its own line as the first paragraph of its description.
+- A new parameter, data-model field or option added to an existing API carries the label
+  at the start of its description.
+- Configuration options, UI behaviour and anything OctoPrint also offers do not get the
+  label. Use the label text exactly; synonyms such as "DecaPrint only" are not used.
+- Add the label in the same change that adds the API. When the convention changes, bring
+  the documentation of still-open pull requests in line with it as well.
+
 ## Common changes
 
 | Change | Start at |

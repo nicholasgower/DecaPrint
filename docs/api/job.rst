@@ -288,6 +288,8 @@ Retrieve information about the current job
 Resume a job from a g-code line
 ===============================
 
+**DecaPrint exclusive**
+
 .. versionadded:: 2.0.0
 
    Resume information and the resume preamble

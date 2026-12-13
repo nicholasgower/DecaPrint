@@ -12,6 +12,8 @@ commanded feedrate.
 Peak feedrate
 =============
 
+**DecaPrint exclusive**
+
 ``peakFeedrate`` reports the highest commanded speed per axis and for the
 extruder, in mm/min — the unit of ``F`` and of ``printerProfile.axes.*.speed``.
 A move at ``F`` that only travels X commands ``F`` on X; a diagonal move splits
