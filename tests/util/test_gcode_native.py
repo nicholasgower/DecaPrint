@@ -37,20 +37,17 @@ def _close(actual, expected, path="result"):
         assert actual == expected, f"{path}: {actual!r} != {expected!r}"
 
 
-def _load(path, backend, monkeypatch, **kwargs):
-    # Layered output stays on the Python interpreter: the native backend does
-    # not report the per-layer time and file position yet, so it is not used
-    # when layers are requested.
+def _load(path, backend, monkeypatch, incl_layers=False, **kwargs):
     monkeypatch.setenv(_native.BACKEND_ENV, backend)
-    interpreter = GcodeInterpreter(incl_layers=False)
+    interpreter = GcodeInterpreter(incl_layers=incl_layers)
     interpreter.load(str(path), **kwargs)
     return interpreter
 
 
-def _python(path, monkeypatch, **kwargs):
+def _python(path, monkeypatch, incl_layers=False, **kwargs):
     """The reference result, with the Python interpreter forced."""
     monkeypatch.setenv(_native.BACKEND_ENV, "python")
-    interpreter = GcodeInterpreter(incl_layers=False)
+    interpreter = GcodeInterpreter(incl_layers=incl_layers)
     interpreter.load(str(path), **kwargs)
     return interpreter
 
@@ -78,6 +75,32 @@ def test_large_file_results_match_the_python_interpreter(monkeypatch):
     _close(
         _load(BP_CASE, "native", monkeypatch).get_result(),
         _python(BP_CASE, monkeypatch).get_result(),
+    )
+
+
+@pytest.mark.parametrize(
+    "fixture",
+    [
+        "simple_cube.gcode",
+        "relative_arcs.gcode",
+        "comments_and_metadata.gcode",
+        "peak_feedrate.gcode",
+    ],
+)
+@requires_native
+def test_layered_results_match_the_python_interpreter(fixture, monkeypatch):
+    path = FIXTURES / fixture
+    _close(
+        _load(path, "native", monkeypatch, incl_layers=True).get_result(),
+        _python(path, monkeypatch, incl_layers=True).get_result(),
+    )
+
+
+@requires_native
+def test_layered_large_file_results_match_the_python_interpreter(monkeypatch):
+    _close(
+        _load(BP_CASE, "native", monkeypatch, incl_layers=True).get_result(),
+        _python(BP_CASE, monkeypatch, incl_layers=True).get_result(),
     )
 
 
@@ -148,16 +171,22 @@ def test_native_backend_is_what_runs(monkeypatch):
 
 
 @requires_native
-def test_layered_runs_stay_on_the_python_interpreter(monkeypatch):
-    """The native result has no per-layer time or file position yet."""
+def test_layered_runs_use_the_native_backend(monkeypatch):
+    """Layered output carries time and file position from the Rust result."""
     calls = []
+    original = _native.analyze
+
+    def spy(*args, **kwargs):
+        calls.append(args)
+        return original(*args, **kwargs)
+
     monkeypatch.setenv(_native.BACKEND_ENV, "native")
-    monkeypatch.setattr(_native, "analyze", lambda *args, **kwargs: calls.append(args))
+    monkeypatch.setattr(_native, "analyze", spy)
 
     interpreter = GcodeInterpreter(incl_layers=True)
     interpreter.load(str(FIXTURES / "simple_cube.gcode"))
 
-    assert calls == [], "layered output must not use the native backend"
+    assert calls, "layered output must use the native backend"
     assert interpreter.layers
     assert all("time" in layer and "filepos" in layer for layer in interpreter.layers)
 
