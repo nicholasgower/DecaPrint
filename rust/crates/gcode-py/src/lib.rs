@@ -15,7 +15,7 @@ use pyo3::types::{PyDict, PyList};
 
 /// Bumped whenever the returned dict changes shape. The Python boundary refuses
 /// to use an extension whose version it does not know.
-const API_VERSION: u32 = 1;
+const API_VERSION: u32 = 2;
 
 /// How often the abort callback is consulted, in lines.
 ///
@@ -27,13 +27,14 @@ const ABORT_POLL_INTERVAL: u64 = 500;
 create_exception!(_gcode_core, Aborted, PyException);
 
 #[pyfunction]
-#[pyo3(signature = (path, *, speed_x=6000.0, speed_y=6000.0, offsets=None, max_extruders=10, g90_extruder=false, bed_z=0.0, incl_layers=false, progress=None, abort=None))]
+#[pyo3(signature = (path, *, speed_x=6000.0, speed_y=6000.0, speed_z=200.0, offsets=None, max_extruders=10, g90_extruder=false, bed_z=0.0, incl_layers=false, progress=None, abort=None))]
 #[allow(clippy::too_many_arguments)]
 fn analyze(
     py: Python<'_>,
     path: &str,
     speed_x: f64,
     speed_y: f64,
+    speed_z: f64,
     offsets: Option<Vec<(f64, f64)>>,
     max_extruders: usize,
     g90_extruder: bool,
@@ -45,6 +46,7 @@ fn analyze(
     let options = Options {
         speed_x,
         speed_y,
+        speed_z,
         offsets: offsets.unwrap_or_default(),
         max_extruders,
         g90_extruder,
@@ -118,6 +120,19 @@ fn outcome_to_python<'py>(py: Python<'py>, outcome: &Outcome) -> PyResult<Bound<
     )?;
     result.set_item("print", area(&outcome.print))?;
     result.set_item("travel", area(&outcome.travel))?;
+
+    let peak = PyDict::new(py);
+    peak.set_item("x", outcome.peak.x)?;
+    peak.set_item("y", outcome.peak.y)?;
+    peak.set_item("z", outcome.peak.z)?;
+    peak.set_item("e", outcome.peak.e)?;
+    peak.set_item("movesAboveReference", outcome.peak.moves_above_reference)?;
+    let reference = PyDict::new(py);
+    reference.set_item("x", outcome.peak.reference.x)?;
+    reference.set_item("y", outcome.peak.reference.y)?;
+    reference.set_item("z", outcome.peak.reference.z)?;
+    peak.set_item("reference", reference)?;
+    result.set_item("peak_feedrate", peak)?;
 
     let layers = PyList::empty(py);
     for layer in &outcome.layers {

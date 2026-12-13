@@ -459,6 +459,9 @@ class GcodeAnalysisQueue(AbstractAnalysisQueue):
             bed_z = settings().getFloat(["gcodeAnalysis", "bedZ"])
             speedx = self._current.printer_profile["axes"]["x"]["speed"]
             speedy = self._current.printer_profile["axes"]["y"]["speed"]
+            speedz = (
+                self._current.printer_profile.get("axes", {}).get("z", {}).get("speed", 0)
+            )
             offsets = self._current.printer_profile["extruder"]["offsets"]
 
             command = [
@@ -469,6 +472,7 @@ class GcodeAnalysisQueue(AbstractAnalysisQueue):
                 "gcode",
                 f"--speed-x={speedx}",
                 f"--speed-y={speedy}",
+                f"--speed-z={speedz}",
                 f"--max-t={max_extruders}",
                 f"--throttle={throttle}",
                 f"--throttle-lines={throttle_lines}",
@@ -536,6 +540,8 @@ class GcodeAnalysisQueue(AbstractAnalysisQueue):
                 result["dimensions"] = analysis["dimensions"]
                 result["travelArea"] = analysis["travel_area"]
                 result["travelDimensions"] = analysis["travel_dimensions"]
+                if "peak_feedrate" in analysis:
+                    result["peakFeedrate"] = analysis["peak_feedrate"]
                 if analysis["total_time"]:
                     result["estimatedPrintTime"] = analysis["total_time"] * 60
                 if analysis["extrusion_length"]:

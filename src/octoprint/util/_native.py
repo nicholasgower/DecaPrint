@@ -19,7 +19,7 @@ _logger = logging.getLogger(__name__)
 EXTENSION = "octoprint.util._gcode_core"
 
 #: Bumped together with the Rust ``API_VERSION`` when the returned dict changes.
-API_VERSION = 1
+API_VERSION = 2
 
 #: Environment variable that forces a backend: ``auto``, ``python`` or ``native``.
 BACKEND_ENV = "OCTOPRINT_GCODE_BACKEND"
@@ -89,6 +89,7 @@ def analyze(
     *,
     speed_x=6000.0,
     speed_y=6000.0,
+    speed_z=200.0,
     offsets=None,
     max_extruders=10,
     g90_extruder=False,
@@ -112,6 +113,7 @@ def analyze(
             path,
             speed_x=speed_x,
             speed_y=speed_y,
+            speed_z=speed_z,
             offsets=list(offsets) if offsets is not None else None,
             max_extruders=max_extruders,
             g90_extruder=g90_extruder,

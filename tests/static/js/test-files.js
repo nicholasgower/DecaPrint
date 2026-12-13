@@ -347,6 +347,88 @@ QUnit.test("download and thumbnail links come from the refs", function (assert) 
     assert.strictEqual(vm.thumbnailLink({refs: {thumbnail: "/thumb.png"}}), "/thumb.png");
 });
 
+QUnit.test("getAdditionalData shows the peak speed", function (assert) {
+    const vm = this.vm;
+    const gcode = file("a.gcode", {
+        gcodeAnalysis: {
+            estimatedPrintTime: 60,
+            peakFeedrate: {
+                x: 3000,
+                y: 1500,
+                z: 0,
+                e: 1800,
+                movesAboveReference: 0
+            }
+        }
+    });
+
+    vm.printerProfiles.currentProfileData(undefined);
+    const output = vm.getAdditionalData(gcode);
+
+    assert.ok(
+        output.indexOf("Peak speed: 50.0 mm/s") >= 0,
+        "the highest axis peak is shown in mm/s"
+    );
+    assert.notOk(
+        output.indexOf("may not be able to keep up") >= 0,
+        "without a profile there is nothing to exceed"
+    );
+});
+
+QUnit.test("getAdditionalData flags a move above the profile speed", function (assert) {
+    const vm = this.vm;
+    const gcode = file("a.gcode", {
+        gcodeAnalysis: {
+            estimatedPrintTime: 60,
+            peakFeedrate: {
+                x: 12000,
+                y: 3000,
+                z: 0,
+                e: 1800,
+                reference: {x: 6000, y: 6000, z: 200},
+                movesAboveReference: 1
+            }
+        }
+    });
+
+    vm.printerProfiles.currentProfileData({
+        axes: {
+            x: {speed: ko.observable(6000)},
+            y: {speed: ko.observable(6000)},
+            z: {speed: ko.observable(200)}
+        }
+    });
+    const output = vm.getAdditionalData(gcode);
+
+    assert.ok(output.indexOf("Peak speed: 200.0 mm/s") >= 0);
+    assert.ok(
+        output.indexOf("Above the printer profile speed on X at 200.0 mm/s") >= 0,
+        "the exceeding axis and speed are named"
+    );
+    assert.ok(
+        output.indexOf("The printer may not be able to keep up.") >= 0,
+        "the advisory says what it means"
+    );
+    assert.notOk(
+        output.indexOf("text-error") >= 0,
+        "the advisory is not an error and carries no blocking styling"
+    );
+
+    const withoutPeak = file("b.gcode", {
+        gcodeAnalysis: {estimatedPrintTime: 60}
+    });
+    assert.strictEqual(
+        vm.enablePrint(gcode),
+        vm.enablePrint(withoutPeak),
+        "the advisory never gates printing"
+    );
+    assert.strictEqual(
+        vm.enableSelect(gcode),
+        vm.enableSelect(withoutPeak),
+        "the advisory never gates selecting"
+    );
+});
+
 QUnit.test("folderDestinations lists only folders", function (assert) {
     const vm = this.vm;
     const aFolder = folder("a");

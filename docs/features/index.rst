@@ -13,6 +13,7 @@ Features
 
    accesscontrol.rst
    custom_controls.rst
+   gcode_analysis.rst
    gcode_scripts.rst
    action_commands.rst
    atcommands.rst

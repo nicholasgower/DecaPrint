@@ -38,6 +38,30 @@ class ApiAnalysisFilamentUse(BaseModel):
     """Weight of used filament"""
 
 
+class ApiAnalysisReferenceSpeeds(BaseModel):
+    x: float
+    """Reference speed of the X axis in mm/min"""
+    y: float
+    """Reference speed of the Y axis in mm/min"""
+    z: float
+    """Reference speed of the Z axis in mm/min"""
+
+
+class ApiAnalysisFeedrate(BaseModel):
+    x: float
+    """Peak commanded speed of the X axis in mm/min"""
+    y: float
+    """Peak commanded speed of the Y axis in mm/min"""
+    z: float
+    """Peak commanded speed of the Z axis in mm/min"""
+    e: float
+    """Peak commanded speed of the extruder in mm/min"""
+    movesAboveReference: int = 0
+    """Number of moves that exceed the reference axis speeds"""
+    reference: ApiAnalysisReferenceSpeeds | None = None
+    """Reference axis speeds the analysis compared the moves against"""
+
+
 class ApiEntryAnalysis(BaseModelExtra):
     printingArea: ApiAnalysisVolume | None = None
     """Bounding box of coordinates where extrusion happened"""
@@ -51,6 +75,8 @@ class ApiEntryAnalysis(BaseModelExtra):
     """Estimated print time in minutes"""
     filament: dict[str, ApiAnalysisFilamentUse] = {}
     """Estimated filament use, mapping tool to stats"""
+    peakFeedrate: ApiAnalysisFeedrate | None = None
+    """Peak commanded feedrate per axis"""
 
 
 class ApiEntryLastPrint(BaseModel):

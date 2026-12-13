@@ -88,6 +88,29 @@ def test_additional_metadata_round_trip(storage):
         storage.set_additional_metadata(path, "bad", {"value": float("inf")})
 
 
+def test_peak_feedrate_analysis_is_kept(storage):
+    path = _add(storage, "cube.gcode")
+    peak = {
+        "x": 12000.0,
+        "y": 3000.0,
+        "z": 600.0,
+        "e": 1800.0,
+        "reference": {"x": 6000.0, "y": 6000.0, "z": 200.0},
+        "movesAboveReference": 1,
+    }
+
+    storage.set_additional_metadata(
+        path,
+        "analysis",
+        {"estimatedPrintTime": 60.0, "peakFeedrate": peak},
+        overwrite=True,
+    )
+
+    analysis = storage.get_storage_entry(path).metadata.analysis
+    assert analysis.estimatedPrintTime == 60.0
+    assert analysis.additional == {"peakFeedrate": peak}
+
+
 def test_metadata_validation_rejects_non_json(storage):
     assert storage.validate_additional_metadata({"a": 1}) is True
     assert storage.validate_additional_metadata({"a": float("nan")}) is False

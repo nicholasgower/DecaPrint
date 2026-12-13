@@ -57,7 +57,12 @@ def _python(path, monkeypatch, **kwargs):
 
 @pytest.mark.parametrize(
     "fixture",
-    ["simple_cube.gcode", "relative_arcs.gcode", "comments_and_metadata.gcode"],
+    [
+        "simple_cube.gcode",
+        "relative_arcs.gcode",
+        "comments_and_metadata.gcode",
+        "peak_feedrate.gcode",
+    ],
 )
 @requires_native
 def test_fixture_results_match_the_python_interpreter(fixture, monkeypatch):
@@ -81,6 +86,7 @@ def test_large_file_results_match_the_python_interpreter(monkeypatch):
     [
         {"speedx": 3000.0},
         {"speedy": 3000.0},
+        {"speedz": 600.0},
         {"offsets": [(0.0, 0.0), (10.0, 20.0)], "max_extruders": 2},
         {"max_extruders": 2},
         {"g90_extruder": True},
