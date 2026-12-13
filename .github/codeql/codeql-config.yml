@@ -1,0 +1,13 @@
+name: DecaPrint CodeQL configuration
+
+# Vendored third-party code is not maintained in this repository. Each entry is
+# tracked in tools/security/vendored.json and is updated by replacing it with a
+# new upstream release, never by patching it in place, so scanning it only
+# reports the vendor's own results (jQuery 1.x/3.x, Bootstrap 2, flot) that
+# cannot be fixed here without breaking the plugin-facing UI. Everything
+# first-party stays in the analysis; tests/security/test_codeql_config.py
+# keeps this list limited to those three roots.
+paths-ignore:
+  - src/octoprint/static/js/lib/**
+  - src/octoprint/static/vendor/**
+  - src/octoprint/vendor/**
