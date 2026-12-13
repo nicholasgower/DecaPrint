@@ -18,8 +18,9 @@ _logger = logging.getLogger(__name__)
 #: The extension module, as built by ``rust/crates/gcode-py``.
 EXTENSION = "octoprint.util._gcode_core"
 
-#: Bumped together with the Rust ``API_VERSION`` when the returned dict changes.
-API_VERSION = 3
+#: Bumped together with the Rust ``API_VERSION`` when the returned dict or the
+#: call signature changes.
+API_VERSION = 4
 
 #: Environment variable that forces a backend: ``auto``, ``python`` or ``native``.
 BACKEND_ENV = "OCTOPRINT_GCODE_BACKEND"
@@ -96,6 +97,7 @@ def analyze(
     bed_z=0.0,
     incl_layers=False,
     progress=None,
+    throttle=None,
     abort=None,
 ):
     """Run the native analyzer over ``path``.
@@ -120,6 +122,7 @@ def analyze(
             bed_z=bed_z,
             incl_layers=incl_layers,
             progress=progress,
+            throttle=throttle,
             abort=abort,
         )
     except module.Aborted as exc:

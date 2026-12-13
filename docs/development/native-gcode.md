@@ -14,8 +14,8 @@ The design and the plan behind it are in
 `GcodeInterpreter.load` asks the boundary module `octoprint.util._native` whether a
 usable extension is installed. If it is, the native analyzer produces the aggregates
 and the interpreter adopts them; if it is not, or the native run fails, the Python
-interpreter runs instead. The result shape, the progress callback and the abort
-semantics are unchanged either way.
+interpreter runs instead. The result shape, the progress callback, the throttle
+callback and the abort semantics are unchanged either way.
 
 | Environment variable      | Effect                                                   |
 | ------------------------- | -------------------------------------------------------- |
@@ -75,9 +75,12 @@ task native-build       # release build
 pytest tests/util/test_gcode_native.py
 ```
 
-`tests/util/test_gcode_native.py` compares both backends on the fixture corpus and on
+`tests/util/test_gcode_native.py` compares both backends on the fixture corpus,
+the captured Cura output in `tests/_fixtures/gcode/slicers/`, and
 `tests/filemanager/_files/bp_case.gcode`; it skips when the extension is not
-installed, so a Python-only checkout still runs the suite.
+installed, so a Python-only checkout still runs the suite. Set
+`OCTOPRINT_GCODE_CORPUS` to a directory of real G-code files to compare those
+too, which is how a local library is checked before trusting a new dialect.
 
 Linear moves must match the Python interpreter exactly. Arcs are compared with a
 1e-9 tolerance because `atan2` is provided by the platform libm and can differ in the
@@ -85,9 +88,12 @@ last bit between systems.
 
 ## Intentional differences
 
-- Throttling. The native path finishes in tens of milliseconds and ignores
-  `gcodeAnalysis.throttle_normalprio` / `throttle_highprio`; the Python backend still
-  honours them.
+- Throttling. The native path calls the caller's throttle callback after every line,
+  exactly as the Python interpreter does, so `gcodeAnalysis.throttle_normalprio` /
+  `throttle_highprio` and `octoprint analysis gcode --throttle` keep their pacing.
+- Abort latency. The native path polls the abort flag before the first line and then
+  every 500 lines, rather than after every line; a pre-set abort is always honoured,
+  and an abort raised mid-run lands within a batch.
 - Logging. Out-of-range tool and offset warnings are only emitted by the Python
   backend.
 - Memory. The native reader streams line by line and never holds the file.

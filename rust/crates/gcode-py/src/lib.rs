@@ -13,9 +13,9 @@ use pyo3::exceptions::{PyException, PyOSError, PyRuntimeError};
 use pyo3::prelude::*;
 use pyo3::types::{PyDict, PyList};
 
-/// Bumped whenever the returned dict changes shape. The Python boundary refuses
-/// to use an extension whose version it does not know.
-const API_VERSION: u32 = 3;
+/// Bumped whenever the returned dict or the call signature changes. The Python
+/// boundary refuses to use an extension whose version it does not know.
+const API_VERSION: u32 = 4;
 
 /// How often the abort callback is consulted, in lines.
 ///
@@ -27,7 +27,7 @@ const ABORT_POLL_INTERVAL: u64 = 500;
 create_exception!(_gcode_core, Aborted, PyException);
 
 #[pyfunction]
-#[pyo3(signature = (path, *, speed_x=6000.0, speed_y=6000.0, speed_z=200.0, offsets=None, max_extruders=10, g90_extruder=false, bed_z=0.0, incl_layers=false, progress=None, abort=None))]
+#[pyo3(signature = (path, *, speed_x=6000.0, speed_y=6000.0, speed_z=200.0, offsets=None, max_extruders=10, g90_extruder=false, bed_z=0.0, incl_layers=false, progress=None, throttle=None, abort=None))]
 #[allow(clippy::too_many_arguments)]
 fn analyze(
     py: Python<'_>,
@@ -41,6 +41,7 @@ fn analyze(
     bed_z: f64,
     incl_layers: bool,
     progress: Option<Py<PyAny>>,
+    throttle: Option<Py<PyAny>>,
     abort: Option<Py<PyAny>>,
 ) -> PyResult<Py<PyAny>> {
     let options = Options {
@@ -57,8 +58,10 @@ fn analyze(
     let mut hooks = Callbacks {
         py,
         progress: progress.as_ref(),
+        throttle: throttle.as_ref(),
         abort: abort.as_ref(),
         abort_calls: 0,
+        error: None,
     };
 
     // A panic must become an ordinary Python exception so the facade can fall
@@ -69,6 +72,10 @@ fn analyze(
         Ok(Ok(outcome)) => Ok(outcome_to_python(py, &outcome)?.into_any().unbind()),
         Ok(Err(Error::Aborted)) => Err(Aborted::new_err(())),
         Ok(Err(Error::Io(error))) => Err(PyOSError::new_err(error.to_string())),
+        Ok(Err(Error::Throttle)) => Err(hooks
+            .error
+            .take()
+            .unwrap_or_else(|| PyRuntimeError::new_err("the throttle callback failed"))),
         Err(_) => Err(PyRuntimeError::new_err(
             "the native G-code analyzer panicked; see the analysis log",
         )),
@@ -78,8 +85,10 @@ fn analyze(
 struct Callbacks<'py> {
     py: Python<'py>,
     progress: Option<&'py Py<PyAny>>,
+    throttle: Option<&'py Py<PyAny>>,
     abort: Option<&'py Py<PyAny>>,
     abort_calls: u64,
+    error: Option<PyErr>,
 }
 
 impl Hooks for Callbacks<'_> {
@@ -91,12 +100,30 @@ impl Hooks for Callbacks<'_> {
         }
     }
 
+    fn throttle(&mut self, line_number: u64, read_bytes: u64) -> bool {
+        let Some(callback) = self.throttle else {
+            return true;
+        };
+        // The Python interpreter lets a throttle error abort the analysis, so
+        // keep the first error and stop instead of swallowing it.
+        match callback.bind(self.py).call1((line_number, read_bytes)) {
+            Ok(_) => true,
+            Err(error) => {
+                self.error = Some(error);
+                false
+            }
+        }
+    }
+
     fn abort_requested(&mut self) -> bool {
         let Some(callback) = self.abort else {
             return false;
         };
         self.abort_calls += 1;
-        if !self.abort_calls.is_multiple_of(ABORT_POLL_INTERVAL) {
+        // Check the flag before the first line, so a pre-set abort is honoured
+        // even for a file shorter than one polling interval, then poll in
+        // batches to keep the FFI cost negligible.
+        if self.abort_calls != 1 && !self.abort_calls.is_multiple_of(ABORT_POLL_INTERVAL) {
             return false;
         }
         match callback.bind(self.py).call0() {
