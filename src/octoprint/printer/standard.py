@@ -53,6 +53,7 @@ from octoprint.printer.resume import (
     sanitize_preamble,
     scan_gcode,
 )
+from octoprint.printer.sensors import SensorRegistry
 from octoprint.schema.config.controls import CustomControl, CustomControlContainer
 from octoprint.settings import ScriptRenderError, settings
 from octoprint.util import InvariantContainer
@@ -126,6 +127,8 @@ class Printer(PrinterMixin, ConnectedPrinterListenerMixin):
 
         self._messages = deque([], 300)
         self._log = deque([], 300)
+
+        self._sensors = SensorRegistry()
 
         self._last_z = None
         self._last_t = None
@@ -1462,6 +1465,23 @@ class Printer(PrinterMixin, ConnectedPrinterListenerMixin):
     def get_current_data(self, *args, **kwargs):
         return util.thaw_frozendict(self._stateMonitor.get_current_data())
 
+    def set_sensors(self, sensors, *args, **kwargs):
+        self._sensors.set_many(sensors)
+        self._stateMonitor.set_sensors(self._sensors.snapshot(self._dict))
+
+    def remove_sensor(self, sensor_id, *args, **kwargs):
+        removed = self._sensors.remove(sensor_id)
+        if removed:
+            self._stateMonitor.set_sensors(self._sensors.snapshot(self._dict))
+        return removed
+
+    def clear_sensors(self, *args, **kwargs):
+        self._sensors.clear()
+        self._stateMonitor.set_sensors(self._sensors.snapshot(self._dict))
+
+    def get_sensors(self, *args, **kwargs):
+        return self._sensors.snapshot()
+
     def get_current_job(self, *args, **kwargs):
         currentData = self._stateMonitor.get_current_data()
         return util.thaw_frozendict(currentData["job"])
@@ -2661,6 +2681,7 @@ class StateMonitor:
         self._health = None
         self._current_z = None
         self._current_t = None
+        self._sensors = {}
 
         self._progress_dirty = False
         self._health_dirty = False
@@ -2669,6 +2690,7 @@ class StateMonitor:
         self._state_lock = threading.Lock()
         self._progress_lock = threading.Lock()
         self._health_lock = threading.Lock()
+        self._sensors_lock = threading.Lock()
 
         self._last_update = time.monotonic()
         self._worker = threading.Thread(target=self._work)
@@ -2694,6 +2716,7 @@ class StateMonitor:
         health=None,
         z=None,
         t=None,
+        sensors=None,
         **kwargs,
     ):
         if health is None:
@@ -2706,6 +2729,7 @@ class StateMonitor:
         self.set_health(health)
         self.set_current_z(z)
         self.set_current_t(t)
+        self.set_sensors(sensors)
 
     def add_temperature(self, temperature):
         self._on_add_temperature(temperature)
@@ -2753,6 +2777,13 @@ class StateMonitor:
         self._offsets = offsets
         self._change_event.set()
 
+    def set_sensors(self, sensors):
+        if sensors is None:
+            sensors = {}
+        with self._sensors_lock:
+            self._sensors = sensors
+            self._change_event.set()
+
     def set_current_z(self, z):
         if z != self._current_z:
             self._current_z = z
@@ -2797,12 +2828,16 @@ class StateMonitor:
                 self._health = self._get_current_health()
                 self._health_dirty = False
 
+        with self._sensors_lock:
+            sensors = self._sensors
+
         return {
             "state": self._state,
             "job": self._job_data,
             "progress": self._progress,
             "offsets": self._offsets,
             "health": self._health,
+            "sensors": sensors,
             "currentZ": self._current_z,
             "currentTool": self._current_t,
         }

@@ -500,6 +500,64 @@ class CommonPrinterMixin:
             (list) The temperature history.
         """
 
+    def set_sensors(self, sensors, *args, **kwargs):
+        """
+        **DecaPrint exclusive**
+
+        Publishes typed sensor readings. Published sensors are part of the printer state
+        returned by :func:`get_sensors` and ``get_current_data``, of the ``sensors`` object
+        of ``GET /api/printer`` and of the ``current`` and ``history`` push messages, so
+        plugins, apps and other clients can consume them without knowing which plugin
+        produced a value.
+
+        A call merges into the sensors other plugins already published; publishing an id
+        that already exists replaces that entry. A call is atomic: if one entry is invalid,
+        nothing from that call is stored.
+
+        Arguments:
+            sensors (dict): A mapping of sensor ids to entries. Each entry is a dict with
+                the keys ``value`` (a number), ``type`` (one of ``temperature``,
+                ``humidity``, ``light_level``, ``power``, ``air_quality``, ``switch`` or
+                ``other``), ``unit`` (validated against the type) and an optional
+                ``label`` for display. Ids are matched exactly and are limited to 64
+                characters.
+
+        Raises:
+            ValueError: if an id or entry is invalid or publishing would exceed the limit
+                of 64 sensors
+        """
+
+    def remove_sensor(self, sensor_id, *args, **kwargs) -> bool:
+        """
+        **DecaPrint exclusive**
+
+        Removes a previously published sensor.
+
+        Arguments:
+            sensor_id (str): The id used when the sensor was published
+
+        Returns:
+            (bool) ``True`` if the sensor existed and was removed, ``False`` otherwise
+        """
+        return False
+
+    def clear_sensors(self, *args, **kwargs):
+        """
+        **DecaPrint exclusive**
+
+        Removes every published sensor.
+        """
+
+    def get_sensors(self, *args, **kwargs) -> dict:
+        """
+        **DecaPrint exclusive**
+
+        Returns:
+            (dict) The currently published sensors, as a copy. Ids map to entries with the
+                keys ``value``, ``type``, ``unit`` and, if set, ``label``.
+        """
+        return {}
+
     def is_storage_mounted(self, *args, **kwargs):
         """Returns whether the printer has its internal storage mounted or not (if supported)"""
 
