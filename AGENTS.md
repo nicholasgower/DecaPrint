@@ -401,9 +401,15 @@ plugin APIs so that extraction stays mechanical.
 - `OCTOPRINT_GCODE_BACKEND=python|native|auto` selects the backend for debugging.
 - Wheels are built by `.github/workflows/native-wheels.yml` (cibuildwheel,
   `cp311-abi3` for Linux x86-64/ARM64/ARMv7 on glibc and musl, and Windows
-  x86-64/x86/ARM64). `build.yml` calls it for pull requests (four wheels), mainline and
-  release (all eight); `nightly-build.yml` calls it for the nightly. macOS, armv6,
-  Termux and FreeBSD stay source builds or the universal wheel.
+  x86-64/x86/ARM64). The workflow builds one of two groups: `core` (Linux x86-64,
+  Linux ARM64, Windows x86-64) and `extra` (the QEMU-built ARMv7 wheel, the two musl
+  wheels and the two cross-compiled Windows ones). On a pull request `build.yml`
+  calls it for `core` only, and for `extra` only when the diff touches `rust/`, the
+  packaging (`setup.py`, `pyproject.toml`, `MANIFEST.in`,
+  `src/octoprint_setuptools/`) or the workflow itself, because nothing else can change
+  whether those wheels build; mainline, release and the nightly build both groups via
+  the default `group: all`. macOS, armv6, Termux and FreeBSD stay source builds or the
+  universal wheel.
   `python tools/ci/check_native_wheels.py wheelhouse` verifies that each wheel's tag
   matches the machine type of the binary inside it. `task native-test`,
   `task native-lint` and `task native-build` are the local commands.
@@ -496,7 +502,7 @@ ignored.
   covered. The plan for the remaining coverage work is in
   [`docs/development/testing-roadmap.md`](docs/development/testing-roadmap.md).
 - What CI runs is deliberately asymmetric. A pull request gets unit tests on
-  3.11, 3.13, 3.14 and 3.15, one E2E job per browser, one HTTP/API job and the
+  3.11, 3.13, 3.14 and 3.15, two E2E shards per browser, one HTTP/API job and the
   coverage gates on 3.11 (the interpreter OctoPi ships), and a sdist install at
   the newest end of the range; `push` only covers `dev`, `main`, `next`,
   `bugfix` and `release`, so a commit is tested once rather than once per
@@ -510,7 +516,9 @@ ignored.
   job lifecycle and terminal specs run against the virtual printer. Set
   `PLAYWRIGHT_CHANNEL=chrome` to use a system Chrome when Playwright's browsers are
   not installed; `PLAYWRIGHT_PROJECT=firefox` limits a run to one browser, which is
-  how CI splits the suite across two jobs.
+  how CI splits the suite across two jobs, and `PLAYWRIGHT_SHARD=1/2` runs one half of
+  it, which is how CI splits each browser across two more. Playwright shards whole
+  spec files, so a spec never runs in both halves.
 - QUnit: `tests/static/js`, run through `node-qunit-puppeteer` locally
   (`task test-qunit`); CI runs the same pages inside the Playwright E2E job.
 - Plugin API compatibility: `tests/plugin/test_api_compatibility.py` checks the frozen

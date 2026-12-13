@@ -67,10 +67,63 @@ jobs:
         # link against the runner's glibc.
         run: python tools/ci/check_native_wheels.py dist
 
-  native-wheels:
+  native-changes:
+    name: 🦀 Native inputs
+    runs-on: ubuntu-latest
+    outputs:
+      changed: ${{ steps.diff.outputs.changed }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: 🔍 Check whether the native build changed
+        id: diff
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
+        run: |
+          # The extra wheels repeat the Rust build under QEMU and cross-compile
+          # it; a change to the Python application cannot alter whether they
+          # build, so a pull request that leaves the native build alone skips
+          # them. Every other event builds them.
+          if [ "$EVENT_NAME" != "pull_request" ]; then
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          files="${RUNNER_TEMP}/native-changed.txt"
+          changed=false
+          if git diff --name-only "origin/${BASE_REF}...HEAD" > "$files"; then
+            if grep -Eq '^(rust/|src/octoprint_setuptools/|setup\.py$|pyproject\.toml$|MANIFEST\.in$|\.github/workflows/native-wheels\.yml$)' "$files"; then
+              changed=true
+            fi
+          else
+            # A diff that cannot be produced must not quietly drop the wheels
+            # this gate is the only thing keeping off the run.
+            echo "no diff against origin/${BASE_REF}, building the extra wheels" >&2
+            changed=true
+          fi
+          echo "changed=${changed}" >> "$GITHUB_OUTPUT"
+
+  native-wheels-core:
     uses: ./.github/workflows/native-wheels.yml
-    # A pull request builds the four wheels that matter, mainline and release all
-    # eight; macOS has no native wheel.
+    with:
+      group: core
+    # The three wheels the installation tests wait for, one per OS and
+    # architecture; they are what a pull request builds. Mainline and release
+    # build the rest in native-wheels-extra, and the nightly builds all eight
+    # through its own call. macOS has no native wheel.
+
+  native-wheels-extra:
+    uses: ./.github/workflows/native-wheels.yml
+    with:
+      group: extra
+    needs: [native-changes]
+    # armv7l is built under QEMU and takes over seven minutes, and the other
+    # four are cross-compiled or musl. They run on every mainline, release and
+    # nightly build, and on a pull request only when the native build changed.
+    if: needs.native-changes.outputs.changed == 'true'
 
   native-tests:
     name: 🦀 Native tests
@@ -165,8 +218,9 @@ jobs:
   # the installer matrix stay covered before a release without being paid for on
   # every push.
   #
-  # Each E2E version runs once per browser, in two jobs that finish side by
-  # side, because the suite is the long pole of a run.
+  # Each E2E version runs once per browser and shard: two jobs per browser that
+  # finish side by side, because the suite is the long pole of a run. The shard
+  # splits whole spec files, so the halves share no test.
   #
   # Versions are listed newest first so a constrained runner pool picks a
   # diverse set before older ones.
@@ -183,9 +237,11 @@ jobs:
       fail-fast: false
       matrix:
         project: [chromium, firefox]
+        shard: ["1/2", "2/2"]
     with:
       python: "3.15"
       project: ${{ matrix.project }}
+      shard: ${{ matrix.shard }}
     needs: build
   test-315-http:
     uses: ./.github/workflows/http-tests.yml
@@ -199,7 +255,7 @@ jobs:
       # The universal wheel is installed on 3.11; the newest end of the range is
       # there to build the sdist.
       installables: '["sdist", "wheel"]'
-    needs: [build, native-wheels]
+    needs: [build, native-wheels-core]
 
   # Python 3.14: unit tests on pull requests, the rest of the matrix on mainline.
   test-314-unit:
@@ -213,9 +269,11 @@ jobs:
       fail-fast: false
       matrix:
         project: [chromium, firefox]
+        shard: ["1/2", "2/2"]
     with:
       python: "3.14"
       project: ${{ matrix.project }}
+      shard: ${{ matrix.shard }}
     needs: build
   test-314-http:
     uses: ./.github/workflows/http-tests.yml
@@ -227,7 +285,7 @@ jobs:
     if: github.event_name != 'pull_request'
     with:
       python: "3.14"
-    needs: [build, native-wheels]
+    needs: [build, native-wheels-core]
 
   # Python 3.13: unit tests on pull requests, the rest of the matrix on mainline.
   test-313-unit:
@@ -241,9 +299,11 @@ jobs:
       fail-fast: false
       matrix:
         project: [chromium, firefox]
+        shard: ["1/2", "2/2"]
     with:
       python: "3.13"
       project: ${{ matrix.project }}
+      shard: ${{ matrix.shard }}
     needs: build
   test-313-http:
     uses: ./.github/workflows/http-tests.yml
@@ -255,7 +315,7 @@ jobs:
     if: github.event_name != 'pull_request'
     with:
       python: "3.13"
-    needs: [build, native-wheels]
+    needs: [build, native-wheels-core]
 
   # Python 3.12: covered on mainline branches only.
   test-312-unit:
@@ -270,9 +330,11 @@ jobs:
       fail-fast: false
       matrix:
         project: [chromium, firefox]
+        shard: ["1/2", "2/2"]
     with:
       python: "3.12"
       project: ${{ matrix.project }}
+      shard: ${{ matrix.shard }}
     needs: build
   test-312-http:
     uses: ./.github/workflows/http-tests.yml
@@ -284,7 +346,7 @@ jobs:
     if: github.event_name != 'pull_request'
     with:
       python: "3.12"
-    needs: [build, native-wheels]
+    needs: [build, native-wheels-core]
 
   # Python 3.11: the interpreter OctoPi ships, and the anchor for E2E, HTTP/API
   # and the coverage gates on a pull request.
@@ -298,9 +360,11 @@ jobs:
       fail-fast: false
       matrix:
         project: [chromium, firefox]
+        shard: ["1/2", "2/2"]
     with:
       python: "3.11"
       project: ${{ matrix.project }}
+      shard: ${{ matrix.shard }}
     needs: build
   test-311-http:
     uses: ./.github/workflows/http-tests.yml
@@ -310,7 +374,7 @@ jobs:
     uses: ./.github/workflows/install-tests.yml
     with:
       python: "3.11"
-    needs: [build, native-wheels]
+    needs: [build, native-wheels-core]
 
   publish-on-release:
     name: 📦 Publish build & source on GitHub release
@@ -337,7 +401,8 @@ jobs:
       - test-311-e2e
       - test-311-http
       - test-311-install
-      - native-wheels
+      - native-wheels-core
+      - native-wheels-extra
     runs-on: ubuntu-latest
     permissions:
       contents: write
