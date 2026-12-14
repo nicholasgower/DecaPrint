@@ -726,39 +726,35 @@ class PrinterProfileManager:
         # make sure profile format is up to date
         modified = False
 
-        if (
-            "volume" in profile
-            and "formFactor" in profile["volume"]
-            and "origin" not in profile["volume"]
-        ):
-            profile["volume"]["origin"] = (
-                BedOrigin.CENTER
-                if profile["volume"]["formFactor"] == BedFormFactor.CIRCULAR
-                else BedOrigin.LOWERLEFT
-            )
-            modified = True
+        volume = profile.get("volume")
+        if isinstance(volume, dict):
+            if "formFactor" in volume and "origin" not in volume:
+                volume["origin"] = (
+                    BedOrigin.CENTER
+                    if volume["formFactor"] == BedFormFactor.CIRCULAR
+                    else BedOrigin.LOWERLEFT
+                )
+                modified = True
 
-        if "volume" in profile and "custom_box" not in profile["volume"]:
-            profile["volume"]["custom_box"] = False
-            modified = True
+            if "custom_box" not in volume:
+                volume["custom_box"] = False
+                modified = True
 
-        if "extruder" in profile and "sharedNozzle" not in profile["extruder"]:
-            profile["extruder"]["sharedNozzle"] = False
-            modified = True
+        extruder = profile.get("extruder")
+        if isinstance(extruder, dict):
+            if "sharedNozzle" not in extruder:
+                extruder["sharedNozzle"] = False
+                modified = True
 
-        if (
-            "extruder" in profile
-            and "sharedNozzle" in profile["extruder"]
-            and profile["extruder"]["sharedNozzle"]
-        ):
-            profile["extruder"]["offsets"] = [(0.0, 0.0)]
-            modified = True
+            if "sharedNozzle" in extruder and extruder["sharedNozzle"]:
+                extruder["offsets"] = [(0.0, 0.0)]
+                modified = True
 
-        if "extruder" in profile and "defaultExtrusionLength" not in profile["extruder"]:
-            profile["extruder"]["defaultExtrusionLength"] = self.default["extruder"][
-                "defaultExtrusionLength"
-            ]
-            modified = True
+            if "defaultExtrusionLength" not in extruder:
+                extruder["defaultExtrusionLength"] = self.default["extruder"][
+                    "defaultExtrusionLength"
+                ]
+                modified = True
 
         if "heatedChamber" not in profile:
             profile["heatedChamber"] = False

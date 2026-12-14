@@ -261,6 +261,25 @@ def test_load_migrates_connection_and_temperature_blocks(
     assert raw["temperature"] == expected_temperature
 
 
+@pytest.mark.parametrize("field", ["volume", "extruder"])
+@pytest.mark.parametrize("value", [None, [], "garbage", 42])
+def test_load_skips_profile_with_non_dict_block(profile_folder, field, value, caplog):
+    manager = PrinterProfileManager()
+    profile_folder.write_profile("good", _profile("good", "Good"))
+    malformed = _profile("malformed", "Malformed")
+    malformed[field] = value
+    path = profile_folder.write_profile("malformed", malformed)
+
+    with caplog.at_level("WARNING"):
+        assert manager.get("malformed") is None
+        profiles = manager.get_all()
+
+    assert set(profiles) == {"_default", "good"}
+    assert profiles["good"]["name"] == "Good"
+    assert yaml.load_from_file(path=str(path))[field] == value
+    assert "Profile malformed is invalid, skipping" in caplog.text
+
+
 def test_save_migrates_shared_nozzle_offsets(profile_folder):
     manager = PrinterProfileManager()
     profile = _profile("shared-save", "Shared Save")
