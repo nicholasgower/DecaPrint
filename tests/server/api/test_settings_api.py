@@ -404,6 +404,18 @@ def _invalid_files(client, config_path):
         {"files": {"tailWindowBytes": "not-a-number"}},
         "tailWindowBytes",
     )
+    _expect_rejected(
+        client,
+        config_path,
+        {"files": {"tailWindowBytes": 0}},
+        "tailWindowBytes",
+    )
+    _expect_rejected(
+        client,
+        config_path,
+        {"files": {"tailWindowBytes": 1048577}},
+        "tailWindowBytes",
+    )
 
 
 def _invalid_folder(client, config_path):

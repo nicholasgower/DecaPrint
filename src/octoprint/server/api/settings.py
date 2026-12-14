@@ -706,7 +706,13 @@ def _validate_model_fields(values, model, path):
     for key, value in values.items():
         if key not in fields:
             continue
-        errors.extend(_validate_value(f"{path}.{key}", value, fields[key].annotation))
+        field = fields[key]
+        annotation = (
+            field.rebuild_annotation()
+            if hasattr(field, "rebuild_annotation")
+            else field.annotation
+        )
+        errors.extend(_validate_value(f"{path}.{key}", value, annotation))
     return errors
 
 

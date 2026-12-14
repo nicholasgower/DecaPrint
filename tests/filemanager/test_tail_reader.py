@@ -11,6 +11,19 @@ def stream(content):
     return io.BytesIO(content)
 
 
+class ShortRead(io.BytesIO):
+    """A stream that returns at most ``chunk_size`` bytes per read call."""
+
+    def __init__(self, content, chunk_size=3):
+        super().__init__(content)
+        self.chunk_size = chunk_size
+
+    def read(self, size=-1):
+        if size < 0 or size > self.chunk_size:
+            size = self.chunk_size
+        return super().read(size)
+
+
 class Unseekable(io.RawIOBase):
     def seekable(self):
         return False
@@ -67,6 +80,24 @@ def test_a_marker_at_the_window_start_is_kept():
     tail = read_file_tail(stream(content), len(b"M84\n") + len(b"G1 Y0\n") * 5)
 
     assert tail.startswith(b"M84\n")
+
+
+def test_short_reads_are_looped_until_the_requested_length():
+    content = b"G1 X0\nM84\n" + b"G1 Y0\n" * 20
+
+    tail = read_file_tail(ShortRead(content, chunk_size=2), 4096)
+
+    assert tail == content
+
+
+def test_short_reads_keep_a_marker_split_by_the_window_boundary():
+    content = b"G1 X0\nM84\n" + b"G1 Y0\n" * 20
+    window = len(b"G1 Y0\n") * 20 + 3
+
+    tail = read_file_tail(ShortRead(content, chunk_size=2), window)
+
+    assert tail.startswith(b"M84\n")
+    assert find_end_of_file_markers(tail, ["M84"]) == ["M84"]
 
 
 def test_one_line_longer_than_the_window_is_unverifiable():

@@ -270,6 +270,26 @@ class LineProcessorStream(io.RawIOBase):
         return False
 
 
+def _read_requested_bytes(file_object, length):
+    """Reads ``length`` bytes, looping over short reads, or until EOF."""
+    chunks = []
+    remaining = length
+    while remaining > 0:
+        chunk = file_object.read(remaining)
+        if chunk is None:
+            return None
+        if not chunk:
+            break
+        if not isinstance(chunk, (bytes, bytearray, memoryview)):
+            return None
+        chunk = bytes(chunk)
+        if len(chunk) > remaining:
+            chunk = chunk[:remaining]
+        chunks.append(chunk)
+        remaining -= len(chunk)
+    return b"".join(chunks)
+
+
 def read_file_tail(file_object, max_bytes, max_prefix_bytes=4096):
     """
     Reads at most ``max_bytes`` from the end of ``file_object``.
@@ -278,6 +298,8 @@ def read_file_tail(file_object, max_bytes, max_prefix_bytes=4096):
     same as a small one. When the window starts in the middle of a line, up to
     ``max_prefix_bytes`` before it are read as well and the result starts at the
     beginning of that line, so a marker split across the boundary is still seen.
+    Reads are looped until the requested length or EOF, so wrappers and streams
+    that return short reads are handled like ordinary files.
 
     Arguments:
         file_object (io.IOBase): the stream to read, positioned anywhere
@@ -303,9 +325,10 @@ def read_file_tail(file_object, max_bytes, max_prefix_bytes=4096):
             return b""
 
         start = max(0, size - max_bytes)
+        length = min(max_bytes, size - start)
         file_object.seek(start)
-        data = file_object.read(max_bytes)
-        if data is None:
+        data = _read_requested_bytes(file_object, length)
+        if data is None or len(data) != length:
             return None
 
         if start == 0:
@@ -316,8 +339,8 @@ def read_file_tail(file_object, max_bytes, max_prefix_bytes=4096):
             return None
 
         file_object.seek(start - prefix_length)
-        prefix = file_object.read(prefix_length)
-        if not prefix:
+        prefix = _read_requested_bytes(file_object, prefix_length)
+        if prefix is None or len(prefix) != prefix_length:
             return None
 
         combined = prefix + data

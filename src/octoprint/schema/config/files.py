@@ -1,6 +1,8 @@
 __license__ = "GNU Affero General Public License http://www.gnu.org/licenses/agpl.html"
 __copyright__ = "Copyright (C) 2022 The OctoPrint Project - Released under terms of the AGPLv3 License"
 
+from pydantic import Field
+
 from octoprint.schema import BaseModel
 
 
@@ -27,9 +29,10 @@ class FilesConfig(BaseModel):
     :py:attr:`completenessCheck`.
     """
 
-    tailWindowBytes: int = 4096
+    tailWindowBytes: int = Field(4096, ge=1, le=1048576)
     """
     Number of bytes read from the end of a selected file for the completeness
-    check. A little extra is read to complete the first line when the window
-    starts in the middle of one.
+    check, between 1 byte and 1 MiB (1048576 bytes). A little extra (at most
+    4 KiB) is read to complete the first line when the window starts in the
+    middle of one.
     """
