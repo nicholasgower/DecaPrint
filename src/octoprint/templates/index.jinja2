@@ -105,6 +105,22 @@
             </div>
         </div>
         <div class="container octoprint-container">
+            <div id="printer_selector"
+                 style="display: none;
+                        margin-bottom: 10px"
+                 data-bind="visible: hasMultiplePrinters">
+                <div class="btn-group"
+                     data-test-id="printer-selector"
+                     data-bind="foreach: printers">
+                    <button class="btn"
+                            data-test-id="printer-selector-button"
+                            data-bind="css: {active: $parent.isSelected($data)}, click: $parent.selectPrinter">
+                        <span data-bind="text: name"></span>
+                        <span class="label"
+                              data-bind="text: context.stateText, visible: context.stateText"></span>
+                    </button>
+                </div>
+            </div>
             <div class="row">
                 <!-- Sidebar -->
                 {% if templates.sidebar.order %}

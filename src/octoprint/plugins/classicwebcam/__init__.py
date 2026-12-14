@@ -62,95 +62,152 @@ class ClassicWebcamPlugin(
 
     # ~~ WebcamProviderPlugin API
 
-    def get_webcam_configurations(self):
-        streamRatio = self._settings.get(["streamRatio"])
+    def _effective_settings(self, overlay=None):
+        values = {}
+        for key, default in self.get_settings_defaults().items():
+            value = self._settings.get([key])
+            values[key] = default if value is None else value
+        if overlay:
+            for key, value in overlay.items():
+                if key in values and value is not None:
+                    values[key] = value
+        return values
+
+    def _printer_overlays(self):
+        global_get = getattr(self._settings, "global_get", None)
+        if not callable(global_get):
+            return {}
+        configured = global_get(["printers"]) or {}
+        overlays = {}
+        if isinstance(configured, dict):
+            for printer_id, printer_config in configured.items():
+                if printer_id == "default" or not isinstance(printer_config, dict):
+                    continue
+                plugins = printer_config.get("plugins") or {}
+                overlay = (
+                    plugins.get("classicwebcam") if isinstance(plugins, dict) else None
+                )
+                if overlay:
+                    overlays[printer_id] = (
+                        printer_config.get("name") or printer_id,
+                        overlay,
+                    )
+        return overlays
+
+    def _build_webcam(self, name, display_name, values):
+        streamRatio = values.get("streamRatio")
         if streamRatio == "4:3":
             streamRatio = RatioEnum.four_three
         else:
             streamRatio = RatioEnum.sixteen_nine
-        webRtcServers = self._settings.get(["streamWebrtcIceServers"])
-        cacheBuster = self._settings.get_boolean(["cacheBuster"])
-        stream = self._get_stream_url()
-        snapshot = self._get_snapshot_url()
-        flipH = self._settings.get_boolean(["flipH"])
-        flipV = self._settings.get_boolean(["flipV"])
-        rotate90 = self._settings.get_boolean(["rotate90"])
-        snapshotSslValidation = self._settings.get_boolean(["snapshotSslValidation"])
-
+        webRtcServers = values.get("streamWebrtcIceServers")
+        cacheBuster = bool(values.get("cacheBuster"))
+        stream = values.get("stream") or ""
+        snapshot = values.get("snapshot") or ""
         try:
-            streamTimeout = int(self._settings.get(["streamTimeout"]))
+            streamTimeout = int(values.get("streamTimeout"))
         except Exception:
             streamTimeout = 5
-
         try:
-            snapshotTimeout = int(self._settings.get(["snapshotTimeout"]))
+            snapshotTimeout = int(values.get("snapshotTimeout"))
         except Exception:
             snapshotTimeout = 5
 
-        return [
-            Webcam(
-                name=self._webcam_name,
-                displayName="Classic Webcam",
-                flipH=flipH,
-                flipV=flipV,
-                rotate90=rotate90,
-                snapshotDisplay=snapshot,
-                canSnapshot=self._can_snapshot(),
-                compat=WebcamCompatibility(
-                    stream=stream,
-                    streamTimeout=streamTimeout,
-                    streamRatio=streamRatio,
-                    cacheBuster=cacheBuster,
-                    streamWebrtcIceServers=webRtcServers,
-                    snapshot=snapshot,
-                    snapshotTimeout=snapshotTimeout,
-                    snapshotSslValidation=snapshotSslValidation,
-                ),
-                extras={
-                    "stream": stream,
-                    "streamTimeout": streamTimeout,
-                    "streamRatio": streamRatio,
-                    "streamWebrtcIceServers": webRtcServers,
-                    "cacheBuster": cacheBuster,
-                },
+        return Webcam(
+            name=name,
+            displayName=display_name,
+            flipH=bool(values.get("flipH")),
+            flipV=bool(values.get("flipV")),
+            rotate90=bool(values.get("rotate90")),
+            snapshotDisplay=snapshot,
+            canSnapshot=bool(snapshot and snapshot.strip() != ""),
+            compat=WebcamCompatibility(
+                stream=stream,
+                streamTimeout=streamTimeout,
+                streamRatio=streamRatio,
+                cacheBuster=cacheBuster,
+                streamWebrtcIceServers=webRtcServers,
+                snapshot=snapshot,
+                snapshotTimeout=snapshotTimeout,
+                snapshotSslValidation=bool(values.get("snapshotSslValidation")),
             ),
-        ]
+            extras={
+                "stream": stream,
+                "streamTimeout": streamTimeout,
+                "streamRatio": streamRatio,
+                "streamWebrtcIceServers": webRtcServers,
+                "cacheBuster": cacheBuster,
+            },
+        )
 
-    def _get_snapshot_url(self):
-        return self._settings.get(["snapshot"])
+    def get_webcam_configurations(self):
+        configurations = [
+            self._build_webcam("classic", "Classic Webcam", self._effective_settings())
+        ]
+        # Additional per-printer configurations from printers.<id>.plugins.classicwebcam
+        # overlays; assign them via printers.<id>.webcam.defaultWebcam/snapshotWebcam.
+        for printer_id, (display, overlay) in self._printer_overlays().items():
+            configurations.append(
+                self._build_webcam(
+                    f"classic_{printer_id}",
+                    f"Classic Webcam ({display})",
+                    self._effective_settings(overlay),
+                )
+            )
+        return configurations
+
+    def _values_for_webcam(self, webcam=None):
+        name = getattr(webcam, "name", None) or (
+            webcam if isinstance(webcam, str) else None
+        )
+        if name and name.startswith("classic_"):
+            printer_id = name[len("classic_") :]
+            overlay = self._printer_overlays().get(printer_id)
+            if overlay is not None:
+                return self._effective_settings(overlay[1])
+        return self._effective_settings()
+
+    def _get_snapshot_url(self, webcam=None):
+        return self._values_for_webcam(webcam).get("snapshot")
 
     def _get_stream_url(self):
         return self._settings.get(["stream"])
 
-    def _can_snapshot(self):
-        snapshot = self._get_snapshot_url()
+    def _can_snapshot(self, webcam=None):
+        snapshot = self._get_snapshot_url(webcam)
         return snapshot is not None and snapshot.strip() != ""
 
-    def take_webcam_snapshot(self, _):
-        snapshot_url = self._get_snapshot_url()
-        if not self._can_snapshot():
-            raise WebcamNotAbleToTakeSnapshotException(self._webcam_name)
+    def take_webcam_snapshot(self, webcam=None):
+        values = self._values_for_webcam(webcam)
+        snapshot_url = values.get("snapshot")
+        webcam_name = getattr(webcam, "name", None) or self._webcam_name
+        if not snapshot_url or snapshot_url.strip() == "":
+            raise WebcamNotAbleToTakeSnapshotException(webcam_name)
 
         with self._capture_mutex:
             self._logger.debug(f"Capturing image from {snapshot_url}")
 
-            auth = self._settings.get(["snapshotAuth"])
+            auth = values.get("snapshotAuth")
 
+            try:
+                snapshot_timeout = int(values.get("snapshotTimeout"))
+            except Exception:
+                snapshot_timeout = 5
             params = {
                 "stream": True,
-                "timeout": self._settings.get_int(["snapshotTimeout"]),
-                "verify": self._settings.get_boolean(["snapshotSslValidation"]),
+                "timeout": snapshot_timeout,
+                "verify": bool(values.get("snapshotSslValidation")),
             }
             if auth in ["basic", "digest"]:
-                username = self._settings.get(["snapshotUsername"])
-                password = self._settings.get(["snapshotPassword"])
+                username = values.get("snapshotUsername")
+                password = values.get("snapshotPassword")
 
                 if auth == "basic":
                     params["auth"] = requests.auth.HTTPBasicAuth(username, password)
                 elif auth == "digest":
                     params["auth"] = requests.auth.HTTPDigestAuth(username, password)
             elif auth == "bearer":
-                token = self._settings.get(["snapshotBearerToken"])
+                token = values.get("snapshotBearerToken")
                 params["headers"] = {"Authorization": f"Bearer {token}"}
 
             r = requests.get(snapshot_url, **params)

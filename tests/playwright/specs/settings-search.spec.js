@@ -37,7 +37,9 @@ test.describe("Settings search", () => {
     }) => {
         await searchInput(page).fill("webcam");
 
-        await results(page).filter({hasText: "Webcam"}).first().click();
+        // "Webcam" is also the label of the webcam assignment on the printer
+        // connection tab, so pick the webcam tab's own section by its title.
+        await results(page).filter({hasText: "Webcam Streaming"}).first().click();
 
         await expect(page.locator("#settings_webcam")).toHaveClass(/active/);
         await expect(
@@ -70,7 +72,10 @@ test.describe("Settings search", () => {
 
     test("arrow keys move the selection and Enter jumps", async ({page}) => {
         const input = searchInput(page);
-        await input.fill("webcam");
+
+        // Only the webcam tab has settings for this query, so which tab the
+        // jump opens does not depend on the order of another tab's results.
+        await input.fill("fallback webcam");
         await expect(results(page).first()).toBeVisible();
 
         await input.press("ArrowDown");

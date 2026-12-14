@@ -303,6 +303,18 @@ class ConnectedPrinter(ConnectedPrinterMixin, metaclass=ConnectedPrinterRegistra
     def connection_parameters(self) -> dict:
         return {"connector": self.connector, "profile": self._profile}
 
+    def _event_printer_id(self):
+        from octoprint.printer.registry import normalize_printer_id
+
+        return normalize_printer_id(
+            getattr(getattr(self, "_owner", None), "printer_id", None)
+        )
+
+    def _fire_event(self, event, payload=None):
+        from octoprint.printer.registry import stamp_event_payload
+
+        eventManager().fire(event, stamp_event_payload(payload, self._event_printer_id()))
+
     @property
     def firmware_info(self) -> FirmwareInformation | None:
         return self._firmware_info
@@ -311,7 +323,7 @@ class ConnectedPrinter(ConnectedPrinterMixin, metaclass=ConnectedPrinterRegistra
     def firmware_info(self, value: FirmwareInformation | None) -> None:
         self._firmware_info = value
         if self._firmware_info:
-            eventManager().fire(
+            self._fire_event(
                 Events.FIRMWARE_DATA,
                 self._firmware_info.model_dump(exclude_none=True),
             )
@@ -330,7 +342,7 @@ class ConnectedPrinter(ConnectedPrinterMixin, metaclass=ConnectedPrinterRegistra
                 payload["connector"] = self.connector
             else:
                 payload["connector"] = "unknown"
-            eventManager().fire(Events.ERROR, payload=payload)
+            self._fire_event(Events.ERROR, payload=payload)
             self._listener.on_printer_error(self._error_info)
 
     @property

@@ -412,6 +412,31 @@ def _restore_server_globals(originals):
             setattr(module, attribute, value)
 
 
+class _NoOpAnalysisQueue:
+    """Analysis queue double that never starts background workers."""
+
+    def register_finish_callback(self, callback):
+        pass
+
+    def unregister_finish_callback(self, callback):
+        pass
+
+    def enqueue(self, entry, high_priority=False):
+        return True
+
+    def dequeue(self, entry):
+        return False
+
+    def dequeue_folder(self, destination, path):
+        pass
+
+    def pause(self):
+        pass
+
+    def resume(self):
+        pass
+
+
 def build_app(basedir):
     """Create the process wide application. Only call this once per process."""
     global _PREVIOUS_CONNECTORS
@@ -458,6 +483,7 @@ def build_app(basedir):
     server._setup_group_manager({})
     server._setup_user_manager({})
     server._setup_analysis_queue()
+    octoprint.server.analysisQueue = _NoOpAnalysisQueue()
     server._setup_slicing_manager()
     server._setup_file_manager()
 

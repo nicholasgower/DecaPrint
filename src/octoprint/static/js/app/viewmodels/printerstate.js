@@ -5,6 +5,30 @@ $(function () {
         self.loginState = parameters[0];
         self.settings = parameters[1];
         self.access = parameters[2];
+        self.printersViewModel = parameters[3];
+
+        self._targetPrinterId = function () {
+            if (self.printersViewModel && self.printersViewModel.getSelectedPrinterId) {
+                return self.printersViewModel.getSelectedPrinterId();
+            }
+            return "default";
+        };
+
+        self._withPrinter = function (payload) {
+            payload = payload || {};
+            var printerId = self._targetPrinterId();
+            if (printerId && printerId !== "default") {
+                payload.printer_id = printerId;
+            }
+            return payload;
+        };
+
+        self._printerOpts = function () {
+            var printerId = self._targetPrinterId();
+            return printerId && printerId !== "default"
+                ? {printer_id: printerId}
+                : undefined;
+        };
 
         self.allViewModels = undefined;
 
@@ -619,7 +643,7 @@ $(function () {
                         "This will restart the print job from the beginning. Please ensure that the print bed is clear."
                     ),
                     onproceed: function () {
-                        OctoPrint.job.restart().fail((xhr) => {
+                        OctoPrint.job.restart(self._withPrinter()).fail((xhr) => {
                             self.showJobCommandError(
                                 xhr,
                                 gettext("Could not restart print job")
@@ -630,18 +654,22 @@ $(function () {
             } else {
                 const proceed = function (p) {
                     const callback = function (params) {
-                        OctoPrint.job.start({params: params}).fail((xhr) => {
-                            self.showJobCommandError(
-                                xhr,
-                                gettext("Could not start print job")
-                            );
-                        });
+                        OctoPrint.job
+                            .start(self._withPrinter({params: params}))
+                            .fail((xhr) => {
+                                self.showJobCommandError(
+                                    xhr,
+                                    gettext("Could not start print job")
+                                );
+                            });
                     };
 
                     let prevented = false;
                     callViewModels(self.allViewModels, "onBeforePrintStart", (method) => {
                         prevented =
-                            prevented || method(callback, self.filedata()) === false;
+                            prevented ||
+                            method(callback, self.filedata(), self._targetPrinterId()) ===
+                                false;
                     });
 
                     if (!prevented) {
@@ -667,15 +695,15 @@ $(function () {
         };
 
         self.onlyPause = function () {
-            OctoPrint.job.pause();
+            OctoPrint.job.pause(self._withPrinter());
         };
 
         self.onlyResume = function () {
-            OctoPrint.job.resume();
+            OctoPrint.job.resume(self._withPrinter());
         };
 
         self.pause = function (action) {
-            OctoPrint.job.togglePause();
+            OctoPrint.job.togglePause(self._withPrinter());
         };
 
         self._getLayersPrinted = () => {
@@ -756,7 +784,7 @@ $(function () {
             });
 
             if (!decision.required) {
-                OctoPrint.job.cancel();
+                OctoPrint.job.cancel(self._withPrinter());
                 return;
             }
 
@@ -769,7 +797,7 @@ $(function () {
                 cancel: gettext("No, continue the print"),
                 proceed: gettext("Yes, cancel the print"),
                 onproceed: function () {
-                    OctoPrint.job.cancel();
+                    OctoPrint.job.cancel(self._withPrinter());
                 },
                 nofade: true
             });
@@ -930,7 +958,7 @@ $(function () {
         };
 
         self.requestErrorInfo = () => {
-            OctoPrint.printer.getErrorInfo().then((data) => {
+            OctoPrint.printer.getErrorInfo(self._printerOpts()).then((data) => {
                 if (data && data.error && data.error !== "") {
                     self.errorInfoAvailable(true);
                     self.errorInfo = data;
@@ -1026,7 +1054,12 @@ $(function () {
 
     OCTOPRINT_VIEWMODELS.push({
         construct: PrinterStateViewModel,
-        dependencies: ["loginStateViewModel", "settingsViewModel", "accessViewModel"],
+        dependencies: [
+            "loginStateViewModel",
+            "settingsViewModel",
+            "accessViewModel",
+            "printersViewModel"
+        ],
         elements: ["#state_wrapper", "#drop_overlay", "#resumePrintDialog"]
     });
 });

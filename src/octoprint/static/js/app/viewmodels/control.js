@@ -5,6 +5,21 @@ $(function () {
         self.loginState = parameters[0];
         self.settings = parameters[1];
         self.access = parameters[2];
+        self.printersViewModel = parameters[3];
+
+        self._targetPrinterId = function () {
+            if (self.printersViewModel && self.printersViewModel.getSelectedPrinterId) {
+                return self.printersViewModel.getSelectedPrinterId();
+            }
+            return "default";
+        };
+
+        self._printerOpts = function () {
+            var printerId = self._targetPrinterId();
+            return printerId && printerId !== "default"
+                ? {printer_id: printerId}
+                : undefined;
+        };
 
         self._createToolEntry = function () {
             return {
@@ -313,7 +328,7 @@ $(function () {
         };
 
         self.refreshControls = function () {
-            OctoPrint.control.getCustomControls().done((response) => {
+            OctoPrint.control.getCustomControls(self._printerOpts()).done((response) => {
                 self.controlsFromServer = ko.mapping.toJS(response.controls);
                 self.rerenderControls();
             });
@@ -502,11 +517,11 @@ $(function () {
 
             var data = {};
             data[axis] = distance * multiplier;
-            OctoPrint.printer.jog(data);
+            OctoPrint.printer.jog(data, self._printerOpts());
         };
 
         self.sendHomeCommand = function (axis) {
-            OctoPrint.printer.home(axis);
+            OctoPrint.printer.home(axis, self._printerOpts());
         };
 
         self.feedRateBusy = ko.observable(false);
@@ -518,7 +533,7 @@ $(function () {
             rate = _.parseInt(self.feedRate());
             self.feedRateBusy(true);
             OctoPrint.printer
-                .setFeedrate(rate)
+                .setFeedrate(rate, self._printerOpts())
                 .done(function () {
                     self.feedRate(undefined);
                 })
@@ -560,7 +575,7 @@ $(function () {
             rate = _.parseInt(self.flowRate());
             self.flowRateBusy(true);
             OctoPrint.printer
-                .setFlowrate(rate)
+                .setFlowrate(rate, self._printerOpts())
                 .done(function () {
                     self.flowRate(undefined);
                 })
@@ -587,13 +602,13 @@ $(function () {
 
         self._sendECommand = function (dir) {
             var length = self.extrusionAmount();
-            OctoPrint.printer.extrude(length * dir);
+            OctoPrint.printer.extrude(length * dir, self._printerOpts());
         };
 
         self.sendSelectToolCommand = function (data) {
             if (!data || !data.key()) return;
 
-            OctoPrint.printer.selectTool(data.key());
+            OctoPrint.printer.selectTool(data.key(), self._printerOpts());
         };
 
         self.sendCustomCommand = function (command) {
@@ -615,14 +630,19 @@ $(function () {
 
             if (command.hasOwnProperty("command") || command.hasOwnProperty("commands")) {
                 const commands = command.commands || [command.command];
-                OctoPrint.control.sendGcodeWithParameters(commands, parameters);
+                OctoPrint.control.sendGcodeWithParameters(
+                    commands,
+                    parameters,
+                    self._printerOpts()
+                );
             } else if (command.hasOwnProperty("script")) {
                 const script = command.script;
                 const context = command.context || {};
                 OctoPrint.control.sendGcodeScriptWithParameters(
                     script,
                     context,
-                    parameters
+                    parameters,
+                    self._printerOpts()
                 );
             }
         };
@@ -788,7 +808,12 @@ $(function () {
 
     OCTOPRINT_VIEWMODELS.push({
         construct: ControlViewModel,
-        dependencies: ["loginStateViewModel", "settingsViewModel", "accessViewModel"],
+        dependencies: [
+            "loginStateViewModel",
+            "settingsViewModel",
+            "accessViewModel",
+            "printersViewModel"
+        ],
         elements: ["#control", "#control_link"]
     });
 });
