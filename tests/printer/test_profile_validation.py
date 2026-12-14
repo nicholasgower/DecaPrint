@@ -577,6 +577,30 @@ def test_save_uses_centered_default_box_for_circular_custom_box(profile_folder):
     }
 
 
+@pytest.mark.parametrize("custom_box", [{}, True, False])
+def test_save_normalizes_custom_box_edge_shapes(profile_folder, custom_box):
+    manager = PrinterProfileManager()
+    profile = _profile("box-edge")
+    profile["volume"]["custom_box"] = custom_box
+
+    saved = manager.save(profile)
+
+    assert saved["volume"]["custom_box"] is False
+
+
+@pytest.mark.parametrize("custom_box", [{}, True, False])
+def test_load_normalizes_custom_box_edge_shapes(profile_folder, custom_box):
+    manager = PrinterProfileManager()
+    profile = _profile("box-edge")
+    profile["volume"]["custom_box"] = custom_box
+    profile_folder.write_profile("box-edge", profile)
+
+    loaded = manager.get("box-edge")
+
+    assert loaded is not None
+    assert loaded["volume"]["custom_box"] is False
+
+
 @pytest.mark.parametrize("value", ["not-a-number", []])
 def test_save_rejects_invalid_custom_box_value(profile_folder, value):
     manager = PrinterProfileManager()

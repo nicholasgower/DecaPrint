@@ -969,48 +969,50 @@ class PrinterProfileManager:
             profile["volume"]["depth"] = profile["volume"]["width"]
 
         # if we have a custom bounding box, validate it
-        if profile["volume"]["custom_box"] and isinstance(
-            profile["volume"]["custom_box"], dict
-        ):
-            if not len(profile["volume"]["custom_box"]):
-                profile["volume"]["custom_box"] = False
-
-            else:
-                default_box = self._default_box_for_volume(profile["volume"])
-                for prop, limiter in (
-                    ("x_min", min),
-                    ("y_min", min),
-                    ("z_min", min),
-                    ("x_max", max),
-                    ("y_max", max),
-                    ("z_max", max),
-                ):
-                    if (
-                        prop not in profile["volume"]["custom_box"]
-                        or profile["volume"]["custom_box"][prop] is None
-                    ):
-                        profile["volume"]["custom_box"][prop] = default_box[prop]
-                    else:
-                        value = profile["volume"]["custom_box"][prop]
-                        try:
-                            value = limiter(float(value), default_box[prop])
-                            profile["volume"]["custom_box"][prop] = value
-                        except Exception:
-                            self._logger.warning(
-                                "Profile has invalid value in volume.custom_box.{}: {!r}".format(
-                                    prop, value
-                                )
-                            )
-                            return False
-
-                # make sure we actually do have a custom box and not just the same values as the
-                # default box
-                for prop in profile["volume"]["custom_box"]:
-                    if profile["volume"]["custom_box"][prop] != default_box[prop]:
-                        break
+        custom_box = profile["volume"]["custom_box"]
+        if not isinstance(custom_box, dict):
+            if custom_box:
+                self._logger.warning(
+                    "Profile has invalid value in volume.custom_box: {!r}".format(
+                        custom_box
+                    )
+                )
+            profile["volume"]["custom_box"] = False
+        elif not custom_box:
+            profile["volume"]["custom_box"] = False
+        else:
+            default_box = self._default_box_for_volume(profile["volume"])
+            for prop, limiter in (
+                ("x_min", min),
+                ("y_min", min),
+                ("z_min", min),
+                ("x_max", max),
+                ("y_max", max),
+                ("z_max", max),
+            ):
+                if prop not in custom_box or custom_box[prop] is None:
+                    custom_box[prop] = default_box[prop]
                 else:
-                    # exactly the same as the default box, remove custom box
-                    profile["volume"]["custom_box"] = False
+                    value = custom_box[prop]
+                    try:
+                        value = limiter(float(value), default_box[prop])
+                        custom_box[prop] = value
+                    except Exception:
+                        self._logger.warning(
+                            "Profile has invalid value in volume.custom_box.{}: {!r}".format(
+                                prop, value
+                            )
+                        )
+                        return False
+
+            # make sure we actually do have a custom box and not just the same values as the
+            # default box
+            for prop in custom_box:
+                if custom_box[prop] != default_box[prop]:
+                    break
+            else:
+                # exactly the same as the default box, remove custom box
+                profile["volume"]["custom_box"] = False
 
         # validate offsets
         offsets = []
