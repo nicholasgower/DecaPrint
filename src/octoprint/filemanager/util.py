@@ -361,44 +361,67 @@ def read_file_tail(file_object, max_bytes, max_prefix_bytes=4096):
         return None
 
 
+def _gcode_command(line):
+    """Returns the command word of a G-code line, or ``None``."""
+    if not isinstance(line, str):
+        return None
+    line = line.split(";", 1)[0].strip()
+    if not line:
+        return None
+    tokens = line.split()
+    if (
+        len(tokens) >= 2
+        and len(tokens[0]) > 1
+        and tokens[0][0] in ("N", "n")
+        and tokens[0][1:].isdigit()
+    ):
+        tokens = tokens[1:]
+    if not tokens:
+        return None
+    command = tokens[0].split("*", 1)[0].strip().upper()
+    return command or None
+
+
 def find_end_of_file_markers(data, markers):
     """
     Returns the configured G-code markers found as commands in ``data``.
 
     A marker only matches a line that starts with it as a complete command, so
     ``M84`` matches ``M84``, ``M84 X0`` and ``M84 ; disable steppers`` but not
-    ``M840``. Comparisons are case-insensitive and comments are ignored. The
-    result keeps the order of ``markers`` and contains no duplicates.
+    ``M840``. A line number (``N123``) and checksum (``*42``) are ignored, as
+    are comments, and comparisons are case-insensitive. Marker entries are
+    reduced to their leading command word too, so extra whitespace, a trailing
+    comment or a different case does not stop them from matching. Non-string
+    and empty entries are ignored.
+
+    The result keeps the first-occurrence order of ``markers``, contains no
+    duplicates, and consists of the normalized uppercase command words.
 
     Arguments:
         data (bytes): the file tail to search
         markers (list of str): the commands to look for
 
     Returns:
-        list of str: the markers that were found
+        list of str: the normalized markers that were found
     """
     if not data or not markers:
         return []
 
-    wanted = {}
+    wanted = []
+    wanted_set = set()
     for marker in markers:
-        if not isinstance(marker, str):
-            continue
-        command = marker.strip().upper()
-        if command:
-            wanted[command] = marker
+        command = _gcode_command(marker)
+        if command and command not in wanted_set:
+            wanted_set.add(command)
+            wanted.append(command)
+
+    if not wanted_set:
+        return []
 
     found = set()
-    for line in data.splitlines():
-        line = line.split(b";", 1)[0].strip()
-        if not line:
-            continue
-        command = line.split(None, 1)[0].decode("ascii", "ignore").upper()
-        if command in wanted:
+    for raw_line in data.splitlines():
+        command = _gcode_command(raw_line.decode("ascii", "ignore"))
+        if command in wanted_set:
             found.add(command)
 
-    return [
-        marker
-        for marker in markers
-        if isinstance(marker, str) and marker.strip().upper() in found
-    ]
+    return [command for command in wanted if command in found]

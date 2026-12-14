@@ -159,3 +159,39 @@ def test_empty_input_or_markers_finds_nothing():
 
 def test_non_string_markers_are_ignored():
     assert find_end_of_file_markers(b"M84\n", ["M84", None, 42]) == ["M84"]
+
+
+def test_duplicate_and_whitespace_markers_are_normalized_and_deduplicated():
+    assert find_end_of_file_markers(
+        b"M84\n", [" m84 ", "M84 ; disable steppers", "M84", ""]
+    ) == ["M84"]
+
+
+def test_a_marker_with_extra_whitespace_or_comment_is_normalized():
+    assert find_end_of_file_markers(b"M30\n", ["  M30 ; end\n"]) == ["M30"]
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        b"N123 M84*42\n",
+        b"N123 M84*42 ; disable steppers\n",
+        b"M84*42\n",
+    ],
+)
+def test_marker_with_line_number_and_checksum_matches(line):
+    assert find_end_of_file_markers(line, ["M84"]) == ["M84"]
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        b"N123 M840*42\n",
+        b"N123\n",
+        b"N123 ; M84\n",
+        b"N123M84\n",
+        b"N123M84*0\n",
+    ],
+)
+def test_line_number_and_checksum_do_not_create_false_matches(line):
+    assert find_end_of_file_markers(line, ["M84"]) == []
