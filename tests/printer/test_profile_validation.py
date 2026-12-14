@@ -318,6 +318,23 @@ def test_load_from_path_rejects_non_dict_yaml(profile_folder, content):
     assert manager.get("broken") is None
 
 
+def test_load_handles_malformed_yaml_and_keeps_valid_profiles(profile_folder, caplog):
+    manager = PrinterProfileManager()
+    profile_folder.write_profile("good", _profile("good", "Good"))
+    broken_path = profile_folder.write_text("broken", "foo: [unclosed\n")
+
+    with caplog.at_level("WARNING"):
+        with pytest.raises(InvalidProfileError):
+            manager._load_from_path(str(broken_path))
+        assert manager.get("broken") is None
+        profiles = manager.get_all()
+
+    assert set(profiles) == {"_default", "good"}
+    assert profiles["good"]["name"] == "Good"
+    assert manager.get("good")["name"] == "Good"
+    assert "broken" in caplog.text
+
+
 def test_load_from_path_rejects_profile_missing_required_keys(profile_folder):
     manager = PrinterProfileManager()
     profile = _profile("incomplete")

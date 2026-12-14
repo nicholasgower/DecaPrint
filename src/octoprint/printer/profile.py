@@ -176,6 +176,8 @@ import logging
 import os
 import re
 
+from yaml import YAMLError
+
 from octoprint.settings import settings, valid_boolean_trues
 from octoprint.util import (
     dict_contains_keys,
@@ -645,7 +647,11 @@ class PrinterProfileManager:
         if not os.path.exists(path) or not os.path.isfile(path):
             return None
 
-        profile = yaml.load_from_file(path=path)
+        try:
+            profile = yaml.load_from_file(path=path)
+        except YAMLError as e:
+            self._logger.warning("Error while loading profile from %s: %s", path, e)
+            raise InvalidProfileError() from e
 
         if profile is None or not isinstance(profile, dict):
             raise InvalidProfileError("Profile is None or not a dictionary")
