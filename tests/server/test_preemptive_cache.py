@@ -331,6 +331,15 @@ def test_execute_preemptive_caching_checks_plugin_eligibility_and_continues(
     assert "plugin disabled but it has disabled preemptive caching" in caplog.text
     assert "plugin missing_impl but it is not a UiPlugin" in caplog.text
     assert caplog.text.count("has preemptive caching enabled, skipping entry") == 2
+    assert (
+        "Error while trying to check if plugin raising has preemptive caching enabled, "
+        "skipping entry" in caplog.text
+    )
+    assert (
+        "Error while trying to check if plugin lookup_error has preemptive caching "
+        "enabled, skipping entry" in caplog.text
+    )
+    assert "plugin {}" not in caplog.text
     assert "capability check exploded" in caplog.text
     assert "lookup exploded" in caplog.text
     assert "Preemptively caching /good (ui good)" in caplog.text

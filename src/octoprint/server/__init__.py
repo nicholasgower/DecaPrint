@@ -3094,7 +3094,9 @@ class Server:
                                 continue
                         except Exception:
                             logger.exception(
-                                "Error while trying to check if plugin {} has preemptive caching enabled, skipping entry"
+                                "Error while trying to check if plugin {} has preemptive caching enabled, skipping entry".format(
+                                    plugin
+                                )
                             )
                             continue
 
