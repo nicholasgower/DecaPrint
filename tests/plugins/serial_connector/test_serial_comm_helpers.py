@@ -491,9 +491,12 @@ class TestSerialCommHelpers(unittest.TestCase):
         ),
         # whitespace after the :, e.g. AlfaWise U20, see #2839
         ("X:150.0 Y:150.0 Z:  0.7 E:  0.0", {"x": 150.0, "y": 150.0, "z": 0.7, "e": 0.0}),
+        # no E axis at all, e.g. a CNC mill running Marlin, see #68
+        ("X:62.417 Y:64.781 Z:0.2", {"x": 62.417, "y": 64.781, "z": 0.2}),
         # invalid
         ("", None),
-        ("X:62.417 Y:64.781 Z:0.2", None),
+        ("X:62.417 Y:64.781", None),
+        ("X:62.417 Y:64.781 Z:0.2 E:", None),
     )
     @unpack
     def test_parse_position_line(self, line, expected):
