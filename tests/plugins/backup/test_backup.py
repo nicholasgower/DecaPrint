@@ -9,6 +9,7 @@ import pytest
 
 import octoprint.plugins.backup as backup_module
 from octoprint.plugins.backup import UNKNOWN_PLUGINS_FILE, BackupPlugin
+from octoprint.settings.secrets import SecretsResolver
 
 
 @pytest.fixture
@@ -87,6 +88,34 @@ def test_create_backup_leaves_the_secrets_file_out(plugin, backup_settings):
         f.write("token: top-secret\n")
 
     path = _create_backup(plugin, name="test-backup.zip")
+
+    with zipfile.ZipFile(path) as archive:
+        names = archive.namelist()
+        contents = b"".join(archive.read(name) for name in names)
+
+    assert not any("secrets.yaml" in name for name in names)
+    assert b"top-secret" not in contents
+    assert "basedir/config.yaml" in names
+
+
+def test_create_backup_leaves_secrets_out_for_a_relative_config_path(
+    plugin, backup_settings, monkeypatch
+):
+    basedir = backup_settings._basedir
+    config_path = os.path.join(basedir, "config.yaml")
+    if not os.path.exists(config_path):
+        with open(config_path, "w", encoding="utf-8") as f:
+            f.write("{}\n")
+    secrets_path = os.path.join(basedir, "secrets.yaml")
+    with open(secrets_path, "w", encoding="utf-8") as f:
+        f.write("token: top-secret\n")
+
+    main_settings = backup_settings.settings
+    monkeypatch.chdir(basedir)
+    monkeypatch.setattr(main_settings, "_configfile", "config.yaml")
+    monkeypatch.setattr(main_settings, "_secrets", SecretsResolver("config.yaml"))
+
+    path = _create_backup(plugin, name="relative-backup.zip")
 
     with zipfile.ZipFile(path) as archive:
         names = archive.namelist()

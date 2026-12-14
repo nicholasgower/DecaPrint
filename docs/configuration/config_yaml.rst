@@ -101,7 +101,10 @@ without printing a value:
    server.secretKey: ${secret:boot_key} resolves from /home/pi/.octoprint/secrets.yaml
 
 A backup deliberately leaves ``secrets.yaml`` out of the archive, so a restore needs the
-secrets file copied to the new installation separately.
+secrets file copied to the new installation separately (or the referenced environment
+variables set). A backup whose ``config.yaml`` still contains secret references will fail
+to start after a restore until ``secrets.yaml`` is supplied or every reference resolves,
+because an unresolved reference is a startup error.
 
 .. _sec-configuration-config_yaml-accesscontrol:
 
