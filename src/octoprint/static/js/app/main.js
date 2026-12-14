@@ -321,53 +321,11 @@ $(function () {
 
     //~~ Desktop notifications (appearance.desktopNotifications)
     //
-    // The bundled pnotify.desktop module turns a toast into an OS
-    // notification with the toast's title and text as title/body. Toast text
-    // routinely carries file names and other job details, so OS notifications
-    // must never inherit it: wrap genNotice so the OS body is empty (titles
-    // only) unless a caller explicitly passes a sanitized desktop body.
-    // The module's default icon is a remote http:// URL, which would make
-    // the browser fetch it and leak the fact (and timing) of a notification,
-    // so it is disabled outright.
+    // Titles-only OS notifications, no remote icon fetch, and a safe
+    // warning when the bundled pnotify.desktop module shape changes. See
+    // installPNotifyDesktopPrivacy in helpers.js.
 
-    if (PNotify.prototype.options.desktop) {
-        PNotify.prototype.options.desktop.desktop = false;
-        PNotify.prototype.options.desktop.fallback = true;
-        PNotify.prototype.options.desktop.icon = false;
-    }
-
-    if (
-        PNotify.prototype.modules &&
-        PNotify.prototype.modules.desktop &&
-        PNotify.prototype.modules.desktop.genNotice
-    ) {
-        var originalDesktopGenNotice = PNotify.prototype.modules.desktop.genNotice;
-        PNotify.prototype.modules.desktop.genNotice = function (notice, desktopOptions) {
-            var originalTitle = notice.options.title;
-            var originalText = notice.options.text;
-
-            if (desktopOptions && typeof desktopOptions.title === "string") {
-                notice.options.title = desktopOptions.title;
-            }
-            if (typeof notice.options.title === "string") {
-                // The OS notification title is plain text. Drop the markup
-                // characters outright rather than stripping tags with a
-                // regex, which can leave a partial tag behind.
-                notice.options.title = notice.options.title.replace(/[<>]/g, "");
-            }
-            notice.options.text =
-                desktopOptions && typeof desktopOptions.body === "string"
-                    ? desktopOptions.body
-                    : "";
-
-            try {
-                return originalDesktopGenNotice.call(this, notice, desktopOptions);
-            } finally {
-                notice.options.title = originalTitle;
-                notice.options.text = originalText;
-            }
-        };
-    }
+    installPNotifyDesktopPrivacy(PNotify);
 
     var desktopNotificationPermissionRequested = false;
 

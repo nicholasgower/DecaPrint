@@ -2030,3 +2030,85 @@ const recursiveMatch = (matcher, data) => {
     });
     return result;
 };
+
+var sanitizeDesktopNotificationTitle = function (title) {
+    if (typeof title !== "string") return title;
+    // OS notification titles are plain text. Drop markup characters outright
+    // rather than stripping tags with a regex, which can leave a partial tag
+    // behind.
+    return title.replace(/[<>]/g, "");
+};
+
+var installPNotifyDesktopPrivacy = function (PNotify, warn) {
+    warn =
+        warn ||
+        function (message) {
+            if (typeof log !== "undefined" && log && typeof log.warn === "function") {
+                log.warn(message);
+            } else if (typeof console !== "undefined" && console.warn) {
+                console.warn(message);
+            }
+        };
+
+    if (!PNotify || !PNotify.prototype) {
+        warn("PNotify is unavailable; desktop notification privacy guard not installed");
+        return false;
+    }
+
+    var options = PNotify.prototype.options && PNotify.prototype.options.desktop;
+    if (!options) {
+        warn(
+            "pnotify.desktop options are missing; desktop notification privacy guard not installed"
+        );
+        return false;
+    }
+
+    // Mirroring stays off by default, falls back to the in-app toast, and
+    // never fetches pnotify's remote default icon.
+    options.desktop = false;
+    options.fallback = true;
+    options.icon = false;
+
+    var module = PNotify.prototype.modules && PNotify.prototype.modules.desktop;
+    if (!module || typeof module.genNotice !== "function") {
+        warn(
+            "pnotify.desktop module is missing or has an unexpected shape; desktop notification privacy guard not installed"
+        );
+        return false;
+    }
+
+    // The bundled pnotify.desktop module turns a toast into an OS
+    // notification with the toast's title and text as title/body. Toast text
+    // routinely carries file names and other job details, so OS notifications
+    // must never inherit it: wrap genNotice so the OS body is empty (titles
+    // only) unless a caller explicitly passes a sanitized desktop body.
+    var originalDesktopGenNotice = module.genNotice;
+    module.genNotice = function (notice, desktopOptions) {
+        var noticeOptions = notice && notice.options;
+        if (!noticeOptions) {
+            return originalDesktopGenNotice.call(this, notice, desktopOptions);
+        }
+
+        var originalTitle = noticeOptions.title;
+        var originalText = noticeOptions.text;
+
+        if (desktopOptions && typeof desktopOptions.title === "string") {
+            noticeOptions.title = desktopOptions.title;
+        }
+        if (typeof noticeOptions.title === "string") {
+            noticeOptions.title = sanitizeDesktopNotificationTitle(noticeOptions.title);
+        }
+        noticeOptions.text =
+            desktopOptions && typeof desktopOptions.body === "string"
+                ? desktopOptions.body
+                : "";
+
+        try {
+            return originalDesktopGenNotice.call(this, notice, desktopOptions);
+        } finally {
+            noticeOptions.title = originalTitle;
+            noticeOptions.text = originalText;
+        }
+    };
+    return true;
+};

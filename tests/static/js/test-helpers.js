@@ -1226,3 +1226,168 @@ QUnit.test.each(
         assert.equal(result.reason, params.reason, "Reason as expected");
     }
 );
+
+function desktopPNotifyFixture() {
+    const calls = [];
+    function PNotify() {}
+    PNotify.prototype = {
+        options: {
+            desktop: {
+                desktop: true,
+                fallback: false,
+                icon: "http://example.com/desktop/notice.png"
+            }
+        },
+        modules: {
+            desktop: {
+                genNotice: function (notice, desktopOptions) {
+                    // Mirror the real module's icon handling.
+                    this.icon =
+                        desktopOptions && desktopOptions.icon === false
+                            ? null
+                            : desktopOptions && desktopOptions.icon;
+                    calls.push({
+                        title: notice.options.title,
+                        text: notice.options.text,
+                        icon: this.icon
+                    });
+                    return "desktop-notice";
+                }
+            }
+        }
+    };
+    return {PNotify, calls};
+}
+
+QUnit.test(
+    "installPNotifyDesktopPrivacy forces empty body, strips title markup, disables remote icon and restores options",
+    function (assert) {
+        const fixture = desktopPNotifyFixture();
+        const warnings = [];
+
+        assert.ok(
+            installPNotifyDesktopPrivacy(fixture.PNotify, (message) =>
+                warnings.push(message)
+            ),
+            "guard installs on the expected module shape"
+        );
+        assert.deepEqual(warnings, []);
+
+        const desktopOptions = fixture.PNotify.prototype.options.desktop;
+        assert.strictEqual(desktopOptions.desktop, false, "mirroring off by default");
+        assert.strictEqual(desktopOptions.fallback, true, "falls back to in-app");
+        assert.strictEqual(desktopOptions.icon, false, "remote icon disabled");
+
+        const module = fixture.PNotify.prototype.modules.desktop;
+        const notice = {
+            options: {title: "<b>Print done</b>", text: "File: secret.gcode"}
+        };
+        const result = module.genNotice.call(module, notice, {
+            icon: desktopOptions.icon
+        });
+
+        assert.strictEqual(result, "desktop-notice", "original genNotice result");
+        assert.strictEqual(fixture.calls.length, 1);
+        assert.strictEqual(
+            fixture.calls[0].title,
+            "bPrint done/b",
+            "title markup characters stripped"
+        );
+        assert.strictEqual(fixture.calls[0].text, "", "OS body forced empty");
+        assert.strictEqual(fixture.calls[0].icon, null, "icon false yields no icon");
+        assert.strictEqual(
+            notice.options.title,
+            "<b>Print done</b>",
+            "notice title restored"
+        );
+        assert.strictEqual(
+            notice.options.text,
+            "File: secret.gcode",
+            "notice text restored"
+        );
+    }
+);
+
+QUnit.test(
+    "installPNotifyDesktopPrivacy allows an explicit sanitized desktop body and title",
+    function (assert) {
+        const fixture = desktopPNotifyFixture();
+        assert.ok(installPNotifyDesktopPrivacy(fixture.PNotify, () => {}));
+
+        const module = fixture.PNotify.prototype.modules.desktop;
+        const notice = {
+            options: {title: "Print failed", text: "File: secret.gcode"}
+        };
+        module.genNotice.call(module, notice, {
+            title: "<Custom> title",
+            body: "Print failed on printer",
+            icon: false
+        });
+
+        assert.strictEqual(fixture.calls[0].title, "Custom title");
+        assert.strictEqual(fixture.calls[0].text, "Print failed on printer");
+        assert.strictEqual(notice.options.title, "Print failed");
+        assert.strictEqual(notice.options.text, "File: secret.gcode");
+    }
+);
+
+QUnit.test(
+    "installPNotifyDesktopPrivacy safely warns on missing or unexpected PNotify shapes",
+    function (assert) {
+        const cases = [
+            {
+                name: "missing PNotify",
+                PNotify: undefined
+            },
+            {
+                name: "missing prototype options",
+                PNotify: (() => {
+                    function PNotify() {}
+                    PNotify.prototype = {};
+                    return PNotify;
+                })()
+            },
+            {
+                name: "missing desktop module",
+                PNotify: (() => {
+                    function PNotify() {}
+                    PNotify.prototype = {
+                        options: {desktop: {desktop: true, fallback: false}}
+                    };
+                    return PNotify;
+                })()
+            },
+            {
+                name: "unexpected desktop module",
+                PNotify: (() => {
+                    function PNotify() {}
+                    PNotify.prototype = {
+                        options: {desktop: {desktop: true, fallback: false}},
+                        modules: {desktop: {genNotice: true}}
+                    };
+                    return PNotify;
+                })()
+            }
+        ];
+
+        cases.forEach((testCase) => {
+            const warnings = [];
+            assert.notOk(
+                installPNotifyDesktopPrivacy(testCase.PNotify, (message) =>
+                    warnings.push(message)
+                ),
+                testCase.name + " does not throw and returns false"
+            );
+            assert.strictEqual(warnings.length, 1, testCase.name + " warns once");
+            assert.ok(
+                warnings[0].includes("privacy guard not installed"),
+                testCase.name + " warning explains the guard is not installed"
+            );
+        });
+
+        const optionsCase = cases[2].PNotify.prototype.options.desktop;
+        assert.strictEqual(optionsCase.desktop, false);
+        assert.strictEqual(optionsCase.fallback, true);
+        assert.strictEqual(optionsCase.icon, false);
+    }
+);
