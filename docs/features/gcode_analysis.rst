@@ -24,9 +24,12 @@ instead of disagreeing by the cross-section.
 
 ``M200 D0`` returns to linear extrusion, a positive ``D`` selects the diameter
 for the moves that follow, and an ``M200`` without ``D`` keeps the diameter that
-is already selected. A diameter outside 0.1 to 25.4 mm is ignored. The filament
-diameter from a slicer comment or the printer profile still applies to linear
-extrusion; ``M200`` does not change it.
+is already selected. One diameter applies to the whole file and every tool:
+per-tool ``M200`` variants (a tool selector such as ``T1`` on ``M200``, or
+firmware that keeps a separate diameter per extruder) are not modeled, and a
+tool parameter is ignored. A diameter outside 0.1 to 25.4 mm is ignored. The
+filament diameter from a slicer comment or the printer profile still applies to
+linear extrusion; ``M200`` does not change it.
 
 Each ``E`` delta contributes at most ±1,000,000 units to the extrusion totals
 (millimetres of filament in linear mode, cubic millimetres in volumetric mode),

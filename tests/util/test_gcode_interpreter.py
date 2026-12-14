@@ -557,6 +557,18 @@ def test_m200_without_d_keeps_the_previous_diameter():
     assert g.extrusionAmount[0] == pytest.approx(3.0 / _cross_section(2.85))
 
 
+def test_m200_diameter_applies_to_all_tools():
+    g = GcodeInterpreter()
+    g._load(
+        ["G90", "M82", "M200 D1.75", "T1", "G1 E2.0", "T0", "G1 E2.0"],
+        max_extruders=2,
+    )
+
+    expected_length = 2.0 / _cross_section(1.75)
+    assert g.extrusionAmount == [pytest.approx(expected_length)] * 2
+    assert g.extrusionVolume == [pytest.approx(2.0 / 1000)] * 2
+
+
 def test_m200_diameter_change_applies_to_the_following_moves():
     g = GcodeInterpreter()
     g._load(["G90", "M82", "M200 D1.75", "G1 X10 E2.0", "M200 D3.0", "G1 X20 E4.0"])

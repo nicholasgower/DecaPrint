@@ -695,6 +695,20 @@ fn m200_without_d_keeps_the_previous_diameter() {
 }
 
 #[test]
+fn m200_diameter_applies_to_all_tools() {
+    let outcome = run_lines(
+        &["G90", "M82", "M200 D1.75", "T1", "G1 E2.0", "T0", "G1 E2.0"],
+        Options::default(),
+    );
+
+    let expected_length = 2.0 / cross_section(1.75);
+    close(outcome.extrusion_length[0], expected_length);
+    close(outcome.extrusion_length[1], expected_length);
+    close(outcome.extrusion_volume[0], 2.0 / 1000.0);
+    close(outcome.extrusion_volume[1], 2.0 / 1000.0);
+}
+
+#[test]
 fn m200_diameter_change_applies_to_the_following_moves() {
     let outcome = run_lines(
         &[

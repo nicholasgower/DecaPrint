@@ -475,7 +475,8 @@ impl State {
     fn set_volumetric_diameter(&mut self, line: &str) {
         // D0 returns to linear extrusion, a positive D selects the filament
         // diameter E refers to as a volume. Without D the current mode and
-        // diameter are kept.
+        // diameter are kept. One diameter applies to all tools; per-tool M200
+        // variants are not modeled.
         let Some(diameter) = get_float(line, 'D') else {
             return;
         };

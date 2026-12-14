@@ -275,7 +275,8 @@ class GcodeInterpreter:
         self._reenqueue = True
         self._filamentDiameter = 0
         #: Filament diameter selected by ``M200 D``, in mm; 0 means that ``E``
-        #: is a length rather than a volume.
+        #: is a length rather than a volume. One diameter applies to all tools;
+        #: per-tool ``M200`` variants are not modeled.
         self._volumetricDiameter = 0.0
         self._print_minMax = MinMax3D()
         self._travel_minMax = MinMax3D()
@@ -1002,7 +1003,8 @@ class GcodeInterpreter:
             elif gcode == "M200":  # Volumetric extrusion
                 # D0 returns to linear extrusion, a positive D selects the
                 # filament diameter E refers to as a volume. Without D the
-                # current mode and diameter are kept.
+                # current mode and diameter are kept. One diameter applies to
+                # all tools; per-tool M200 variants are not modeled.
                 d = getCodeFloat(line, "D")
                 in_range = (
                     d is not None
