@@ -1,5 +1,18 @@
 <h3>{{ _("Terminal Filters") }}</h3>
 <form class="form-horizontal" onsubmit="return false;">
+    <div class="control-group">
+        <div class="controls">
+            <label class="checkbox">
+                <input type="checkbox"
+                       data-bind="checked: terminal_showTimestamps"
+                       id="settings-terminalShowTimestamps">
+                {{ _("Show timestamps on new terminal lines") }}
+            </label>
+            <div class="help-block">
+                {{ _("Prefix lines with the time they were received by the browser, in the same YYYY-MM-DD HH:MM:SS format used by serial.log.") }}
+            </div>
+        </div>
+    </div>
     <div class="row-fluid">
         <div class="span4">
             <h4>{{ _("Name") }}</h4>

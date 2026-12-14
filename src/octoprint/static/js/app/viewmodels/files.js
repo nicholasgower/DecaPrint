@@ -513,16 +513,6 @@ $(function () {
         self.listStyle.subscribe(saveListStyleToLocalStorage);
         loadListStyleFromLocalStorage();
 
-        const recursiveFilter = (data, filter) => {
-            if (filter(data)) {
-                return true;
-            } else if (data.children) {
-                return data.children.some((child) => recursiveFilter(child, filter));
-            } else {
-                return false;
-            }
-        };
-
         const isCurrentlySelected = (data) => {
             const selected = self.selectedFile;
             return (
@@ -534,16 +524,16 @@ $(function () {
 
         // initialize list helpers
         const listHelperFilters = {
+            // Folders are structure, not print results. Keep them visible so a
+            // folder whose files all printed successfully does not disappear;
+            // only successful files are hidden.
             printed: (data) =>
-                recursiveFilter(
-                    data,
-                    (child) =>
-                        isCurrentlySelected(child) ||
-                        !(
-                            child.prints &&
-                            typeof child.prints.success === "number" &&
-                            child.prints.success > 0
-                        )
+                data.type === "folder" ||
+                isCurrentlySelected(data) ||
+                !(
+                    data.prints &&
+                    typeof data.prints.success === "number" &&
+                    data.prints.success > 0
                 )
         };
 
