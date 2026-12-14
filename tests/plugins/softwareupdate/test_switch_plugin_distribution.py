@@ -111,13 +111,16 @@ def _load_checker():
 
 
 def _build_wheel(tmp_path):
-    for module in ("pip", "setuptools", "wheel"):
-        if importlib.util.find_spec(module) is None:
-            pytest.skip(f"{module} is not available to build the wheel")
+    versions = {}
+    for distribution in ("pip", "setuptools", "wheel"):
+        try:
+            versions[distribution] = importlib.metadata.version(distribution)
+        except importlib.metadata.PackageNotFoundError:
+            pytest.skip(f"{distribution} is not available to build the wheel")
     try:
-        setuptools_major = int(importlib.metadata.version("setuptools").split(".")[0])
-    except (importlib.metadata.PackageNotFoundError, ValueError) as exc:
-        pytest.skip(f"setuptools is not usable to build the wheel: {exc}")
+        setuptools_major = int(versions["setuptools"].split(".")[0])
+    except ValueError:
+        pytest.skip("setuptools version is not usable to build the wheel")
     if setuptools_major < 80:
         pytest.skip("setuptools>=80 is needed to build the wheel")
 
