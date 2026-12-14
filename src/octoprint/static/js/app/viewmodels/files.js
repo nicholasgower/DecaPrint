@@ -1063,7 +1063,7 @@ $(function () {
                         selection.done(() => {
                             self.printerState
                                 .refreshJobValidation()
-                                .always(() => self.printerState.print(data));
+                                .done(() => self.printerState.print(data));
                         });
                     }
 

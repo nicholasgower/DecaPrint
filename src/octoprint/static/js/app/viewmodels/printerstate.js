@@ -615,10 +615,17 @@ $(function () {
         };
 
         self.refreshJobValidation = function () {
-            return OctoPrint.job.get().done((data) => {
-                const validation = data && data.job ? data.job.validation : undefined;
-                self.jobValidation(validation);
-            });
+            return OctoPrint.job
+                .get()
+                .done((data) => {
+                    const validation = data && data.job ? data.job.validation : undefined;
+                    self.jobValidation(validation);
+                })
+                .fail(() => {
+                    // never let a stale validation from the previously selected
+                    // file decide whether the new file may start
+                    self.jobValidation(undefined);
+                });
         };
 
         self.print = function (fileData) {

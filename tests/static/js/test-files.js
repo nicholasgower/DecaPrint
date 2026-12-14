@@ -754,3 +754,25 @@ QUnit.test("loadFile with a print selects first, then starts it", function (asse
     assert.strictEqual(this.printCalls.length, 1, "the print starts after selection");
     assert.strictEqual(this.printCalls[0], gcode, "the clicked file data is used");
 });
+
+QUnit.test(
+    "loadFile does not print when the validation refresh fails",
+    function (assert) {
+        const vm = this.vm;
+        const gcode = file("a.gcode");
+
+        vm._printerState.refreshJobValidation = () => $.Deferred().reject().promise();
+
+        vm.loadFile(gcode, true);
+
+        assert.deepEqual(fileCalls[0], [
+            "select",
+            ["local", "a.gcode", {print: false, params: undefined}]
+        ]);
+        assert.strictEqual(
+            this.printCalls.length,
+            0,
+            "no print starts with stale validation state"
+        );
+    }
+);

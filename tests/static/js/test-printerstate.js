@@ -326,6 +326,28 @@ QUnit.test("job data carries the completeness validation", function (assert) {
     assert.deepEqual(vm.jobValidation(), {state: "incomplete", markers: []});
 });
 
+QUnit.test(
+    "a failed validation refresh clears the previous validation",
+    function (assert) {
+        const vm = this.vm;
+        const original = OctoPrint.job.get;
+        vm.jobValidation({state: "incomplete", markers: []});
+
+        OctoPrint.job.get = () => $.Deferred().reject().promise();
+        try {
+            vm.refreshJobValidation();
+        } finally {
+            OctoPrint.job.get = original;
+        }
+
+        assert.strictEqual(
+            vm.jobValidation(),
+            undefined,
+            "stale validation from the previous file is cleared"
+        );
+    }
+);
+
 QUnit.test("print asks before forcing an incomplete file", function (assert) {
     const vm = this.vm;
     jobStarts.length = 0;
