@@ -356,6 +356,18 @@ def test_delete_log_rejects_missing_hidden_non_log_and_traversal(
     assert app_log.exists()
 
 
+def test_delete_log_rejects_directory_with_log_suffix(plugin, app, settings_manager):
+    logs = Path(settings_manager.getBaseFolder("logs"))
+    directory = logs / "directory.log"
+    directory.mkdir()
+
+    with app.test_client() as client:
+        response = client.delete("/plugin/logging/logs/directory.log")
+
+    assert response.status_code == 404
+    assert directory.is_dir()
+
+
 def test_logging_routes_reject_user_without_manage_permission(
     plugin, app, settings_manager, monkeypatch
 ):

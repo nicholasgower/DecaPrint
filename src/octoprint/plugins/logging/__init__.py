@@ -82,7 +82,7 @@ class LoggingPlugin(
     def delete_log(self, filename):
         secure = os.path.join(settings().getBaseFolder("logs"), secure_filename(filename))
         if (
-            not os.path.exists(secure)
+            not os.path.isfile(secure)
             or is_hidden_path(secure)
             or not filename.endswith(".log")
         ):
