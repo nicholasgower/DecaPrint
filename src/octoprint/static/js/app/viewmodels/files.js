@@ -1204,13 +1204,16 @@ $(function () {
                 return;
             }
 
+            // the click event is gone by the time the confirmation is answered,
+            // so remember the button it was fired from while it is still there
+            const target = event && event.currentTarget ? event.currentTarget : undefined;
             showConfirmationDialog(self.clearStatisticsMessage(file), function () {
-                self._clearStatistics(file, event);
+                self._clearStatistics(file, target);
             });
         };
 
-        self._clearStatistics = function (entry, event) {
-            var icon = event ? $("i.fa-eraser", event.currentTarget) : $();
+        self._clearStatistics = function (entry, target) {
+            var icon = target ? $("i.fa-eraser", target) : $();
 
             var activateSpinner = function () {};
             var finishSpinner = function () {};

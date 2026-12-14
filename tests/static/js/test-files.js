@@ -677,6 +677,68 @@ QUnit.test("clearStatistics confirms, clears and refreshes", function (assert) {
     assert.equal(refreshed, 1, "the list is refreshed");
 });
 
+QUnit.test(
+    "clearStatistics keeps the clicked icon when confirmation is delayed",
+    function (assert) {
+        const vm = this.vm;
+        const printed = file("a.gcode", {
+            prints: {success: 1, failure: 0, last: {success: true, date: 1}}
+        });
+        setStorage(vm, [printed], {capabilities: {history: true}});
+        vm.requestData = () => $.Deferred().resolve().promise();
+
+        const fixture = $("#qunit-fixture");
+        fixture.html(
+            '<div id="row-a"><i class="fas fa-eraser"></i></div>' +
+                '<div id="row-b"><i class="fas fa-eraser"></i></div>'
+        );
+        const row = fixture.find("#row-a")[0];
+        const otherIcon = fixture.find("#row-b i");
+        const event = {currentTarget: row};
+
+        const originalShowConfirmationDialog = window.showConfirmationDialog;
+        let proceed;
+        window.showConfirmationDialog = function (message, callback) {
+            confirmationDialogs.push(message);
+            proceed = callback;
+        };
+        const pending = $.Deferred();
+        OctoPrint.files.clearStatistics = function (origin, path) {
+            fileCalls.push(["clearStatistics", [origin, path]]);
+            return pending.promise();
+        };
+
+        try {
+            vm.clearStatistics(printed, event);
+            event.currentTarget = null;
+
+            assert.equal(confirmationDialogs.length, 1, "the dialog is shown");
+            assert.ok(proceed, "the confirmation waits for an answer");
+            proceed();
+
+            const icon = $(row).find("i");
+            assert.ok(icon.hasClass("fa-spinner"), "the clicked icon spins");
+            assert.ok(icon.hasClass("fa-spin"), "the spinner animates");
+            assert.notOk(icon.hasClass("fa-eraser"), "the eraser is replaced");
+            assert.ok(
+                otherIcon.hasClass("fa-eraser"),
+                "another file's eraser is untouched"
+            );
+            assert.notOk(
+                otherIcon.hasClass("fa-spinner"),
+                "another file's icon does not spin"
+            );
+
+            pending.resolve();
+
+            assert.ok(icon.hasClass("fa-eraser"), "the eraser returns");
+            assert.notOk(icon.hasClass("fa-spinner"), "the spinner is removed");
+        } finally {
+            window.showConfirmationDialog = originalShowConfirmationDialog;
+        }
+    }
+);
+
 QUnit.test("clearStatisticsMessage escapes the file name", function (assert) {
     const vm = this.vm;
 
