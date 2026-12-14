@@ -11,7 +11,12 @@ import pprint
 import click
 
 from octoprint.cli import get_ctx_obj_option, standard_options
-from octoprint.settings.secrets import SecretError, SecretsResolver, redacted
+from octoprint.settings.secrets import (
+    SecretError,
+    SecretsResolver,
+    implicit_references_enabled,
+    redacted,
+)
 from octoprint.util import yaml
 
 click.disable_unicode_literals_warning = True
@@ -365,9 +370,10 @@ def _config_layers_for_cli(ctx, configfile):
 def secrets_command(ctx, path=None):
     """Reports secret references and whether they resolve, without printing a value.
 
-    Scans config.yaml and any configured overlay for ${NAME} and ${secret:NAME}
-    references. A PATH argument limits the report to that settings subtree. The
-    command exits with a non-zero status when a reference cannot be resolved.
+    Scans config.yaml and any configured overlay for ${secret:NAME} references,
+    plus ${NAME} when secrets.implicitReferences is enabled. A PATH argument limits
+    the report to that settings subtree. The command exits with a non-zero status
+    when a reference cannot be resolved.
     """
     configfile = _configfile_for_cli(ctx)
     resolver = SecretsResolver(configfile)
@@ -378,6 +384,12 @@ def secrets_command(ctx, path=None):
     if not layers:
         click.echo(f"No configuration found at {configfile}")
         return
+
+    for _layer_path, layer in layers:
+        implicit = implicit_references_enabled(layer)
+        if implicit is not None:
+            resolver.implicit_references = implicit
+            break
 
     found = 0
     unresolved = 0

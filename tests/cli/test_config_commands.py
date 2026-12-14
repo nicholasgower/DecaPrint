@@ -248,7 +248,12 @@ def _write_secrets(cli_basedir, data):
 
 def test_config_get_redacts_a_secret_reference(invoke, write_config, monkeypatch):
     monkeypatch.setenv("OCTOPRINT_TEST_HOST", "printer.local")
-    write_config({"server": {"host": "${OCTOPRINT_TEST_HOST}"}})
+    write_config(
+        {
+            "secrets": {"implicitReferences": True},
+            "server": {"host": "${OCTOPRINT_TEST_HOST}"},
+        }
+    )
 
     result = invoke(["config", "get", "server.host"])
 
@@ -257,11 +262,24 @@ def test_config_get_redacts_a_secret_reference(invoke, write_config, monkeypatch
     assert "printer.local" not in result.output
 
 
+def test_config_get_keeps_a_bare_reference_literal_by_default(
+    invoke, write_config, monkeypatch
+):
+    monkeypatch.setenv("OCTOPRINT_TEST_HOST", "printer.local")
+    write_config({"server": {"host": "${OCTOPRINT_TEST_HOST}"}})
+
+    result = invoke(["config", "get", "server.host"])
+
+    assert result.exit_code == 0
+    assert result.output.strip() == "'${OCTOPRINT_TEST_HOST}'"
+    assert "printer.local" not in result.output
+
+
 def test_config_effective_keeps_the_references_as_stored(
     invoke, write_config, cli_basedir, monkeypatch
 ):
     monkeypatch.setenv("OCTOPRINT_TEST_HOST", "printer.local")
-    write_config({"server": {"host": "${OCTOPRINT_TEST_HOST}"}})
+    write_config({"server": {"host": "${secret:OCTOPRINT_TEST_HOST}"}})
     _write_secrets(cli_basedir, {"token": "tok-4f19"})
     invoke(["config", "set", "plugins.foo.token", "${secret:token}"])
 
@@ -269,7 +287,7 @@ def test_config_effective_keeps_the_references_as_stored(
 
     assert result.exit_code == 0
     config = json.loads(result.output)
-    assert config["server"]["host"] == "${OCTOPRINT_TEST_HOST}"
+    assert config["server"]["host"] == "${secret:OCTOPRINT_TEST_HOST}"
     assert config["plugins"]["foo"]["token"] == "${secret:token}"
     assert "printer.local" not in result.output
     assert "tok-4f19" not in result.output
@@ -281,7 +299,10 @@ def test_config_secrets_reports_resolved_references_without_values(
     monkeypatch.setenv("OCTOPRINT_TEST_HOST", "printer.local")
     write_config(
         {
-            "server": {"host": "${OCTOPRINT_TEST_HOST}", "secretKey": "${secret:bt}"},
+            "server": {
+                "host": "${secret:OCTOPRINT_TEST_HOST}",
+                "secretKey": "${secret:bt}",
+            },
             "plugins": {"foo": {"token": "${secret:token}"}},
         }
     )
@@ -290,13 +311,26 @@ def test_config_secrets_reports_resolved_references_without_values(
     result = invoke(["config", "secrets"])
 
     assert result.exit_code == 0, result.output
-    assert "server.host: ${OCTOPRINT_TEST_HOST} resolves from the environment" in (
+    assert "server.host: ${secret:OCTOPRINT_TEST_HOST} resolves from the environment" in (
         result.output
     )
     assert "server.secretKey: ${secret:bt} resolves from" in result.output
     assert "plugins.foo.token: ${secret:token} resolves from" in result.output
     assert "boot-9f3a" not in result.output
     assert "tok-4f19" not in result.output
+    assert "printer.local" not in result.output
+
+
+def test_config_secrets_ignores_bare_references_by_default(
+    invoke, write_config, monkeypatch
+):
+    monkeypatch.setenv("OCTOPRINT_TEST_HOST", "printer.local")
+    write_config({"server": {"host": "${OCTOPRINT_TEST_HOST}"}})
+
+    result = invoke(["config", "secrets"])
+
+    assert result.exit_code == 0, result.output
+    assert "No secret references found" in result.output
     assert "printer.local" not in result.output
 
 

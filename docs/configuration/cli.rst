@@ -103,9 +103,10 @@ OctoPrint provides a basic command line interface for manipulation of :ref:`conf
 
      Reports secret references and whether they resolve, without printing a value.
 
-     Scans config.yaml and any configured overlay for ${NAME} and ${secret:NAME}
-     references. A PATH argument limits the report to that settings subtree. The
-     command exits with a non-zero status when a reference cannot be resolved.
+     Scans config.yaml and any configured overlay for ${secret:NAME} references,
+     plus ${NAME} when secrets.implicitReferences is enabled. A PATH argument limits
+     the report to that settings subtree. The command exits with a non-zero status
+     when a reference cannot be resolved.
 
    Options:
      --help  Show this message and exit.
@@ -113,7 +114,11 @@ OctoPrint provides a basic command line interface for manipulation of :ref:`conf
 The ``get`` command prints a value that resolves from a
 :ref:`secret reference <sec-configuration-config_yaml-secrets>` as ``<secret>``, never
 as the resolved value. ``effective`` shows the layered configuration as stored, with
-each reference as written, so it contains no resolved value either.
+each reference as written, so it contains no resolved value either. ``append_value``,
+``insert_value`` and ``remove_value`` edit the stored list layer, so they keep a
+``${secret:NAME}`` reference in ``config.yaml`` instead of writing its resolved value.
+Bare ``${NAME}`` references are only resolved and reported when
+``secrets.implicitReferences`` is enabled; otherwise they stay literal.
 
 .. code-block::
 

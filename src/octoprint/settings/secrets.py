@@ -1,13 +1,17 @@
 """Secret references in ``config.yaml``.
 
 **DecaPrint exclusive.** OctoPrint has no indirection in the settings chain, so a
-secret has to be written into ``config.yaml`` in plaintext. DecaPrint resolves two
-reference forms when a value is read out of the layered settings map:
+secret has to be written into ``config.yaml`` in plaintext. DecaPrint resolves
+references when a value is read out of the layered settings map:
 
-``${NAME}``
-    from the environment variable ``NAME``, then from ``secrets.yaml``
 ``${secret:NAME}``
     from the environment variable ``NAME``, then from ``secrets.yaml``
+
+``${NAME}``
+    the same lookup, but only when ``secrets.implicitReferences`` is enabled in
+    ``config.yaml``. It is off by default because configuration values such as
+    system commands, G-code scripts and plugin settings can legitimately contain
+    shell-style ``${NAME}`` text.
 
 ``secrets.yaml`` is a plain YAML mapping that sits next to ``config.yaml`` and is
 meant to be kept out of version control::
@@ -22,7 +26,8 @@ wins over whatever ``config.yaml`` itself contains, and a value written directly
 ``config.yaml`` is the last candidate. Only the reference is ever stored, so
 ``config.yaml`` can be committed.
 
-Escape a literal reference with a second dollar sign, ``$${NAME}``.
+Escape a literal reference with a second dollar sign, ``$${secret:NAME}`` (or
+``$${NAME}`` when implicit references are enabled).
 
 Resolution happens after a value has been read from the settings chain, never when it
 is written, so the on-disk configuration keeps the reference. Callers that build a
@@ -147,13 +152,15 @@ class UnresolvedReferences(SecretError):
         return message
 
 
-def _parse_reference(token):
+def _parse_reference(token, implicit=True):
     """Returns the name a reference token addresses, or ``None`` if it is not one."""
     token = token.strip()
     if token.startswith("secret:"):
         name = token[len("secret:") :].strip()
-    else:
+    elif implicit:
         name = token
+    else:
+        return None
 
     if not name:
         return None
@@ -170,12 +177,13 @@ def _parse_reference(token):
     return name
 
 
-def split_reference(value):
+def split_reference(value, implicit=True):
     """Splits a string into literal and reference segments.
 
     Returns a list of ``(literal, reference)`` tuples: exactly one of the two is set
     for every entry, and ``literal`` never contains a reference. A ``$$`` escape is
-    turned into a single ``$``.
+    turned into a single ``$``. With ``implicit`` false only ``${secret:NAME}`` is a
+    reference and a bare ``${NAME}`` stays literal.
     """
     segments = []
     index = 0
@@ -188,11 +196,20 @@ def split_reference(value):
             break
 
         if start > 0 and value[start - 1] == "$":
-            # escaped reference: drop one "$" and keep the rest literally
             end = value.find("}", start)
             if end < 0:
-                segments.append((value[index : start - 1] + value[start:], None))
+                if implicit:
+                    segments.append((value[index : start - 1] + value[start:], None))
+                else:
+                    segments.append((value[index:], None))
                 break
+            if _parse_reference(value[start + 2 : end], implicit=implicit) is None:
+                # Not a reference in this mode, so leaving the dollars untouched is
+                # safer than changing unrelated shell or template text.
+                segments.append((value[index : end + 1], None))
+                index = end + 1
+                continue
+            # escaped reference: drop one "$" and keep the rest literally
             segments.append((value[index : start - 1] + value[start : end + 1], None))
             index = end + 1
             continue
@@ -202,7 +219,7 @@ def split_reference(value):
             segments.append((value[index:], None))
             break
 
-        name = _parse_reference(value[start + 2 : end])
+        name = _parse_reference(value[start + 2 : end], implicit=implicit)
         if name is None:
             # not a reference after all, keep it exactly as written
             segments.append((value[index : end + 1], None))
@@ -217,11 +234,22 @@ def split_reference(value):
     return segments
 
 
-def contains_reference(value):
+def contains_reference(value, implicit=True):
     """Whether a string value carries at least one reference."""
     return isinstance(value, str) and any(
-        reference is not None for _, reference in split_reference(value)
+        reference is not None
+        for _, reference in split_reference(value, implicit=implicit)
     )
+
+
+def implicit_references_enabled(data):
+    """Reads ``secrets.implicitReferences`` from a raw configuration mapping."""
+    if not isinstance(data, dict):
+        return None
+    secrets = data.get("secrets")
+    if not isinstance(secrets, dict) or "implicitReferences" not in secrets:
+        return None
+    return bool(secrets["implicitReferences"])
 
 
 def _format_key(key):
@@ -249,7 +277,7 @@ _MISSING = object()
 class SecretsResolver:
     """Resolves secret references and validates a configuration against them."""
 
-    def __init__(self, configfile, logger=None, environ=None):
+    def __init__(self, configfile, logger=None, environ=None, implicit_references=False):
         self._configfile = configfile
         self._logger = logger or logging.getLogger(__name__)
         self._environ = environ
@@ -259,6 +287,7 @@ class SecretsResolver:
         self._secrets = None
         self._fingerprint = None
         self._warned_platform = False
+        self._implicit_references = bool(implicit_references)
 
     @property
     def path(self):
@@ -268,6 +297,19 @@ class SecretsResolver:
     @property
     def environ(self):
         return self._environ if self._environ is not None else os.environ
+
+    @property
+    def implicit_references(self):
+        """Whether a bare ``${NAME}`` reference is resolved."""
+        return self._implicit_references
+
+    @implicit_references.setter
+    def implicit_references(self, value):
+        self._implicit_references = bool(value)
+
+    def contains_reference(self, value):
+        """Whether ``value`` carries a reference under this resolver's settings."""
+        return contains_reference(value, implicit=self._implicit_references)
 
     def invalidate(self):
         """Forgets the parsed secrets file; the next lookup reads it again."""
@@ -411,7 +453,7 @@ class SecretsResolver:
         if redacted is None:
             redacted = is_redacted()
 
-        segments = split_reference(value)
+        segments = split_reference(value, implicit=self._implicit_references)
         references = [reference for _, reference in segments if reference is not None]
         if not references:
             if "$${" in value:
@@ -473,7 +515,9 @@ class SecretsResolver:
 
         def walk(value, path):
             if isinstance(value, str):
-                for _, reference in split_reference(value):
+                for _, reference in split_reference(
+                    value, implicit=self._implicit_references
+                ):
                     if reference is not None:
                         yield list(path), reference
             elif isinstance(value, dict):

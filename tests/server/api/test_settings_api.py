@@ -527,6 +527,7 @@ SECTION_CASES = {
 READ_ALLOWLIST = {
     "estimation": "no /api/settings or dedicated REST surface",
     "printerParameters": "only printer.defaultExtrusionLength is writable, no read surface",
+    "secrets": "resolved only from config.yaml, not exposed via /api/settings",
 }
 
 INVALID_WRITE_ALLOWLIST = {
@@ -1753,7 +1754,7 @@ def test_secret_references_are_redacted_and_not_inlined(
 ):
     monkeypatch.setenv("OCTOPRINT_TEST_NAME", "My Printer")
     s = api_client.application.settings
-    s.set(["appearance", "name"], "${OCTOPRINT_TEST_NAME}")
+    s.set(["appearance", "name"], "${secret:OCTOPRINT_TEST_NAME}")
     s.set(["server", "onlineCheck", "host"], "${secret:check_host}")
     s.save()
 
@@ -1778,7 +1779,7 @@ def test_secret_references_are_redacted_and_not_inlined(
     assert response.status_code == 200, response.get_json()
 
     written = config_file.read_text(encoding="utf-8")
-    assert "${OCTOPRINT_TEST_NAME}" in written
+    assert "${secret:OCTOPRINT_TEST_NAME}" in written
     assert "${secret:check_host}" in written
     assert "My Printer" not in written
     assert "check.example.com" not in written

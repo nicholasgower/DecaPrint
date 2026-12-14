@@ -23,19 +23,34 @@ plaintext. DecaPrint resolves a reference instead, whenever the value is read.
 
 Any string value in ``config.yaml``, including a plugin setting, may be a reference:
 
-``${NAME}``
+``${secret:NAME}``
     Resolved from the environment variable ``NAME``, falling back to ``secrets.yaml``.
 
-``${secret:NAME}``
-    The same lookup, written so that a reader of the configuration can tell that the
-    value is a secret.
+``${NAME}``
+    The same lookup, but only when ``secrets.implicitReferences`` is set to ``true``.
+    It is off by default: a configuration value such as a system command, a G-code
+    script or a plugin setting can legitimately contain shell-style ``${NAME}``
+    text, and resolving it would change its meaning or fail startup when the variable
+    does not exist. Use ``${secret:NAME}`` for an unambiguous secret reference.
 
 The lookup order is: the environment first, then ``secrets.yaml`` next to
 ``config.yaml``. A value written literally in ``config.yaml`` is used as it is and is not
 looked up. A name may address a nested entry of ``secrets.yaml`` with dots, for example
-``${secret:plugin_tokens.my_plugin}``. Write ``$${NAME}`` for a literal ``${NAME}``. A
-value read from the environment or from the file is used exactly as written; only
-``config.yaml`` carries references.
+``${secret:plugin_tokens.my_plugin}``. Write ``$${secret:NAME}`` for a literal
+``${secret:NAME}``; when implicit references are enabled write ``$${NAME}`` for a literal
+``${NAME}`` as well. Without the opt-in, ``${HOME}``, ``${PATH}`` and ``$${HOME}`` are
+left untouched exactly as written. A value read from the environment or from the file is
+used exactly as written; only ``config.yaml`` carries references.
+
+To enable bare ``${NAME}`` references, add to ``config.yaml``:
+
+.. code-block:: yaml
+
+   secrets:
+     implicitReferences: true
+
+Only enable it when your configuration contains no literal ``${...}`` values, or escape
+each literal one with ``$${...}``.
 
 ``secrets.yaml`` is a YAML mapping of names to values, next to ``config.yaml``:
 
@@ -462,6 +477,24 @@ Data model
 ..........
 
 .. pydantic-table:: octoprint.schema.config.scripts.ScriptsConfig
+
+.. _sec-configuration-config_yaml-secrets-options:
+
+Secrets
+-------
+
+Configuration of how secret references are resolved.
+
+Defaults
+........
+
+.. pydantic-example:: octoprint.schema.config.secrets.SecretsConfig
+   :key: secrets
+
+Data model
+..........
+
+.. pydantic-table:: octoprint.schema.config.secrets.SecretsConfig
 
 .. _sec-configuration-config_yaml-serial:
 

@@ -50,6 +50,7 @@ def test_resolves_environment_and_file_references_for_nested_keys(tmp_path, monk
     _write_config(
         tmp_path,
         {
+            "secrets": {"implicitReferences": True},
             "server": {"host": "${OCTOPRINT_TEST_HOST}"},
             "plugins": {
                 "myplugin": {
@@ -76,7 +77,7 @@ def test_resolves_environment_and_file_references_for_nested_keys(tmp_path, monk
 def test_resolves_the_same_way_for_plugin_settings(tmp_path, monkeypatch):
     monkeypatch.setenv("OCTOPRINT_TEST_TOKEN", "env-token")
     _write_config(
-        tmp_path, {"plugins": {"myplugin": {"token": "${OCTOPRINT_TEST_TOKEN}"}}}
+        tmp_path, {"plugins": {"myplugin": {"token": "${secret:OCTOPRINT_TEST_TOKEN}"}}}
     )
 
     settings = _settings(tmp_path)
@@ -106,10 +107,90 @@ def test_plain_values_are_returned_unchanged(tmp_path):
     assert _settings(tmp_path).get(["server", "host"]) == "1.2.3.4"
 
 
-def test_escaped_reference_stays_literal(tmp_path):
-    _write_config(tmp_path, {"accessControl": {"user": "$${NOT_A_REFERENCE}"}})
+def test_bare_reference_is_literal_by_default(tmp_path, monkeypatch):
+    monkeypatch.setenv("HOME", "/home/pi")
+    monkeypatch.setenv("PATH", "/usr/bin")
+    monkeypatch.delenv("OCTOPRINT_TEST_MISSING", raising=False)
+    _write_config(
+        tmp_path,
+        {
+            "server": {
+                "commands": {
+                    "systemShutdownCommand": "echo ${HOME} && shutdown -h now",
+                }
+            },
+            "plugins": {
+                "myplugin": {
+                    "token": "${OCTOPRINT_TEST_MISSING}",
+                    "nested": ["${HOME}", "${secret:secret_from_env}"],
+                }
+            },
+        },
+    )
+    monkeypatch.setenv("secret_from_env", "top-secret")
+    settings = _settings(tmp_path)
+    settings.set(["scripts", "gcode", "afterPrintDone"], "M117 ${PATH}")
 
-    assert _settings(tmp_path).get(["accessControl", "user"]) == "${NOT_A_REFERENCE}"
+    # Literal shell-style variables are neither resolved nor rejected at startup.
+    assert settings.get(["server", "commands", "systemShutdownCommand"]) == (
+        "echo ${HOME} && shutdown -h now"
+    )
+    assert settings.get(["scripts", "gcode", "afterPrintDone"]) == "M117 ${PATH}"
+    assert settings.get(["plugins", "myplugin", "token"]) == ("${OCTOPRINT_TEST_MISSING}")
+    assert settings.get(["plugins", "myplugin", "nested"]) == [
+        "${HOME}",
+        "top-secret",
+    ]
+    with redacted():
+        assert settings.get(["server", "commands", "systemShutdownCommand"]) == (
+            "echo ${HOME} && shutdown -h now"
+        )
+        assert settings.get(["scripts", "gcode", "afterPrintDone"]) == "M117 ${PATH}"
+        assert settings.get(["plugins", "myplugin", "nested"]) == [
+            "${HOME}",
+            PLACEHOLDER,
+        ]
+
+
+def test_shipped_defaults_contain_no_accidental_references():
+    from octoprint.settings import default_settings
+
+    resolver = SecretsResolver("config.yaml", implicit_references=True)
+
+    assert list(resolver.iter_references(default_settings)) == []
+
+
+def test_bare_reference_resolves_only_when_opted_in(tmp_path, monkeypatch):
+    monkeypatch.setenv("OCTOPRINT_TEST_HOST", "printer.local")
+    _write_config(
+        tmp_path,
+        {
+            "secrets": {"implicitReferences": True},
+            "server": {
+                "host": "${OCTOPRINT_TEST_HOST}",
+                "onlineCheck": {"name": "$${OCTOPRINT_TEST_HOST}"},
+            },
+        },
+    )
+
+    settings = _settings(tmp_path)
+
+    assert settings.get(["server", "host"]) == "printer.local"
+    assert settings.get(["server", "onlineCheck", "name"]) == ("${OCTOPRINT_TEST_HOST}")
+
+
+def test_escaped_reference_stays_literal(tmp_path):
+    _write_config(tmp_path, {"accessControl": {"user": "$${secret:NOT_A_REFERENCE}"}})
+
+    assert _settings(tmp_path).get(["accessControl", "user"]) == (
+        "${secret:NOT_A_REFERENCE}"
+    )
+
+
+def test_escaped_bare_reference_stays_literal_when_implicit_is_disabled(tmp_path):
+    _write_config(tmp_path, {"accessControl": {"user": "$${HOME}"}})
+
+    assert _settings(tmp_path).get(["accessControl", "user"]) == "$${HOME}"
 
 
 def test_partial_reference_keeps_the_surrounding_text(tmp_path, monkeypatch):
@@ -118,7 +199,9 @@ def test_partial_reference_keeps_the_surrounding_text(tmp_path, monkeypatch):
         tmp_path,
         {
             "plugins": {
-                "myplugin": {"url": "http://user:${OCTOPRINT_TEST_PASSWORD}@camera/"}
+                "myplugin": {
+                    "url": "http://user:${secret:OCTOPRINT_TEST_PASSWORD}@camera/"
+                }
             }
         },
     )
@@ -131,7 +214,7 @@ def test_partial_reference_keeps_the_surrounding_text(tmp_path, monkeypatch):
 def test_a_resolved_secret_is_not_cached(tmp_path, monkeypatch):
     monkeypatch.setenv("OCTOPRINT_TEST_TOKEN", "first")
     _write_config(
-        tmp_path, {"plugins": {"myplugin": {"token": "${OCTOPRINT_TEST_TOKEN}"}}}
+        tmp_path, {"plugins": {"myplugin": {"token": "${secret:OCTOPRINT_TEST_TOKEN}"}}}
     )
 
     settings = _settings(tmp_path)
@@ -144,13 +227,15 @@ def test_a_resolved_secret_is_not_cached(tmp_path, monkeypatch):
 def test_resolving_does_not_touch_the_stored_configuration(tmp_path, monkeypatch):
     monkeypatch.setenv("OCTOPRINT_TEST_TOKEN", "value")
     _write_config(
-        tmp_path, {"plugins": {"myplugin": {"token": "${OCTOPRINT_TEST_TOKEN}"}}}
+        tmp_path, {"plugins": {"myplugin": {"token": "${secret:OCTOPRINT_TEST_TOKEN}"}}}
     )
 
     settings = _settings(tmp_path)
     settings.get(["plugins", "myplugin"])
 
-    assert settings.config["plugins"]["myplugin"]["token"] == ("${OCTOPRINT_TEST_TOKEN}")
+    assert settings.config["plugins"]["myplugin"]["token"] == (
+        "${secret:OCTOPRINT_TEST_TOKEN}"
+    )
 
 
 # ~~ failures
@@ -193,7 +278,7 @@ def test_missing_secrets_file_is_a_clear_error(tmp_path):
 def test_a_reference_that_stops_resolving_is_a_loud_read_error(tmp_path, monkeypatch):
     monkeypatch.setenv("OCTOPRINT_TEST_TOKEN", "tok-4f19")
     _write_config(
-        tmp_path, {"plugins": {"myplugin": {"token": "${OCTOPRINT_TEST_TOKEN}"}}}
+        tmp_path, {"plugins": {"myplugin": {"token": "${secret:OCTOPRINT_TEST_TOKEN}"}}}
     )
     settings = _settings(tmp_path)
 
@@ -257,8 +342,11 @@ def test_redacted_view_only_yields_the_placeholder(tmp_path, monkeypatch):
     _write_config(
         tmp_path,
         {
+            "secrets": {"implicitReferences": True},
             "server": {"host": "${OCTOPRINT_TEST_HOST}", "secretKey": "${secret:key}"},
-            "plugins": {"myplugin": {"nested": {"token": "${OCTOPRINT_TEST_TOKEN}"}}},
+            "plugins": {
+                "myplugin": {"nested": {"token": "${secret:OCTOPRINT_TEST_TOKEN}"}}
+            },
         },
     )
     _write_secrets(tmp_path, {"key": "boot-secret"})
@@ -302,7 +390,7 @@ def test_redaction_flag_leaves_the_context_after_an_exception(tmp_path):
 def test_saving_keeps_the_reference_and_never_inlines_the_value(tmp_path, monkeypatch):
     monkeypatch.setenv("OCTOPRINT_TEST_TOKEN", "top-secret")
     config_path = _write_config(
-        tmp_path, {"plugins": {"myplugin": {"token": "${OCTOPRINT_TEST_TOKEN}"}}}
+        tmp_path, {"plugins": {"myplugin": {"token": "${secret:OCTOPRINT_TEST_TOKEN}"}}}
     )
     settings = _settings(tmp_path)
 
@@ -310,14 +398,16 @@ def test_saving_keeps_the_reference_and_never_inlines_the_value(tmp_path, monkey
     restored = settings.apply_secret_placeholders(
         {"plugins": {"myplugin": {"token": PLACEHOLDER}}}
     )
-    assert restored == {"plugins": {"myplugin": {"token": "${OCTOPRINT_TEST_TOKEN}"}}}
+    assert restored == {
+        "plugins": {"myplugin": {"token": "${secret:OCTOPRINT_TEST_TOKEN}"}}
+    }
 
     settings.set(["appearance", "name"], "My printer")
     settings.set(["plugins", "myplugin", "token"], PLACEHOLDER)
     settings.save()
 
     written = config_path.read_text(encoding="utf-8")
-    assert "${OCTOPRINT_TEST_TOKEN}" in written
+    assert "${secret:OCTOPRINT_TEST_TOKEN}" in written
     assert "top-secret" not in written
     assert settings.get(["plugins", "myplugin", "token"]) == "top-secret"
 
@@ -325,7 +415,7 @@ def test_saving_keeps_the_reference_and_never_inlines_the_value(tmp_path, monkey
 def test_writing_back_a_read_value_keeps_the_reference(tmp_path, monkeypatch):
     monkeypatch.setenv("OCTOPRINT_TEST_TOKEN", "top-secret")
     config_path = _write_config(
-        tmp_path, {"plugins": {"myplugin": {"token": "${OCTOPRINT_TEST_TOKEN}"}}}
+        tmp_path, {"plugins": {"myplugin": {"token": "${secret:OCTOPRINT_TEST_TOKEN}"}}}
     )
     settings = _settings(tmp_path)
 
@@ -335,7 +425,7 @@ def test_writing_back_a_read_value_keeps_the_reference(tmp_path, monkeypatch):
     settings.save()
 
     written = config_path.read_text(encoding="utf-8")
-    assert "${OCTOPRINT_TEST_TOKEN}" in written
+    assert "${secret:OCTOPRINT_TEST_TOKEN}" in written
     assert "top-secret" not in written
 
 
@@ -364,14 +454,16 @@ def test_a_placeholder_in_a_changed_length_list_is_not_written(tmp_path, monkeyp
     monkeypatch.setenv("OCTOPRINT_TEST_TOKEN", "top-secret")
     config_path = _write_config(
         tmp_path,
-        {"plugins": {"myplugin": {"tokens": ["${OCTOPRINT_TEST_TOKEN}"]}}},
+        {"plugins": {"myplugin": {"tokens": ["${secret:OCTOPRINT_TEST_TOKEN}"]}}},
     )
     settings = _settings(tmp_path)
 
     settings.set(["plugins", "myplugin", "tokens"], [PLACEHOLDER, "extra"])
     settings.save()
 
-    assert settings.config["plugins"]["myplugin"]["tokens"] == ["${OCTOPRINT_TEST_TOKEN}"]
+    assert settings.config["plugins"]["myplugin"]["tokens"] == [
+        "${secret:OCTOPRINT_TEST_TOKEN}"
+    ]
     written = config_path.read_text(encoding="utf-8")
     assert PLACEHOLDER not in written
     assert "top-secret" not in written
@@ -381,14 +473,16 @@ def test_a_placeholder_with_a_mismatched_shape_is_not_written(tmp_path, monkeypa
     monkeypatch.setenv("OCTOPRINT_TEST_TOKEN", "top-secret")
     config_path = _write_config(
         tmp_path,
-        {"plugins": {"myplugin": {"token": "${OCTOPRINT_TEST_TOKEN}"}}},
+        {"plugins": {"myplugin": {"token": "${secret:OCTOPRINT_TEST_TOKEN}"}}},
     )
     settings = _settings(tmp_path)
 
     settings.set(["plugins", "myplugin", "token"], {"nested": PLACEHOLDER})
     settings.save()
 
-    assert settings.config["plugins"]["myplugin"]["token"] == ("${OCTOPRINT_TEST_TOKEN}")
+    assert settings.config["plugins"]["myplugin"]["token"] == (
+        "${secret:OCTOPRINT_TEST_TOKEN}"
+    )
     written = config_path.read_text(encoding="utf-8")
     assert PLACEHOLDER not in written
     assert "top-secret" not in written
@@ -404,7 +498,7 @@ def test_apply_placeholders_never_keeps_a_marker_in_new_or_mismatched_keys(
             "plugins": {
                 "myplugin": {
                     "token": "literal",
-                    "tokens": ["${OCTOPRINT_TEST_TOKEN}"],
+                    "tokens": ["${secret:OCTOPRINT_TEST_TOKEN}"],
                 }
             }
         },
@@ -428,7 +522,7 @@ def test_apply_placeholders_never_keeps_a_marker_in_new_or_mismatched_keys(
         "plugins": {
             "myplugin": {
                 "token": "literal",
-                "tokens": ["${OCTOPRINT_TEST_TOKEN}"],
+                "tokens": ["${secret:OCTOPRINT_TEST_TOKEN}"],
             }
         }
     }
@@ -439,7 +533,11 @@ def test_writing_back_a_read_list_keeps_the_references(tmp_path, monkeypatch):
     monkeypatch.setenv("OCTOPRINT_TEST_TOKEN", "top-secret")
     _write_config(
         tmp_path,
-        {"plugins": {"myplugin": {"tokens": ["${OCTOPRINT_TEST_TOKEN}", "plain"]}}},
+        {
+            "plugins": {
+                "myplugin": {"tokens": ["${secret:OCTOPRINT_TEST_TOKEN}", "plain"]}
+            }
+        },
     )
     settings = _settings(tmp_path)
 
@@ -449,7 +547,7 @@ def test_writing_back_a_read_list_keeps_the_references(tmp_path, monkeypatch):
     )
 
     assert settings.config["plugins"]["myplugin"]["tokens"] == [
-        "${OCTOPRINT_TEST_TOKEN}",
+        "${secret:OCTOPRINT_TEST_TOKEN}",
         "plain",
     ]
 
@@ -458,7 +556,11 @@ def test_writing_back_a_changed_length_list_keeps_the_reference(tmp_path, monkey
     monkeypatch.setenv("OCTOPRINT_TEST_TOKEN", "top-secret")
     config_path = _write_config(
         tmp_path,
-        {"plugins": {"myplugin": {"tokens": ["${OCTOPRINT_TEST_TOKEN}", "plain"]}}},
+        {
+            "plugins": {
+                "myplugin": {"tokens": ["${secret:OCTOPRINT_TEST_TOKEN}", "plain"]}
+            }
+        },
     )
     settings = _settings(tmp_path)
 
@@ -468,12 +570,12 @@ def test_writing_back_a_changed_length_list_keeps_the_reference(tmp_path, monkey
 
     assert settings.config["plugins"]["myplugin"]["tokens"] == [
         "new",
-        "${OCTOPRINT_TEST_TOKEN}",
+        "${secret:OCTOPRINT_TEST_TOKEN}",
         "plain",
         "tail",
     ]
     written = config_path.read_text(encoding="utf-8")
-    assert "${OCTOPRINT_TEST_TOKEN}" in written
+    assert "${secret:OCTOPRINT_TEST_TOKEN}" in written
     assert "top-secret" not in written
 
 
@@ -510,6 +612,16 @@ def test_contains_reference():
     assert not contains_reference("plain")
     assert not contains_reference("$${FOO}")
     assert not contains_reference(42)
+
+
+def test_implicit_references_are_ignored_when_disabled():
+    assert not contains_reference("${HOME}", implicit=False)
+    assert contains_reference("${secret:HOME}", implicit=False)
+    assert split_reference("${HOME}", implicit=False) == [("${HOME}", None)]
+    assert split_reference("$${HOME}", implicit=False) == [("$${HOME}", None)]
+    assert split_reference("$${secret:HOME}", implicit=False) == [
+        ("${secret:HOME}", None)
+    ]
 
 
 def test_unterminated_reference_stays_literal():
@@ -560,7 +672,7 @@ def test_secrets_file_must_be_a_mapping(tmp_path):
 
 def test_conversion_warnings_do_not_log_the_secret(tmp_path, monkeypatch, caplog):
     monkeypatch.setenv("OCTOPRINT_TEST_PORT", "not-a-number")
-    _write_config(tmp_path, {"server": {"port": "${OCTOPRINT_TEST_PORT}"}})
+    _write_config(tmp_path, {"server": {"port": "${secret:OCTOPRINT_TEST_PORT}"}})
     settings = _settings(tmp_path)
 
     with caplog.at_level("WARNING"):
@@ -580,7 +692,7 @@ def test_prevented_write_to_a_deprecated_path_does_not_log_the_secret(
     _write_config(tmp_path, {})
     settings = _settings(tmp_path)
     settings.add_overlay(
-        {"plugins": {"myplugin": {"token": "${OCTOPRINT_TEST_TOKEN}"}}},
+        {"plugins": {"myplugin": {"token": "${secret:OCTOPRINT_TEST_TOKEN}"}}},
         key="legacy",
         deprecated="legacy overlay",
     )
@@ -639,7 +751,11 @@ def test_apply_placeholders_walks_lists(tmp_path, monkeypatch):
     monkeypatch.setenv("OCTOPRINT_TEST_TOKEN", "tok-4f19")
     _write_config(
         tmp_path,
-        {"plugins": {"myplugin": {"tokens": ["${OCTOPRINT_TEST_TOKEN}", "plain"]}}},
+        {
+            "plugins": {
+                "myplugin": {"tokens": ["${secret:OCTOPRINT_TEST_TOKEN}", "plain"]}
+            }
+        },
     )
     settings = _settings(tmp_path)
 
@@ -648,7 +764,7 @@ def test_apply_placeholders_walks_lists(tmp_path, monkeypatch):
     )
 
     assert restored == {
-        "plugins": {"myplugin": {"tokens": ["${OCTOPRINT_TEST_TOKEN}", "plain"]}}
+        "plugins": {"myplugin": {"tokens": ["${secret:OCTOPRINT_TEST_TOKEN}", "plain"]}}
     }
 
 
@@ -664,13 +780,13 @@ def test_apply_placeholders_drops_a_marker_without_a_reference(tmp_path):
 
 
 def test_iter_references_reports_list_indexes(tmp_path):
-    _write_config(tmp_path, {"plugins": {"myplugin": {"tokens": ["${A}"]}}})
+    _write_config(tmp_path, {"plugins": {"myplugin": {"tokens": ["${secret:A}"]}}})
     resolver = SecretsResolver(str(tmp_path / "config.yaml"))
 
     references = [
         (path, reference.name)
         for path, reference in resolver.iter_references(
-            {"plugins": {"myplugin": {"tokens": ["${A}"]}}}
+            {"plugins": {"myplugin": {"tokens": ["${secret:A}"]}}}
         )
     ]
 

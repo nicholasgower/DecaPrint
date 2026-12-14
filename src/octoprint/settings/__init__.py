@@ -38,7 +38,6 @@ from octoprint.settings.secrets import (
     PLACEHOLDER,
     SecretError,
     SecretsResolver,
-    contains_reference,
     is_redacted,
 )
 from octoprint.util import (
@@ -866,6 +865,17 @@ class Settings:
                 "CSRF Protection is disabled, this is a security risk. Do not run this in production."
             )
 
+    def _refresh_secret_options(self):
+        """Applies ``secrets.implicitReferences`` from the current settings chain."""
+        secrets = getattr(self, "_secrets", None)
+        if secrets is None:
+            return
+        try:
+            implicit = self._map.get_by_path(["secrets", "implicitReferences"])
+        except KeyError:
+            implicit = False
+        secrets.implicit_references = bool(implicit)
+
     def _validate_secret_references(self):
         """Fails the startup when a secret reference of the loaded config does not
         resolve.
@@ -1402,6 +1412,7 @@ class Settings:
 
         self._map.top_map = config
         self._mtime = mtime
+        self._refresh_secret_options()
         # the secrets file may have changed alongside the configuration
         secrets = getattr(self, "_secrets", None)
         if secrets is not None:
@@ -1495,6 +1506,7 @@ class Settings:
             self._map.insert_map(-1, overlay)
         else:
             self._map.insert_map(1, overlay)
+        self._refresh_secret_options()
 
         return key
 
@@ -1508,6 +1520,7 @@ class Settings:
 
         if index > -1:
             self._map.delete_map(index + 1)
+            self._refresh_secret_options()
 
             self._logger.debug(
                 f"Removing all deprecation marks for (recursive) paths in this overlay: {overlay}"
@@ -2380,7 +2393,7 @@ class Settings:
 
         def walk(value):
             if isinstance(value, str):
-                if "${" in value and contains_reference(value):
+                if "${" in value and self._secrets.contains_reference(value):
                     try:
                         resolved, _ = self._secrets.resolve_string(value, redacted=False)
                     except SecretError:
@@ -2413,7 +2426,7 @@ class Settings:
             if isinstance(raw, str):
                 if submitted == raw:
                     return raw
-                if "${" in raw and contains_reference(raw):
+                if "${" in raw and self._secrets.contains_reference(raw):
                     try:
                         resolved, _ = self._secrets.resolve_string(raw, redacted=False)
                     except SecretError:
@@ -2916,6 +2929,8 @@ class Settings:
         if config is not None:
             config.clear()
             config.update(chain.top_map)
+        else:
+            self._refresh_secret_options()
 
     def setInt(self, path, value, **kwargs):
         if value is None:
