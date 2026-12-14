@@ -9,7 +9,11 @@ from pathlib import Path
 import pytest
 
 from octoprint.util import _native
-from octoprint.util.gcodeInterpreter import AnalysisAborted, GcodeInterpreter
+from octoprint.util.gcodeInterpreter import (
+    MAX_EXTRUSION_DELTA,
+    AnalysisAborted,
+    GcodeInterpreter,
+)
 
 FIXTURES = Path(__file__).parents[1] / "_fixtures" / "gcode"
 BP_CASE = Path(__file__).parents[1] / "filemanager" / "_files" / "bp_case.gcode"
@@ -123,6 +127,27 @@ def test_volumetric_extrusion_matches_the_python_interpreter(monkeypatch):
         8.0 / area_175 + 2.0 / area_3 + 2.0
     )
     assert python["extrusion_volume"][0] == pytest.approx((10.0 + 2.0 * area_175) / 1000)
+
+
+@requires_native
+def test_absolute_volumetric_e_clamp_matches_the_python_interpreter(
+    monkeypatch, tmp_path
+):
+    path = tmp_path / "absolute_e_clamp.gcode"
+    path.write_text(
+        "G90\nM82\nM200 D1.75\nG1 E2000000\nG1 E2000000\nG1 E2000005\n",
+        encoding="utf-8",
+        newline="\n",
+    )
+
+    native = _load(path, "native", monkeypatch).get_result()
+    python = _python(path, monkeypatch).get_result()
+    _close(native, python)
+
+    area_175 = math.pi * (1.75 / 2) ** 2
+    expected_volume = MAX_EXTRUSION_DELTA + 5.0
+    assert python["extrusion_length"][0] == pytest.approx(expected_volume / area_175)
+    assert python["extrusion_volume"][0] == pytest.approx(expected_volume / 1000)
 
 
 SLICER_FIXTURES = sorted((FIXTURES / "slicers").glob("*.gcode"))

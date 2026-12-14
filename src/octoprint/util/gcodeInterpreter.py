@@ -604,27 +604,31 @@ class GcodeInterpreter:
             if self._current_layer is not None:
                 self._current_layer["time"] += minutes
 
-        def extrude(raw: float) -> float:
+        def extrude(delta: float) -> float:
             """
-            Accounts a raw ``E`` delta and returns it as a filament length.
+            Accounts a raw ``E`` coordinate delta and returns a filament length.
 
             Without ``M200``, ``E`` is a length in mm and the volume follows from
             the filament diameter. With ``M200 D<d>``, ``E`` is already a volume
             in mm³: it is added to the totals as such and the length is derived
             from the selected diameter, so the cross-section is not applied a
             second time.
+
+            The coordinate itself is updated by the unbounded ``delta`` so that
+            absolute extrusion (``M82``) keeps tracking the commanded coordinate.
+            Only the contribution to the extrusion totals is clamped.
             """
             nonlocal volumetricSeen
 
-            raw = max(-MAX_EXTRUSION_DELTA, min(MAX_EXTRUSION_DELTA, raw))
+            bounded = max(-MAX_EXTRUSION_DELTA, min(MAX_EXTRUSION_DELTA, delta))
 
             if self._volumetricDiameter > 0:
-                length = raw / _filament_cross_section(self._volumetricDiameter)
-                volume = raw
+                length = bounded / _filament_cross_section(self._volumetricDiameter)
+                volume = bounded
                 volumetricSeen = True
             else:
-                length = raw
-                volume = raw * _filament_cross_section(self._filamentDiameter)
+                length = bounded
+                volume = bounded * _filament_cross_section(self._filamentDiameter)
 
             if currentExtruder == 0 and len(currentE) > 1 and duplicationMode:
                 # Firmware duplication copies the first extruder's moves to all
@@ -634,7 +638,7 @@ class GcodeInterpreter:
                 targets = (currentExtruder,)
 
             for index in targets:
-                currentE[index] += raw
+                currentE[index] += delta
                 totalExtrusion[index] += length
                 maxExtrusion[index] = max(maxExtrusion[index], totalExtrusion[index])
                 totalVolume[index] += volume

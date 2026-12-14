@@ -591,6 +591,25 @@ def test_absurd_volumetric_e_deltas_stay_finite():
     assert g.extrusionVolume == [pytest.approx(2 * MAX_EXTRUSION_DELTA / 1000)]
 
 
+def test_absolute_volumetric_e_clamp_does_not_drift_the_coordinate():
+    g = GcodeInterpreter()
+    g._load(
+        [
+            "G90",
+            "M82",
+            "M200 D1.75",
+            "G1 E2000000",
+            "G1 E2000000",
+            "G1 E2000005",
+        ]
+    )
+
+    # The repeated coordinate is one bounded delta, then a normal 5 mm³ move.
+    expected_volume = MAX_EXTRUSION_DELTA + 5.0
+    assert g.extrusionAmount[0] == pytest.approx(expected_volume / _cross_section(1.75))
+    assert g.extrusionVolume[0] == pytest.approx(expected_volume / 1000)
+
+
 # -- arcs -------------------------------------------------------------------
 
 

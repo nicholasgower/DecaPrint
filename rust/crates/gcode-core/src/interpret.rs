@@ -424,12 +424,15 @@ impl State {
             return 0.0;
         };
 
-        let raw = if self.relative_mode || self.relative_e {
+        let delta = if self.relative_mode || self.relative_e {
             value
         } else {
             value - self.current_e[self.extruder]
         };
-        let raw = raw.clamp(-MAX_EXTRUSION_DELTA, MAX_EXTRUSION_DELTA);
+        // Update the tracked coordinate with the unbounded delta so absolute
+        // extrusion (M82) does not drift from the commanded coordinate, and
+        // clamp only what contributes to the extrusion totals.
+        let bounded = delta.clamp(-MAX_EXTRUSION_DELTA, MAX_EXTRUSION_DELTA);
 
         // Without M200, E is a length in mm and the volume follows from the
         // filament diameter. With M200 D<d>, E is already a volume in mm³: it
@@ -437,9 +440,15 @@ impl State {
         // selected diameter, so the cross-section is not applied a second time.
         let (length, volume) = if self.volumetric_diameter > 0.0 {
             self.volumetric_seen = true;
-            (raw / filament_cross_section(self.volumetric_diameter), raw)
+            (
+                bounded / filament_cross_section(self.volumetric_diameter),
+                bounded,
+            )
         } else {
-            (raw, raw * filament_cross_section(self.filament_diameter))
+            (
+                bounded,
+                bounded * filament_cross_section(self.filament_diameter),
+            )
         };
 
         // Firmware duplication copies the first extruder's moves to all the
@@ -449,7 +458,7 @@ impl State {
         for offset in 0..count {
             let index = if duplicate { offset } else { self.extruder };
 
-            self.current_e[index] += raw;
+            self.current_e[index] += delta;
             self.total_e[index] += length;
             if self.total_e[index] > self.max_e[index] {
                 self.max_e[index] = self.total_e[index];

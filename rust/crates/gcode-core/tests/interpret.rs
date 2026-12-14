@@ -746,6 +746,29 @@ fn absurd_volumetric_e_deltas_stay_finite() {
 }
 
 #[test]
+fn absolute_volumetric_e_clamp_does_not_drift_the_coordinate() {
+    let outcome = run_lines(
+        &[
+            "G90",
+            "M82",
+            "M200 D1.75",
+            "G1 E2000000",
+            "G1 E2000000",
+            "G1 E2000005",
+        ],
+        Options::default(),
+    );
+
+    // The repeated coordinate is one bounded delta, then a normal 5 mm³ move.
+    let expected_volume = MAX_EXTRUSION_DELTA + 5.0;
+    close(
+        outcome.extrusion_length[0],
+        expected_volume / cross_section(1.75),
+    );
+    close(outcome.extrusion_volume[0], expected_volume / 1000.0);
+}
+
+#[test]
 fn g3_semicircle_records_the_upper_half() {
     let outcome = run_lines(
         &["G90", "G1 X10 Y0 F3000", "G3 X-10 Y0 I-10 J0 E1 F1200"],
