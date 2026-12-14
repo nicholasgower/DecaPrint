@@ -275,10 +275,10 @@ Measured on `dev` on 2026-12-14 (Windows, Python 3.15,
 
 | Measure             | Before                         | After                          |
 | ------------------- | ------------------------------ | ------------------------------ |
-| Python suite        | 4,976 passed, 37 skipped       | 5,421 passed, 37 skipped       |
-| Combined coverage   | 76.8%                          | 79.7%                          |
-| Statement coverage  | 79.8%                          | 82.5%                          |
-| Branch coverage     | 68.1%                          | 71.7%                          |
+| Python suite        | 4,976 passed, 37 skipped       | 5,493 passed, 37 skipped       |
+| Combined coverage   | 76.8%                          | 79.8%                          |
+| Statement coverage  | 79.8%                          | 82.6%                          |
+| Branch coverage     | 68.1%                          | 71.8%                          |
 | QUnit pages         | 22                             | 28 (53 new tests, 264 asserts) |
 | Playwright specs    | 23                             | 25                             |
 
