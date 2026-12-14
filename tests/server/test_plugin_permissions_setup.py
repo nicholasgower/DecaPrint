@@ -214,6 +214,54 @@ def test_setup_plugin_permissions_skips_malformed_definitions(server):
     assert provider_permissions == {"PLUGIN_PROVIDER_GOOD"}
 
 
+def test_setup_plugin_permissions_accepts_valid_key_characters(server):
+    server._plugin_manager = PermissionsPluginManager(
+        providers={
+            "provider": lambda: [
+                {"key": "Read_Only2", "name": "Read only"},
+            ]
+        },
+        plugin_infos={"provider": _info("provider", "Provider")},
+    )
+
+    server._setup_plugin_permissions()
+
+    permission = Permissions.PLUGIN_PROVIDER_READ_ONLY2
+    assert isinstance(permission, PluginOctoPrintPermission)
+    assert permission.get_name() == "Provider: Read only"
+
+
+def test_setup_plugin_permissions_rejects_invalid_keys(server, caplog):
+    server._plugin_manager = PermissionsPluginManager(
+        providers={
+            "provider": lambda: [
+                {"key": "-bad", "name": "Leading hyphen"},
+                {"key": "bad-key", "name": "Hyphen"},
+                {"key": "bad key", "name": "Space"},
+                {"key": "bad.key", "name": "Dot"},
+                {"key": "", "name": "Empty"},
+                {"key": 123, "name": "Integer"},
+                {"key": None, "name": "None"},
+                {"key": "good", "name": "Good"},
+            ]
+        },
+        plugin_infos={"provider": _info("provider", "Provider")},
+    )
+
+    with caplog.at_level(logging.WARNING, logger="octoprint.test.permissions"):
+        server._setup_plugin_permissions()
+
+    good = Permissions.PLUGIN_PROVIDER_GOOD
+    assert isinstance(good, PluginOctoPrintPermission)
+    assert good.get_name() == "Provider: Good"
+    provider_permissions = {
+        key for key in Permissions.permissions if key.startswith("PLUGIN_PROVIDER_")
+    }
+    assert provider_permissions == {"PLUGIN_PROVIDER_GOOD"}
+    assert caplog.text.count("Got permission with invalid key from plugin provider") == 7
+    assert "Error while creating permission instance/s from provider" not in caplog.text
+
+
 def test_setup_plugin_permissions_warns_and_skips_unresolved_dependencies(server, caplog):
     definition = {
         "key": "blocked",
