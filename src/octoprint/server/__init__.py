@@ -1408,7 +1408,9 @@ class Server:
 
         preferred_stylesheet = self._settings.get(["devel", "stylesheet"])
 
-        dynamic_core_assets = util.flask.collect_core_assets()
+        dynamic_core_assets = util.flask.collect_core_assets(
+            preferred_stylesheet=preferred_stylesheet
+        )
         dynamic_plugin_assets = util.flask.collect_plugin_assets(
             preferred_stylesheet=preferred_stylesheet
         )

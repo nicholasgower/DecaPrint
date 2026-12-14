@@ -134,6 +134,26 @@ def test_setup_assets_honours_preferred_stylesheet_for_plugin_assets(
     assert "plugin/asset_plugin/style.less" in environment["less_plugins"].contents
 
 
+@pytest.mark.parametrize(
+    ("stylesheet", "css_core", "less_core"),
+    [
+        ("css", ("css/octoprint.css",), ()),
+        ("less", (), ("less/octoprint.less",)),
+    ],
+)
+def test_setup_assets_honours_preferred_stylesheet_for_core_assets(
+    server, settings_manager, stylesheet, css_core, less_core
+):
+    settings_manager.set(["devel", "stylesheet"], stylesheet)
+    settings_manager.setBoolean(["devel", "webassets", "bundle"], True)
+
+    server._setup_assets()
+
+    environment = octoprint.server.assets
+    assert environment["css_core"].contents == css_core
+    assert environment["less_core"].contents == less_core
+
+
 class _AssetPlugin:
     def __init__(self, root, *, identifier="asset_plugin", bundled=False):
         self._identifier = identifier
