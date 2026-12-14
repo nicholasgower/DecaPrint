@@ -1,5 +1,6 @@
 __license__ = "GNU Affero General Public License http://www.gnu.org/licenses/agpl.html"
 
+import logging
 import math
 import os
 import subprocess
@@ -370,6 +371,23 @@ def test_api_versions_agree():
     from octoprint.util import _gcode_core  # ty: ignore[unresolved-import]
 
     assert _gcode_core.API_VERSION == _native.API_VERSION
+
+
+def test_a_stale_extension_version_falls_back_to_python(monkeypatch, caplog):
+    class StaleExtension:
+        API_VERSION = _native.API_VERSION - 1
+
+    import octoprint.util as util_package
+
+    monkeypatch.setitem(sys.modules, "octoprint.util._gcode_core", StaleExtension())
+    monkeypatch.delattr(util_package, "_gcode_core", raising=False)
+    monkeypatch.setattr(_native, "_backend", None)
+
+    with caplog.at_level(logging.WARNING, logger="octoprint.util._native"):
+        assert _native.available() is False
+
+    assert f"speaks API {_native.API_VERSION - 1}" in caplog.text
+    assert f"expected {_native.API_VERSION}" in caplog.text
 
 
 def test_mode_reads_the_environment(monkeypatch):
