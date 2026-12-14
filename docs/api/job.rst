@@ -176,6 +176,15 @@ Issue a job command
 Retrieve information about the current job
 ==========================================
 
+.. note::
+
+   **DecaPrint exclusive**. The ``job.id`` field is a random UUID4 that identifies the
+   selected job within this server session. It is created when the job is selected,
+   kept for the lifetime of that job (across pause, resume, reconnect and ``restart``)
+   and replaced when the next job is selected, so two prints of the same file have
+   different ids. It is session-scoped and not persisted across a server restart; a
+   job selected or recovered after a restart gets a fresh id.
+
 .. md-tab-set::
 
    .. md-tab-item:: API version 2.0.0+
@@ -187,13 +196,6 @@ Retrieve information about the current job
          Returns a :http:statuscode:`200` with a :ref:`sec-api-job-datamodel-response-pre-1_12` in the body.
  
          Requires the ``STATUS`` permission.
-
-         The ``job.id`` field is a random UUID4 that identifies the selected job. It is
-         created when the job is selected, kept for the lifetime of that job (across
-         pause, resume, reconnect and ``restart``) and replaced when the next job is
-         selected, so two prints of the same file have different ids. It is not
-         persisted across a server restart: a restart re-selects the file and the new
-         job gets a fresh id.
  
          **Example**
  

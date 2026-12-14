@@ -29,7 +29,8 @@ class ApiJobInfo(BaseModel):
     """The user who started the job, if known"""
     id: str | None = None
     """**DecaPrint exclusive**. Unique id of the job, a random UUID4 created when the
-    job is selected and kept for the lifetime of that job"""
+    job is selected and kept for the lifetime of that job within this server session;
+    not persisted across a server restart"""
 
 
 class ApiJobInfo_pre_2_0_0(ApiJobInfo):
