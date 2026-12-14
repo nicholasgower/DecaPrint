@@ -248,6 +248,7 @@ $(function () {
         self.system_actions = ko.observableArray([]);
 
         self.terminalFilters = ko.observableArray([]);
+        self.terminal_showTimestamps = ko.observable(false);
 
         self.server_commands_systemShutdownCommand = ko.observable(undefined);
         self.server_commands_systemRestartCommand = ko.observable(undefined);
@@ -620,6 +621,76 @@ $(function () {
         var settingsSearchHighlightTimer = undefined;
         self._settingsSearchSwallowEscape = false;
 
+        var SETTINGS_SEARCH_TEXT_LIMIT = 100;
+        var SETTINGS_SEARCH_ELLIPSIS = "...";
+        var SETTINGS_SEARCH_BLOCK_TAGS = {
+            ADDRESS: true,
+            ARTICLE: true,
+            ASIDE: true,
+            BLOCKQUOTE: true,
+            DD: true,
+            DIV: true,
+            DL: true,
+            DT: true,
+            FIELDSET: true,
+            FIGCAPTION: true,
+            FIGURE: true,
+            FOOTER: true,
+            FORM: true,
+            H1: true,
+            H2: true,
+            H3: true,
+            H4: true,
+            H5: true,
+            H6: true,
+            HEADER: true,
+            LI: true,
+            MAIN: true,
+            NAV: true,
+            OL: true,
+            P: true,
+            PRE: true,
+            SECTION: true,
+            TABLE: true,
+            TBODY: true,
+            TD: true,
+            TFOOT: true,
+            TH: true,
+            THEAD: true,
+            TR: true,
+            UL: true
+        };
+        var SETTINGS_SEARCH_SKIP_TAGS = {
+            BUTTON: true,
+            IMG: true,
+            INPUT: true,
+            OPTION: true,
+            SCRIPT: true,
+            SELECT: true,
+            STYLE: true,
+            SVG: true,
+            TEXTAREA: true
+        };
+        var SETTINGS_SEARCH_FORMAT_TAGS = {
+            A: true,
+            B: true,
+            BIG: true,
+            CODE: true,
+            EM: true,
+            I: true,
+            KBD: true,
+            MARK: true,
+            PRE: true,
+            S: true,
+            SAMP: true,
+            SMALL: true,
+            STRONG: true,
+            SUB: true,
+            SUP: true,
+            TT: true,
+            U: true
+        };
+
         self.settingsSearchActive = ko.pureComputed(function () {
             return self.settingsSearchQuery().trim().length > 0;
         });
@@ -667,11 +738,243 @@ $(function () {
             return normalized.split(" ");
         };
 
-        self.settingsSearchHelpSnippet = function (help, tokens) {
+        self.settingsSearchTruncate = function (value, limit, truncated) {
+            var text = String(value === undefined || value === null ? "" : value)
+                .replace(/\s+/g, " ")
+                .trim();
+            limit = limit || SETTINGS_SEARCH_TEXT_LIMIT;
+
+            if (text.length > limit) truncated = true;
+            if (truncated) {
+                var max = Math.max(0, limit - SETTINGS_SEARCH_ELLIPSIS.length);
+                if (text.length > max) {
+                    text = text.slice(0, max).replace(/\s+$/, "");
+                }
+                if (limit >= SETTINGS_SEARCH_ELLIPSIS.length) {
+                    text += SETTINGS_SEARCH_ELLIPSIS;
+                }
+            }
+            return text;
+        };
+
+        self.settingsSearchReadText = function (element, options) {
+            options = options || {};
+            var root = element && element.jquery ? element[0] : element;
+            if (!root) return {text: "", truncated: false};
+
+            var skipHelp = options.skipHelp === true;
+            var stopAtFormat = options.stopAtFormat === true;
+            var parts = [];
+            var baseline = null;
+            var started = false;
+            var stopped = false;
+            var truncated = false;
+
+            var styleSignature = function (el) {
+                if (!el || el.nodeType !== 1 || !window.getComputedStyle) return "";
+                var style = window.getComputedStyle(el);
+                return [
+                    style.fontFamily,
+                    style.fontSize,
+                    style.fontWeight,
+                    style.fontStyle,
+                    style.fontVariant,
+                    style.textTransform,
+                    style.letterSpacing,
+                    style.textDecorationLine || style.textDecoration || ""
+                ].join("|");
+            };
+
+            var isHidden = function (el) {
+                if (!el || el.nodeType !== 1) return false;
+                if (el.hidden) return true;
+                if (el.className && /(^|\s)hide(\s|$)/.test(el.className)) return true;
+                if (
+                    el.style &&
+                    (el.style.display === "none" || el.style.visibility === "hidden")
+                ) {
+                    return true;
+                }
+                if (window.getComputedStyle) {
+                    var style = window.getComputedStyle(el);
+                    if (style.display === "none" || style.visibility === "hidden") {
+                        return true;
+                    }
+                }
+                return false;
+            };
+
+            var hasText = function (el) {
+                return !!(el && el.textContent && /\S/.test(el.textContent));
+            };
+
+            var isFormattedElement = function (el) {
+                if (SETTINGS_SEARCH_FORMAT_TAGS[el.tagName]) return true;
+                var className = el.className || "";
+                return /(^|\s)(label|badge)(\s|$)/.test(className);
+            };
+
+            var append = function (text) {
+                if (!text) return;
+                if (!parts.length) {
+                    text = text.replace(/^\s+/, "");
+                    if (!text) return;
+                }
+                var previous = parts.length ? parts[parts.length - 1] : "";
+                if (/\s$/.test(previous)) {
+                    text = text.replace(/^\s+/, "");
+                }
+                if (!text) return;
+                parts.push(text);
+                started = true;
+            };
+
+            var walk = function (node, parentElement) {
+                if (stopped) return;
+
+                if (node.nodeType === 3) {
+                    if (stopAtFormat && started && baseline !== null && parentElement) {
+                        if (styleSignature(parentElement) !== baseline) {
+                            truncated = true;
+                            stopped = true;
+                            return;
+                        }
+                    }
+                    if (baseline === null && parentElement) {
+                        baseline = styleSignature(parentElement);
+                    }
+
+                    var text = String(node.nodeValue || "").replace(/\r\n?/g, "\n");
+                    if (!started) text = text.replace(/^\s+/, "");
+                    if (!text) return;
+
+                    var stopAfter = false;
+                    if (stopAtFormat) {
+                        var newlineIndex = text.indexOf("\n");
+                        if (newlineIndex !== -1) {
+                            var afterNewline = text.slice(newlineIndex + 1);
+                            text = text.slice(0, newlineIndex);
+                            if (/\S/.test(afterNewline)) {
+                                truncated = true;
+                                stopAfter = true;
+                            }
+                        }
+                    }
+                    append(text.replace(/\s+/g, " "));
+                    if (stopAfter) stopped = true;
+                    return;
+                }
+
+                if (node.nodeType !== 1) return;
+                var el = node;
+
+                if (el !== root) {
+                    if (isHidden(el)) return;
+                    if (SETTINGS_SEARCH_SKIP_TAGS[el.tagName]) return;
+                    if (skipHelp && $(el).is(".help-block, .help-inline")) return;
+                    if (!hasText(el)) return;
+
+                    if (stopAtFormat && started) {
+                        if (
+                            el.tagName === "BR" ||
+                            SETTINGS_SEARCH_BLOCK_TAGS[el.tagName] ||
+                            isFormattedElement(el) ||
+                            (baseline !== null && styleSignature(el) !== baseline)
+                        ) {
+                            truncated = true;
+                            stopped = true;
+                            return;
+                        }
+                    }
+                }
+
+                if (el.tagName === "BR") {
+                    if (started && stopAtFormat) {
+                        truncated = true;
+                        stopped = true;
+                    }
+                    return;
+                }
+
+                for (var i = 0; i < el.childNodes.length && !stopped; i++) {
+                    walk(el.childNodes[i], el);
+                }
+            };
+
+            walk(root, root);
+            return {
+                text: parts.join("").replace(/\s+/g, " ").trim(),
+                truncated: truncated
+            };
+        };
+
+        self.settingsSearchDescribeElement = function (element, skipHelp) {
+            var full = self.settingsSearchReadText(element, {
+                skipHelp: skipHelp,
+                stopAtFormat: false
+            });
+            var display = self.settingsSearchReadText(element, {
+                skipHelp: skipHelp,
+                stopAtFormat: true
+            });
+            return {
+                text: full.text,
+                display: self.settingsSearchTruncate(
+                    display.text,
+                    SETTINGS_SEARCH_TEXT_LIMIT,
+                    display.truncated
+                )
+            };
+        };
+
+        self.settingsSearchDescribeHelp = function ($element) {
+            var fullParts = [];
+            var displayParts = [];
+            var truncated = false;
+            var stopped = false;
+
+            $element.find(".help-block").each(function () {
+                var full = self.settingsSearchReadText(this, {
+                    skipHelp: false,
+                    stopAtFormat: false
+                });
+                if (full.text) fullParts.push(full.text);
+
+                if (!stopped) {
+                    var display = self.settingsSearchReadText(this, {
+                        skipHelp: false,
+                        stopAtFormat: true
+                    });
+                    if (display.text) displayParts.push(display.text);
+                    if (display.truncated) {
+                        truncated = true;
+                        stopped = true;
+                    }
+                }
+            });
+
+            return {
+                text: fullParts.join(" "),
+                display: displayParts.join(" "),
+                truncated: truncated
+            };
+        };
+
+        self.settingsSearchHelpSnippet = function (help, tokens, truncated) {
             var text = String(help || "")
                 .replace(/\s+/g, " ")
                 .trim();
-            if (text.length <= 160) return text;
+            var limit = SETTINGS_SEARCH_TEXT_LIMIT;
+            var ellipsis = SETTINGS_SEARCH_ELLIPSIS;
+            var max = Math.max(0, limit - ellipsis.length);
+
+            if (truncated) {
+                if (text.length > max) {
+                    text = text.slice(0, max).replace(/\s+$/, "");
+                }
+                return text ? text + ellipsis : "";
+            }
+            if (text.length <= limit) return text;
 
             var normalized = self.settingsSearchNormalize(text);
             var index = -1;
@@ -682,10 +985,14 @@ $(function () {
                 }
             });
 
+            var windowSize = Math.max(1, limit - ellipsis.length * 2);
             var start = index > 40 ? index - 40 : 0;
-            var snippet = text.substring(start, start + 160);
-            if (start > 0) snippet = "…" + snippet;
-            if (start + 160 < text.length) snippet += "…";
+            if (start + windowSize > text.length) {
+                start = Math.max(0, text.length - windowSize);
+            }
+            var snippet = text.substring(start, start + windowSize);
+            if (start > 0) snippet = ellipsis + snippet;
+            if (start + windowSize < text.length) snippet += ellipsis;
             return snippet;
         };
 
@@ -730,11 +1037,7 @@ $(function () {
             var labelsByTarget = self.settingsSearchTabLabels();
             var entries = [];
             var seen = [];
-            var labelText = function ($label) {
-                var $copy = $label.clone();
-                $copy.find(".help-block, .help-inline").remove();
-                return $.trim($copy.text());
-            };
+            var emptyDescription = {text: "", display: "", truncated: false};
 
             $root.find(".control-group, h3, h4, h5, legend, label").each(function () {
                 if (_.includes(seen, this)) return;
@@ -745,44 +1048,43 @@ $(function () {
                 if (modal.length && !modal.is("#settings_dialog")) return;
 
                 var $element = $(this);
-                var title = "";
-                var help = "";
+                var $titleSource = $();
+                var described = {text: "", display: ""};
+                var describedHelp = emptyDescription;
 
                 if ($element.is(".control-group")) {
-                    title = labelText($element.find(".control-label").first());
-                    if (!title) {
-                        title = labelText($element.find("label").first());
+                    $titleSource = $element.find(".control-label").first();
+                    if (!$titleSource.length) {
+                        $titleSource = $element.find("label").first();
                     }
-                    if (!title) {
-                        title = $.trim(
-                            $element.find("legend, h3, h4, h5").first().text()
-                        );
+                    if (!$titleSource.length) {
+                        $titleSource = $element.find("legend, h3, h4, h5").first();
                     }
-                    help = $element
-                        .find(".help-block")
-                        .map(function () {
-                            return $.trim($(this).text());
-                        })
-                        .get()
-                        .join(" ");
+                    described = self.settingsSearchDescribeElement($titleSource, true);
+                    describedHelp = self.settingsSearchDescribeHelp($element);
                 } else if ($element.is("label")) {
                     // only labels that are not already part of a control group
                     // and not part of a table row or list item
                     if ($element.parents(".control-group").length) return;
                     if ($element.closest("table, li").length) return;
-                    title = $.trim($element.text());
+                    described = self.settingsSearchDescribeElement($element, true);
+                    describedHelp = self.settingsSearchDescribeHelp($element);
                 } else {
                     if ($element.parents(".control-group").length) return;
-                    title = $.trim($element.text());
+                    described = self.settingsSearchDescribeElement($element, true);
+                    describedHelp = self.settingsSearchDescribeHelp($element);
                 }
 
-                if (!title && !help) return;
+                if (!described.text && !describedHelp.text) return;
 
                 seen.push(this);
                 entries.push({
                     target: this,
-                    title: title,
-                    help: help,
+                    title: described.text,
+                    titleDisplay: described.display,
+                    help: describedHelp.text,
+                    helpDisplay: describedHelp.display,
+                    helpTruncated: describedHelp.truncated,
                     breadcrumb: self.settingsSearchBreadcrumb(this, labelsByTarget)
                 });
             });
@@ -838,16 +1140,35 @@ $(function () {
 
             var total = ranked.length;
             var matches = _.map(ranked.slice(0, limit), function (item, index) {
+                var entry = item.entry;
+                var title =
+                    entry.titleDisplay !== undefined
+                        ? entry.titleDisplay
+                        : self.settingsSearchTruncate(
+                              entry.title,
+                              SETTINGS_SEARCH_TEXT_LIMIT,
+                              false
+                          );
+                var help =
+                    entry.helpDisplay !== undefined ? entry.helpDisplay : entry.help;
                 return {
                     id: "settings_dialog_search_result_" + index,
-                    title: item.entry.title,
-                    breadcrumb: item.entry.breadcrumb,
+                    title: title,
+                    breadcrumb: self.settingsSearchTruncate(
+                        entry.breadcrumb,
+                        SETTINGS_SEARCH_TEXT_LIMIT,
+                        false
+                    ),
                     helpSnippet:
                         item.rank === 3
-                            ? self.settingsSearchHelpSnippet(item.entry.help, tokens)
+                            ? self.settingsSearchHelpSnippet(
+                                  help,
+                                  tokens,
+                                  entry.helpTruncated === true
+                              )
                             : "",
                     showHelp: item.rank === 3,
-                    target: item.entry.target,
+                    target: entry.target,
                     rank: item.rank
                 };
             });
