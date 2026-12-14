@@ -10,6 +10,8 @@ See ``.github/workflows/e2e-tests.yml`` and
 ``tests/playwright/playwright.config.js``.
 """
 
+import shutil
+import subprocess
 from pathlib import Path
 
 import yaml
@@ -18,6 +20,7 @@ ROOT = Path(__file__).resolve().parents[1]
 WORKFLOW = ROOT / ".github" / "workflows" / "e2e-tests.yml"
 BUILD = ROOT / ".github" / "workflows" / "build.yml"
 CONFIG = ROOT / "tests" / "playwright" / "playwright.config.js"
+SHARD_TEST = ROOT / "tests" / "playwright" / "test-shard.js"
 
 
 def _workflow(path=WORKFLOW):
@@ -57,10 +60,23 @@ def test_the_shard_reaches_playwright_through_the_environment():
 
 def test_an_empty_shard_is_the_whole_suite():
     config = CONFIG.read_text(encoding="utf-8")
+    assert 'require("./shard")' in config
     assert "parseShard(process.env.PLAYWRIGHT_SHARD)" in config
-    # A value outside <current>/<total>, or a current past the total, fails the
-    # run instead of silently selecting nothing.
-    assert "current > total" in config
+
+
+def test_the_shard_parser_accepts_valid_shards_and_rejects_the_rest():
+    # The parser lives in its own module so this runs without the Playwright
+    # package; a malformed shard must throw instead of selecting no tests.
+    node = shutil.which("node")
+    assert node is not None, "node is required to test the Playwright shard parser"
+    result = subprocess.run(
+        [node, str(SHARD_TEST)],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
 
 
 def test_each_shard_names_its_own_job_and_artifacts():
