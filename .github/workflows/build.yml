@@ -66,6 +66,12 @@ jobs:
         # to stay py3-none-any: a wheel built here would be tagged linux_x86_64 and
         # link against the runner's glibc.
         run: python tools/ci/check_native_wheels.py dist
+      - name: 🔌 Build the standalone switch plugin wheel
+        run: |
+          python -m pip wheel standalone/decaprint_switch --no-deps \
+            --wheel-dir "$RUNNER_TEMP/switch-plugin-wheel"
+      - name: 🔍 Verify the standalone switch plugin wheel
+        run: python tools/ci/check_switch_plugin_wheel.py "$RUNNER_TEMP/switch-plugin-wheel"
 
   native-wheels:
     uses: ./.github/workflows/native-wheels.yml
