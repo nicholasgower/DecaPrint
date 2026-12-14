@@ -49,6 +49,7 @@ import contextvars
 import logging
 import os
 import stat
+import threading
 from typing import NamedTuple
 
 from yaml import YAMLError
@@ -284,6 +285,7 @@ class SecretsResolver:
         self._path = os.path.join(
             os.path.dirname(os.path.abspath(configfile)), SECRETS_FILENAME
         )
+        self._lock = threading.RLock()
         self._secrets = None
         self._fingerprint = None
         self._warned_platform = False
@@ -305,16 +307,20 @@ class SecretsResolver:
 
     @implicit_references.setter
     def implicit_references(self, value):
-        self._implicit_references = bool(value)
+        with self._lock:
+            self._implicit_references = bool(value)
 
     def contains_reference(self, value):
         """Whether ``value`` carries a reference under this resolver's settings."""
-        return contains_reference(value, implicit=self._implicit_references)
+        with self._lock:
+            implicit = self._implicit_references
+        return contains_reference(value, implicit=implicit)
 
     def invalidate(self):
         """Forgets the parsed secrets file; the next lookup reads it again."""
-        self._secrets = None
-        self._fingerprint = None
+        with self._lock:
+            self._secrets = None
+            self._fingerprint = None
 
     # ~~ reading the file
 
@@ -337,25 +343,11 @@ class SecretsResolver:
                 f"Restrict it with `chmod 600 {self._path}`",
             )
 
-    def _load(self):
-        if self._secrets is not None:
-            return self._secrets
-
-        try:
-            st = os.stat(self._path)
-        except FileNotFoundError:
-            self._secrets = {}
-            self._fingerprint = None
-            return self._secrets
-        except OSError as exc:
-            raise SecretsFileError(
-                self._path, f"it cannot be read ({exc.strerror})"
-            ) from None
-
+    def _parse_locked(self, file, st):
         self._check_permissions(st)
 
         try:
-            data = yaml.load_from_file(path=self._path)
+            data = yaml.load_from_file(file=file)
         except OSError as exc:
             raise SecretsFileError(
                 self._path, f"it cannot be read ({exc.strerror})"
@@ -378,26 +370,77 @@ class SecretsResolver:
         self._fingerprint = (st.st_mtime_ns, st.st_size, st.st_mode)
         return self._secrets
 
-    def _reload_if_changed(self):
+    def _open_locked(self):
+        """Opens the secrets file and returns ``(file, fstat result)``.
+
+        The descriptor is opened first and ``fstat`` checks the permissions of that
+        exact file, so a path swapped between a separate stat and open cannot slip past
+        the permission check.
+        """
         try:
-            st = os.stat(self._path)
+            file = open(self._path, encoding="utf-8-sig")
         except FileNotFoundError:
-            if self._fingerprint is None:
-                return False
-            # the file was there when it was read and is gone now, so a secret it
-            # provided must not stay usable
-            self.invalidate()
-            return True
-        except OSError:
-            return False
+            raise
+        except OSError as exc:
+            raise SecretsFileError(
+                self._path, f"it cannot be read ({exc.strerror})"
+            ) from None
 
-        fingerprint = (st.st_mtime_ns, st.st_size, st.st_mode)
-        if fingerprint == self._fingerprint:
-            return False
+        try:
+            st = os.fstat(file.fileno())
+        except OSError as exc:
+            file.close()
+            raise SecretsFileError(
+                self._path, f"it cannot be read ({exc.strerror})"
+            ) from None
+        return file, st
 
-        self.invalidate()
-        self._load()
-        return True
+    def _load(self):
+        with self._lock:
+            if self._secrets is not None:
+                return self._secrets
+
+            try:
+                file, st = self._open_locked()
+            except FileNotFoundError:
+                self._secrets = {}
+                self._fingerprint = None
+                return self._secrets
+
+            with file:
+                return self._parse_locked(file, st)
+
+    def _reload_if_changed(self):
+        with self._lock:
+            try:
+                file, st = self._open_locked()
+            except FileNotFoundError:
+                if self._fingerprint is None:
+                    if self._secrets is None:
+                        self._secrets = {}
+                    return False
+                # the file was there when it was read and is gone now, so a secret it
+                # provided must not stay usable
+                self._secrets = {}
+                self._fingerprint = None
+                return True
+            except SecretsFileError:
+                # An unreadable file must not keep serving the last cached secrets.
+                self._secrets = None
+                self._fingerprint = None
+                raise
+
+            with file:
+                fingerprint = (st.st_mtime_ns, st.st_size, st.st_mode)
+                if self._secrets is not None and fingerprint == self._fingerprint:
+                    return False
+                # A changed or replaced file is parsed from the descriptor that was
+                # just checked, and the old cache is dropped first so a failure cannot
+                # leave stale secrets usable.
+                self._secrets = None
+                self._fingerprint = None
+                self._parse_locked(file, st)
+                return True
 
     # ~~ resolving
 
@@ -419,9 +462,10 @@ class SecretsResolver:
         # Pick up an edited, replaced or removed secrets file without a restart.
         # A resolved reference is not a hot path: the settings API and `config get`
         # never come here, only the code that actually consumes the secret does.
-        data = self._load()
-        if self._reload_if_changed():
+        with self._lock:
             data = self._load()
+            if self._reload_if_changed():
+                data = self._load()
 
         value = _lookup_entry(data, name)
 

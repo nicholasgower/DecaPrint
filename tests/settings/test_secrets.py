@@ -6,7 +6,9 @@ stay loud and value free, and the redaction that keeps a resolved secret inside 
 process.
 """
 
+import builtins
 import os
+import threading
 
 import pytest
 import yaml
@@ -708,18 +710,16 @@ def test_prevented_write_to_a_deprecated_path_does_not_log_the_secret(
 
 
 def test_unreadable_secrets_file_names_the_file(tmp_path, monkeypatch):
-    from octoprint.util import yaml as octoprint_yaml
-
     _write_config(tmp_path, {"plugins": {"myplugin": {"token": "${secret:token}"}}})
     _write_secrets(tmp_path, {"token": "tok-4f19"})
-    original = octoprint_yaml.load_from_file
+    original_open = builtins.open
 
-    def fail(path=None, file=None):
-        if path is not None and path.endswith("secrets.yaml"):
+    def fail_open(file, *args, **kwargs):
+        if isinstance(file, (str, os.PathLike)) and str(file).endswith("secrets.yaml"):
             raise PermissionError(13, "Permission denied")
-        return original(path=path, file=file)
+        return original_open(file, *args, **kwargs)
 
-    monkeypatch.setattr(octoprint_yaml, "load_from_file", fail)
+    monkeypatch.setattr(builtins, "open", fail_open)
 
     with pytest.raises(InvalidSettings) as excinfo:
         _settings(tmp_path)
@@ -727,6 +727,47 @@ def test_unreadable_secrets_file_names_the_file(tmp_path, monkeypatch):
     message = str(excinfo.value)
     assert "secrets.yaml" in message
     assert "cannot be read" in message
+
+
+def test_secrets_file_uses_fstat_instead_of_a_separate_stat(tmp_path, monkeypatch):
+    _write_config(tmp_path, {"plugins": {"myplugin": {"token": "${secret:token}"}}})
+    _write_secrets(tmp_path, {"token": "tok-4f19"})
+    real_stat = os.stat
+
+    def fail_stat(path, *args, **kwargs):
+        if isinstance(path, (str, os.PathLike)) and str(path).endswith("secrets.yaml"):
+            raise AssertionError("secrets.yaml must be checked through its open fd")
+        return real_stat(path, *args, **kwargs)
+
+    monkeypatch.setattr(os, "stat", fail_stat)
+
+    resolver = SecretsResolver(str(tmp_path / "config.yaml"))
+    assert resolver.lookup("token") == ("tok-4f19", resolver.path)
+
+
+def test_resolver_is_safe_under_concurrent_lookups_and_invalidations(tmp_path):
+    _write_config(tmp_path, {"plugins": {"myplugin": {"token": "${secret:token}"}}})
+    _write_secrets(tmp_path, {"token": "tok-4f19"})
+    resolver = SecretsResolver(str(tmp_path / "config.yaml"))
+    errors = []
+    barrier = threading.Barrier(8)
+
+    def worker():
+        try:
+            barrier.wait(timeout=5)
+            for _ in range(50):
+                assert resolver.lookup("token")[0] == "tok-4f19"
+                resolver.invalidate()
+        except BaseException as exc:  # noqa: BLE001
+            errors.append(exc)
+
+    threads = [threading.Thread(target=worker) for _ in range(8)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join(timeout=10)
+
+    assert errors == []
 
 
 def test_permissions_are_warned_about_where_they_cannot_be_checked(
