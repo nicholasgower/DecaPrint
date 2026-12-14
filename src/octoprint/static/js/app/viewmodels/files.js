@@ -1231,13 +1231,7 @@ $(function () {
             OctoPrint.files
                 .clearStatistics(entry.origin, entry.path)
                 .done(function () {
-                    self.requestData()
-                        .done(function () {
-                            deferred.resolve();
-                        })
-                        .fail(function () {
-                            deferred.reject();
-                        });
+                    deferred.resolve();
                 })
                 .fail(function (data) {
                     deferred.reject();

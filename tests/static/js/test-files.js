@@ -649,33 +649,46 @@ QUnit.test(
     }
 );
 
-QUnit.test("clearStatistics confirms, clears and refreshes", function (assert) {
-    const vm = this.vm;
-    const printed = file("a.gcode", {
-        prints: {success: 1, failure: 0, last: {success: true, date: 1}}
-    });
-    setStorage(vm, [printed], {capabilities: {history: true}});
+QUnit.test(
+    "clearStatistics confirms, clears and leaves the refresh to the event",
+    function (assert) {
+        const vm = this.vm;
+        const printed = file("a.gcode", {
+            prints: {success: 1, failure: 0, last: {success: true, date: 1}}
+        });
+        setStorage(vm, [printed], {capabilities: {history: true}});
 
-    let refreshed = 0;
-    vm.requestData = function () {
-        refreshed++;
-        return $.Deferred().resolve().promise();
-    };
+        let refreshed = 0;
+        vm.requestData = function () {
+            refreshed++;
+            return $.Deferred().resolve().promise();
+        };
+        vm._requestDataDebounced = function () {
+            vm.requestData();
+        };
 
-    vm.clearStatistics(printed);
+        vm.clearStatistics(printed);
 
-    assert.equal(confirmationDialogs.length, 1, "one confirmation dialog");
-    assert.ok(
-        confirmationDialogs[0].indexOf("print history") >= 0,
-        "the dialog says what is lost"
-    );
-    assert.ok(
-        confirmationDialogs[0].indexOf("kept") >= 0,
-        "the dialog says the file is kept"
-    );
-    assert.deepEqual(fileCalls, [["clearStatistics", ["local", "a.gcode"]]]);
-    assert.equal(refreshed, 1, "the list is refreshed");
-});
+        assert.equal(confirmationDialogs.length, 1, "one confirmation dialog");
+        assert.ok(
+            confirmationDialogs[0].indexOf("print history") >= 0,
+            "the dialog says what is lost"
+        );
+        assert.ok(
+            confirmationDialogs[0].indexOf("kept") >= 0,
+            "the dialog says the file is kept"
+        );
+        assert.deepEqual(fileCalls, [["clearStatistics", ["local", "a.gcode"]]]);
+        assert.equal(refreshed, 0, "clearing does not refresh the list itself");
+
+        vm.onEventMetadataStatisticsUpdated({storage: "local", path: "a.gcode"});
+        assert.equal(
+            refreshed,
+            1,
+            "the statistics updated event refreshes the list once"
+        );
+    }
+);
 
 QUnit.test(
     "clearStatistics keeps the clicked icon when confirmation is delayed",
