@@ -119,12 +119,21 @@ class _FakeSyncPrinter:
         self.printer_id = printer_id
         self.connected_with = None
         self.disconnected = False
+        self.shutdown_called = False
+        self.updates = []
 
     def connect(self, connector=None, parameters=None, profile=None):
         self.connected_with = (connector, parameters)
 
     def disconnect(self):
         self.disconnected = True
+
+    def shutdown(self):
+        self.shutdown_called = True
+        self.disconnected = True
+
+    def update_config(self, **kwargs):
+        self.updates.append(kwargs)
 
 
 def test_sync_printers_from_config_adds_and_removes(monkeypatch):
@@ -175,7 +184,241 @@ def test_sync_printers_from_config_adds_and_removes(monkeypatch):
     sync_printers_from_config(printer_factory=factory, trigger_factory=triggered.append)
 
     assert registry.ids() == ["default"]
+    assert created["prusa-1"].shutdown_called is True
     assert created["prusa-1"].disconnected is True
+
+
+def test_sync_validates_printer_id_before_constructing(monkeypatch, caplog):
+    import logging
+
+    import octoprint.server as server_module
+    from octoprint.printer.registry import PrinterRegistry
+    from octoprint.server.util.printer_resolution import sync_printers_from_config
+
+    registry = PrinterRegistry()
+    default_fake = _FakeSyncPrinter("default")
+    registry.register("default", default_fake)
+    monkeypatch.setattr(server_module, "printers", registry)
+    monkeypatch.setattr(server_module, "printer", default_fake)
+
+    desired = {"Bad Id!": {"name": "Bad"}}
+    fake_settings = type(
+        "FakeSettings", (), {"get": staticmethod(lambda path: desired)}
+    )()
+    monkeypatch.setattr("octoprint.settings.settings", lambda: fake_settings)
+
+    created = []
+
+    def factory(printer_id, config):
+        created.append(printer_id)
+        return _FakeSyncPrinter(printer_id)
+
+    with caplog.at_level(logging.WARNING):
+        sync_printers_from_config(
+            printer_factory=factory, trigger_factory=lambda target: None
+        )
+
+    assert created == []
+    assert registry.ids() == ["default"]
+    assert "Invalid printer id" in caplog.text
+
+
+def test_sync_disposes_new_printer_when_registration_or_trigger_setup_fails(monkeypatch):
+    import octoprint.server as server_module
+    from octoprint.printer.registry import PrinterRegistry
+    from octoprint.server.util.printer_resolution import sync_printers_from_config
+
+    registry = PrinterRegistry()
+    default_fake = _FakeSyncPrinter("default")
+    registry.register("default", default_fake)
+    monkeypatch.setattr(server_module, "printers", registry)
+    monkeypatch.setattr(server_module, "printer", default_fake)
+
+    desired = {"prusa-1": {"name": "Prusa"}}
+    fake_settings = type(
+        "FakeSettings", (), {"get": staticmethod(lambda path: desired)}
+    )()
+    monkeypatch.setattr("octoprint.settings.settings", lambda: fake_settings)
+
+    created = []
+
+    def factory(printer_id, config):
+        printer = _FakeSyncPrinter(printer_id)
+        created.append(printer)
+        return printer
+
+    def failing_trigger(target):
+        raise RuntimeError("cannot register trigger")
+
+    sync_printers_from_config(
+        printer_factory=factory,
+        trigger_factory=failing_trigger,
+        auto_connect=False,
+    )
+    assert "prusa-1" not in registry
+    assert created[-1].shutdown_called is True
+
+    original_register = registry.register
+
+    def failing_register(printer_id, printer, metadata=None):
+        if printer_id == "prusa-1":
+            raise RuntimeError("cannot register printer")
+        return original_register(printer_id, printer, metadata=metadata)
+
+    monkeypatch.setattr(registry, "register", failing_register)
+    sync_printers_from_config(
+        printer_factory=factory,
+        trigger_factory=lambda target: None,
+        auto_connect=False,
+    )
+    assert "prusa-1" not in registry
+    assert created[-1].shutdown_called is True
+
+
+def test_sync_updates_existing_printer_metadata_and_config(monkeypatch):
+    import octoprint.server as server_module
+    from octoprint.printer.registry import PrinterRegistry
+    from octoprint.server.util.printer_resolution import sync_printers_from_config
+
+    registry = PrinterRegistry()
+    default_fake = _FakeSyncPrinter("default")
+    existing = _FakeSyncPrinter("prusa-1")
+    registry.register("default", default_fake)
+    registry.register("prusa-1", existing, metadata={"name": "Old"})
+    monkeypatch.setattr(server_module, "printers", registry)
+    monkeypatch.setattr(server_module, "printer", default_fake)
+
+    desired = {
+        "prusa-1": {
+            "name": "New Name",
+            "printerProfile": "mk4",
+            "webcam": {
+                "defaultWebcam": "classic_prusa-1",
+                "snapshotWebcam": None,
+            },
+            "plugins": {"serial_connector": {"foo": "bar"}},
+        }
+    }
+    fake_settings = type(
+        "FakeSettings", (), {"get": staticmethod(lambda path: desired)}
+    )()
+    monkeypatch.setattr("octoprint.settings.settings", lambda: fake_settings)
+
+    def unexpected_factory(printer_id, config):
+        raise AssertionError("existing printers must not be recreated")
+
+    sync_printers_from_config(
+        printer_factory=unexpected_factory,
+        trigger_factory=lambda target: None,
+        auto_connect=False,
+    )
+
+    assert registry.metadata("prusa-1")["name"] == "New Name"
+    assert registry.metadata("prusa-1")["printerProfile"] == "mk4"
+    assert registry.metadata("prusa-1")["webcam"] == {"defaultWebcam": "classic_prusa-1"}
+    assert existing.updates == [
+        {
+            "printer_name": "New Name",
+            "printer_profile_id": "mk4",
+            "webcam_assignment": {"defaultWebcam": "classic_prusa-1"},
+            "plugin_settings_overlays": {"serial_connector": {"foo": "bar"}},
+        }
+    ]
+
+
+def test_removing_printer_cleans_trigger_storage_and_notifies_sockets(
+    monkeypatch,
+):
+    from unittest.mock import MagicMock
+
+    import octoprint.server as server_module
+    from octoprint.printer.registry import PrinterRegistry
+    from octoprint.server.util import printer_resolution
+
+    registry = PrinterRegistry()
+    default_fake = _FakeSyncPrinter("default")
+    registry.register("default", default_fake)
+    monkeypatch.setattr(server_module, "printers", registry)
+    monkeypatch.setattr(server_module, "printer", default_fake)
+    file_manager = MagicMock()
+    monkeypatch.setattr(server_module, "fileManager", file_manager)
+    notified = []
+    monkeypatch.setattr(
+        printer_resolution,
+        "_notify_sockets_of_printer_change",
+        lambda: notified.append(True),
+    )
+
+    class Trigger:
+        def __init__(self):
+            self.closed = False
+
+        def close(self):
+            self.closed = True
+
+    triggers = []
+
+    def trigger_factory(target):
+        trigger = Trigger()
+        triggers.append(trigger)
+        return trigger
+
+    desired = {"prusa-1": {"name": "Prusa"}}
+    fake_settings = type(
+        "FakeSettings", (), {"get": staticmethod(lambda path: desired)}
+    )()
+    monkeypatch.setattr("octoprint.settings.settings", lambda: fake_settings)
+
+    created = []
+
+    def factory(printer_id, config):
+        printer = _FakeSyncPrinter(printer_id)
+        created.append(printer)
+        return printer
+
+    printer_resolution.sync_printers_from_config(
+        printer_factory=factory,
+        trigger_factory=trigger_factory,
+        auto_connect=False,
+    )
+    assert len(triggers) == 1
+    assert notified == [True]
+    assert not triggers[0].closed
+
+    desired.clear()
+    printer_resolution.sync_printers_from_config(
+        printer_factory=factory,
+        trigger_factory=trigger_factory,
+        auto_connect=False,
+    )
+
+    assert triggers[0].closed is True
+    assert created[0].shutdown_called is True
+    file_manager.remove_storage.assert_called_with("printer_prusa-1")
+    assert len(notified) == 2
+
+
+def test_printer_update_config_and_shutdown(build_printer):
+    printer = build_printer(
+        printer_id="prusa-1", printer_name="Old", printer_profile_id="old"
+    )
+
+    printer.update_config(
+        printer_name="New",
+        printer_profile_id="new",
+        webcam_assignment={"defaultWebcam": "classic_prusa-1"},
+        plugin_settings_overlays={"serial_connector": {"foo": "bar"}},
+    )
+
+    assert printer.printer_name == "New"
+    assert printer.printer_profile_id == "new"
+    assert printer.webcam_assignment == {"defaultWebcam": "classic_prusa-1"}
+    assert printer.plugin_settings_overlays == {"serial_connector": {"foo": "bar"}}
+
+    printer.shutdown()
+
+    assert printer.current_connection is None
+    assert printer._stateMonitor._stopped is True
 
 
 def test_registry_rejects_duplicates_and_invalid_ids():
@@ -185,6 +428,37 @@ def test_registry_rejects_duplicates_and_invalid_ids():
         registry.register("default", object())
     with pytest.raises(ValueError):
         registry.register("not a slug", object())
+
+
+def test_registry_update_metadata_merges_and_is_locked():
+    import threading
+
+    registry = PrinterRegistry()
+    registry.register("default", object(), metadata={"name": "Old", "keep": 1})
+
+    updated = registry.update_metadata("default", {"name": "New"})
+    assert updated == {"name": "New", "keep": 1}
+    assert registry.metadata("default") == {"name": "New", "keep": 1}
+    with pytest.raises(KeyError):
+        registry.update_metadata("ghost", {"name": "x"})
+
+    errors = []
+
+    def reader():
+        try:
+            for _ in range(50):
+                assert registry.ids() == ["default"]
+                assert len(registry.items()) == 1
+                assert "default" in registry
+        except Exception as exc:  # pragma: no cover - only on failure
+            errors.append(exc)
+
+    threads = [threading.Thread(target=reader) for _ in range(4)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+    assert errors == []
 
 
 def test_printer_storage_key():

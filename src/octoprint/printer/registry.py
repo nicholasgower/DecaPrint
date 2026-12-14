@@ -15,6 +15,7 @@ process lifetime, so existing plugins and core modules importing it are unaffect
 """
 
 import re
+import threading
 
 DEFAULT_PRINTER_ID = "default"
 
@@ -85,25 +86,28 @@ class PrinterRegistry:
     """Maps printer ids to printer instances plus their static metadata."""
 
     def __init__(self):
+        self._lock = threading.RLock()
         self._printers = {}
         self._metadata = {}
 
     def register(self, printer_id, printer, metadata=None):
         validate_printer_id(printer_id)
-        if printer_id in self._printers:
-            raise ValueError(f"Duplicate printer id {printer_id!r}")
-        self._printers[printer_id] = printer
-        self._metadata[printer_id] = dict(metadata) if metadata else {}
-        return printer
+        with self._lock:
+            if printer_id in self._printers:
+                raise ValueError(f"Duplicate printer id {printer_id!r}")
+            self._printers[printer_id] = printer
+            self._metadata[printer_id] = dict(metadata) if metadata else {}
+            return printer
 
     def get(self, printer_id=None):
         """Returns the printer for ``printer_id`` (default printer when omitted)."""
         if printer_id is None:
             printer_id = DEFAULT_PRINTER_ID
-        try:
-            return self._printers[printer_id]
-        except KeyError:
-            raise KeyError(f"Unknown printer id {printer_id!r}") from None
+        with self._lock:
+            try:
+                return self._printers[printer_id]
+            except KeyError:
+                raise KeyError(f"Unknown printer id {printer_id!r}") from None
 
     # ``resolve`` reads better at API call sites; it is the same operation as ``get``.
     resolve = get
@@ -112,32 +116,52 @@ class PrinterRegistry:
         """Removes a printer from the registry. The default printer cannot be removed."""
         if printer_id == DEFAULT_PRINTER_ID:
             raise ValueError("The default printer cannot be unregistered")
-        try:
-            printer = self._printers.pop(printer_id)
-        except KeyError:
-            raise KeyError(f"Unknown printer id {printer_id!r}") from None
-        self._metadata.pop(printer_id, None)
-        return printer
+        with self._lock:
+            try:
+                printer = self._printers.pop(printer_id)
+            except KeyError:
+                raise KeyError(f"Unknown printer id {printer_id!r}") from None
+            self._metadata.pop(printer_id, None)
+            return printer
 
     def metadata(self, printer_id=None):
         if printer_id is None:
             printer_id = DEFAULT_PRINTER_ID
-        return dict(self._metadata.get(printer_id, {}))
+        with self._lock:
+            return dict(self._metadata.get(printer_id, {}))
+
+    def update_metadata(self, printer_id, metadata, merge=True):
+        """Updates the metadata of a registered printer and returns the new copy."""
+        with self._lock:
+            if printer_id not in self._printers:
+                raise KeyError(f"Unknown printer id {printer_id!r}")
+            if merge:
+                updated = dict(self._metadata.get(printer_id, {}))
+                updated.update(metadata or {})
+            else:
+                updated = dict(metadata or {})
+            self._metadata[printer_id] = updated
+            return dict(updated)
 
     def ids(self):
-        return list(self._printers.keys())
+        with self._lock:
+            return list(self._printers.keys())
 
     def items(self):
-        return list(self._printers.items())
+        with self._lock:
+            return list(self._printers.items())
 
     def all(self):
-        return list(self._printers.values())
+        with self._lock:
+            return list(self._printers.values())
 
     def __contains__(self, printer_id):
-        return printer_id in self._printers
+        with self._lock:
+            return printer_id in self._printers
 
     def __len__(self):
-        return len(self._printers)
+        with self._lock:
+            return len(self._printers)
 
     @property
     def default(self):

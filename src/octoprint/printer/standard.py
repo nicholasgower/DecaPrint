@@ -351,6 +351,34 @@ class Printer(PrinterMixin, ConnectedPrinterListenerMixin):
     def plugin_settings_overlays(self):
         return dict(self._plugin_settings_overlays)
 
+    def update_config(
+        self,
+        *,
+        printer_name=None,
+        printer_profile_id=None,
+        webcam_assignment=None,
+        plugin_settings_overlays=None,
+    ):
+        """Applies saved per-printer settings to the live instance."""
+        self._printer_name = printer_name or self._printer_id
+        self._printer_profile_id = printer_profile_id
+        self._webcam_assignment = dict(webcam_assignment) if webcam_assignment else {}
+        self._plugin_settings_overlays = (
+            dict(plugin_settings_overlays) if plugin_settings_overlays else {}
+        )
+
+    def shutdown(self):
+        """Disconnects and stops background threads; used when a printer is removed."""
+        try:
+            self.disconnect()
+        except Exception:
+            self._logger.exception(
+                "Error while disconnecting printer %s", self._printer_id
+            )
+        state_monitor = getattr(self, "_stateMonitor", None)
+        if state_monitor is not None:
+            state_monitor.stop()
+
     @property
     def _is_default_printer(self):
         return self._printer_id == "default"
@@ -2918,6 +2946,7 @@ class StateMonitor:
         self._health_dirty = False
 
         self._change_event = threading.Event()
+        self._stopped = False
         self._state_lock = threading.Lock()
         self._progress_lock = threading.Lock()
         self._health_lock = threading.Lock()
@@ -3015,16 +3044,24 @@ class StateMonitor:
             self._current_t = t
             self._change_event.set()
 
+    def stop(self):
+        self._stopped = True
+        self._change_event.set()
+
     def _work(self):
         try:
-            while True:
+            while not self._stopped:
                 self._change_event.wait()
+                if self._stopped:
+                    break
 
                 now = time.monotonic()
                 delta = now - self._last_update
                 additional_wait_time = self._interval - delta
                 if additional_wait_time > 0:
                     time.sleep(additional_wait_time)
+                if self._stopped:
+                    break
 
                 with self._state_lock:
                     data = self.get_current_data()

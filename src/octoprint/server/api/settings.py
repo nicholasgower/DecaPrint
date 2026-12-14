@@ -1078,9 +1078,12 @@ def _apply_settings(s, data):
 
     if "printers" in data and isinstance(data["printers"], dict):
         # Additive multi-printer section; legacy printerConnection keys above
-        # remain authoritative for the default printer. Takes effect for
-        # additional printers on next server start (autoconnect) immediately
-        # for name/webcam/profile assignment of already-registered printers.
+        # remain authoritative for the default printer. New printers are
+        # created/removed on save and changes to an existing printer's name,
+        # profile assignment, webcam and plugin overlays are applied to the
+        # live instance immediately; connection/serial parameter changes take
+        # effect on that printer's next connect, and startup autoconnect is
+        # evaluated when the server starts.
         s.set(["printers"], data["printers"])
 
     if "webcam" in data:

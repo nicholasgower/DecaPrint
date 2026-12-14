@@ -612,6 +612,59 @@ def test_restricted_default_printer_state_and_backlog_are_dropped():
     assert connection._temperatureBacklog == []
 
 
+def test_refresh_printer_targets_removes_deleted_printer():
+    from octoprint.printer.registry import PrinterRegistry
+
+    registry = PrinterRegistry()
+    default = mock.MagicMock()
+    second = mock.MagicMock()
+    registry.register("default", default)
+    registry.register("prusa-1", second)
+
+    connection = make_connection(user=_user(Permissions.STATUS), printers=registry)
+    connection._registered = True
+    connection._subscribedPrinters = {"default", "prusa-1"}
+    connection._subscriptions_active = True
+    connection._subscriptions["state"] = {
+        "logs": True,
+        "messages": False,
+        "printers": ["default", "prusa-1"],
+    }
+    connection._initialDataSentByPrinter["prusa-1"] = True
+    connection._add_temperature_for("prusa-1", {"tool0": [200]})
+    adapter = connection._printerAdapters["prusa-1"]
+
+    registry.unregister("prusa-1")
+    with mock.patch("octoprint.server.printers", registry):
+        connection._refresh_printer_targets()
+
+    assert "prusa-1" not in connection._printerTargets
+    assert "prusa-1" not in connection._printerAdapters
+    assert connection._subscribedPrinters == {"default"}
+    assert connection._subscriptions["state"]["printers"] == ["default"]
+    assert connection._temperatureBacklogByPrinter.get("prusa-1", []) == []
+    second.unregister_callback.assert_called_once_with(adapter)
+
+
+def test_notify_printer_targets_changed_reconciles_open_connections():
+    from octoprint.printer.registry import PrinterRegistry
+    from octoprint.server.util.sockjs import notify_printer_targets_changed
+
+    registry = PrinterRegistry()
+    default = mock.MagicMock()
+    second = mock.MagicMock()
+    registry.register("default", default)
+    registry.register("prusa-1", second)
+
+    connection = make_connection(user=_user(Permissions.STATUS), printers=registry)
+    registry.unregister("prusa-1")
+    with mock.patch("octoprint.server.printers", registry):
+        notify_printer_targets_changed()
+
+    assert "prusa-1" not in connection._printerTargets
+    assert "prusa-1" not in connection._printerAdapters
+
+
 def test_printer_adapter_forwards_tagged_callbacks():
     from octoprint.server.util.sockjs import _PrinterStateAdapter
 

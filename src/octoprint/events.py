@@ -427,6 +427,13 @@ class CommandTrigger(GenericEventListener):
 
         self.subscribe(eventsToSubscribe)
 
+    def close(self):
+        """Unsubscribes all events this trigger listens to and drops its subscriptions."""
+        events = list(self._subscriptions.keys())
+        if events:
+            self.unsubscribe(events)
+        self._subscriptions.clear()
+
     def eventCallback(self, event, payload):
         """
         Event callback, iterates over all subscribed commands for the given event, processes the command

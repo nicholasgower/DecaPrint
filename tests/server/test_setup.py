@@ -27,6 +27,7 @@ _SERVER_GLOBALS = (
     "fileManager",
     "groupManager",
     "printer",
+    "printers",
     "printerProfileManager",
     "slicingManager",
     "userManager",
@@ -126,6 +127,32 @@ def test_setup_printer_prefers_a_plugin_factory(server):
 
     assert octoprint.server.printer is printer
     assert created == [components]
+
+
+def test_setup_printer_skips_invalid_additional_ids_before_construction(
+    server, settings_manager, monkeypatch
+):
+    from octoprint.server.util import printer_resolution
+
+    created = []
+
+    def factory(printer_id, printer_config):
+        created.append(printer_id)
+        return object()
+
+    monkeypatch.setattr(printer_resolution, "_default_printer_factory", factory)
+    settings_manager.set(["printers"], {"Bad Id!": {"name": "Bad"}}, force=True)
+
+    printer = object()
+    server._plugin_manager = RecordingPluginManager(
+        hooks={"octoprint.printer.factory": {"fake": lambda components: printer}}
+    )
+
+    server._setup_printer({})
+
+    assert created == []
+    assert octoprint.server.printers.ids() == ["default"]
+    assert octoprint.server.printers.resolve("default") is printer
 
 
 def test_setup_connectivity_checker_binds_and_follows_settings(

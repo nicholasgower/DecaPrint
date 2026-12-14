@@ -1079,67 +1079,26 @@ class Server:
         if isinstance(printer, Printer):
             printer._analysis_coordinator = analysis_coordinator
         configured = self._settings.get(["printers"]) or {}
-        default_config = configured.get("default") or {}
-        printers.register(
-            "default",
-            printer,
-            metadata={
-                "name": default_config.get("name") or "Default printer",
-                "printerProfile": default_config.get("printerProfile"),
-                "webcam": default_config.get("webcam") or {},
-            },
+        if not isinstance(configured, dict):
+            configured = {}
+        default_config = configured.get("default")
+        if not isinstance(default_config, dict):
+            default_config = {}
+
+        from octoprint.server.util.printer_resolution import (
+            printer_config_metadata,
+            sync_printers_from_config,
         )
 
-        # additional printers from the printers.<id> config section
-        for printer_id, printer_config in configured.items():
-            if printer_id == "default":
-                continue
-            if not isinstance(printer_config, dict):
-                self._logger.warning(
-                    "Invalid configuration for printer %r, not a dict, skipping",
-                    printer_id,
-                )
-                continue
-            try:
-                webcam_config = printer_config.get("webcam") or {}
-                webcam_assignment = {
-                    key: value
-                    for key, value in webcam_config.items()
-                    if value is not None
-                }
-                additional = Printer(
-                    fileManager,
-                    analysisQueue,
-                    printerProfileManager,
-                    printer_id=printer_id,
-                    printer_name=printer_config.get("name"),
-                    printer_profile_id=printer_config.get("printerProfile"),
-                    webcam_assignment=webcam_assignment,
-                    plugin_settings_overlays=printer_config.get("plugins") or {},
-                    analysis_coordinator=analysis_coordinator,
-                )
-                connection_config = printer_config.get("connection") or {}
-                preferred = connection_config.get("preferred") or {}
-                printers.register(
-                    printer_id,
-                    additional,
-                    metadata={
-                        "name": printer_config.get("name") or printer_id,
-                        "printerProfile": printer_config.get("printerProfile"),
-                        "connector": preferred.get("connector"),
-                        "webcam": webcam_assignment,
-                    },
-                )
-                self._logger.info(
-                    "Created additional printer instance %r (%s)",
-                    printer_id,
-                    printer_config.get("name") or printer_id,
-                )
-            except Exception:
-                self._logger.exception(
-                    "Could not create additional printer instance %r, skipping it",
-                    printer_id,
-                )
+        default_metadata, _webcam_assignment = printer_config_metadata(
+            "default", default_config
+        )
+        printers.register("default", printer, metadata=default_metadata)
+
+        # Additional printers use the same validated reconciliation path as
+        # runtime settings updates; command triggers and startup autoconnect
+        # are installed later in the startup sequence.
+        sync_printers_from_config(auto_connect=False, configure_triggers=False)
 
     def _setup_plugin_manager(self, components):
         from octoprint import (
@@ -1809,11 +1768,15 @@ class Server:
         global printer
         global printers
 
+        from octoprint.server.util.printer_resolution import (
+            install_command_trigger,
+        )
+
         if printers is not None and len(printers) > 0:
             for _, target in printers.items():
-                events.CommandTrigger(target)
+                install_command_trigger(target)
         else:
-            events.CommandTrigger(printer)
+            install_command_trigger(printer)
         if self._debug:
             events.DebugEventListener()
 
