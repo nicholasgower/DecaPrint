@@ -12,12 +12,18 @@ settings panel and assets so no button that cannot work is shown.
 
 ## Install
 
-Through OctoPrint's Plugin Manager, upload the built wheel
-(`OctoPrint_DecaPrintSwitch-0.1.0-py3-none-any.whl`), or install it directly on
-the host:
+Build the wheel from this directory with:
 
 ```
-pip install OctoPrint_DecaPrintSwitch-0.1.0-py3-none-any.whl
+python -m pip wheel . --no-deps -w dist
+```
+
+Setuptools normalizes the distribution name in the filename, so this writes
+`dist/octoprint_decaprintswitch-0.1.0-py3-none-any.whl`. Through OctoPrint's
+Plugin Manager, upload that wheel, or install it directly on the host:
+
+```
+pip install dist/octoprint_decaprintswitch-0.1.0-py3-none-any.whl
 ```
 
 OctoPrint must restart once, then the panel appears under Settings > DecaPrint.

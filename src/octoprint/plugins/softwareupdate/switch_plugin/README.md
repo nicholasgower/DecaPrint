@@ -43,9 +43,11 @@ To publish it as `OctoPrint-DecaPrintSwitch`:
    ```
 
    Its `pyproject.toml` is the packaging skeleton; build a wheel with
-   `python -m pip wheel .` from that directory. The plugin code and assets
-   duplicate this folder on purpose until the extraction is complete, so keep
-   the two copies identical.
+   `python -m pip wheel . --no-deps -w dist` from that directory, which writes
+   `dist/octoprint_decaprintswitch-0.1.0-py3-none-any.whl` (setuptools
+   normalizes the distribution name in the filename). The plugin code and
+   assets duplicate this folder on purpose until the extraction is complete,
+   so keep the two copies identical.
 
 2. Publish it to PyPI.
 

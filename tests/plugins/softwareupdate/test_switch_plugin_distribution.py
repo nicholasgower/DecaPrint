@@ -95,6 +95,12 @@ def test_distribution_metadata_matches_plugin_and_readme():
     assert readme.startswith(f"# {project['name']}\n")
     assert f"Python {min_python.group(1)}" in readme
     assert project["license"] in readme
+    wheel_name = (
+        f"{re.sub(r'[-_.]+', '_', project['name']).lower()}-"
+        f"{project['version']}-py3-none-any.whl"
+    )
+    assert wheel_name in readme
+    assert f"pip install dist/{wheel_name}" in readme
 
 
 def _load_checker():
