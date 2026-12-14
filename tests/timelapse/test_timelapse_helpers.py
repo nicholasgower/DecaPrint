@@ -23,6 +23,9 @@ class TimelapseTest(unittest.TestCase):
         self.addCleanup(self.cleanUp)
 
         # mock settings
+        # ignore extension lists cached by other tests against a different mock
+        octoprint.timelapse._extensions = None
+
         self.settings_patcher = mock.patch("octoprint.timelapse.settings")
         self.settings_getter = self.settings_patcher.start()
 

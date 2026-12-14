@@ -13,7 +13,7 @@ from octoprint.printer.resume import (
     validate_request,
 )
 from octoprint.schema.api import job as apischema
-from octoprint.server import NO_CONTENT, current_user
+from octoprint.server import NO_CONTENT, current_user, printer
 from octoprint.server.api import api
 from octoprint.server.util.flask import (
     api_versioned,
@@ -199,6 +199,8 @@ def _resolve_single_target(data=None):
         target, target_id, explicit = resolve_from_request(request, data=data)
     except UnknownPrinterError:
         abort_unknown_printer()
+    if target_id == "default" and printer is not None:
+        target = printer
     return target, target_id, explicit
 
 
@@ -303,7 +305,7 @@ def jobState_post_2_0_0():
 
 def _get_api_job_response(target=None) -> apischema.ApiJobResponse:
     if target is None:
-        target = resolve_printer()[0]
+        target = printer if printer is not None else resolve_printer()[0]
     current_data = target.get_current_data()
     current_data.pop("printer_id", None)
 

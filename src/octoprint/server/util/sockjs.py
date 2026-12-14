@@ -213,6 +213,7 @@ class PrinterStateConnection(
         self._targets_lock = threading.RLock()
 
         # multi-printer multiplexing: targets, per-printer backlogs/throttle/subscription
+        self._printerRegistry = printers
         if printers is not None and len(printers) > 0:
             self._printerTargets = dict(printers.items())
         else:
@@ -267,6 +268,25 @@ class PrinterStateConnection(
 
     def _listable_printer(self, printer_id):
         return self._printer_restriction_allows(printer_id)
+
+    def _subscription_allows_printer(self, printer_id):
+        if getattr(self._user, "is_anonymous", False):
+            # the browser may subscribe before its auth message arrives; the
+            # send paths still enforce STATUS once the user is known
+            return self._printer_restriction_allows(printer_id)
+        return self._can_receive_printer_state(printer_id)
+
+    def _reconcile_subscribed_printers(self):
+        state = self._subscriptions.get("state")
+        if not isinstance(state, dict) or not isinstance(state.get("printers"), list):
+            return
+        allowed = [
+            pid
+            for pid in state["printers"]
+            if pid in self._printerTargets and self._subscription_allows_printer(pid)
+        ]
+        state["printers"] = allowed
+        self._subscribedPrinters = set(allowed)
 
     @staticmethod
     def _get_remote_address(info):
@@ -457,19 +477,19 @@ class PrinterStateConnection(
                         printers_list = sorted(
                             pid
                             for pid in self._printerTargets
-                            if self._can_receive_printer_state(pid)
+                            if self._subscription_allows_printer(pid)
                         )
                     elif isinstance(printers_sub, (list, tuple)):
                         printers_list = [
                             pid
                             for pid in printers_sub
                             if pid in self._printerTargets
-                            and self._can_receive_printer_state(pid)
+                            and self._subscription_allows_printer(pid)
                         ]
                     else:
                         printers_list = (
                             ["default"]
-                            if self._can_receive_printer_state("default")
+                            if self._subscription_allows_printer("default")
                             else []
                         )
                     state = {
@@ -505,7 +525,7 @@ class PrinterStateConnection(
                         pid
                         for pid in subscribed
                         if pid in self._printerTargets
-                        and self._can_receive_printer_state(pid)
+                        and self._subscription_allows_printer(pid)
                     }
                 else:
                     self._subscribedPrinters = {"default"}
@@ -871,7 +891,9 @@ class PrinterStateConnection(
 
     def _refresh_printer_targets(self):
         """Reconciles this socket's printer targets with the live registry."""
-        reg = getattr(octoprint.server, "printers", None)
+        reg = self._printerRegistry
+        if reg is None:
+            reg = getattr(octoprint.server, "printers", None)
         if reg is None:
             return
         current = dict(reg.items())
@@ -1040,6 +1062,7 @@ class PrinterStateConnection(
             )
         )
         self._authed = True
+        self._reconcile_subscribed_printers()
 
         if not self._keep_alive.is_alive():
             self._keep_alive.start()

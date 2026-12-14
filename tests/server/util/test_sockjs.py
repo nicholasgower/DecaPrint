@@ -565,6 +565,31 @@ def test_restricted_user_cannot_subscribe_to_restricted_printer():
     assert connection._subscribedPrinters == {"default"}
 
 
+def test_subscribe_before_auth_is_reconciled_after_login():
+    from octoprint.printer.registry import PrinterRegistry
+
+    registry = PrinterRegistry()
+    default = mock.MagicMock()
+    second = mock.MagicMock()
+    registry.register("default", default)
+    registry.register("prusa-1", second)
+
+    connection = make_connection(printers=registry)
+    connection.on_message(
+        '{"subscribe": {"state": {"logs": true, "messages": false, '
+        '"printers": ["default", "prusa-1"]}}}'
+    )
+    assert connection._subscribedPrinters == {"default", "prusa-1"}
+
+    with mock.patch("octoprint.events.eventManager"):
+        connection._on_login(
+            _user(Permissions.STATUS, printer_permissions={"prusa-1": []})
+        )
+
+    assert connection._subscriptions["state"]["printers"] == ["default"]
+    assert connection._subscribedPrinters == {"default"}
+
+
 def test_restricted_user_state_history_current_and_backlog_are_dropped():
     from octoprint.printer.registry import PrinterRegistry
 
@@ -635,8 +660,7 @@ def test_refresh_printer_targets_removes_deleted_printer():
     adapter = connection._printerAdapters["prusa-1"]
 
     registry.unregister("prusa-1")
-    with mock.patch("octoprint.server.printers", registry):
-        connection._refresh_printer_targets()
+    connection._refresh_printer_targets()
 
     assert "prusa-1" not in connection._printerTargets
     assert "prusa-1" not in connection._printerAdapters
@@ -658,8 +682,7 @@ def test_notify_printer_targets_changed_reconciles_open_connections():
 
     connection = make_connection(user=_user(Permissions.STATUS), printers=registry)
     registry.unregister("prusa-1")
-    with mock.patch("octoprint.server.printers", registry):
-        notify_printer_targets_changed()
+    notify_printer_targets_changed()
 
     assert "prusa-1" not in connection._printerTargets
     assert "prusa-1" not in connection._printerAdapters
