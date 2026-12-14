@@ -16,6 +16,7 @@ Developing Plugins
    viewmodels.rst
    gettingstarted.rst
    distributing.rst
+   compatibility.rst
    migration_python3.rst
    migration_pyproject_toml.rst
    migration_2_0_0.md
