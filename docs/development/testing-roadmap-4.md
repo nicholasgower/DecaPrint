@@ -1,6 +1,6 @@
 # Test coverage roadmap, fourth pass
 
-Status: in progress - Owner: TBD - Last reviewed: 2026-12-09
+Status: in progress - Owner: TBD - Last reviewed: 2026-12-14
 
 This follows [testing-roadmap-3.md](testing-roadmap-3.md). The first three passes
 measured the inherited suite, filled its breadth and raised the floors. This pass is
@@ -268,10 +268,49 @@ inherited file they touch:
 | `feat/timed-cancel-confirmation` | `server/api/settings.py`, `printerstate.js` |
 | `fix/webcam-compat-warning-flood` | `viewmodels/settings.js` |
 
+## Status after the review-driven expansion
+
+Measured on `dev` on 2026-12-14 (Windows, Python 3.15,
+`--cov=octoprint --cov-branch`):
+
+| Measure             | Before                         | After                          |
+| ------------------- | ------------------------------ | ------------------------------ |
+| Python suite        | 4,976 passed, 37 skipped       | 5,421 passed, 37 skipped       |
+| Combined coverage   | 76.8%                          | 79.7%                          |
+| Statement coverage  | 79.8%                          | 82.5%                          |
+| Branch coverage     | 68.1%                          | 71.7%                          |
+| QUnit pages         | 22                             | 28 (53 new tests, 264 asserts) |
+| Playwright specs    | 23                             | 25                             |
+
+| Area                        | Before | After  | Floor |
+| --------------------------- | ------ | ------ | ----- |
+| `printer/`                  | 82.5%  | 87.0%  | 79    |
+| `printer/profile.py`        | 71.4%  | 95.1%  | -     |
+| `plugins/serial_connector/` | 79.4%  | 79.5%  | 71    |
+| `plugins/virtual_printer/`  | 54.8%  | 64.5%  | -     |
+| `server/api/`               | 79.5%  | 80.3%  | 72    |
+| `filemanager/`              | 83.6%  | 84.1%  | 76    |
+| `plugins/`                  | 74.4%  | 79.0%  | 71    |
+| `server/views.py`           | 73.1%  | 84.8%  | 76    |
+| `server/__init__.py`        | 62.2%  | 71.0%  | 63    |
+| `cli/`                      | 60.4%  | 72.2%  | 64    |
+| `plugins/tracking/`         | 50.4%  | 92.9%  | 84    |
+| `plugins/announcements/`    | 49.5%  | 94.4%  | 86    |
+| `plugins/health_check/`     | 61.4%  | 96.3%  | 88    |
+| `plugins/logging/`          | 36.0%  | 100.0% | 92    |
+| `access/`                   | 85.2%  | 85.9%  | 78    |
+| `util/`                     | 81.3%  | 82.0%  | 74    |
+
+The floors in `.github/workflows/unit-tests.yml` were raised to roughly the new
+measurement minus eight points, and floors were added for `cli/` and the four
+previously unguarded plugin packages. `access/` remains below its 88% pass-3 target
+at 85.9%. JavaScript line/branch coverage is still not instrumented, and mutation
+scores have not been re-measured since the serial and native G-code additions.
+
 ## What this pass does not do
 
-- It does not raise the coverage floor. The changed areas need the characterization
-  tests first, then a floor bump in a follow-up.
+- It does not raise the global coverage floor beyond the changes above. The changed
+  areas needed the characterization tests first.
 - It does not replace the first three roadmaps. The phases there still own the
   breadth and mutation work.
 - It does not add a `slow` suite. Everything here runs in the default suite.
