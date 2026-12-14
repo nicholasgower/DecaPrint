@@ -523,7 +523,7 @@ def test_run_server_reports_init_platform_fatal_error(monkeypatch, capsys, caplo
     monkeypatch.setattr("octoprint.server.Server", server_cls)
     caplog.set_level(logging.CRITICAL, logger="octoprint.startup")
 
-    run_server(**_run_server_args())
+    assert run_server(**_run_server_args()) is False
 
     stderr = capsys.readouterr().err
     server_cls.assert_not_called()
@@ -564,13 +564,66 @@ def test_run_server_reports_cannot_start_server(monkeypatch, capsys, caplog):
     monkeypatch.setattr("octoprint.server.Server", FakeServer)
     caplog.set_level(logging.CRITICAL, logger="octoprint.startup")
 
-    run_server(**_run_server_args())
+    assert run_server(**_run_server_args()) is False
 
     stderr = capsys.readouterr().err
     assert constructor_kwargs["host"] == "127.0.0.1"
     assert constructor_kwargs["port"] == 5000
     assert "port 5000 is in use" in stderr
     assert "There was a fatal error starting up OctoPrint." in stderr
+    assert "There was a fatal error starting up OctoPrint." in caplog.text
+
+
+def test_serve_cli_exits_nonzero_on_init_platform_fatal_error(monkeypatch, caplog):
+    def fail_init_platform(*args, **kwargs):
+        raise FatalStartupError("config broke", cause=ValueError("bad value"))
+
+    monkeypatch.setattr("octoprint.init_platform", fail_init_platform)
+    caplog.set_level(logging.CRITICAL, logger="octoprint.startup")
+
+    result = CliRunner().invoke(server_cli.cli, ["serve"])
+
+    assert result.exit_code == 1
+    assert (
+        "There was a fatal error initializing OctoPrint: config broke: bad value"
+        in result.output
+    )
+    assert "Traceback (most recent call last)" in result.output
+    assert "There was a fatal error initializing OctoPrint:" in caplog.text
+
+
+def test_serve_cli_exits_nonzero_when_server_cannot_start(monkeypatch, caplog):
+    from octoprint.server import CannotStartServerException
+
+    components = (
+        mock.sentinel.settings,
+        mock.sentinel.logger,
+        None,
+        mock.sentinel.event_manager,
+        mock.sentinel.connectivity_checker,
+        mock.sentinel.plugin_manager,
+        mock.sentinel.environment_detector,
+    )
+
+    def fake_init_platform(*args, **kwargs):
+        return components
+
+    class FakeServer:
+        def __init__(self, **kwargs):
+            pass
+
+        def run(self):
+            raise CannotStartServerException("port 5000 is in use")
+
+    monkeypatch.setattr("octoprint.init_platform", fake_init_platform)
+    monkeypatch.setattr("octoprint.server.Server", FakeServer)
+    caplog.set_level(logging.CRITICAL, logger="octoprint.startup")
+
+    result = CliRunner().invoke(server_cli.cli, ["serve"])
+
+    assert result.exit_code == 1
+    assert "port 5000 is in use" in result.output
+    assert "There was a fatal error starting up OctoPrint." in result.output
     assert "There was a fatal error starting up OctoPrint." in caplog.text
 
 
@@ -717,6 +770,23 @@ def test_daemon_run_forwards_parsed_options(
         "overlays": (str(overlay),),
         "disable_login": True,
     }
+
+
+def test_daemon_run_exits_nonzero_on_fatal_startup(
+    daemon_server_module, fake_daemon, monkeypatch, tmp_path
+):
+    monkeypatch.setattr(daemon_server_module, "run_server", lambda *args, **kwargs: False)
+
+    result = CliRunner().invoke(
+        daemon_server_module.cli,
+        ["daemon", "start", "--pid", str(tmp_path / "octoprint.pid")],
+    )
+
+    assert result.exit_code == 0
+    daemon = fake_daemon.instances[0]
+    with pytest.raises(SystemExit) as exc_info:
+        daemon.run()
+    assert exc_info.value.code == 1
 
 
 def test_daemon_rejects_missing_pidfile(daemon_server_module, fake_daemon, monkeypatch):
