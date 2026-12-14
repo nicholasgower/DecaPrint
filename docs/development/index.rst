@@ -13,6 +13,7 @@ Developing OctoPrint
    commits.md
    documentation.rst
    environment.md
+   agent-workflows.md
    testing-roadmap.md
    testing-roadmap-2.md
    testing-roadmap-3.md
