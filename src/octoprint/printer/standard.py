@@ -171,6 +171,7 @@ class Printer(PrinterMixin, ConnectedPrinterListenerMixin):
         self._printer_id = printer_id or "default"
         self._printer_name = printer_name or self._printer_id
         self._printer_profile_id = printer_profile_id
+        self._active_profile_id = None
         self._webcam_assignment = dict(webcam_assignment) if webcam_assignment else {}
         self._plugin_settings_overlays = (
             dict(plugin_settings_overlays) if plugin_settings_overlays else {}
@@ -428,7 +429,22 @@ class Printer(PrinterMixin, ConnectedPrinterListenerMixin):
     def _chart_marked_payload(self, type_, label):
         return self._stamp_printer_id({"type": type_, "label": label})
 
+    def _current_profile(self):
+        """Returns the profile assigned to this printer without changing global state."""
+        if self._is_default_printer:
+            return self._printer_profile_manager.get_current_or_default()
+        for profile_id in (self._active_profile_id, self._printer_profile_id):
+            if profile_id:
+                profile = self._printer_profile_manager.get(profile_id)
+                if profile is not None:
+                    return profile
+        return self._printer_profile_manager.get_default()
+
     def _history_profile_id(self):
+        if not self._is_default_printer:
+            return self._current_profile()["id"]
+        if self._active_profile_id:
+            return self._active_profile_id
         if self._printer_profile_id:
             profile = self._printer_profile_manager.get(self._printer_profile_id)
             if profile is not None:
@@ -657,8 +673,11 @@ class Printer(PrinterMixin, ConnectedPrinterListenerMixin):
         # profile defaults for anything not explicitly requested, explicit
         # values always take precedence
         profile_data = None
-        if profile is not None:
-            profile_data = self._printer_profile_manager.get(profile)
+        profile_id = profile
+        if profile_id is None and not self._is_default_printer:
+            profile_id = self._printer_profile_id
+        if profile_id is not None:
+            profile_data = self._printer_profile_manager.get(profile_id)
         if profile_data is None:
             profile_data = self._printer_profile_manager.get_default()
 
@@ -691,28 +710,53 @@ class Printer(PrinterMixin, ConnectedPrinterListenerMixin):
             Events.CONNECTING,
             self._stamp_printer_id({"connector": connector}),
         )
-        if profile is not None:
-            self._printer_profile_manager.select(profile)
-            printer_profile = self._printer_profile_manager.get_current_or_default()
-        elif self._printer_profile_id:
-            assigned = self._printer_profile_manager.get(self._printer_profile_id)
-            if assigned is not None:
-                if self._is_default_printer:
-                    # keep the legacy global selection in sync for the default printer
+        if self._is_default_printer:
+            # the default printer keeps owning the legacy global profile selection
+            if profile is not None:
+                self._printer_profile_manager.select(profile)
+                printer_profile = self._printer_profile_manager.get_current_or_default()
+            elif self._printer_profile_id:
+                assigned = self._printer_profile_manager.get(self._printer_profile_id)
+                if assigned is not None:
                     self._printer_profile_manager.select(self._printer_profile_id)
-                printer_profile = assigned
+                    printer_profile = assigned
+                else:
+                    self._logger.warning(
+                        "Assigned printer profile %r for printer %r does not exist, "
+                        "falling back to default selection",
+                        self._printer_profile_id,
+                        self._printer_id,
+                    )
+                    self._printer_profile_manager.select(profile)
+                    printer_profile = (
+                        self._printer_profile_manager.get_current_or_default()
+                    )
             else:
-                self._logger.warning(
-                    "Assigned printer profile %r for printer %r does not exist, "
-                    "falling back to default selection",
-                    self._printer_profile_id,
-                    self._printer_id,
-                )
                 self._printer_profile_manager.select(profile)
                 printer_profile = self._printer_profile_manager.get_current_or_default()
         else:
-            self._printer_profile_manager.select(profile)
-            printer_profile = self._printer_profile_manager.get_current_or_default()
+            # non-default printers resolve their own profile and never mutate
+            # the shared global selection
+            if profile is not None:
+                printer_profile = self._printer_profile_manager.get(profile)
+                if printer_profile is None:
+                    printer_profile = self._printer_profile_manager.get_default()
+            elif self._printer_profile_id:
+                assigned = self._printer_profile_manager.get(self._printer_profile_id)
+                if assigned is not None:
+                    printer_profile = assigned
+                else:
+                    self._logger.warning(
+                        "Assigned printer profile %r for printer %r does not exist, "
+                        "falling back to default selection",
+                        self._printer_profile_id,
+                        self._printer_id,
+                    )
+                    printer_profile = self._printer_profile_manager.get_default()
+            else:
+                printer_profile = self._printer_profile_manager.get_default()
+        if isinstance(printer_profile, dict):
+            self._active_profile_id = printer_profile.get("id")
 
         connector_class = ConnectedPrinter.find(connector)
         try:
@@ -1580,9 +1624,7 @@ class Printer(PrinterMixin, ConnectedPrinterListenerMixin):
 
         max_z = None
         try:
-            max_z = self._printer_profile_manager.get_current_or_default()["volume"][
-                "height"
-            ]
+            max_z = self._current_profile()["volume"]["height"]
         except Exception:
             pass
         if (
@@ -2011,7 +2053,7 @@ class Printer(PrinterMixin, ConnectedPrinterListenerMixin):
         if not self._connection.current_printer_capabilities.temperature_offsets:
             return
 
-        profile = self._printer_profile_manager.get_current_or_default()
+        profile = self._current_profile()
         offsets = {
             key: value
             for key, value in profile_temperature_settings(profile)["offsets"].items()

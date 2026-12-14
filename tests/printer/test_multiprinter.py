@@ -377,6 +377,60 @@ def test_assigned_profile_is_used_for_history(build_printer, profile_manager):
     profile_manager.get.assert_called_with("prusa-profile")
 
 
+def test_connecting_non_default_printer_does_not_select_global_profile(
+    build_printer, profile_manager, monkeypatch
+):
+    from _fakes.printer import FakeConnection
+
+    from octoprint.printer.connection import ConnectedPrinter
+
+    class ConnectableFake(FakeConnection):
+        def __init__(self, owner=None, profile=None, **kwargs):
+            super().__init__(owner, **kwargs)
+            self.connector = "test-multi-connect"
+            self._profile = profile
+
+    monkeypatch.setattr(
+        ConnectedPrinter,
+        "find",
+        classmethod(lambda cls, connector: ConnectableFake),
+    )
+    profiles = {
+        "_default": {
+            "id": "_default",
+            "connection": {"connector": None, "parameters": {}},
+        },
+        "prusa-profile": {
+            "id": "prusa-profile",
+            "connection": {"connector": None, "parameters": {}},
+        },
+    }
+    profile_manager.get.side_effect = lambda identifier: profiles.get(identifier)
+    profile_manager.get_default.return_value = profiles["_default"]
+
+    printer = build_printer(
+        printer_id="prusa-1",
+        printer_profile_id="prusa-profile",
+        connect=False,
+    )
+
+    printer.connect(
+        connector="test-multi-connect",
+        parameters={"port": "FAKE"},
+        profile="prusa-profile",
+    )
+
+    profile_manager.select.assert_not_called()
+    profile_manager.deselect.assert_not_called()
+    assert printer._active_profile_id == "prusa-profile"
+    assert printer.current_connection._profile["id"] == "prusa-profile"
+
+    printer._connection = None
+    printer.connect(connector="test-multi-connect", parameters={"port": "FAKE"})
+    profile_manager.select.assert_not_called()
+    assert printer._active_profile_id == "prusa-profile"
+
+
 def test_shared_coordinator_pauses_queue_until_last_printer_finishes(
     build_printer, analysis_queue
 ):
