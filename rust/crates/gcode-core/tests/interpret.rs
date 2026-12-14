@@ -769,6 +769,28 @@ fn absolute_volumetric_e_clamp_does_not_drift_the_coordinate() {
 }
 
 #[test]
+fn extreme_linear_e_delta_is_clamped() {
+    let outcome = run_lines(
+        &[
+            "; filament_diameter = 1.75",
+            "G90",
+            "M82",
+            "G1 E2000000",
+            "G1 E2000000",
+            "G1 E2000005",
+        ],
+        Options::default(),
+    );
+
+    let expected_length = MAX_EXTRUSION_DELTA + 5.0;
+    close(outcome.extrusion_length[0], expected_length);
+    close(
+        outcome.extrusion_volume[0],
+        expected_length * cross_section(1.75) / 1000.0,
+    );
+}
+
+#[test]
 fn g3_semicircle_records_the_upper_half() {
     let outcome = run_lines(
         &["G90", "G1 X10 Y0 F3000", "G3 X-10 Y0 I-10 J0 E1 F1200"],

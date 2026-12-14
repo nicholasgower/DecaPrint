@@ -151,6 +151,27 @@ def test_absolute_volumetric_e_clamp_matches_the_python_interpreter(
     assert python["extrusion_volume"][0] == pytest.approx(expected_volume / 1000)
 
 
+@requires_native
+def test_extreme_linear_e_clamp_matches_the_python_interpreter(monkeypatch, tmp_path):
+    path = tmp_path / "linear_e_clamp.gcode"
+    path.write_text(
+        "; filament_diameter = 1.75\nG90\nM82\nG1 E2000000\nG1 E2000000\nG1 E2000005\n",
+        encoding="utf-8",
+        newline="\n",
+    )
+
+    native = _load(path, "native", monkeypatch).get_result()
+    python = _python(path, monkeypatch).get_result()
+    _close(native, python)
+
+    area_175 = math.pi * (1.75 / 2) ** 2
+    expected_length = MAX_EXTRUSION_DELTA + 5.0
+    assert python["extrusion_length"][0] == pytest.approx(expected_length)
+    assert python["extrusion_volume"][0] == pytest.approx(
+        expected_length * area_175 / 1000
+    )
+
+
 SLICER_FIXTURES = sorted((FIXTURES / "slicers").glob("*.gcode"))
 
 

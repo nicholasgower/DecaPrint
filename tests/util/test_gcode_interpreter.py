@@ -610,6 +610,26 @@ def test_absolute_volumetric_e_clamp_does_not_drift_the_coordinate():
     assert g.extrusionVolume[0] == pytest.approx(expected_volume / 1000)
 
 
+def test_extreme_linear_e_delta_is_clamped():
+    g = GcodeInterpreter()
+    g._load(
+        [
+            "; filament_diameter = 1.75",
+            "G90",
+            "M82",
+            "G1 E2000000",
+            "G1 E2000000",
+            "G1 E2000005",
+        ]
+    )
+
+    expected_length = MAX_EXTRUSION_DELTA + 5.0
+    assert g.extrusionAmount[0] == pytest.approx(expected_length)
+    assert g.extrusionVolume[0] == pytest.approx(
+        expected_length * _cross_section(1.75) / 1000
+    )
+
+
 # -- arcs -------------------------------------------------------------------
 
 

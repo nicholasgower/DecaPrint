@@ -24,10 +24,20 @@ instead of disagreeing by the cross-section.
 
 ``M200 D0`` returns to linear extrusion, a positive ``D`` selects the diameter
 for the moves that follow, and an ``M200`` without ``D`` keeps the diameter that
-is already selected. A diameter outside 0.1 to 25.4 mm is ignored, and each ``E``
-delta is bounded, so a malformed or hostile command cannot reach an infinite
-estimate. The filament diameter from a slicer comment or the printer profile
-still applies to linear extrusion; ``M200`` does not change it.
+is already selected. A diameter outside 0.1 to 25.4 mm is ignored. The filament
+diameter from a slicer comment or the printer profile still applies to linear
+extrusion; ``M200`` does not change it.
+
+Each ``E`` delta contributes at most ±1,000,000 units to the extrusion totals
+(millimetres of filament in linear mode, cubic millimetres in volumetric mode),
+and retractions are bounded the same way, so a malformed or hostile command
+cannot reach an infinite estimate. The bound applies to linear extrusion too: a
+linear move whose ``E`` advances by more than 1,000,000 mm is under-counted
+compared with earlier DecaPrint and OctoPrint versions. Ordinary linear files,
+whose per-move deltas stay well below the bound, keep their existing numbers.
+The tracked ``E`` coordinate itself is not bounded, so absolute extrusion keeps
+following the commanded coordinate and repeating a huge ``M82`` coordinate does
+not add extrusion again.
 
 An analysis that was stored before this behaviour existed keeps its numbers.
 The corrected values appear when the file is analysed again, for example after
