@@ -134,6 +134,10 @@ jobs:
     # architecture; they are what a pull request builds. Mainline and release
     # build the rest in native-wheels-extra, and the nightly builds all eight
     # through its own call. macOS has no native wheel.
+    #
+    # The reusable workflow still expands its full eight-entry matrix for this
+    # call; entries outside the requested group run no step and finish green as
+    # no-op jobs (see native-wheels.yml).
 
   native-wheels-extra:
     uses: ./.github/workflows/native-wheels.yml
@@ -142,7 +146,9 @@ jobs:
     needs: [native-changes]
     # armv7l is built under QEMU and takes over seven minutes, and the other
     # four are cross-compiled or musl. They run on every mainline, release and
-    # nightly build, and on a pull request only when the native build changed.
+    # nightly build, and on a pull request only when the native build changed;
+    # when the gate says no, this whole job is skipped rather than started as a
+    # no-op.
     if: needs.native-changes.outputs.changed == 'true'
 
   native-tests:

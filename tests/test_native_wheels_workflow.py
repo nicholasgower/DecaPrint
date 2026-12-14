@@ -69,7 +69,7 @@ def test_a_named_group_skips_the_other_wheels():
     wheels = _workflow()["jobs"]["wheels"]
     # The matrix context is not available in a job-level `if`, so the gate is an
     # environment value that every step tests; the entries of the other group
-    # then run no step and upload nothing.
+    # still create jobs, run no step, upload nothing and finish green as no-ops.
     assert wheels["env"]["WHEEL_BUILD"] == (
         "${{ inputs.group == 'all' || matrix.group == inputs.group }}"
     )

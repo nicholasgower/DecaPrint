@@ -33,11 +33,12 @@ jobs:
     name: 🦀 Native wheels (${{ matrix.name }})
     runs-on: ${{ matrix.os }}
     env:
-      # A caller that names a group builds only its wheels. The gate is an
-      # environment value rather than a job-level `if`, because the matrix context
-      # is not available there; the other group's entries then run no step and
-      # upload nothing, like the platforms whose `pr` flag keeps them off a pull
-      # request.
+      # A caller that names a group builds only its wheels. The matrix still
+      # expands every entry below into its own job, and GitHub Actions has no
+      # matrix context in a job-level `if`, so the gate is an environment value
+      # that every step checks. Entries outside the requested group, and entries
+      # whose `pr` flag keeps them off a pull request, run no step and upload
+      # nothing; they still appear in the run and finish green as no-op jobs.
       WHEEL_BUILD: ${{ inputs.group == 'all' || matrix.group == inputs.group }}
     strategy:
       fail-fast: false

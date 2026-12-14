@@ -408,8 +408,10 @@ plugin APIs so that extraction stays mechanical.
   packaging (`setup.py`, `pyproject.toml`, `MANIFEST.in`,
   `src/octoprint_setuptools/`) or the workflow itself, because nothing else can change
   whether those wheels build; mainline, release and the nightly build both groups via
-  the default `group: all`. macOS, armv6, Termux and FreeBSD stay source builds or the
-  universal wheel.
+  the default `group: all`. Every call still expands the workflow's full eight-entry
+  matrix; because `matrix` is unavailable in a job-level `if`, entries that are not
+  selected run no step and finish green as no-op jobs. macOS, armv6, Termux and
+  FreeBSD stay source builds or the universal wheel.
   `python tools/ci/check_native_wheels.py wheelhouse` verifies that each wheel's tag
   matches the machine type of the binary inside it. `task native-test`,
   `task native-lint` and `task native-build` are the local commands.
