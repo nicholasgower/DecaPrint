@@ -134,6 +134,21 @@ Get connection settings
          path for ports without a stable identifier). Passing a plain device path is still
          fully supported.
 
+         **DecaPrint exclusive**
+
+         On Linux, the serial connector additionally lists the stable symlinks udev
+         maintains under ``/dev/serial/by-id`` and ``/dev/serial/by-path``. The symlink
+         path is the value that is offered and stored, it is only resolved to detect
+         duplicates, and its ``label`` is the symlink's own name, e.g.
+         ``usb-Prusa_Research__prusa3d.com__Original_Prusa_XL_10381-...-if00``, so a
+         printer can be chosen by a name that survives a ``ttyACM`` renumbering. A
+         printer that has both a by-id and a by-path name is offered under its by-id
+         name only; the plain device path stays in the list.
+
+         One physical printer can therefore legitimately appear twice: once as its
+         device path and once as its stable symlink. Adding ``/dev/serial/by-path/*`` to
+         ``plugins.serial_connector.additionalPorts`` opts into the by-path name as well.
+
          **Example without CONNECTION permission**
  
          .. sourcecode:: http

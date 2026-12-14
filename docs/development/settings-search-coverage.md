@@ -27,6 +27,11 @@ editor dialogs (`.modal` elements other than the Settings dialog itself) are exc
 - **Sub-options are not separate entries.** In a group with one `.control-label` and
   several `label.checkbox` / `label.radio` children, only the group title and the
   `.help-block` text are indexed, not the caption of each option.
+- **Result strings are bounded.** Matching uses the full flattened title, breadcrumb and
+  help text. The displayed title, breadcrumb and help snippet are capped at 100
+  characters and end with `...` when shortened. Text extraction for display also stops at
+  the first block/newline or font change (`code`, emphasis, strong, badges and labels),
+  appending `...` instead of showing the text after it.
 - **Table rows and list items are not indexed** as their own entries, so the installed
   plugin list, the user and group tables and the backup list cannot flood results. A bare
   `label` inside a `table` or `li` is skipped for the same reason.
