@@ -359,6 +359,61 @@ def test_old_default_profile_from_settings_is_migrated(profile_folder):
     assert (profile_folder.path / "_default.profile").is_file()
 
 
+def test_old_default_profile_migration_selects_migrated_profile_as_default(
+    profile_folder,
+):
+    legacy_default = {"name": "Migrated Printer", "model": "Old Model"}
+    profile_folder.settings.data["printerProfiles"] = {"defaultProfile": legacy_default}
+
+    manager = PrinterProfileManager()
+
+    assert profile_folder.settings.get(["printerProfiles", "default"]) == "_default"
+    assert (
+        ["printerProfiles", "default"],
+        "_default",
+    ) in profile_folder.settings.set_calls
+    default_profile = manager.get_default()
+    assert default_profile["id"] == "_default"
+    assert default_profile["name"] == "Migrated Printer"
+    assert default_profile["model"] == "Old Model"
+
+
+def test_old_default_profile_migration_keeps_configured_default(profile_folder):
+    custom = _profile("custom", "Custom")
+    profile_folder.write_profile("custom", custom)
+    profile_folder.settings.data["printerProfiles"] = {
+        "default": "custom",
+        "defaultProfile": {"name": "Migrated Printer"},
+    }
+
+    manager = PrinterProfileManager()
+
+    assert profile_folder.settings.get(["printerProfiles", "default"]) == "custom"
+    assert not any(
+        path == ["printerProfiles", "default"]
+        for path, _ in profile_folder.settings.set_calls
+    )
+    assert manager.get_default()["id"] == "custom"
+    assert manager.get_default()["name"] == "Custom"
+    migrated = manager.get("_default")
+    assert migrated is not None
+    assert migrated["name"] == "Migrated Printer"
+
+
+def test_old_default_profile_migration_replaces_missing_configured_default(
+    profile_folder,
+):
+    profile_folder.settings.data["printerProfiles"] = {
+        "default": "missing",
+        "defaultProfile": {"name": "Migrated Printer"},
+    }
+
+    manager = PrinterProfileManager()
+
+    assert profile_folder.settings.get(["printerProfiles", "default"]) == "_default"
+    assert manager.get_default()["name"] == "Migrated Printer"
+
+
 def test_old_default_migration_is_skipped_when_default_profile_exists(profile_folder):
     existing = _profile("_default", "Existing")
     existing["volume"]["width"] = 123

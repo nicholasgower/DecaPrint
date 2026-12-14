@@ -416,8 +416,12 @@ class PrinterProfileManager:
             )
             return
 
+        current_default = settings().get(["printerProfiles", "default"])
         default_overrides["id"] = "_default"
-        self.save(default_overrides)
+        self.save(
+            default_overrides,
+            make_default=not current_default or current_default == "_default",
+        )
 
         settings().set(["printerProfiles", "defaultProfile"], None)
         settings().save()
