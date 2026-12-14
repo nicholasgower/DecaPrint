@@ -30,6 +30,21 @@ Issue a job command
      nothing is started. Pass ``"force": true`` along with the command to start it
      anyway. An ``unverifiable`` file never blocks.
 
+     The error description is the stable string
+     ``The selected file appears to be incomplete and may stop mid-print. Start it anyway with force=true.``
+
+     .. note::
+
+        **DecaPrint exclusive**. The completeness check is enabled by default
+        (``files.completenessCheck: true`` with ``files.endOfFileMarkers: ["M2", "M30", "M84"]``).
+        This is a behavior change for existing API clients and test fixtures that start
+        G-code files without one of those markers: they now receive the :http:statuscode:`409`
+        above instead of a :http:statuscode:`204`. To migrate, either emit one of the
+        configured markers at the end of the file (for example ``M84`` in the slicer's end
+        script), configure ``files.endOfFileMarkers`` to match the commands your slicer
+        actually emits, or disable the gate with ``files.completenessCheck: false``.
+        Selecting a file without printing it is never blocked.
+
    cancel
      Cancels the current print job.  If no print job is active (either paused or printing), a :http:statuscode:`409`
      will be returned.
