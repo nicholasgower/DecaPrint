@@ -50,10 +50,14 @@ class FakeRepeatedTimer:
         self.function = function
         self.run_first = run_first
         self.started = False
+        self.cancelled = False
         FakeRepeatedTimer.instances.append(self)
 
     def start(self):
         self.started = True
+
+    def cancel(self):
+        self.cancelled = True
 
 
 def test_disabled_plugin_never_touches_the_network(plugin, monkeypatch):
@@ -109,6 +113,62 @@ def test_settings_save_does_not_start_when_disabled(plugin):
 
     assert plugin._settings.get_boolean(["enabled"]) is False
     start.assert_not_called()
+
+
+def test_settings_save_starts_tracking_after_wizard_opt_out(plugin):
+    start = mock.Mock()
+    plugin._start_tracking = start
+
+    # Explicitly opting out during the wizard must not prevent a later opt-in
+    # from starting tracking without a restart.
+    plugin.on_settings_save({"enabled": False})
+    start.assert_not_called()
+
+    plugin.on_settings_save({"enabled": True})
+    assert plugin._settings.get_boolean(["enabled"]) is True
+    start.assert_called_once_with()
+
+
+def test_settings_save_disable_stops_workers_and_reenable_restarts(plugin, monkeypatch):
+    plugin._settings.set(["ping"], 11)
+    plugin._settings.set(["pong"], 22)
+    FakeRepeatedTimer.instances = []
+    monkeypatch.setattr(tracking_module, "RepeatedTimer", FakeRepeatedTimer)
+    plugin._track_startup = mock.Mock()
+
+    # Disabling before any workers exist is a no-op.
+    plugin._settings.set(["enabled"], True)
+    plugin.on_settings_save({"enabled": False})
+    assert plugin._ping_worker is None
+    assert plugin._pong_worker is None
+
+    plugin.on_settings_save({"enabled": True})
+    assert len(FakeRepeatedTimer.instances) == 2
+    ping, pong = plugin._ping_worker, plugin._pong_worker
+    assert ping is not None and pong is not None
+    timer = mock.Mock()
+    plugin._printer_connected_timer = timer
+
+    plugin.on_settings_save({"enabled": False})
+    assert plugin._ping_worker is None
+    assert plugin._pong_worker is None
+    assert ping.cancelled is True
+    assert pong.cancelled is True
+    timer.cancel.assert_called_once_with()
+    assert plugin._printer_connected_timer is None
+
+    plugin.on_settings_save({"enabled": True})
+    assert len(FakeRepeatedTimer.instances) == 4
+    assert plugin._ping_worker is not ping
+    assert plugin._pong_worker is not pong
+    assert plugin._ping_worker.started is True
+    assert plugin._pong_worker.started is True
+    assert plugin._track_startup.call_count == 2
+
+    # Saving while already enabled must not start yet another set of workers.
+    plugin.on_settings_save({"enabled": True})
+    assert len(FakeRepeatedTimer.instances) == 4
+    assert plugin._track_startup.call_count == 2
 
 
 def test_restricted_settings_paths(plugin):

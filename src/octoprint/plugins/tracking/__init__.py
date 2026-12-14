@@ -88,9 +88,13 @@ class TrackingPlugin(
 
         octoprint.plugin.SettingsPlugin.on_settings_save(self, data)
 
-        if enabled is None and self._settings.get_boolean(["enabled"]):
+        now_enabled = self._settings.get_boolean(["enabled"])
+        if not enabled and now_enabled:
             # tracking was just enabled, let's start up tracking
             self._start_tracking()
+        elif enabled and not now_enabled:
+            # tracking was just disabled, stop running workers
+            self._stop_tracking()
 
     ##~~ SimpleApiPlugin
 
@@ -275,6 +279,19 @@ class TrackingPlugin(
 
         # now that we have everything set up, phone home.
         self._track_startup()
+
+    def _stop_tracking(self):
+        if self._ping_worker is not None:
+            self._ping_worker.cancel()
+            self._ping_worker = None
+
+        if self._pong_worker is not None:
+            self._pong_worker.cancel()
+            self._pong_worker = None
+
+        if self._printer_connected_timer is not None:
+            self._printer_connected_timer.cancel()
+            self._printer_connected_timer = None
 
     def _track_ping(self):
         if not self._settings.get_boolean(["enabled"]):
