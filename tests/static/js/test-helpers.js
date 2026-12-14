@@ -1391,3 +1391,189 @@ QUnit.test(
         assert.strictEqual(optionsCase.icon, false);
     }
 );
+
+function desktopNotificationFixture(options) {
+    options = options || {};
+    const state = {
+        requests: 0,
+        permission: options.permission || "default",
+        visible: options.visible === undefined ? true : options.visible,
+        debugMessages: []
+    };
+    let notification;
+    if (!options.noNotification) {
+        notification = {
+            get permission() {
+                return state.permission;
+            },
+            requestPermission: function (callback) {
+                state.requests++;
+                if (options.throwOnRequest) {
+                    throw new Error("blocked");
+                }
+                state.permission = options.grant === false ? "denied" : "granted";
+                if (callback) callback(state.permission);
+            }
+        };
+    }
+    const pnotify = {
+        prototype: {options: {desktop: {desktop: false, fallback: true, icon: false}}}
+    };
+    const coreui = {
+        isVisible: () => state.visible,
+        desktopNotificationsEnabled: false,
+        desktopNotificationPermission: undefined
+    };
+    const manager = createDesktopNotificationManager({
+        coreui: coreui,
+        pnotify: pnotify,
+        getNotification: () => notification,
+        isSecureContext: () => options.secureContext !== false,
+        log: {
+            debug: (...args) => state.debugMessages.push(args.join(" "))
+        }
+    });
+    return {manager, coreui, pnotify, state};
+}
+
+QUnit.test(
+    "desktop notification startup applies a saved setting without prompting",
+    function (assert) {
+        const fixture = desktopNotificationFixture({permission: "default"});
+
+        fixture.manager.applySetting(true);
+
+        assert.strictEqual(fixture.state.requests, 0, "startup never prompts");
+        assert.strictEqual(fixture.coreui.desktopNotificationsEnabled, true);
+        assert.strictEqual(fixture.coreui.desktopNotificationPermission, "default");
+        assert.strictEqual(
+            fixture.pnotify.prototype.options.desktop.desktop,
+            false,
+            "default permission does not mirror"
+        );
+
+        fixture.state.visible = false;
+        fixture.manager.applyDefault();
+        assert.strictEqual(
+            fixture.pnotify.prototype.options.desktop.desktop,
+            false,
+            "hidden tab still does not mirror without permission"
+        );
+    }
+);
+
+QUnit.test(
+    "desktop notifications prompt only on explicit user enable and mirror while hidden",
+    function (assert) {
+        const fixture = desktopNotificationFixture({
+            permission: "default",
+            visible: false
+        });
+
+        fixture.manager.applySetting(true);
+        assert.strictEqual(fixture.state.requests, 0, "startup does not prompt");
+
+        fixture.manager.setEnabledByUser(true);
+        assert.strictEqual(fixture.state.requests, 1, "user enable prompts once");
+        assert.strictEqual(fixture.coreui.desktopNotificationPermission, "granted");
+        assert.strictEqual(
+            fixture.pnotify.prototype.options.desktop.desktop,
+            true,
+            "hidden tab with granted permission mirrors"
+        );
+
+        fixture.state.visible = true;
+        fixture.manager.handleVisibilityChange();
+        assert.strictEqual(
+            fixture.pnotify.prototype.options.desktop.desktop,
+            false,
+            "visible tab stops mirroring"
+        );
+
+        fixture.state.visible = false;
+        fixture.manager.handleVisibilityChange();
+        assert.strictEqual(
+            fixture.pnotify.prototype.options.desktop.desktop,
+            true,
+            "hidden tab resumes mirroring"
+        );
+
+        fixture.manager.setEnabledByUser(true);
+        assert.strictEqual(
+            fixture.state.requests,
+            1,
+            "repeated enable does not prompt again"
+        );
+
+        fixture.manager.setEnabledByUser(false);
+        assert.strictEqual(
+            fixture.pnotify.prototype.options.desktop.desktop,
+            false,
+            "disabling turns mirroring off"
+        );
+    }
+);
+
+QUnit.test(
+    "desktop notifications apply an already granted permission on startup without prompting",
+    function (assert) {
+        const fixture = desktopNotificationFixture({
+            permission: "granted",
+            visible: false
+        });
+
+        fixture.manager.applySetting(true);
+
+        assert.strictEqual(fixture.state.requests, 0);
+        assert.strictEqual(fixture.pnotify.prototype.options.desktop.desktop, true);
+    }
+);
+
+QUnit.test("desktop notifications respect denial and never re-prompt", function (assert) {
+    const fixture = desktopNotificationFixture({
+        permission: "default",
+        visible: false,
+        grant: false
+    });
+
+    fixture.manager.setEnabledByUser(true);
+    assert.strictEqual(fixture.state.requests, 1);
+    assert.strictEqual(fixture.coreui.desktopNotificationPermission, "denied");
+    assert.strictEqual(fixture.pnotify.prototype.options.desktop.desktop, false);
+
+    fixture.manager.setEnabledByUser(false);
+    fixture.manager.setEnabledByUser(true);
+    assert.strictEqual(
+        fixture.state.requests,
+        1,
+        "the remembered denial is not prompted again"
+    );
+});
+
+QUnit.test(
+    "desktop notifications degrade safely when unavailable, insecure or throwing",
+    function (assert) {
+        let fixture = desktopNotificationFixture({noNotification: true});
+        fixture.manager.setEnabledByUser(true);
+        assert.strictEqual(fixture.coreui.desktopNotificationPermission, "unsupported");
+        assert.strictEqual(fixture.pnotify.prototype.options.desktop.desktop, false);
+        assert.ok(fixture.state.debugMessages.length > 0);
+
+        fixture = desktopNotificationFixture({secureContext: false});
+        fixture.manager.setEnabledByUser(true);
+        assert.strictEqual(fixture.state.requests, 0, "insecure context never prompts");
+        assert.strictEqual(fixture.coreui.desktopNotificationPermission, "unsupported");
+        assert.strictEqual(fixture.pnotify.prototype.options.desktop.desktop, false);
+
+        fixture = desktopNotificationFixture({throwOnRequest: true});
+        fixture.manager.setEnabledByUser(true);
+        assert.strictEqual(fixture.state.requests, 1);
+        assert.strictEqual(fixture.pnotify.prototype.options.desktop.desktop, false);
+        assert.ok(
+            fixture.state.debugMessages.some((message) =>
+                message.includes("request failed")
+            ),
+            "a throwing permission request is logged, not thrown"
+        );
+    }
+);

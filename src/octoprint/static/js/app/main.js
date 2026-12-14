@@ -327,93 +327,24 @@ $(function () {
 
     installPNotifyDesktopPrivacy(PNotify);
 
-    var desktopNotificationPermissionRequested = false;
-
-    var applyDesktopNotificationDefault = function () {
-        // PNotify copies the prototype options when a toast is created, so
-        // toggling this on settings/permission/visibility changes controls
-        // mirroring for toasts raised from that point on. Mirroring only
-        // ever applies while the tab is hidden.
-        var desktopOptions = PNotify.prototype.options.desktop;
-        if (!desktopOptions) return;
-        desktopOptions.desktop = !!(
-            OctoPrint.coreui.desktopNotificationsEnabled &&
-            OctoPrint.coreui.desktopNotificationPermission === "granted" &&
-            !OctoPrint.coreui.isVisible()
-        );
-    };
-
-    var updateDesktopNotificationPermission = function (permission) {
-        if (typeof permission === "string") {
-            OctoPrint.coreui.desktopNotificationPermission = permission;
-        } else if (typeof Notification !== "undefined" && Notification.permission) {
-            OctoPrint.coreui.desktopNotificationPermission = Notification.permission;
-        }
-        applyDesktopNotificationDefault();
-    };
-
-    OctoPrint.coreui.onBrowserVisibilityChange(function () {
-        applyDesktopNotificationDefault();
+    var desktopNotifications = createDesktopNotificationManager({
+        coreui: OctoPrint.coreui,
+        pnotify: PNotify,
+        log: log
     });
 
-    if (typeof Notification !== "undefined" && Notification.permission) {
-        OctoPrint.coreui.desktopNotificationPermission = Notification.permission;
-    } else {
-        OctoPrint.coreui.desktopNotificationPermission = "unsupported";
-    }
+    OctoPrint.coreui.onBrowserVisibilityChange(
+        desktopNotifications.handleVisibilityChange
+    );
 
+    // Startup/persisted setting application never prompts.
+    OctoPrint.coreui.applyDesktopNotificationsSetting = function (enabled) {
+        desktopNotifications.applySetting(enabled);
+    };
+
+    // Explicit user toggle: may request permission once.
     OctoPrint.coreui.updateDesktopNotifications = function (enabled) {
-        OctoPrint.coreui.desktopNotificationsEnabled = !!enabled;
-        if (!OctoPrint.coreui.desktopNotificationsEnabled) {
-            applyDesktopNotificationDefault();
-            return;
-        }
-
-        // The Notification API only exists in secure contexts (HTTPS or
-        // localhost / 127.0.0.1) in current browsers. Every failure here
-        // degrades silently to in-app toasts: no prompt, no console error.
-        if (
-            window.isSecureContext === false ||
-            typeof Notification === "undefined" ||
-            !("requestPermission" in Notification)
-        ) {
-            log.debug(
-                "Desktop notifications are unavailable (Notification API requires a secure context)"
-            );
-            OctoPrint.coreui.desktopNotificationPermission = "unsupported";
-            applyDesktopNotificationDefault();
-            return;
-        }
-
-        if (Notification.permission !== "default") {
-            // Already decided (and remembered by the browser across
-            // reloads): never prompt again.
-            updateDesktopNotificationPermission(Notification.permission);
-            return;
-        }
-
-        if (desktopNotificationPermissionRequested) {
-            applyDesktopNotificationDefault();
-            return;
-        }
-        desktopNotificationPermissionRequested = true;
-
-        try {
-            var request = Notification.requestPermission(
-                updateDesktopNotificationPermission
-            );
-            if (request && typeof request.then === "function") {
-                request.then(updateDesktopNotificationPermission).catch(function () {
-                    applyDesktopNotificationDefault();
-                });
-            }
-        } catch (exc) {
-            log.debug(
-                "Desktop notification permission request failed: %s",
-                exc && exc.message
-            );
-            applyDesktopNotificationDefault();
-        }
+        desktopNotifications.setEnabledByUser(enabled);
     };
 
     // single button notify
@@ -1119,14 +1050,14 @@ $(function () {
                         adjustModalDefaultBehaviour
                     );
 
-                    var adjustDesktopNotificationBehaviour = function () {
-                        OctoPrint.coreui.updateDesktopNotifications(
-                            viewModelMap[
-                                "settingsViewModel"
-                            ].appearance_desktopNotifications()
-                        );
+                    var adjustDesktopNotificationBehaviour = function (enabled) {
+                        OctoPrint.coreui.updateDesktopNotifications(enabled);
                     };
-                    adjustDesktopNotificationBehaviour();
+                    OctoPrint.coreui.applyDesktopNotificationsSetting(
+                        viewModelMap[
+                            "settingsViewModel"
+                        ].appearance_desktopNotifications()
+                    );
                     viewModelMap[
                         "settingsViewModel"
                     ].appearance_desktopNotifications.subscribe(
