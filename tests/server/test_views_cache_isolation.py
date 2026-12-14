@@ -12,13 +12,14 @@ from __future__ import annotations
 
 import logging
 import os
+from datetime import timedelta
 from types import SimpleNamespace
 
 import pytest
 from babel import Locale
 from flask import Flask, g, make_response, redirect, request
 from flask_babel import Babel
-from werkzeug.http import http_date
+from werkzeug.http import http_date, parse_date
 
 import octoprint.plugin
 import octoprint.server
@@ -322,6 +323,82 @@ def test_index_cache_serves_cached_response_and_304_for_matching_etag(harness):
 
     wildcard = harness.client.get("/", headers={"If-None-Match": "*"})
     assert wildcard.status_code == 304
+    assert len(harness.render_calls) == 1
+
+
+def test_index_if_modified_since_alone_yields_304(harness):
+    first = harness.client.get("/")
+    assert first.status_code == 200
+    assert first.headers["Last-Modified"]
+
+    not_modified = harness.client.get(
+        "/", headers={"If-Modified-Since": first.headers["Last-Modified"]}
+    )
+    assert not_modified.status_code == 304
+    assert len(harness.render_calls) == 1
+
+    stale_date = parse_date(first.headers["Last-Modified"]) - timedelta(days=1)
+    stale = harness.client.get("/", headers={"If-Modified-Since": http_date(stale_date)})
+    assert stale.status_code == 200
+    assert stale.text == first.text
+    assert stale.headers["X-From-Cache"] == "true"
+
+
+def test_index_if_none_match_alone_yields_304(harness):
+    first = harness.client.get("/")
+    assert first.status_code == 200
+
+    not_modified = harness.client.get(
+        "/", headers={"If-None-Match": first.headers["ETag"]}
+    )
+    assert not_modified.status_code == 304
+    assert len(harness.render_calls) == 1
+
+    stale = harness.client.get("/", headers={"If-None-Match": '"stale-etag"'})
+    assert stale.status_code == 200
+    assert stale.text == first.text
+
+
+def test_index_conditional_headers_matching_and_mismatching(harness):
+    first = harness.client.get("/")
+    assert first.status_code == 200
+    stale_date = http_date(parse_date(first.headers["Last-Modified"]) - timedelta(days=1))
+
+    both_matching = harness.client.get(
+        "/",
+        headers={
+            "If-None-Match": first.headers["ETag"],
+            "If-Modified-Since": first.headers["Last-Modified"],
+        },
+    )
+    assert both_matching.status_code == 304
+
+    both_mismatching = harness.client.get(
+        "/",
+        headers={
+            "If-None-Match": '"stale-etag"',
+            "If-Modified-Since": stale_date,
+        },
+    )
+    assert both_mismatching.status_code == 200
+
+    etag_overrides_stale_date = harness.client.get(
+        "/",
+        headers={
+            "If-None-Match": first.headers["ETag"],
+            "If-Modified-Since": stale_date,
+        },
+    )
+    assert etag_overrides_stale_date.status_code == 304
+
+    stale_etag_overrides_matching_date = harness.client.get(
+        "/",
+        headers={
+            "If-None-Match": '"stale-etag"',
+            "If-Modified-Since": first.headers["Last-Modified"],
+        },
+    )
+    assert stale_etag_overrides_matching_date.status_code == 200
     assert len(harness.render_calls) == 1
 
 
