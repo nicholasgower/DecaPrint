@@ -354,6 +354,31 @@ def test_delete_missing_file(api_client):
     assert response.status_code == 404
 
 
+def test_delete_file_named_statistics_in_a_folder_is_not_shadowed(api_client):
+    api_client.post("/api/files/local", data={"foldername": "prints"})
+    api_client.upload("cube.gcode", GCODE, path="prints")
+    _log_print(api_client, "prints/cube.gcode")
+    uploads = Path(api_client.application.settings.getBaseFolder("uploads"))
+    (uploads / "prints" / "statistics").write_bytes(GCODE)
+    storage = api_client.application.file_manager._storage("local")
+    storage._filelist_cache.clear()
+    storage._metadata_cache.clear()
+
+    response = api_client.delete("/api/files/local/prints/statistics")
+
+    assert response.status_code == 204
+    assert not (uploads / "prints" / "statistics").exists()
+
+    # the clear route works for a nested path as well
+    response = api_client.delete("/api/files/statistics/local/prints/cube.gcode")
+
+    assert response.status_code == 200
+    payload = response.get_json()
+    assert payload["path"] == "prints/cube.gcode"
+    assert "prints" not in payload
+    assert (uploads / "prints" / "cube.gcode").exists()
+
+
 def _log_print(api_client, path="cube.gcode"):
     api_client.application.file_manager.log_print(
         "local", path, 1765000000, 1234, True, "_default"
@@ -373,7 +398,7 @@ def test_clear_print_statistics(api_client):
     assert before["statistics"]["averagePrintTime"] == {"_default": 1234.0}
     assert before["gcodeAnalysis"]["estimatedPrintTime"] == 60
 
-    response = api_client.delete("/api/files/local/cube.gcode/statistics")
+    response = api_client.delete("/api/files/statistics/local/cube.gcode")
 
     assert response.status_code == 200
     payload = response.get_json()
@@ -396,7 +421,7 @@ def test_clear_print_statistics(api_client):
 def test_clear_print_statistics_without_history_returns_the_entry(api_client):
     api_client.upload("empty-history.gcode", GCODE)
 
-    response = api_client.delete("/api/files/local/empty-history.gcode/statistics")
+    response = api_client.delete("/api/files/statistics/local/empty-history.gcode")
 
     assert response.status_code == 200
     payload = response.get_json()
@@ -405,13 +430,13 @@ def test_clear_print_statistics_without_history_returns_the_entry(api_client):
 
 
 def test_clear_print_statistics_missing_file(api_client):
-    response = api_client.delete("/api/files/local/missing.gcode/statistics")
+    response = api_client.delete("/api/files/statistics/local/missing.gcode")
 
     assert response.status_code == 404
 
 
 def test_clear_print_statistics_path_traversal_is_rejected(api_client):
-    response = api_client.delete("/api/files/local/..%2f..%2fsecret.txt/statistics")
+    response = api_client.delete("/api/files/statistics/local/..%2f..%2fsecret.txt")
 
     assert response.status_code in (400, 404)
     assert "secret" not in response.get_data(as_text=True)
@@ -421,7 +446,7 @@ def test_clear_print_statistics_requires_the_delete_permission(api_client):
     api_client.upload("cube.gcode", GCODE)
     _log_print(api_client)
 
-    response = api_client.delete("/api/files/local/cube.gcode/statistics", user="limited")
+    response = api_client.delete("/api/files/statistics/local/cube.gcode", user="limited")
 
     assert response.status_code == 403
     after = api_client.get("/api/files/local/cube.gcode").get_json()
@@ -441,7 +466,7 @@ def test_clear_print_statistics_on_storage_without_history_is_rejected(api_clien
     file_manager = api_client.application.file_manager
     file_manager.add_storage("printer", PrinterFileStorage(connection))
     try:
-        response = api_client.delete("/api/files/printer/cube.gcode/statistics")
+        response = api_client.delete("/api/files/statistics/printer/cube.gcode")
     finally:
         file_manager.remove_storage("printer")
 

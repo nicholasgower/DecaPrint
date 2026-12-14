@@ -1608,7 +1608,7 @@ Delete file
 Clear print statistics
 ======================
 
-.. http:delete:: /api/files/(string:location)/(path:path)/statistics
+.. http:delete:: /api/files/statistics/(string:location)/(path:path)
 
    **DecaPrint exclusive**
 
@@ -1628,7 +1628,7 @@ Clear print statistics
 
    .. sourcecode:: http
 
-      DELETE /api/files/local/whistle_v2.gcode/statistics HTTP/1.1
+      DELETE /api/files/statistics/local/whistle_v2.gcode HTTP/1.1
       Host: example.com
       Authorization: Bearer abcdef...
 

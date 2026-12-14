@@ -1934,7 +1934,7 @@ def deleteGcodeFile(filename, target):
     return NO_CONTENT
 
 
-@api.route("/files/<string:target>/<path:filename>/statistics", methods=["DELETE"])
+@api.route("/files/statistics/<string:target>/<path:filename>", methods=["DELETE"])
 @no_firstrun_access
 @Permissions.FILES_DELETE.require(403)
 def clearFileStatistics(target, filename):

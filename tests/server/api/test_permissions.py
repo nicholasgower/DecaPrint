@@ -104,7 +104,7 @@ ROUTES = [
     Route("DELETE", "/api/files/<string:target>/<path:filename>", "FILES_DELETE"),
     Route(
         "DELETE",
-        "/api/files/<string:target>/<path:filename>/statistics",
+        "/api/files/statistics/<string:target>/<path:filename>",
         "FILES_DELETE",
     ),
     Route("GET", "/api/files/<string:target>/<path:filename>", "FILES_LIST"),
