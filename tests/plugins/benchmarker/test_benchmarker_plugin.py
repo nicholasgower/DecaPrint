@@ -1,6 +1,7 @@
 """Unit tests for the Benchmarker plugin's real printer/job factories."""
 
 import logging
+import os
 from types import SimpleNamespace
 from unittest import mock
 
@@ -84,6 +85,31 @@ def test_prepare_job_file_writes_generated_lines(patched_server, tmp_path):
     assert replaced_lines == 200
     assert replaced_path != path_on_disk
     server_module.fileManager.remove_file.assert_called()
+
+
+def test_shutdown_removes_generated_file(patched_server, tmp_path):
+    plugin = make_plugin()
+    added_file, path_on_disk, _lines, _line_length = plugin._prepare_job_file(100)
+
+    plugin.on_shutdown()
+
+    server_module.fileManager.remove_file.assert_called_with("local", added_file)
+    assert not os.path.exists(path_on_disk)
+
+
+def test_failed_registration_removes_generated_file(patched_server, tmp_path):
+    from octoprint.plugins.benchmarker import GENERATED_FILENAME
+
+    plugin = make_plugin()
+    server_module.fileManager.add_file.side_effect = RuntimeError("cannot add")
+
+    with pytest.raises(RuntimeError):
+        plugin._prepare_job_file(100)
+
+    data_folder = tmp_path / "data"
+    assert not any(
+        name.startswith(GENERATED_FILENAME) for name in os.listdir(data_folder)
+    )
 
 
 def test_make_job_uses_prepared_file(patched_server):

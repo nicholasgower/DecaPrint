@@ -36,6 +36,7 @@ class BenchmarkerPlugin(
     octoprint.plugin.SettingsPlugin,
     octoprint.plugin.SimpleApiPlugin,
     octoprint.plugin.TemplatePlugin,
+    octoprint.plugin.StartupPlugin,
 ):
     def __init__(self):
         self._service = None
@@ -118,6 +119,29 @@ class BenchmarkerPlugin(
                 )
             return self._service
 
+    def _remove_generated_file(self, added_file, path_on_disk):
+        try:
+            import octoprint.server as server_module
+
+            server_module.fileManager.remove_file("local", added_file)
+        except Exception:
+            pass
+        try:
+            os.remove(path_on_disk)
+        except OSError:
+            pass
+
+    def _cleanup_generated(self):
+        with self._job_file_lock:
+            if self._generated is None:
+                return
+            added_file, path_on_disk, _lines, _line_length = self._generated
+            self._generated = None
+        self._remove_generated_file(added_file, path_on_disk)
+
+    def on_shutdown(self):
+        self._cleanup_generated()
+
     def _prepare_job_file(self, lines):
         with self._job_file_lock:
             if self._generated is not None:
@@ -125,17 +149,9 @@ class BenchmarkerPlugin(
                 if generated_lines == lines:
                     return self._generated
                 # a new line count supersedes the previous generated file
-                try:
-                    import octoprint.server as server_module
-
-                    server_module.fileManager.remove_file("local", _added)
-                except Exception:
-                    pass
-                try:
-                    os.remove(_path)
-                except OSError:
-                    pass
+                added_file, path_on_disk, _lines, _line_length = self._generated
                 self._generated = None
+                self._remove_generated_file(added_file, path_on_disk)
 
             import octoprint.server as server_module
             from octoprint.filemanager.util import DiskFileWrapper
@@ -147,13 +163,20 @@ class BenchmarkerPlugin(
             with open(path_on_disk, "w", encoding="utf-8") as f:
                 f.write(GENERATED_LINE * lines)
 
-            added_file = server_module.fileManager.add_file(
-                "local",
-                filename,
-                DiskFileWrapper(filename, path_on_disk),
-                allow_overwrite=True,
-                display=filename,
-            )
+            try:
+                added_file = server_module.fileManager.add_file(
+                    "local",
+                    filename,
+                    DiskFileWrapper(filename, path_on_disk),
+                    allow_overwrite=True,
+                    display=filename,
+                )
+            except Exception:
+                try:
+                    os.remove(path_on_disk)
+                except OSError:
+                    pass
+                raise
             self._generated = (added_file, path_on_disk, lines, len(GENERATED_LINE))
             return self._generated
 
