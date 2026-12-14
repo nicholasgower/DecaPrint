@@ -20,7 +20,9 @@ pip install OctoPrint_DecaPrintSwitch-0.1.0-py3-none-any.whl
 
 OctoPrint must restart once, then the panel appears under Settings > DecaPrint.
 
-Requires Python 3.11 or newer on the OctoPrint host.
+Requires Python 3.9 or newer on the OctoPrint host, matching released stock
+OctoPrint 2.0.x releases. The plugin code uses no 3.10+ or 3.11+ language
+features.
 
 ## Requirements
 

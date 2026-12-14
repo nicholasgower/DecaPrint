@@ -60,5 +60,8 @@ To publish it as `OctoPrint-DecaPrintSwitch`:
    `CORE_SOURCES["decaprint"]` in the software update plugin's `sources.py`.
 
 The distribution must remain installable on stock upstream OctoPrint: the
-absence of `__decaprint__` is what makes it active there. Do not import private
-core modules from this plugin.
+absence of `__decaprint__` is what makes it active there. Its Python
+requirement is `>=3.9,<4`, matching released stock OctoPrint 2.0.x releases,
+and the plugin code avoids newer syntax so it runs across that range. Do not
+import private core
+modules from this plugin.

@@ -10,7 +10,7 @@ __plugin_name__ = "DecaPrint Switch"
 __plugin_version__ = "0.1.0"
 __plugin_author__ = "DecaPrint"
 __plugin_description__ = "Adds a switch back to DecaPrint while running OctoPrint."
-__plugin_pythoncompat__ = ">=3.11,<4"
+__plugin_pythoncompat__ = ">=3.9,<4"
 
 # Keep in sync with CORE_SOURCES["decaprint"] in the bundled software update
 # plugin's sources.py.
