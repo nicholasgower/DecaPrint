@@ -366,6 +366,69 @@ def test_job_bulk_start_reports_per_printer_results(
     second_printer.start_print.assert_called_once()
 
 
+def test_job_empty_printer_ids_is_a_bad_request(api_client, connected, second_printer):
+    response = api_client.post_json("/api/job", {"command": "start", "printer_ids": []})
+
+    assert response.status_code == 400
+    second_printer.start_print.assert_not_called()
+    assert connected.started == 0
+
+
+def test_job_duplicate_printer_ids_are_deduplicated(
+    api_client, connected, second_printer
+):
+    response = api_client.post_json(
+        "/api/job", {"command": "start", "printer_ids": ["prusa-1", "prusa-1"]}
+    )
+
+    assert response.status_code == 204
+    second_printer.start_print.assert_called_once()
+    assert connected.started == 0
+
+
+def test_job_unknown_printer_in_list_is_404(api_client, connected, second_printer):
+    response = api_client.post_json(
+        "/api/job", {"command": "start", "printer_ids": ["default", "ghost"]}
+    )
+
+    assert response.status_code == 404
+    second_printer.start_print.assert_not_called()
+    assert connected.started == 0
+
+
+def test_file_bulk_select_empty_printer_ids_is_a_bad_request(
+    api_client, connected, second_printer
+):
+    second_printer.is_ready.return_value = True
+    upload = api_client.upload("empty.gcode", b"G28\n")
+    assert upload.status_code == 201
+
+    response = api_client.post_json(
+        "/api/files/local/empty.gcode",
+        {"command": "select", "printer_ids": []},
+    )
+
+    assert response.status_code == 400
+    second_printer.set_job.assert_not_called()
+
+
+def test_file_bulk_select_duplicate_printer_ids_are_deduplicated(
+    api_client, connected, second_printer
+):
+    second_printer.is_ready.return_value = True
+    upload = api_client.upload("dupe.gcode", b"G28\n")
+    assert upload.status_code == 201
+
+    response = api_client.post_json(
+        "/api/files/local/dupe.gcode",
+        {"command": "select", "printer_ids": ["prusa-1", "prusa-1"]},
+    )
+
+    assert response.status_code == 200
+    assert list(response.get_json()["results"]) == ["prusa-1"]
+    second_printer.set_job.assert_called_once()
+
+
 def test_job_print_on_all_is_gated_by_feature(api_client, connected, second_printer):
     response = api_client.post_json(
         "/api/job", {"command": "start", "printer_ids": "all"}

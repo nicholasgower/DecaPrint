@@ -121,13 +121,17 @@ def _resolve_upload_targets():
         return [("default", printer)], False
 
     targets = []
+    seen = set()
     for printer_id in ids:
+        if printer_id in seen:
+            continue
+        seen.add(printer_id)
         try:
             target, resolved_id = resolve_printer(printer_id)
         except UnknownPrinterError:
             abort_unknown_printer()
         targets.append((resolved_id, target))
-    return targets, len(ids) > 1
+    return targets, len(targets) > 1
 
 
 def _accessible_storages(permission, storages=None):
@@ -1502,8 +1506,19 @@ def gcodeFileCommand(storage, path=""):
                             )
                         bulk_targets = _all_printers()
                     elif isinstance(bulk_ids, (list, tuple)):
+                        if not bulk_ids:
+                            abort(400, description='"printer_ids" must not be empty')
                         bulk_targets = []
+                        seen = set()
                         for bulk_id in bulk_ids:
+                            if not isinstance(bulk_id, str) or not bulk_id:
+                                abort(
+                                    400,
+                                    description='"printer_ids" contains an invalid printer id',
+                                )
+                            if bulk_id in seen:
+                                continue
+                            seen.add(bulk_id)
                             try:
                                 bulk_target, bulk_resolved = resolve_printer(bulk_id)
                             except UnknownPrinterError:
