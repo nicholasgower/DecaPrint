@@ -646,6 +646,22 @@ def test_copy_or_move_to_missing_parent_is_refused(api_client, command):
 
 
 @pytest.mark.parametrize("command", ["copy", "move"])
+def test_copy_or_move_to_backslash_destination_is_rejected(api_client, command):
+    assert api_client.upload("cube.gcode", GCODE).status_code == 201
+
+    response = _command(
+        api_client,
+        "cube.gcode",
+        command=command,
+        destination="sub\\copy.gcode",
+    )
+
+    assert response.status_code == 400
+    assert "invalid destination" in response.get_json()["error"].lower()
+    assert _names(api_client) == {"cube.gcode"}
+
+
+@pytest.mark.parametrize("command", ["copy", "move"])
 def test_copy_or_move_to_unknown_extension_is_rejected(api_client, command):
     assert api_client.upload("cube.gcode", GCODE).status_code == 201
 
