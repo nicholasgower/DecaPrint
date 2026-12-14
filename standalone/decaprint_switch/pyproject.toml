@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "OctoPrint-DecaPrintSwitch"
 version = "0.1.0"
-description = "Adds a switch back to DecaPrint while running OctoPrint"
+description = "Adds a switch back to DecaPrint while running OctoPrint."
 readme = "README.md"
 requires-python = ">=3.9,<4"
 license = "AGPL-3.0-or-later"
