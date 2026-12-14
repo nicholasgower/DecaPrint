@@ -312,6 +312,18 @@ class LargeResponseHandlerEdgeTest(AsyncHTTPTestCase):
         assert response.headers["Content-Range"] == "bytes */10"
         assert response.body == b""
 
+    def test_precompressed_reports_original_content_length(self):
+        response = self.fetch(
+            "/pre/pre.txt",
+            headers={"Accept-Encoding": "gzip"},
+            decompress_response=False,
+        )
+
+        assert response.code == 200
+        assert response.headers["Content-Encoding"] == "gzip"
+        assert response.headers["Content-Length"] == str(len(self.compressed))
+        assert response.headers["X-Original-Content-Length"] == str(len(self.original))
+
     def test_precompressed_asset_is_not_used_without_gzip_support(self):
         response = self.fetch(
             "/pre/pre.txt",
