@@ -8574,19 +8574,19 @@ msgstr ""
 msgid "Failed to remove entry"
 msgstr "Löschen fehlgeschlagen"
 
-#: src/octoprint/static/js/app/viewmodels/files.js:1198
+#: src/octoprint/static/js/app/viewmodels/files.js:1188
 msgid ""
 "You are about to clear the print history of \"%(file)s\" and the statistics "
 "derived from it. The file itself and its analysis are kept."
 msgstr ""
 
-#: src/octoprint/static/js/app/viewmodels/files.js:1256
+#: src/octoprint/static/js/app/viewmodels/files.js:1243
 msgid ""
 "Could not clear the print statistics. Please check octoprint.log for "
 "possible reasons."
 msgstr ""
 
-#: src/octoprint/static/js/app/viewmodels/files.js:1265
+#: src/octoprint/static/js/app/viewmodels/files.js:1252
 msgid "Failed to clear print statistics"
 msgstr ""
 
