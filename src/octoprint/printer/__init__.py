@@ -864,8 +864,23 @@ class PrinterMixin(CommonPrinterMixin):
         pos=None,
         tags=None,
         user=None,
+        force=False,
     ):
-        pass
+        """
+        Selects a job for printing.
+
+        Arguments:
+            job (PrintJob): The job to select, or ``None`` to deselect
+            print_after_select (boolean): Whether to start the job right after selecting it
+            pos (dict): Optional print head position to start from
+            tags (set of str): An optional set of tags to attach to the command(s)
+            user (str): The user selecting the job
+            force (boolean): Whether to start an incomplete file when ``print_after_select`` is set
+
+        Raises:
+            IncompleteGcodeFileError: if ``print_after_select`` is set, ``force`` is not, and the
+                selected file failed the completeness check
+        """
 
     def register_callback(self, callback, *args, **kwargs):
         """

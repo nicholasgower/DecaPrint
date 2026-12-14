@@ -137,6 +137,7 @@ class Printer(PrinterMixin, ConnectedPrinterListenerMixin):
 
         self._print_after_select = False
         self._pos_after_select = None
+        self._force_after_select = False
 
         # sd handling
         self._sdPrinting = False
@@ -876,6 +877,7 @@ class Printer(PrinterMixin, ConnectedPrinterListenerMixin):
         pos=None,
         tags=None,
         user=None,
+        force=False,
         *args,
         **kwargs,
     ):
@@ -888,6 +890,7 @@ class Printer(PrinterMixin, ConnectedPrinterListenerMixin):
         tags |= {"trigger:printer.set_job"}
 
         if job is None:
+            self._force_after_select = False
             super().set_job(None, tags=tags, user=user)
             self._connection.set_job(None, tags=tags, user=user)
             self._update_progress_data()
@@ -901,6 +904,15 @@ class Printer(PrinterMixin, ConnectedPrinterListenerMixin):
         if not self._connection.supports_job(job):
             self._logger.info("Cannot load job: printer doesn't support it")
             return
+
+        job.validation = self._validate_job(job)
+        if (
+            print_after_select
+            and not force
+            and job.validation is not None
+            and job.validation.state == "incomplete"
+        ):
+            raise IncompleteGcodeFileError(INCOMPLETE_GCODE_FILE_MESSAGE)
 
         try:
             recovery_data = self._file_manager.get_recovery_data()
@@ -924,6 +936,7 @@ class Printer(PrinterMixin, ConnectedPrinterListenerMixin):
 
         self._print_after_select = print_after_select
         self._pos_after_select = pos
+        self._force_after_select = force
 
         super().set_job(
             job, print_after_select=print_after_select, pos=pos, tags=tags, user=user
@@ -1850,7 +1863,8 @@ class Printer(PrinterMixin, ConnectedPrinterListenerMixin):
     def on_printer_job_changed(self, job, user=None, data=None):
         self._last_resume_state = None
         if job is not None:
-            job.validation = self._validate_job(job)
+            if job.validation is None:
+                job.validation = self._validate_job(job)
 
             payload = self._payload_for_print_job_event(
                 job=job,
@@ -1890,8 +1904,10 @@ class Printer(PrinterMixin, ConnectedPrinterListenerMixin):
 
         if self._print_after_select:
             self._print_after_select = False
+            force = self._force_after_select
+            self._force_after_select = False
             try:
-                self.start_print(pos=self._pos_after_select, user=user)
+                self.start_print(pos=self._pos_after_select, user=user, force=force)
             except IncompleteGcodeFileError:
                 self._logger_job.warning(
                     "Not starting the selected job: the file appears to be incomplete "

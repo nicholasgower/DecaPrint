@@ -497,6 +497,32 @@ def test_the_check_can_be_disabled(printer, printer_settings, connection):
     assert len(connection.calls_named("start_print")) == 1
 
 
+def test_select_with_print_refuses_an_incomplete_job(printer, file_manager, connection):
+    file_manager.read_file.side_effect = lambda storage, path: io.BytesIO(b"G1 X0 Y0\n")
+    job = make_job()
+    connection.clear_calls()
+
+    with pytest.raises(IncompleteGcodeFileError):
+        printer.set_job(job, print_after_select=True)
+
+    assert connection.calls_named("set_job") == []
+    assert connection.calls_named("start_print") == []
+    assert printer.current_job is None
+    assert job.validation.state == "incomplete"
+
+
+def test_select_with_print_can_force_an_incomplete_job(printer, file_manager, connection):
+    file_manager.read_file.side_effect = lambda storage, path: io.BytesIO(b"G1 X0 Y0\n")
+    job = make_job()
+    connection.clear_calls()
+
+    printer.set_job(job, print_after_select=True, force=True)
+
+    assert printer.current_job is job
+    assert job.validation.state == "incomplete"
+    assert len(connection.calls_named("start_print")) == 1
+
+
 def test_start_print_refuses_an_incomplete_job(printer, file_manager, connection):
     file_manager.read_file.side_effect = lambda storage, path: io.BytesIO(b"G1 X0 Y0\n")
     select_job(printer)
