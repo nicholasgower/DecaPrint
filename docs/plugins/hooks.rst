@@ -1404,7 +1404,8 @@ octoprint.printer.progress
    per 1% step) and ``job.progress.source`` (``file``, ``printer`` or
    ``plugin:<identifier>`` naming the plugin that supplied the value). Connectors that do
    not report a source are treated as ``file`` unless they explicitly report
-   ``printer``. ``filepos`` is left untouched: clients that need a
+   ``printer``. When the server sets completion itself, for example to 100 on job done,
+   ``source`` is ``null``. ``filepos`` is left untouched: clients that need a
    file-relative position, such as the G-code viewer, should keep using ``filepos``,
    while ``completion`` is the value to display to users.
 

@@ -66,6 +66,9 @@ class ApiProgressInfo(BaseModel):
     * ``plugin:<identifier>``: supplied by the plugin with that identifier via the
       ``octoprint.printer.progress`` hook
 
+    ``None`` means no source is known, or that the server set ``completion`` itself (for
+    example to 100 when the print job is done).
+
     ``completion`` is the value clients should display; ``filepos`` is for file-relative
     work only and may not agree with ``completion`` when the source is not ``file``.
     """

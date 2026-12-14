@@ -344,7 +344,7 @@ $(function () {
         });
         self.progressSourceTitle = ko.pureComputed(function () {
             var source = self.progressSource();
-            if (!source || source === "file") {
+            if (typeof source !== "string" || !source || source === "file") {
                 return "";
             }
             if (source === "printer") {

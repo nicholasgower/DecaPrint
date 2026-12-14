@@ -180,10 +180,12 @@ Retrieve information about the current job
 derived from the position in the file (``progress.source`` is ``file``), supplied by the
 printer/connector (``printer``) or supplied by a plugin
 (``plugin:<identifier>``). Connectors that do not report a source are treated as
-``file`` unless they explicitly report ``printer``. ``progress.filepos`` always remains
-the raw position in the printed file and is only suitable for file-relative work (such
-as positioning the G-code viewer); it may not agree with ``completion`` when the source
-is not ``file``. See also :ref:`Job progress <sec-api-datamodel-printer-progress>`.
+``file`` unless they explicitly report ``printer``. ``source`` is ``null`` when no
+source is known, including when the server sets completion itself (for example to 100
+on job done). ``progress.filepos`` always remains the raw position in the printed file
+and is only suitable for file-relative work (such as positioning the G-code viewer); it
+may not agree with ``completion`` when the source is not ``file``. See also
+:ref:`Job progress <sec-api-datamodel-printer-progress>`.
 
 .. md-tab-set::
 

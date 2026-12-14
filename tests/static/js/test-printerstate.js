@@ -319,6 +319,11 @@ QUnit.test("progress source title names printer and plugin sources", function (a
     });
     assert.strictEqual(vm.progressSourceTitle(), "", "no tooltip for unknown sources");
 
+    vm.fromCurrentData({
+        progress: {completion: 45, filepos: 5, source: 42}
+    });
+    assert.strictEqual(vm.progressSourceTitle(), "", "no tooltip for non-string sources");
+
     vm.fromCurrentData({progress: {completion: null, filepos: null}});
     assert.strictEqual(vm.progressSourceTitle(), "", "no tooltip without a source");
 });

@@ -1986,14 +1986,14 @@ class Printer(PrinterMixin, ConnectedPrinterListenerMixin):
                 Events.CHART_MARKED,
                 {"type": "done", "label": "Done"},
             )
+            # completion is set by the core on job completion, not derived from the
+            # file position or reported by the connector or a plugin
             self._update_progress_data(
                 completion=1.0,
                 filepos=payload["size"],
                 printTime=payload["time"],
                 printTimeLeft=0,
-                source=self._connector_progress_source(job_progress)
-                if job_progress
-                else None,
+                source=None,
             )
             self._stateMonitor.set_state(
                 self._dict(
