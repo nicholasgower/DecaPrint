@@ -8,6 +8,7 @@ guarantees that keep ``temperature`` untouched.
 
 from __future__ import annotations
 
+import logging
 import re
 import threading
 
@@ -15,6 +16,7 @@ import pytest
 from _fakes.printer import FakeSettings
 from frozendict import frozendict
 
+from octoprint.printer import CommonPrinterMixin
 from octoprint.schema.api.printer import MAX_SENSORS
 
 HUMIDITY = {
@@ -209,6 +211,29 @@ def test_concurrent_clear_cannot_leave_the_state_monitor_stale(printer, monkeypa
 
     assert printer.get_sensors() == {}
     assert printer.get_current_data()["sensors"] == {}
+
+
+def test_default_mixin_reports_unsupported_backend(caplog):
+    class CustomPrinter(CommonPrinterMixin):
+        pass
+
+    custom = CustomPrinter()
+    with caplog.at_level(logging.WARNING, logger="octoprint.printer"):
+        assert custom.set_sensors({"enclosure": HUMIDITY}) is False
+        assert custom.remove_sensor("enclosure") is False
+        assert custom.clear_sensors() is False
+        assert custom.get_sensors() == {}
+
+    records = [r for r in caplog.records if r.name == "octoprint.printer"]
+    assert len(records) == 1
+    message = records[0].getMessage()
+    assert "CustomPrinter" in message
+    assert "set_sensors" in message
+
+
+def test_supported_backend_reports_sensor_operations(printer):
+    assert printer.set_sensors({"enclosure": HUMIDITY}) is True
+    assert printer.clear_sensors() is True
 
 
 def test_frozen_dict_mode_applies_to_sensor_entries(build_printer):

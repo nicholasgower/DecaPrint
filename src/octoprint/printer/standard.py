@@ -1470,6 +1470,7 @@ class Printer(PrinterMixin, ConnectedPrinterListenerMixin):
         with self._sensors_lock:
             self._sensors.set_many(sensors)
             self._stateMonitor.set_sensors(self._sensors.snapshot(self._dict))
+        return True
 
     def remove_sensor(self, sensor_id, *args, **kwargs):
         with self._sensors_lock:
@@ -1482,6 +1483,7 @@ class Printer(PrinterMixin, ConnectedPrinterListenerMixin):
         with self._sensors_lock:
             self._sensors.clear()
             self._stateMonitor.set_sensors(self._sensors.snapshot(self._dict))
+        return True
 
     def get_sensors(self, *args, **kwargs):
         return self._sensors.snapshot()

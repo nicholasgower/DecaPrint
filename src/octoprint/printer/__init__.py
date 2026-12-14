@@ -27,6 +27,7 @@ __license__ = "GNU Affero General Public License http://www.gnu.org/licenses/agp
 __copyright__ = "Copyright (C) 2014 The OctoPrint Project - Released under terms of the AGPLv3 License"
 
 import datetime
+import logging
 import re
 from collections.abc import Callable
 from typing import IO, TYPE_CHECKING, Any, Optional
@@ -66,6 +67,8 @@ class CommunicationHealth(BaseModel):
             return 0
         return float(self.errors) / float(self.total)
 
+
+_warned_sensor_backends = set()
 
 ERROR_FAQS = {
     "mintemp": ("mintemp",),
@@ -500,7 +503,21 @@ class CommonPrinterMixin:
             (list) The temperature history.
         """
 
-    def set_sensors(self, sensors, *args, **kwargs):
+    def _warn_sensors_unsupported(self, method):
+        backend = type(self)
+        if backend in _warned_sensor_backends:
+            return
+        _warned_sensor_backends.add(backend)
+        logging.getLogger(__name__).warning(
+            "Printer backend %s does not implement %s(); typed sensors are not "
+            "supported by this backend and the call had no effect. Implement "
+            "set_sensors, remove_sensor, clear_sensors and get_sensors on the printer "
+            "if your backend should support sensor readings.",
+            backend.__name__,
+            method,
+        )
+
+    def set_sensors(self, sensors, *args, **kwargs) -> bool:
         """
         **DecaPrint exclusive**
 
@@ -514,6 +531,10 @@ class CommonPrinterMixin:
         that already exists replaces that entry. A call is atomic: if one entry is invalid,
         nothing from that call is stored.
 
+        The default implementation on :class:`CommonPrinterMixin` is a no-op so existing
+        third-party printer backends keep working: it logs a warning once per backend class
+        and returns ``False``. Backends that support sensors return ``True``.
+
         Arguments:
             sensors (dict): A mapping of sensor ids to entries. Each entry is a dict with
                 the keys ``value`` (a number), ``type`` (one of ``temperature``,
@@ -522,10 +543,16 @@ class CommonPrinterMixin:
                 ``label`` for display. Ids are matched exactly and are limited to 64
                 characters.
 
+        Returns:
+            (bool) ``True`` if the readings were stored, ``False`` if the active printer
+                backend does not support sensors
+
         Raises:
             ValueError: if an id or entry is invalid or publishing would exceed the limit
                 of 64 sensors
         """
+        self._warn_sensors_unsupported("set_sensors")
+        return False
 
     def remove_sensor(self, sensor_id, *args, **kwargs) -> bool:
         """
@@ -533,29 +560,51 @@ class CommonPrinterMixin:
 
         Removes a previously published sensor.
 
+        The default implementation on :class:`CommonPrinterMixin` is a no-op that logs a
+        warning once per backend class and returns ``False``.
+
         Arguments:
             sensor_id (str): The id used when the sensor was published
 
         Returns:
-            (bool) ``True`` if the sensor existed and was removed, ``False`` otherwise
+            (bool) ``True`` if the sensor existed and was removed, ``False`` if it did not
+                exist or the active printer backend does not support sensors
         """
+        self._warn_sensors_unsupported("remove_sensor")
         return False
 
-    def clear_sensors(self, *args, **kwargs):
+    def clear_sensors(self, *args, **kwargs) -> bool:
         """
         **DecaPrint exclusive**
 
         Removes every published sensor.
+
+        The default implementation on :class:`CommonPrinterMixin` is a no-op so existing
+        third-party printer backends keep working: it logs a warning once per backend class
+        and returns ``False``. Backends that support sensors return ``True``.
+
+        Returns:
+            (bool) ``True`` if the backend cleared its sensors, ``False`` if the active
+                printer backend does not support sensors
         """
+        self._warn_sensors_unsupported("clear_sensors")
+        return False
 
     def get_sensors(self, *args, **kwargs) -> dict:
         """
         **DecaPrint exclusive**
 
+        The default implementation on :class:`CommonPrinterMixin` logs a warning once per
+        backend class and returns an empty mapping, so existing third-party printer
+        backends keep working.
+
         Returns:
             (dict) The currently published sensors, as a copy. Ids map to entries with the
-                keys ``value``, ``type``, ``unit`` and, if set, ``label``.
+                keys ``value``, ``type``, ``unit`` and, if set, ``label``. An empty mapping
+                is returned when none are published or the active printer backend does not
+                support sensors.
         """
+        self._warn_sensors_unsupported("get_sensors")
         return {}
 
     def is_storage_mounted(self, *args, **kwargs):
