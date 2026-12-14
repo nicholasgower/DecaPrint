@@ -548,6 +548,51 @@ def test_channels_command_marks_latest_entry_read(plugin, app):
     plugin._mark_read_until.assert_called_once_with("stable", calendar.timegm(published))
 
 
+def test_channels_command_skips_empty_and_invalid_feeds(plugin, app):
+    published = time.gmtime(5000)
+    plugin._fetch_all_channels = mock.Mock(
+        return_value={
+            "empty": {"entries": []},
+            "missing": {},
+            "invalid": {
+                "entries": [
+                    {
+                        "title": "No timestamp",
+                        "summary": "",
+                        "link": "https://e/invalid",
+                    }
+                ]
+            },
+            "valid": {
+                "entries": [
+                    {
+                        "title": "Newer",
+                        "summary": "",
+                        "link": "https://e/new",
+                        "published_parsed": published,
+                    }
+                ]
+            },
+        }
+    )
+    plugin._mark_read_until = mock.Mock()
+    with app.test_client() as client:
+        response = client.post("/plugin/announcements/channels", json={"command": "read"})
+
+    assert response.status_code == 204
+    plugin._mark_read_until.assert_called_once_with("valid", calendar.timegm(published))
+
+
+def test_channels_command_all_feeds_empty_is_noop(plugin, app):
+    plugin._fetch_all_channels = mock.Mock(return_value={"empty": {"entries": []}})
+    plugin._mark_read_until = mock.Mock()
+    with app.test_client() as client:
+        response = client.post("/plugin/announcements/channels", json={"command": "read"})
+
+    assert response.status_code == 204
+    plugin._mark_read_until.assert_not_called()
+
+
 def test_channels_endpoints_reject_missing_read_permission(plugin, app, monkeypatch):
     monkeypatch.setitem(
         Permissions.permissions,
