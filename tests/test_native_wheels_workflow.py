@@ -116,12 +116,27 @@ def test_the_extra_wheels_run_only_on_a_native_change_for_a_pull_request():
 
     # The change detection has to name every input of the native build, and it
     # has to build the extra wheels on the events that are not a pull request.
-    run = next(
+    step = next(
         step for step in jobs["native-changes"]["steps"] if step.get("id") == "diff"
-    )["run"]
+    )
+    run = step["run"]
     assert 'if [ "$EVENT_NAME" != "pull_request" ]' in run
-    assert "origin/${BASE_REF}...HEAD" in run
-    # A diff that fails has to build the wheels rather than skip them.
+    # The base ref and base SHA reach the shell through the environment, not
+    # through a template expansion inside the script, and the base is fetched
+    # explicitly rather than trusting origin/<base> from checkout.
+    assert step["env"] == {
+        "EVENT_NAME": "${{ github.event_name }}",
+        "BASE_REF": "${{ github.event.pull_request.base.ref }}",
+        "BASE_SHA": "${{ github.event.pull_request.base.sha }}",
+    }
+    assert "${{" not in run
+    assert "git fetch" in run
+    assert 'origin "$BASE_SHA"' in run
+    assert "refs/heads/${BASE_REF}:refs/remotes/origin/${BASE_REF}" in run
+    assert 'git diff --name-only "${base}...HEAD"' in run
+    # A base or diff that cannot be resolved has to build the wheels rather than
+    # skip them.
+    assert "no diff against the pull request base" in run
     assert "building the extra wheels" in run
     for path in (
         "rust/",
