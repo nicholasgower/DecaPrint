@@ -252,6 +252,16 @@ def test_fan_speed_is_clamped_to_the_percent_range(printer):
     assert printer.get_current_data()["state"]["fanSpeed"] is None
 
 
+def test_invalid_fan_speed_values_are_ignored_and_logged(printer, caplog):
+    printer.on_printer_fan_speed_update(40)
+
+    for invalid in ("not-a-number", object(), float("inf")):
+        printer.on_printer_fan_speed_update(invalid)
+        assert printer.get_current_data()["state"]["fanSpeed"] == 40
+
+    assert "Invalid fan speed value" in caplog.text
+
+
 def test_fan_speed_survives_state_updates(printer, connection):
     printer.on_printer_fan_speed_update(50)
 

@@ -2102,7 +2102,11 @@ class Printer(PrinterMixin, ConnectedPrinterListenerMixin):
         if fan_speed is None:
             cleaned = None
         else:
-            cleaned = max(0, min(100, int(fan_speed)))
+            try:
+                cleaned = max(0, min(100, int(fan_speed)))
+            except (TypeError, ValueError, OverflowError):
+                self._logger.warning(f"Invalid fan speed value: {fan_speed!r}")
+                return
 
         if cleaned == self._fan_speed:
             return
