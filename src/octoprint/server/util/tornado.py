@@ -1046,9 +1046,14 @@ class UploadStorageFallbackHandler(RequestlessExceptionLoggingMixin, CorsSupport
             result = self._fallback(self.request, body)
             if result is not None:
                 await result
+        except Exception:
+            self.log_exception(*sys.exc_info())
+            if not self._finished:
+                self.send_error(500)
         finally:
-            self._finished = True
-            self.on_finish()
+            if not self._finished:
+                self._finished = True
+                self.on_finish()
 
     def on_finish(self):
         self._cleanup_files()
