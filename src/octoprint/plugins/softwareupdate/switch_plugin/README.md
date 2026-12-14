@@ -6,7 +6,9 @@ plugin and adds a settings panel with a **Switch to DecaPrint** button.
 
 On DecaPrint itself the plugin stays dormant: it returns no update check, no
 template and no assets when `octoprint.__decaprint__` is set. On Windows it is
-also dormant, matching the software update plugin's platform guard.
+also dormant, matching the software update plugin's platform guard. If the
+Software Update plugin is disabled or unavailable, the plugin hides its
+settings panel and assets so no button that cannot work is shown.
 
 ## Current delivery
 
