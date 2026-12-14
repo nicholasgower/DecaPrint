@@ -487,6 +487,29 @@ def test_clear_print_statistics_on_storage_without_history_is_rejected(api_clien
     assert response.get_json()["error"] == "Print statistics on printer cannot be cleared"
 
 
+def test_clear_print_statistics_unsupported_by_storage_uses_stable_description(
+    api_client,
+):
+    connection = mock.MagicMock(PrinterFilesMixin)
+    connection.current_storage_capabilities = StorageCapabilities(
+        read_file=True, write_file=True, history=True
+    )
+    connection.sanitize_file_name.side_effect = lambda name, *args, **kwargs: name
+    connection.get_printer_files.return_value = [
+        PrinterFile(path="cube.gcode", display="cube.gcode", size=len(GCODE), date=None)
+    ]
+
+    file_manager = api_client.application.file_manager
+    file_manager.add_storage("printer", PrinterFileStorage(connection))
+    try:
+        response = api_client.delete("/api/files/statistics/printer/cube.gcode")
+    finally:
+        file_manager.remove_storage("printer")
+
+    assert response.status_code == 400
+    assert response.get_json()["error"] == "Print statistics on printer cannot be cleared"
+
+
 def test_unknown_origin(api_client):
     response = api_client.get("/api/files/printer")
 

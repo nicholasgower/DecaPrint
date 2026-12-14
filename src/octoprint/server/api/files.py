@@ -1950,8 +1950,9 @@ def clearFileStatistics(target, filename):
     if not _verifyFileExists(target, filename):
         abort(404)
 
+    unsupported_description = f"Print statistics on {target} cannot be cleared"
     if not fileManager.capabilities(target).history:
-        abort(400, description=f"Print statistics on {target} cannot be cleared")
+        abort(400, description=unsupported_description)
 
     if _isBusy(target, filename):
         abort(
@@ -1961,7 +1962,11 @@ def clearFileStatistics(target, filename):
 
     try:
         fileManager.clear_history(target, filename)
-    except (OSError, StorageError) as e:
+    except StorageError as e:
+        if e.code == StorageError.UNSUPPORTED:
+            abort(400, description=unsupported_description)
+        _abortWithException(e)
+    except OSError as e:
         _abortWithException(e)
 
     file = _getFileDetails(target, filename, recursive=False)

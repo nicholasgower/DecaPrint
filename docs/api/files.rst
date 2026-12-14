@@ -1676,7 +1676,7 @@ Clear print statistics
                     folder) or ``printer`` or its deprecated alias ``sdcard`` for the printer's internal storage (if available)
    :param path:     The path of the file whose print statistics to clear
    :statuscode 200: No error, the updated entry is returned
-   :statuscode 400: If ``location`` is not a storage that keeps a print history (e.g. the printer's internal storage)
+   :statuscode 400: If ``location`` is not a storage that keeps a print history (e.g. the printer's internal storage) or the storage reports that clearing history is unsupported
    :statuscode 403: If the client lacks the ``FILES_DELETE`` permission
    :statuscode 404: If ``location`` is not among the registered storages or the requested file was not found
    :statuscode 409: If the file whose statistics are to be cleared is currently being printed
