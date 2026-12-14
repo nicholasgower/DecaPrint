@@ -709,12 +709,14 @@ class TestFanSpeedCommands(unittest.TestCase):
         self.assertEqual(64, instance.last_fanspeed)
         self.assertEqual([25], instance._callback.fan_speeds)
 
-    def test_m106_for_another_fan_leaves_the_reported_fan_unchanged(self):
+    def test_m106_for_another_fan_updates_last_fanspeed_but_not_the_reported_fan(
+        self,
+    ):
         instance = self._create_comm(last_fanspeed=10)
 
         instance._gcode_M106_sent("M106 P1 S255")
 
-        self.assertEqual(10, instance.last_fanspeed)
+        self.assertEqual(255, instance.last_fanspeed)
         self.assertEqual([], instance._callback.fan_speeds)
 
     def test_m107_reports_zero(self):
@@ -725,12 +727,14 @@ class TestFanSpeedCommands(unittest.TestCase):
         self.assertEqual(0, instance.last_fanspeed)
         self.assertEqual([0], instance._callback.fan_speeds)
 
-    def test_m107_for_another_fan_leaves_the_reported_fan_unchanged(self):
+    def test_m107_for_another_fan_updates_last_fanspeed_but_not_the_reported_fan(
+        self,
+    ):
         instance = self._create_comm(last_fanspeed=255)
 
         instance._gcode_M107_sent("M107 P1")
 
-        self.assertEqual(255, instance.last_fanspeed)
+        self.assertEqual(0, instance.last_fanspeed)
         self.assertEqual([], instance._callback.fan_speeds)
 
     def test_default_callback_accepts_fan_speed_updates(self):
