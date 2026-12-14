@@ -453,6 +453,19 @@ def test_clear_print_statistics_requires_the_delete_permission(api_client):
     assert after["prints"]["success"] == 1
 
 
+def test_clear_print_statistics_of_a_printing_file_is_refused(api_client, connected):
+    assert api_client.upload("cube.gcode", GCODE, print="true").status_code == 201
+    _log_print(api_client)
+    assert api_client.application.printer.is_printing()
+
+    response = api_client.delete("/api/files/statistics/local/cube.gcode")
+
+    assert response.status_code == 409
+    assert "currently in use" in response.get_json()["error"]
+    after = api_client.get("/api/files/local/cube.gcode").get_json()
+    assert after["prints"]["success"] == 1
+
+
 def test_clear_print_statistics_on_storage_without_history_is_rejected(api_client):
     connection = mock.MagicMock(PrinterFilesMixin)
     connection.current_storage_capabilities = StorageCapabilities(

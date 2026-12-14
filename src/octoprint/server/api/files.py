@@ -1953,6 +1953,12 @@ def clearFileStatistics(target, filename):
     if not fileManager.capabilities(target).history:
         abort(400, description=f"Print statistics on {target} cannot be cleared")
 
+    if _isBusy(target, filename):
+        abort(
+            409,
+            description="Trying to clear the statistics of a file that is currently in use",
+        )
+
     try:
         fileManager.clear_history(target, filename)
     except (OSError, StorageError) as e:
