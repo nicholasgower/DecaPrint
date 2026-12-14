@@ -612,27 +612,7 @@ $(function () {
             }
         };
 
-        self._browserTabVisible = undefined;
         self._lastLifecycleNotificationKey = undefined;
-
-        self._isBrowserTabVisible = function () {
-            // Prefer the live coreui visibility (main.js tracks it via
-            // document.hidden) and fall back to the last visibility-change
-            // callback, defaulting to visible so a toast is never raised
-            // just because visibility could not be determined.
-            var coreui = window.OctoPrint && OctoPrint.coreui;
-            if (coreui && typeof coreui.isVisible === "function") {
-                return !!coreui.isVisible();
-            }
-            if (coreui && typeof coreui.browserTabVisible === "boolean") {
-                return coreui.browserTabVisible;
-            }
-            return self._browserTabVisible !== false;
-        };
-
-        self.onBrowserTabVisibilityChange = function (visible) {
-            self._browserTabVisible = !!visible;
-        };
 
         self._lifecycleNotificationKey = function (kind, payload) {
             payload = payload || {};
@@ -650,11 +630,11 @@ $(function () {
         };
 
         self._notifyPrintLifecycle = function (kind, payload) {
-            // Lifecycle toasts exist for the moment the user is not looking
-            // at the UI; while the tab is visible the state panel already
-            // shows the transition.
-            if (self._isBrowserTabVisible()) return;
-
+            // Always raise the in-app toast. Desktop mirroring is decoupled:
+            // PNotify's desktop default is only enabled for toasts created
+            // while the tab is hidden with the setting on and permission
+            // granted, so this toast mirrors to the OS there and stays
+            // in-app otherwise.
             payload = payload || {};
 
             // Cancelling a print fires PrintCancelled and then PrintFailed

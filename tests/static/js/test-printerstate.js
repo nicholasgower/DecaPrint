@@ -21,9 +21,7 @@ QUnit.module("PrinterStateViewModel", {
             notifications.push(options);
         };
 
-        this.tabVisible = ko.observable(true);
-        const tabVisible = this.tabVisible;
-        window.OctoPrint.coreui = {isVisible: () => tabVisible()};
+        window.OctoPrint.coreui = {isVisible: () => true};
 
         this.vm = new registration.construct([
             this.loginState,
@@ -331,88 +329,58 @@ QUnit.test("a job without progress clears the progress", function (assert) {
     assert.strictEqual(vm.filepos(), null);
 });
 
-QUnit.test(
-    "lifecycle events raise one toast each while the tab is hidden",
-    function (assert) {
-        const vm = this.vm;
-        this.tabVisible(false);
-
-        vm.filedata(file("cube.gcode", {display: "Cube"}));
-        vm.filament([
-            {
-                name: ko.observable("Tool 0"),
-                data: ko.observable({length: 1000, volume: 2.4})
-            }
-        ]);
-
-        vm.onEventPrintStarted(lifecyclePayload());
-        vm.onEventPrintPaused(lifecyclePayload({time: 60, progress: 10}));
-        vm.onEventPrintDone(lifecyclePayload());
-        vm.onEventPrintFailed(lifecyclePayload({reason: "error", time: 120}));
-        vm.onEventPrintCancelled(lifecyclePayload({time: 180}));
-
-        assert.deepEqual(
-            this.notifications.map((n) => n.title),
-            [
-                "Print started",
-                "Print paused",
-                "Print done",
-                "Print failed",
-                "Print cancelled"
-            ]
-        );
-        assert.ok(
-            this.notifications[0].text.includes("Cube"),
-            "started toast carries the display name in-app"
-        );
-        assert.ok(
-            this.notifications[0].text.includes("1.00m"),
-            "started toast carries the filament estimate in-app"
-        );
-        assert.ok(
-            this.notifications[2].text.includes("01:01:01"),
-            "done toast carries the elapsed time"
-        );
-        assert.strictEqual(this.notifications[3].type, "error");
-    }
-);
-
-QUnit.test("lifecycle toasts are suppressed while the tab is visible", function (assert) {
+QUnit.test("lifecycle events raise one toast each", function (assert) {
     const vm = this.vm;
-    this.tabVisible(true);
+
+    vm.filedata(file("cube.gcode", {display: "Cube"}));
+    vm.filament([
+        {
+            name: ko.observable("Tool 0"),
+            data: ko.observable({length: 1000, volume: 2.4})
+        }
+    ]);
+
+    vm.onEventPrintStarted(lifecyclePayload());
+    vm.onEventPrintPaused(lifecyclePayload({time: 60, progress: 10}));
+    vm.onEventPrintDone(lifecyclePayload());
+    vm.onEventPrintFailed(lifecyclePayload({reason: "error", time: 120}));
+    vm.onEventPrintCancelled(lifecyclePayload({time: 180}));
+
+    assert.deepEqual(
+        this.notifications.map((n) => n.title),
+        ["Print started", "Print paused", "Print done", "Print failed", "Print cancelled"]
+    );
+    assert.ok(
+        this.notifications[0].text.includes("Cube"),
+        "started toast carries the display name in-app"
+    );
+    assert.ok(
+        this.notifications[0].text.includes("1.00m"),
+        "started toast carries the filament estimate in-app"
+    );
+    assert.ok(
+        this.notifications[2].text.includes("01:01:01"),
+        "done toast carries the elapsed time"
+    );
+    assert.strictEqual(this.notifications[3].type, "error");
+});
+
+QUnit.test("lifecycle toasts are created while the tab is visible", function (assert) {
+    const vm = this.vm;
 
     vm.onEventPrintStarted(lifecyclePayload());
     vm.onEventPrintDone(lifecyclePayload());
     vm.onEventPrintPaused(lifecyclePayload({progress: 10}));
 
-    assert.strictEqual(
-        this.notifications.length,
-        0,
-        "no toast while the user is looking at the UI"
+    assert.deepEqual(
+        this.notifications.map((n) => n.title),
+        ["Print started", "Print done", "Print paused"],
+        "in-app toasts are raised even while the user is looking at the UI"
     );
-
-    this.tabVisible(false);
-    vm.onEventPrintDone(lifecyclePayload());
-    assert.strictEqual(
-        this.notifications.length,
-        1,
-        "the same event toasts once the tab is hidden"
-    );
-
-    // Without a live coreui.isVisible, the visibility-change callback
-    // is the fallback source of truth.
-    delete window.OctoPrint.coreui.isVisible;
-    vm.onBrowserTabVisibilityChange(true);
-    vm.onEventPrintPaused(lifecyclePayload({progress: 20}));
-    assert.strictEqual(this.notifications.length, 1);
-    vm.onBrowserTabVisibilityChange(false);
-    vm.onEventPrintPaused(lifecyclePayload({progress: 20}));
-    assert.strictEqual(this.notifications.length, 2);
 });
 
 QUnit.test("lifecycle toasts are not duplicated on replay/reconnect", function (assert) {
     const vm = this.vm;
-    this.tabVisible(false);
     const payload = lifecyclePayload();
 
     vm.onEventPrintDone(payload);
@@ -442,7 +410,6 @@ QUnit.test(
     "a pause after a resume is a new notification, not a replay",
     function (assert) {
         const vm = this.vm;
-        this.tabVisible(false);
         const payload = lifecyclePayload({time: 60, progress: 10});
 
         vm.onEventPrintPaused(payload);
@@ -457,7 +424,6 @@ QUnit.test(
 
 QUnit.test("lifecycle details escape file names", function (assert) {
     const vm = this.vm;
-    this.tabVisible(false);
 
     vm.onEventPrintStarted({
         origin: "local",
