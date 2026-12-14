@@ -593,6 +593,13 @@ def test_save_rejects_invalid_custom_box_value(profile_folder, value):
         [[0]],
         [[0, "not-a-float"]],
         [[0, None]],
+        [5],
+        [None],
+        [{"x": 0, "y": 0}],
+        [0, 0],
+        "garbage",
+        5,
+        None,
     ],
 )
 def test_save_rejects_invalid_extruder_offsets(profile_folder, offsets):

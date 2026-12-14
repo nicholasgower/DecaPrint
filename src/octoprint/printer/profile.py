@@ -996,8 +996,16 @@ class PrinterProfileManager:
 
         # validate offsets
         offsets = []
-        for offset in profile["extruder"]["offsets"]:
-            if not len(offset) == 2:
+        raw_offsets = profile["extruder"]["offsets"]
+        if not isinstance(raw_offsets, (list, tuple)):
+            self._logger.warning(
+                "Profile has invalid extruder.offsets: {offsets!r}".format(
+                    offsets=raw_offsets
+                )
+            )
+            return False
+        for offset in raw_offsets:
+            if not isinstance(offset, (list, tuple)) or len(offset) != 2:
                 self._logger.warning(
                     "Profile has an invalid extruder.offsets entry: {entry!r}".format(
                         entry=offset
