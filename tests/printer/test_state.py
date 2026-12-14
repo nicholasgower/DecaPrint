@@ -280,11 +280,17 @@ def test_fan_speed_is_reset_when_the_connection_closes(printer, connection):
 
 def test_temperature_update_includes_the_known_fan_speed(printer):
     printer.on_printer_temperature_update({"tool0": (200.0, 200.0)})
+    history_length = len(printer.get_temperature_history())
     assert "fanSpeed" not in printer.get_temperature_history()[-1]
 
     printer.on_printer_fan_speed_update(75)
+    assert printer.get_current_data()["state"]["fanSpeed"] == 75
+    # fan history points are only recorded with the next temperature sample
+    assert len(printer.get_temperature_history()) == history_length
+
     printer.on_printer_temperature_update({"tool0": (201.0, 200.0)})
 
+    assert len(printer.get_temperature_history()) == history_length + 1
     assert printer.get_temperature_history()[-1]["fanSpeed"] == 75
 
     # the fanSpeed scalar is not a heater entry
