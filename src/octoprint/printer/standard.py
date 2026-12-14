@@ -2374,6 +2374,18 @@ class Printer(PrinterMixin, ConnectedPrinterListenerMixin):
             return "printer"
         return "file"
 
+    @staticmethod
+    def _parse_plugin_progress(result):
+        if isinstance(result, bool) or not isinstance(result, (int, float)):
+            return None
+        try:
+            value = float(result)
+        except (OverflowError, ValueError, TypeError):
+            return None
+        if not math.isfinite(value):
+            return None
+        return max(0.0, min(100.0, value))
+
     def _resolve_plugin_progress(self, job, filepos, progress, elapsed, left_estimate):
         try:
             hooks = plugin_manager().get_hooks("octoprint.printer.progress") or {}
@@ -2398,11 +2410,8 @@ class Printer(PrinterMixin, ConnectedPrinterListenerMixin):
             if result is None:
                 continue
 
-            if (
-                isinstance(result, bool)
-                or not isinstance(result, (int, float))
-                or not math.isfinite(result)
-            ):
+            percentage = self._parse_plugin_progress(result)
+            if percentage is None:
                 self._logger.warning(
                     "Plugin %s returned invalid progress %r via "
                     "octoprint.printer.progress, ignoring it",
@@ -2412,7 +2421,7 @@ class Printer(PrinterMixin, ConnectedPrinterListenerMixin):
                 )
                 continue
 
-            return max(0.0, min(100.0, float(result))), f"plugin:{name}"
+            return percentage, f"plugin:{name}"
 
         return None
 

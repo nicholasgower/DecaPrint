@@ -1392,9 +1392,10 @@ octoprint.printer.progress
 
    Return a percentage between 0 and 100 to override the progress, or ``None`` to keep
    the connector's value. The first handler returning a valid percentage wins; handlers
-   returning ``None``, raising an exception or returning a non-numeric or non-finite
-   value are ignored (invalid values and exceptions are logged). Returned values are
-   clamped to the range 0 to 100, so a broken handler cannot wedge progress reporting.
+   returning ``None``, raising an exception or returning a non-numeric, non-finite or
+   out-of-range-for-a-float value are ignored (invalid values and exceptions are logged).
+   Returned values are clamped to the range 0 to 100, so a broken handler cannot wedge
+   progress reporting.
 
    The resolved value feeds ``job.progress.completion`` in the REST API and the push
    socket payload, the value passed to ``on_print_progress`` handlers (still only once

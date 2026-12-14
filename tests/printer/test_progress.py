@@ -303,7 +303,20 @@ def test_plugin_hook_values_are_clamped(
     assert progress["filepos"] == 100
 
 
-@pytest.mark.parametrize("returned", ["50", True, float("nan"), float("inf"), object()])
+@pytest.mark.parametrize(
+    "returned",
+    [
+        "50",
+        True,
+        False,
+        float("nan"),
+        float("inf"),
+        float("-inf"),
+        pytest.param(10**400, id="huge-int"),
+        pytest.param(-(10**400), id="huge-negative-int"),
+        object(),
+    ],
+)
 def test_plugin_hook_invalid_values_are_logged_and_ignored(
     build_printer, plugin_manager, caplog, returned
 ):
