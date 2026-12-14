@@ -6,6 +6,7 @@ QUnit.module("TerminalViewModel", {
 
         this.settings = {
             terminalFilters: ko.observableArray([]),
+            terminal_showTimestamps: ko.observable(false),
             feature_autoUppercaseBlocklist: ko.observable(""),
             settings: {
                 feature: {
@@ -190,6 +191,146 @@ QUnit.test("clearing and autoscroll reset the log", function (assert) {
     assert.ok(vm.autoscrollEnabled());
     vm.toggleAutoscroll();
     assert.notOk(vm.autoscrollEnabled());
+});
+
+const STAMP = /^(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}) (.*)$/;
+
+QUnit.test("timestamps are formatted like serial.log", function (assert) {
+    const vm = this.vm;
+
+    assert.strictEqual(
+        vm._formatTimestamp(new Date(2026, 0, 2, 3, 4, 5)),
+        "2026-01-02 03:04:05"
+    );
+    assert.strictEqual(
+        vm._formatTimestamp(new Date(2026, 11, 31, 23, 59, 58)),
+        "2026-12-31 23:59:58"
+    );
+});
+
+QUnit.test("no timestamps are added while the setting is off", function (assert) {
+    const vm = this.vm;
+
+    vm._processCurrentLogData(["Recv: ok", "Send: M115"]);
+    assert.deepEqual(
+        vm.log().map((entry) => entry.line),
+        ["Recv: ok", "Send: M115"]
+    );
+
+    vm.enableFancyFunctionality(false);
+    vm._processCurrentLogData(["Recv: plain"]);
+    assert.deepEqual(vm.plainLogLines(), ["Recv: plain"]);
+    assert.strictEqual(vm.plainLogOutput(), "Recv: plain");
+});
+
+QUnit.test("new lines are stamped in fancy mode and stay typed", function (assert) {
+    const vm = this.vm;
+
+    this.settings.terminal_showTimestamps(true);
+    vm._processCurrentLogData(["Recv: ok", "Send: M115", "Warn: hot", "plain"]);
+
+    const lines = vm.log().map((entry) => entry.line);
+    assert.strictEqual(lines.length, 4);
+    assert.ok(STAMP.test(lines[0]), lines[0]);
+    assert.ok(lines[0].endsWith(" Recv: ok"), lines[0]);
+    assert.ok(lines[1].endsWith(" Send: M115"), lines[1]);
+    assert.strictEqual(vm.log()[0].type, "recv");
+    assert.strictEqual(vm.log()[1].type, "send");
+    assert.strictEqual(vm.log()[2].type, "warn");
+    assert.strictEqual(vm.log()[3].type, undefined);
+});
+
+QUnit.test("new lines are stamped in plain mode", function (assert) {
+    const vm = this.vm;
+
+    this.settings.terminal_showTimestamps(true);
+    vm.enableFancyFunctionality(false);
+    vm._processCurrentLogData(["Recv: ok"]);
+
+    assert.strictEqual(vm.plainLogLines().length, 1);
+    assert.ok(STAMP.test(vm.plainLogLines()[0]), vm.plainLogLines()[0]);
+    assert.ok(vm.plainLogOutput().endsWith(" Recv: ok"), vm.plainLogOutput());
+});
+
+QUnit.test(
+    "stamping respects the buffer and leaves the cut-off marker bare",
+    function (assert) {
+        const vm = this.vm;
+
+        this.settings.terminal_showTimestamps(true);
+        vm.buffer(2);
+        vm._processCurrentLogData(["1", "2", "3"]);
+        const lines = vm.log().map((entry) => entry.line);
+        assert.strictEqual(lines.length, 2);
+        assert.ok(STAMP.test(lines[0]) && lines[0].endsWith(" 2"), lines[0]);
+        assert.ok(STAMP.test(lines[1]) && lines[1].endsWith(" 3"), lines[1]);
+
+        vm.log([]);
+        vm.buffer(300);
+        vm.upperLimit(3);
+        vm._processCurrentLogData(["1", "2", "3", "4"]);
+        assert.strictEqual(vm.log()[3].line, "--- too many lines to buffer, cut off ---");
+    }
+);
+
+QUnit.test("history lines are not stamped", function (assert) {
+    const vm = this.vm;
+
+    this.settings.terminal_showTimestamps(true);
+    vm._processHistoryLogData(["Recv: old"]);
+
+    assert.strictEqual(vm.log()[0].line, "Recv: old");
+    assert.deepEqual(vm.plainLogLines(), ["Recv: old"]);
+});
+
+QUnit.test(
+    "toggling applies to new lines only and leaves buffered lines alone",
+    function (assert) {
+        const vm = this.vm;
+
+        vm._processCurrentLogData(["before"]);
+        this.settings.terminal_showTimestamps(true);
+        vm._processCurrentLogData(["during"]);
+        this.settings.terminal_showTimestamps(false);
+        vm._processCurrentLogData(["after"]);
+
+        const lines = vm.log().map((entry) => entry.line);
+        assert.strictEqual(lines[0], "before");
+        assert.ok(STAMP.test(lines[1]) && lines[1].endsWith(" during"), lines[1]);
+        assert.strictEqual(lines[2], "after");
+    }
+);
+
+QUnit.test("copy output matches what is displayed, stamps included", function (assert) {
+    const vm = this.vm;
+    const original = window.copyToClipboard;
+    let copied = undefined;
+    window.copyToClipboard = function (text) {
+        copied = text;
+    };
+
+    try {
+        this.settings.terminal_showTimestamps(true);
+        vm._processCurrentLogData(["Recv: ok", "Send: M115"]);
+
+        vm.copyAll();
+        assert.strictEqual(
+            copied,
+            vm
+                .log()
+                .map((entry) => entry.line)
+                .join("\n")
+        );
+        assert.ok(STAMP.test(copied.split("\n")[0]), copied);
+
+        vm.enableFancyFunctionality(false);
+        vm._processCurrentLogData(["Recv: plain"]);
+        vm.copyAll();
+        assert.strictEqual(copied, vm.plainLogLines().join("\n"));
+        assert.ok(copied.split("\n")[0].endsWith(" Recv: plain"), copied);
+    } finally {
+        window.copyToClipboard = original;
+    }
 });
 
 QUnit.test("suppressed commands notify according to the setting", function (assert) {

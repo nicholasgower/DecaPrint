@@ -140,4 +140,25 @@ test.describe("Settings search", () => {
 
         expect([...new Set(ids)].sort()).toEqual([]);
     });
+
+    test("search field shares the standard search design and has no leading icon", async ({
+        page
+    }) => {
+        const input = searchInput(page);
+        await expect(input).toHaveClass(/search-query/);
+        await expect(
+            page.locator("#settings_dialog_search .settings-search-addon")
+        ).toHaveCount(0);
+        await expect(page.locator("#settings_dialog_search .fa-search")).toHaveCount(0);
+
+        const radius = await input.evaluate(
+            (element) => window.getComputedStyle(element).borderRadius
+        );
+        const installedRadius = await page
+            .locator("#settings_plugin_pluginmanager input.search-query")
+            .first()
+            .evaluate((element) => window.getComputedStyle(element).borderRadius);
+        expect(radius).toBe("15px");
+        expect(installedRadius).toBe(radius);
+    });
 });

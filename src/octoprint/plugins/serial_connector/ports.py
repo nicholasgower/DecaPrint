@@ -25,6 +25,12 @@ logger = logging.getLogger(__name__)
 STABLE_ID_PREFIX = "usb:"
 """Prefix marking a port identifier as a stable USB device identifier."""
 
+SERIAL_LINK_ROOT = "/dev/serial"
+"""Root of the stable serial port symlinks that udev maintains on Linux."""
+
+SERIAL_LINK_SUBDIRS = ("by-id", "by-path")
+"""Subdirectories of :data:`SERIAL_LINK_ROOT` that hold the stable symlinks."""
+
 USB_ID_MAX = 0xFFFF
 
 _EMPTY_VALUES = {None, ""}
@@ -112,6 +118,26 @@ def _normalize_port(port: str) -> str:
     return port.upper() if os.name == "nt" else port
 
 
+_STABLE_LINK_DIRS = tuple(
+    f"{SERIAL_LINK_ROOT}/{subdir}" for subdir in SERIAL_LINK_SUBDIRS
+)
+
+
+def is_serial_link(port) -> bool:
+    """
+    Returns ``True`` if ``port`` is one of the stable udev serial port symlinks.
+
+    On Linux, udev creates ``/dev/serial/by-id/<name>`` and
+    ``/dev/serial/by-path/<name>`` symlinks next to the device node. Their names
+    stay the same when the kernel assigns a different ``ttyACM`` or ``ttyUSB``
+    number, so they identify the printer rather than the boot order.
+    """
+    if not isinstance(port, str):
+        return False
+    directory, name = os.path.split(port)
+    return bool(name) and directory in _STABLE_LINK_DIRS
+
+
 @dataclass(frozen=True)
 class SerialPortInfo:
     """
@@ -173,6 +199,11 @@ class SerialPortInfo:
     @property
     def label(self) -> str:
         """Human readable label for the port, e.g. for a selection dropdown."""
+        if is_serial_link(self.port):
+            # the symlink name is what tells the printers apart, the path is
+            # only the value that gets stored
+            return os.path.basename(self.port)
+
         parts = []
         if self.manufacturer:
             parts.append(self.manufacturer)
