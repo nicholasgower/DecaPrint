@@ -360,6 +360,81 @@ def test_a_placeholder_for_an_unset_path_is_ignored(tmp_path):
     assert settings.get(["plugins", "myplugin", "token"]) is None
 
 
+def test_a_placeholder_in_a_changed_length_list_is_not_written(tmp_path, monkeypatch):
+    monkeypatch.setenv("OCTOPRINT_TEST_TOKEN", "top-secret")
+    config_path = _write_config(
+        tmp_path,
+        {"plugins": {"myplugin": {"tokens": ["${OCTOPRINT_TEST_TOKEN}"]}}},
+    )
+    settings = _settings(tmp_path)
+
+    settings.set(["plugins", "myplugin", "tokens"], [PLACEHOLDER, "extra"])
+    settings.save()
+
+    assert settings.config["plugins"]["myplugin"]["tokens"] == ["${OCTOPRINT_TEST_TOKEN}"]
+    written = config_path.read_text(encoding="utf-8")
+    assert PLACEHOLDER not in written
+    assert "top-secret" not in written
+
+
+def test_a_placeholder_with_a_mismatched_shape_is_not_written(tmp_path, monkeypatch):
+    monkeypatch.setenv("OCTOPRINT_TEST_TOKEN", "top-secret")
+    config_path = _write_config(
+        tmp_path,
+        {"plugins": {"myplugin": {"token": "${OCTOPRINT_TEST_TOKEN}"}}},
+    )
+    settings = _settings(tmp_path)
+
+    settings.set(["plugins", "myplugin", "token"], {"nested": PLACEHOLDER})
+    settings.save()
+
+    assert settings.config["plugins"]["myplugin"]["token"] == ("${OCTOPRINT_TEST_TOKEN}")
+    written = config_path.read_text(encoding="utf-8")
+    assert PLACEHOLDER not in written
+    assert "top-secret" not in written
+
+
+def test_apply_placeholders_never_keeps_a_marker_in_new_or_mismatched_keys(
+    tmp_path, monkeypatch
+):
+    monkeypatch.setenv("OCTOPRINT_TEST_TOKEN", "top-secret")
+    _write_config(
+        tmp_path,
+        {
+            "plugins": {
+                "myplugin": {
+                    "token": "literal",
+                    "tokens": ["${OCTOPRINT_TEST_TOKEN}"],
+                }
+            }
+        },
+    )
+    settings = _settings(tmp_path)
+
+    restored = settings.apply_secret_placeholders(
+        {
+            "plugins": {
+                "myplugin": {
+                    "token": PLACEHOLDER,
+                    "target": {"value": PLACEHOLDER},
+                    "targets": [PLACEHOLDER],
+                    "tokens": [PLACEHOLDER, "extra"],
+                }
+            }
+        }
+    )
+
+    assert restored == {
+        "plugins": {
+            "myplugin": {
+                "token": "literal",
+                "tokens": ["${OCTOPRINT_TEST_TOKEN}"],
+            }
+        }
+    }
+    assert PLACEHOLDER not in str(restored)
+
+
 def test_writing_back_a_read_list_keeps_the_references(tmp_path, monkeypatch):
     monkeypatch.setenv("OCTOPRINT_TEST_TOKEN", "top-secret")
     _write_config(

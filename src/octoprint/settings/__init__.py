@@ -2323,7 +2323,14 @@ class Settings:
         """
         if not _contains_placeholder(data):
             return data
-        return _restore_placeholders(data, self._map.deep_dict())
+        restored = _restore_placeholders(data, self._map.deep_dict())
+        if restored is _NO_CHANGE:
+            restored = {}
+        if _contains_placeholder(restored):
+            restored = _strip_placeholders(restored)
+            if restored is _NO_CHANGE:
+                restored = {}
+        return restored
 
     def _restore_secret_placeholders(self, path, value, chain):
         """Turns a redaction placeholder back into the reference it stands for.
@@ -2857,6 +2864,8 @@ class Settings:
         if secrets is not None:
             if _contains_placeholder(value):
                 value = self._restore_secret_placeholders(path, value, chain)
+                if value is not _NO_CHANGE and _contains_placeholder(value):
+                    value = _strip_placeholders(value)
                 if value is _NO_CHANGE:
                     self._logger.debug(
                         f"Ignoring the placeholder submitted for settings path "
@@ -3070,10 +3079,36 @@ def _contains_placeholder(value):
     if isinstance(value, str):
         return PLACEHOLDER in value
     if isinstance(value, dict):
-        return any(_contains_placeholder(v) for v in value.values())
+        return any(
+            (isinstance(key, str) and PLACEHOLDER in key) or _contains_placeholder(child)
+            for key, child in value.items()
+        )
     if isinstance(value, (list, tuple)):
-        return any(_contains_placeholder(v) for v in value)
+        return any(_contains_placeholder(child) for child in value)
     return False
+
+
+def _strip_placeholders(value):
+    """Removes every placeholder-bearing value as a last line of defence."""
+    if isinstance(value, str):
+        return _NO_CHANGE if PLACEHOLDER in value else value
+    if isinstance(value, dict):
+        result = {}
+        for key, child in value.items():
+            if isinstance(key, str) and PLACEHOLDER in key:
+                continue
+            stripped = _strip_placeholders(child)
+            if stripped is not _NO_CHANGE:
+                result[key] = stripped
+        return result
+    if isinstance(value, (list, tuple)):
+        result = []
+        for child in value:
+            stripped = _strip_placeholders(child)
+            if stripped is not _NO_CHANGE:
+                result.append(stripped)
+        return result
+    return value
 
 
 def _restore_placeholders(submitted, raw):
@@ -3081,7 +3116,9 @@ def _restore_placeholders(submitted, raw):
 
     ``raw`` is the value as stored in the configuration, so a placeholder that stands
     for a reference is replaced with the reference text and a placeholder without one
-    falls back to what is stored. The marker itself is never written.
+    falls back to what is stored. A shape mismatch or a changed list length cannot be
+    mapped safely, so the stored value is kept instead of writing the marker. The
+    marker itself is never written.
     """
     if raw is _MISSING:
         return _NO_CHANGE if _contains_placeholder(submitted) else submitted
@@ -3089,15 +3126,15 @@ def _restore_placeholders(submitted, raw):
     if isinstance(submitted, str):
         if PLACEHOLDER not in submitted:
             return submitted
-        if isinstance(raw, str) and contains_reference(raw):
-            return raw
         return raw
 
     if isinstance(submitted, dict):
         if not isinstance(raw, dict):
-            return submitted
+            return raw if _contains_placeholder(submitted) else submitted
         result = {}
         for key, child in submitted.items():
+            if isinstance(key, str) and PLACEHOLDER in key:
+                continue
             restored = _restore_placeholders(child, raw.get(key, _MISSING))
             if restored is _NO_CHANGE:
                 continue
@@ -3106,13 +3143,14 @@ def _restore_placeholders(submitted, raw):
 
     if isinstance(submitted, (list, tuple)):
         if not isinstance(raw, (list, tuple)) or len(raw) != len(submitted):
-            return submitted
+            return raw if _contains_placeholder(submitted) else submitted
         result = []
         for child, raw_child in zip(submitted, raw):
             restored = _restore_placeholders(child, raw_child)
             if restored is _NO_CHANGE:
-                continue
-            result.append(restored)
+                result.append(raw_child)
+            else:
+                result.append(restored)
         return result
 
     return submitted
