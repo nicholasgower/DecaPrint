@@ -147,15 +147,16 @@ src/octoprint/util/gcodeInterpreter.py   # public API unchanged, backend switch
 **Data.** `gcode-py` exposes one function:
 
 ```text
-analyze(path, opts, progress_cb, abort_cb) -> dict
+analyze(path, opts, progress_cb, throttle_cb, abort_cb) -> dict
 ```
 
 `opts` carries `speed_x`, `speed_y`, `speed_z`, `offsets`, `max_extruders`,
 `g90_extruder`, `bed_z`. The returned dict is flat and primitive: total time in minutes,
 per-extruder extrusion length and volume, filament diameter, print and travel min/max
 tuples, the peak commanded feedrate per axis and for E (with its reference speeds and a
-count of moves above them), and, when requested, `[{"z", "commands", "bounds"}]`. No Rust
-types leak, no buffers are shared, no NumPy is involved.
+count of moves above them), and, when requested,
+`[{"z", "commands", "bounds", "time", "filepos"}]`. No Rust types leak, no buffers are
+shared, no NumPy is involved.
 
 The facade (`GcodeInterpreter.load`) assigns those aggregates into the existing
 `MinMax3D`/`Vector3D` attributes. `get_result()`, `dimensions`, `layers`,
@@ -188,13 +189,15 @@ diagnostic switch, not a user preference.
 
 ### Behaviour differences that are intentional
 
-- **Throttling.** The native path does the whole file in tens of milliseconds and
-  ignores `gcodeAnalysis.throttle_normalprio` / `throttle_highprio`. Those settings
-  keep applying to the Python backend. The CLI's `PROGRESS:` contract is preserved by
-  calling the progress callback every 10,000 lines.
+- **Throttling.** The native path calls the caller's throttle callback after every
+  line, as the Python interpreter does, so `gcodeAnalysis.throttle_normalprio` /
+  `throttle_highprio` and the CLI's `--throttle` keep their pacing. The CLI's
+  `PROGRESS:` contract is preserved by calling the progress callback every 1,000 lines
+  and once with 100 at the end.
 - **Abort.** In-process callers (`abort()`) are honoured through the `abort_cb`
-  callback, which raises `AnalysisAborted` with the existing `reenqueue` flag. The
-  queue's process kill remains the path for the subprocess.
+  callback, which is polled before the first line and then every 500 lines and raises
+  `AnalysisAborted` with the existing `reenqueue` flag. The queue's process kill
+  remains the path for the subprocess.
 - **Memory.** The Rust reader streams line by line; it does not hold the file.
 
 ## Packaging and distribution
@@ -236,10 +239,13 @@ are added alongside it:
 ## Quality gates
 
 - **Parity.** `tests/util/test_gcode_native.py` runs both backends over
-  `tests/_fixtures/gcode/*`, `tests/filemanager/_files/bp_case.gcode` and a corpus of
-  real slicer outputs (PrusaSlicer, OrcaSlicer, Cura, BambuStudio). Linear fixtures
+  `tests/_fixtures/gcode/*`, the captured Cura 5.12 output in
+  `tests/_fixtures/gcode/slicers/`, `tests/filemanager/_files/bp_case.gcode` and, when
+  `OCTOPRINT_GCODE_CORPUS` names a directory, every real file in it. Linear fixtures
   must match exactly; arcs are allowed 1e-9 because `atan2` differs between libms, not
-  between implementations. The test skips when the extension is absent.
+  between implementations. The test skips when the extension is absent, and the
+  committed corpus stays small; OrcaSlicer, PrusaSlicer and BambuStudio output is
+  compared through the external corpus rather than checked in.
 - **Fallback.** The Python suite runs once with `OCTOPRINT_GCODE_BACKEND=python` and
   once with `native` on Linux, so neither implementation rots.
 - **Performance.** A `native_vs_python` benchmark and manifest entry under

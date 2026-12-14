@@ -10,6 +10,7 @@ CONST_24H = 24 * 60
 CONST_1GB = 1024 * 1024 * 1024
 CONST_500MB = 500 * 1024 * 1024
 CONST_200MB = 200 * 1024 * 1024
+CONST_100MB = 100 * 1024 * 1024
 CONST_100KB = 100 * 1024
 
 
@@ -97,6 +98,14 @@ class ChunkedUploadsConfig(BaseModel):
     the cleanup that runs while other chunks are being uploaded, defaults to
     24 hours. Abandoned chunked uploads are also removed when the server
     starts, as they are staged in the temporary upload folder.
+    """
+
+    maxChunkSize: int = CONST_100MB
+    """
+    Maximum size in bytes of a single chunk of a chunked upload, defaults to
+    100MB. A chunk that would be larger is rejected with ``413`` before its
+    body is buffered. The total size of the assembled file is still limited by
+    ``server.uploads.maxSize``.
     """
 
 

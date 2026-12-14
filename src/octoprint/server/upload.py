@@ -368,17 +368,28 @@ class ChunkedUploadStore:
         filename=None,
         chunk_size=None,
         upload_size=None,
+        chunk_index=None,
+        require_existing=False,
     ):
         """
         Append the chunk stored at ``source_path`` to the upload ``upload_id``.
 
         ``offset`` has to match the current size of the staged data exactly,
-        anything else is reported as a conflict. Returns the new state of the
-        upload.
+        anything else is reported as a conflict. Clients that identify their
+        chunks by index instead of a byte range pass ``None`` as ``offset`` and
+        the zero based position as ``chunk_index``; the chunk is then appended at
+        the current end and a wrong index is reported as a conflict, which
+        catches duplicates and gaps just like the offset check does.
+
+        With ``require_existing`` an unknown upload is reported instead of being
+        created, which keeps a finalize request from accepting an incomplete
+        upload. Returns the new state of the upload.
         """
         self._validate_id(upload_id)
-        if offset is None or offset < 0:
+        if offset is not None and offset < 0:
             raise UploadProcessingError(400, "chunk_offset must not be negative")
+        if chunk_index is not None and chunk_index < 0:
+            raise UploadProcessingError(400, "chunk_index must not be negative")
 
         actual_size = os.path.getsize(source_path)
         if chunk_size is not None and chunk_size != actual_size:
@@ -386,17 +397,27 @@ class ChunkedUploadStore:
                 400,
                 f"chunk_size does not match the uploaded chunk ({chunk_size} != {actual_size})",
             )
-        self._check_size_cap(offset + actual_size)
 
         with _lock_for(upload_id):
             meta = self._load_meta(upload_id)
+            if meta is None and require_existing:
+                raise UploadProcessingError(404, "unknown chunked upload id")
+
             current_size = self._current_size(upload_id) if meta else 0
+            if offset is None:
+                offset = current_size
+            self._check_size_cap(offset + actual_size)
 
             if meta is None:
                 if offset != 0:
                     raise UploadProcessingError(
                         409,
                         f"unexpected chunk offset, expected 0 but got {offset}",
+                    )
+                if chunk_index not in (None, 0):
+                    raise UploadProcessingError(
+                        409,
+                        f"unexpected chunk index, expected 0 but got {chunk_index}",
                     )
                 meta = {
                     "upload_id": upload_id,
@@ -405,6 +426,7 @@ class ChunkedUploadStore:
                     "filename": filename,
                     "upload_size": upload_size,
                     "created": time.time(),
+                    "next_chunk": 0,
                 }
                 os.makedirs(self._upload_dir(upload_id), exist_ok=True)
             else:
@@ -426,6 +448,13 @@ class ChunkedUploadStore:
                         f"unexpected chunk offset, expected {current_size} but got {offset}",
                     )
 
+                expected_index = meta.get("next_chunk", 0)
+                if chunk_index is not None and chunk_index != expected_index:
+                    raise UploadProcessingError(
+                        409,
+                        f"unexpected chunk index, expected {expected_index} but got {chunk_index}",
+                    )
+
                 stored_size = meta.get("upload_size")
                 if upload_size is not None and stored_size not in (None, upload_size):
                     raise UploadProcessingError(
@@ -440,6 +469,9 @@ class ChunkedUploadStore:
                     413,
                     f"chunk exceeds the declared total upload size of {upload_size} bytes",
                 )
+
+            if chunk_index is not None:
+                meta["next_chunk"] = chunk_index + 1
 
             meta["updated"] = time.time()
             self._update_meta(upload_id, meta)

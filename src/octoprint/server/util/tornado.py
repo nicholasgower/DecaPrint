@@ -5,6 +5,8 @@ __copyright__ = "Copyright (C) 2014 The OctoPrint Project - Released under terms
 import asyncio
 import collections
 import gzip
+import hashlib
+import hmac
 import io
 import logging
 import mimetypes
@@ -207,6 +209,21 @@ class CorsSupportMixin(tornado.web.RequestHandler):
 # ~~ WSGI middleware
 
 
+_CHUNKED_UPLOAD_PATH = re.compile(r"(?:^|/)api/files/[^/]+/?$")
+"""Paths whose multipart bodies may carry a chunked upload."""
+
+_CONTENT_RANGE_PATTERN = re.compile(r"bytes (\d+)-(\d+)/(\d+|\*)")
+"""Content-Range header of a chunked multipart upload, as jQuery fileupload sends it."""
+
+_CHUNK_UPLOAD_ID_SECRET = secrets.token_bytes(32)
+"""
+Secret used to derive an upload id for chunked multipart uploads that do not
+supply one. The id is never disclosed before the first chunk is accepted and is
+bound to the requesting credentials, so another client cannot guess it and join
+or hijack somebody else's upload even before the API checks ownership.
+"""
+
+
 @tornado.web.stream_request_body
 class UploadStorageFallbackHandler(RequestlessExceptionLoggingMixin, CorsSupportMixin):
     """
@@ -271,6 +288,13 @@ class UploadStorageFallbackHandler(RequestlessExceptionLoggingMixin, CorsSupport
 
     The underlying application can then access the contained files via their respective paths and just move them
     where necessary.
+
+    Multipart uploads to the file upload API may additionally be split into chunks. jQuery fileupload sends a
+    large file in several requests, each carrying one slice and a ``Content-Range`` header, and other clients
+    send ``chunk``/``chunks`` form fields instead. Such a request is translated into the resumable upload fields
+    the file upload API already understands (``upload_id``, ``chunk_offset`` or ``chunk_index``,
+    ``chunk_size`` and ``upload_finalize`` on the last chunk) instead of being treated as a complete file. A
+    request without chunk metadata is passed through unchanged.
     """
 
     BODY_METHODS = ("POST", "PATCH", "PUT")
@@ -294,6 +318,8 @@ class UploadStorageFallbackHandler(RequestlessExceptionLoggingMixin, CorsSupport
         suffixes=None,
         max_part_header_size=None,
         max_part_size=None,
+        max_chunk_size=None,
+        max_upload_size=None,
     ):
         if not suffixes:
             suffixes = {}
@@ -310,6 +336,10 @@ class UploadStorageFallbackHandler(RequestlessExceptionLoggingMixin, CorsSupport
         self._max_part_size = self.MAX_PART_SIZE
         if max_part_size:
             self._max_part_size = max_part_size
+
+        # limits for chunked multipart uploads, None disables the respective check
+        self._max_chunk_size = max_chunk_size
+        self._max_upload_size = max_upload_size
 
         self._suffixes = {key: key for key in ("name", "path", "content_type", "size")}
         for suffix_type, suffix in suffixes.items():
@@ -362,6 +392,9 @@ class UploadStorageFallbackHandler(RequestlessExceptionLoggingMixin, CorsSupport
             self._content_type = self._content_type.lower()
 
         self._deny_reserved_fields()  # block even unhandled requests with reserved fields
+
+        # reject an oversized or malformed chunk before buffering its body
+        self._precheck_chunked_upload()
 
         if self.request.method in UploadStorageFallbackHandler.BODY_METHODS:
             self._bytes_left = self.request.headers.get("Content-Length", 0)
@@ -665,6 +698,8 @@ class UploadStorageFallbackHandler(RequestlessExceptionLoggingMixin, CorsSupport
         logged parts, turning ``file`` parts into new ``data`` parts.
         """
 
+        self._prepare_chunked_upload()
+
         self._new_body = bytearray()
         for name, part in self._parts.items(multi=True):
             if "filename" in part:
@@ -717,6 +752,253 @@ class UploadStorageFallbackHandler(RequestlessExceptionLoggingMixin, CorsSupport
             self._suffixes,
             path=self._path,
         )
+
+    def _precheck_chunked_upload(self):
+        """
+        Reject a malformed or oversized chunk before its body is buffered.
+
+        Only the ``Content-Range`` header is available here. The form fields are
+        checked once the body has been parsed.
+        """
+        if not self.is_multipart() or not _CHUNKED_UPLOAD_PATH.search(self.request.path):
+            return
+
+        content_range = self.request.headers.get("Content-Range")
+        if content_range is None:
+            return
+
+        start, end, total = _parse_content_range(content_range)
+        size = end - start + 1
+        if total is not None and start == 0 and size == total:
+            # a single chunk covering the whole file is a regular upload
+            return
+
+        if self._max_chunk_size is not None and size > self._max_chunk_size:
+            raise tornado.web.HTTPError(
+                413,
+                log_message="chunk larger than the configured maximum chunk size",
+            )
+        if (
+            total is not None
+            and self._max_upload_size is not None
+            and total > self._max_upload_size
+        ):
+            raise tornado.web.HTTPError(
+                413, log_message="upload larger than the configured maximum size"
+            )
+
+    def _prepare_chunked_upload(self):
+        """
+        Translate a chunked multipart upload into the resumable upload fields of
+        the file upload API.
+
+        A request with ``Content-Range`` or ``chunk``/``chunks`` metadata is not a
+        complete file, so passing it on unchanged would store only the first
+        chunk. Instead the matching ``upload_id``, ``chunk_offset`` or
+        ``chunk_index``, ``chunk_size`` and, for the last chunk,
+        ``upload_finalize`` fields are added to the rewritten body. The API then
+        stages and finalizes the upload with the same authentication, permission
+        and cleanup path as the resumable protocol.
+
+        A chunk with no metadata, or a single chunk that already covers the whole
+        file, is left untouched so a regular upload behaves exactly as before.
+        """
+        if not self.is_multipart() or not _CHUNKED_UPLOAD_PATH.search(self.request.path):
+            return
+
+        file_parts = [
+            part
+            for _, part in self._parts.items(multi=True)
+            if "filename" in part and "path" in part
+        ]
+        if len(file_parts) != 1:
+            # chunking is only defined for the single file of an upload request
+            return
+
+        part = file_parts[0]
+        try:
+            file_size = os.stat(part["path"]).st_size
+        except OSError:
+            return
+
+        metadata = self._chunk_metadata(file_size)
+        if metadata is None or metadata["single"]:
+            return
+
+        offset = metadata["offset"]
+        index = metadata["index"]
+        total = metadata["total"]
+
+        if self._max_chunk_size is not None and file_size > self._max_chunk_size:
+            raise tornado.web.HTTPError(
+                413,
+                log_message="chunk larger than the configured maximum chunk size",
+            )
+        if (
+            total is not None
+            and self._max_upload_size is not None
+            and total > self._max_upload_size
+        ):
+            raise tornado.web.HTTPError(
+                413, log_message="upload larger than the configured maximum size"
+            )
+
+        upload_id = self._part_value(b"upload_id")
+        if upload_id is not None:
+            try:
+                upload_id = upload_id.decode("ascii")
+            except UnicodeDecodeError:
+                raise tornado.web.HTTPError(  # noqa: B904
+                    400, log_message="upload_id must be ASCII"
+                )
+        else:
+            upload_id = self._derive_upload_id(part.get("filename"), total)
+
+        fields = {
+            "upload_id": upload_id,
+            "chunk_size": str(file_size),
+            "chunk_offset": None if offset is None else str(offset),
+            "chunk_index": None if index is None else str(index),
+            "upload_size": None if total is None else str(total),
+            "upload_finalize": "true" if metadata["final"] else None,
+        }
+        for name, value in fields.items():
+            if value is not None:
+                self._add_data_part(name, value)
+
+    def _chunk_metadata(self, file_size):
+        """
+        Read and validate the chunk metadata of the current request.
+
+        Returns ``None`` if the request is not chunked, otherwise a dict with the
+        byte offset (``None`` for index-only clients), the chunk index (``None``
+        for range-only clients), the total upload size (``None`` if unknown) and
+        whether this is the final chunk.
+        """
+        content_range = self.request.headers.get("Content-Range")
+        chunk_raw = self._part_value(b"chunk")
+        chunks_raw = self._part_value(b"chunks")
+
+        offset = None
+        total = None
+        index = None
+        chunks = None
+
+        if content_range is not None:
+            start, end, total = _parse_content_range(content_range)
+            if end - start + 1 != file_size:
+                raise tornado.web.HTTPError(
+                    400, log_message="Content-Range does not match the chunk size"
+                )
+            offset = start
+
+        if chunk_raw is not None or chunks_raw is not None:
+            if chunk_raw is None or chunks_raw is None:
+                raise tornado.web.HTTPError(
+                    400, log_message="chunk and chunks must be sent together"
+                )
+            index = _parse_chunk_int(chunk_raw, "chunk")
+            chunks = _parse_chunk_int(chunks_raw, "chunks")
+            if chunks < 1:
+                raise tornado.web.HTTPError(400, log_message="chunks must be at least 1")
+            if index >= chunks:
+                raise tornado.web.HTTPError(
+                    400, log_message="chunk must be smaller than chunks"
+                )
+            if offset is not None:
+                if index == 0 and offset != 0:
+                    raise tornado.web.HTTPError(
+                        400, log_message="chunk 0 must start at offset 0"
+                    )
+                if total is None:
+                    raise tornado.web.HTTPError(
+                        400,
+                        log_message="Content-Range must include the total upload size",
+                    )
+                if (offset + file_size == total) != (index == chunks - 1):
+                    raise tornado.web.HTTPError(
+                        400,
+                        log_message="chunk metadata does not match Content-Range",
+                    )
+        elif content_range is None:
+            return None
+        elif total is None:
+            raise tornado.web.HTTPError(
+                400, log_message="Content-Range must include the total upload size"
+            )
+
+        single = (total is not None and offset == 0 and total == file_size) or (
+            chunks == 1
+        )
+        final = (
+            offset + file_size == total
+            if total is not None and offset is not None
+            else index == chunks - 1
+            if index is not None
+            else False
+        )
+
+        return {
+            "offset": offset,
+            "index": index,
+            "total": total,
+            "single": single,
+            "final": final,
+        }
+
+    def _part_value(self, name):
+        """Return the value of the data part ``name`` or ``None`` if it is absent."""
+        for part in self._parts.getlist(name):
+            if "data" in part:
+                return b"".join(part["data"])
+        return None
+
+    def _add_data_part(self, name, value):
+        """Add a server generated data part to the rewritten request body."""
+        encoded = value.encode("utf-8")
+        key = octoprint.util.to_bytes(name)
+        self._parts.add(
+            key,
+            {
+                "name": key,
+                "content_type": b"text/plain; charset=utf-8",
+                "data": [encoded],
+                "size": len(encoded),
+            },
+        )
+
+    def _derive_upload_id(self, filename, total):
+        """
+        Derive a stable, unguessable upload id for a chunked upload that does not
+        carry one.
+
+        The id is a keyed hash over the request path, the file name, the declared
+        total size and the requesting credentials. All chunks of one upload
+        produce the same id, while another client cannot compute it from public
+        data. The API additionally binds the staged upload to the authenticated
+        user, so even a leaked id cannot be used to write into another user's
+        upload.
+        """
+        credentials = (
+            self.request.headers.get("Authorization")
+            or self.request.headers.get("Cookie")
+            or self.request.remote_ip
+            or ""
+        )
+        name = filename.decode("utf-8", "replace") if filename else ""
+        material = "\x00".join(
+            (
+                self.request.path.rstrip("/"),
+                name,
+                "" if total is None else str(total),
+                hashlib.sha256(octoprint.util.to_bytes(credentials)).hexdigest(),
+            )
+        )
+        return hmac.new(
+            _CHUNK_UPLOAD_ID_SECRET,
+            octoprint.util.to_bytes(material),
+            hashlib.sha256,
+        ).hexdigest()
 
     async def _handle_method(self, *args, **kwargs):
         """
@@ -858,6 +1140,64 @@ def _add_value_quotes(value: bytes) -> bytes:
         return value
 
     return b'"' + value.replace(b"\\", b"\\\\").replace(b'"', b'\\"') + b'"'
+
+
+def _parse_content_range(value):
+    """
+    Parse and validate a ``Content-Range`` header of a chunked upload.
+
+    Returns the start and end offset of the chunk and the total size, which is
+    ``None`` when the client declared it as ``*``.
+    """
+    match = _CONTENT_RANGE_PATTERN.fullmatch((value or "").strip())
+    if match is None:
+        raise tornado.web.HTTPError(
+            400,
+            log_message="invalid Content-Range header, expected 'bytes start-end/total'",
+        )
+
+    try:
+        start = int(match.group(1))
+        end = int(match.group(2))
+        total = None if match.group(3) == "*" else int(match.group(3))
+    except ValueError:
+        # Python refuses to convert absurdly long digit strings
+        raise tornado.web.HTTPError(  # noqa: B904
+            400, log_message="Content-Range value is too large"
+        )
+
+    if end < start:
+        raise tornado.web.HTTPError(
+            400, log_message="invalid Content-Range header, end before start"
+        )
+    if total is not None and total < end + 1:
+        raise tornado.web.HTTPError(
+            400, log_message="invalid Content-Range header, chunk exceeds the total size"
+        )
+
+    return start, end, total
+
+
+def _parse_chunk_int(value, name):
+    """Parse a ``chunk`` or ``chunks`` form field as a non-negative integer."""
+    try:
+        decoded = value.decode("ascii")
+    except (AttributeError, UnicodeDecodeError):
+        raise tornado.web.HTTPError(  # noqa: B904
+            400, log_message=f"{name} must be a non-negative integer"
+        )
+
+    if not decoded.isdigit():
+        raise tornado.web.HTTPError(
+            400, log_message=f"{name} must be a non-negative integer"
+        )
+
+    try:
+        return int(decoded)
+    except ValueError:
+        raise tornado.web.HTTPError(  # noqa: B904
+            400, log_message=f"{name} is too large"
+        )
 
 
 def _extended_header_value(value):

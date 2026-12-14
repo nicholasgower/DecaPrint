@@ -47,13 +47,15 @@ fn main() {
     );
     for (index, layer) in outcome.layers.iter().enumerate() {
         println!(
-            "layer\t{index}\t{:?}\t{}\t{:?}\t{:?}\t{:?}\t{:?}",
+            "layer\t{index}\t{:?}\t{}\t{:?}\t{:?}\t{:?}\t{:?}\t{:?}\t{}",
             layer.z,
             layer.commands,
             layer.minmax.min.x,
             layer.minmax.max.x,
             layer.minmax.min.y,
-            layer.minmax.max.y
+            layer.minmax.max.y,
+            layer.time,
+            layer.filepos
         );
     }
 }

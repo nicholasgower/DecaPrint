@@ -703,3 +703,40 @@ def test_parse_invalid_extruder(line, expected_tool):
 
     tool = int(match.group("value"))
     assert tool == expected_tool
+
+
+def test_parse_position_line_without_e_axis():
+    """A machine without an extruder reports only the axes it has, see #68."""
+
+    assert comm.parse_position_line("X:62.417 Y:64.781 Z:0.2") == {
+        "x": 62.417,
+        "y": 64.781,
+        "z": 0.2,
+    }
+
+
+@pytest.mark.parametrize(
+    "line, expected",
+    [
+        # one extruder
+        (
+            "X:62.417 Y:64.781 Z:0.2 E:2.72328",
+            {"x": 62.417, "y": 64.781, "z": 0.2, "e": 2.72328},
+        ),
+        # multiple extruders
+        (
+            "X:96.99 Y:88.31 Z:0.30 E0:0.0 E1:1.5 E2:2.5",
+            {"x": 96.99, "y": 88.31, "z": 0.3, "e0": 0.0, "e1": 1.5, "e2": 2.5},
+        ),
+    ],
+)
+def test_parse_position_line_with_e_stays_unchanged(line, expected):
+    assert comm.parse_position_line(line) == expected
+
+
+def test_parse_position_line_without_z_does_not_match():
+    assert comm.parse_position_line("X:62.417 Y:64.781") is None
+
+
+def test_parse_position_line_with_incomplete_e_does_not_match():
+    assert comm.parse_position_line("X:62.417 Y:64.781 Z:0.2 E:") is None

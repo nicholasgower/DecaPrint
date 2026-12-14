@@ -349,6 +349,19 @@ class TestChunkedUpload:
         form.update(extra)
         return form
 
+    def _index_chunk_form(
+        self, env, name, content, index, filename="model.gcode", **extra
+    ):
+        form = {
+            "file.name": filename,
+            "file.path": _upload_file(env.tmp_path, name, content),
+            "upload_id": self.upload_id,
+            "chunk_index": str(index),
+            "chunk_size": str(len(content)),
+        }
+        form.update(extra)
+        return form
+
     def test_two_chunks_then_finalize(self, env):
         first = b"G1 X0 Y0\n" * 10
         second = b"G1 X1 Y1\n" * 10
@@ -541,3 +554,90 @@ class TestChunkedUpload:
         assert env.added == []
         assert not upload_dir.exists()
         assert _decompress_temp_files(env) == []
+
+    def test_last_chunk_with_finalize_is_stored(self, env):
+        first = b"G1 X0 Y0\n" * 3
+        last = b"G1 X1 Y1\n" * 2
+
+        assert _post(env, self._chunk_form(env, "chunk1", first, 0))[0] == 202
+        assert env.added == []
+
+        status, body = _post(
+            env,
+            self._chunk_form(
+                env,
+                "chunk2",
+                last,
+                len(first),
+                upload_finalize="true",
+                upload_size=str(len(first) + len(last)),
+            ),
+            api_version="2.0.0",
+        )
+
+        assert status == 201
+        assert body["file"]["name"] == "model.gcode"
+        assert env.added[0].content == first + last
+        assert not (env.tmp_path / "chunked" / self.upload_id).exists()
+
+    def test_index_only_chunks_are_assembled(self, env):
+        payload = b"G1 X0 Y0\n" * 4
+        chunks = [payload[i : i + 9] for i in range(0, len(payload), 9)]
+
+        for index, chunk in enumerate(chunks):
+            form = self._index_chunk_form(env, f"chunk{index}", chunk, index)
+            if index == len(chunks) - 1:
+                form["upload_finalize"] = "true"
+            status, _ = _post(
+                env, form, api_version="2.0.0" if form.get("upload_finalize") else None
+            )
+            assert status == (201 if form.get("upload_finalize") else 202)
+            if index < len(chunks) - 1:
+                assert env.added == []
+
+        assert env.added[0].content == payload
+        assert not (env.tmp_path / "chunked" / self.upload_id).exists()
+
+    def test_duplicate_chunk_index_rejected(self, env):
+        _post(env, self._index_chunk_form(env, "chunk1", b"G1 X0 Y0\n", 0))
+
+        error = _post_error(env, self._index_chunk_form(env, "chunk2", b"G1 X0 Y0\n", 0))
+
+        assert error.code == 409
+        assert "expected 1" in error.description
+
+    def test_out_of_order_chunk_index_rejected(self, env):
+        error = _post_error(env, self._index_chunk_form(env, "chunk1", b"G1 X0 Y0\n", 2))
+
+        assert error.code == 409
+        assert "expected 0" in error.description
+
+    def test_finalize_of_unknown_upload_with_chunk_rejected(self, env):
+        form = self._index_chunk_form(env, "chunk1", b"G1 X0 Y0\n", 0)
+        form["upload_finalize"] = "true"
+
+        error = _post_error(env, form)
+
+        assert error.code == 404
+        assert env.added == []
+
+    def test_chunked_upload_requires_upload_permission(self, env, monkeypatch):
+        from flask import g
+
+        import octoprint.server
+
+        identity = mock.Mock()
+        identity.can.return_value = False
+        monkeypatch.setattr(octoprint.server, "disable_login", True)
+
+        with env.app.test_request_context(
+            "/api/files/local",
+            method="POST",
+            data=self._chunk_form(env, "chunk1", b"G1 X0 Y0\n", 0),
+        ):
+            g.identity = identity
+            with pytest.raises(HTTPException) as exc:
+                files.uploadGcodeFile("local")
+
+        assert exc.value.code == 403
+        assert env.added == []

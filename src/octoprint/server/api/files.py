@@ -902,25 +902,58 @@ def uploadGcodeFile(target):
                     max_size=settings().getInt(["server", "uploads", "maxSize"]),
                 )
 
+                chunk_offset = _parse_upload_int("chunk_offset")
+                chunk_index = _parse_upload_int("chunk_index")
+                chunk_size = _parse_upload_int("chunk_size")
+                upload_size = _parse_upload_int("upload_size")
+
                 try:
                     if request.values.get("upload_finalize") in valid_boolean_trues:
+                        # A chunked multipart client sends its last chunk and
+                        # the finalize flag in one request (see
+                        # UploadStorageFallbackHandler); append that chunk
+                        # before validating the assembled upload. A finalize
+                        # request without chunk data keeps working as before.
+                        # A finalize request cannot create an upload, so a
+                        # missing prefix is rejected instead of being stored as a
+                        # truncated file.
+                        if chunk_offset is not None or chunk_index is not None:
+                            chunked_upload_store.add_chunk(
+                                upload_id,
+                                chunk_offset,
+                                upload_path,
+                                user=user,
+                                target=target,
+                                filename=upload_name,
+                                chunk_size=chunk_size,
+                                upload_size=upload_size,
+                                chunk_index=chunk_index,
+                                require_existing=True,
+                            )
+
                         finalized = chunked_upload_store.finalize(
                             upload_id,
                             user=user,
-                            expected_size=_parse_upload_int("upload_size"),
+                            expected_size=upload_size,
                         )
                         upload_path = finalized.path
                         finalized_upload_id = upload_id
                     else:
+                        if chunk_offset is None and chunk_index is None:
+                            raise UploadProcessingError(
+                                400, "chunk_offset or chunk_index is required"
+                            )
+
                         state = chunked_upload_store.add_chunk(
                             upload_id,
-                            _parse_upload_int("chunk_offset", required=True),
+                            chunk_offset,
                             upload_path,
                             user=user,
                             target=target,
                             filename=upload_name,
-                            chunk_size=_parse_upload_int("chunk_size"),
-                            upload_size=_parse_upload_int("upload_size"),
+                            chunk_size=chunk_size,
+                            upload_size=upload_size,
+                            chunk_index=chunk_index,
                         )
                         chunk_response = apischema.ChunkedUploadResponse(
                             uploadId=state.upload_id,

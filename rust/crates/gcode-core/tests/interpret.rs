@@ -7,7 +7,7 @@
 use std::io::Cursor;
 use std::path::PathBuf;
 
-use gcode_core::{analyze, analyze_file, Hooks, NoHooks, Options, Outcome};
+use gcode_core::{analyze, analyze_file, Error, Hooks, NoHooks, Options, Outcome};
 
 const PI: f64 = std::f64::consts::PI;
 
@@ -63,6 +63,53 @@ fn close(actual: f64, expected: f64) {
     );
 }
 
+#[derive(Default)]
+struct RecordingHooks {
+    throttled: Vec<(u64, u64)>,
+}
+
+impl Hooks for RecordingHooks {
+    fn throttle(&mut self, line_number: u64, read_bytes: u64) -> bool {
+        self.throttled.push((line_number, read_bytes));
+        true
+    }
+}
+
+struct FailingThrottle;
+
+impl Hooks for FailingThrottle {
+    fn throttle(&mut self, _line_number: u64, _read_bytes: u64) -> bool {
+        false
+    }
+}
+
+#[test]
+fn throttle_sees_every_line_with_its_byte_offset() {
+    let text = "G1 X1\nG1 Y1\n";
+    let mut hooks = RecordingHooks::default();
+    analyze(
+        Cursor::new(text.as_bytes().to_vec()),
+        Some(text.len() as u64),
+        &Options::default(),
+        &mut hooks,
+    )
+    .expect("analysis failed");
+
+    assert_eq!(hooks.throttled, vec![(1, 6), (2, 12)]);
+}
+
+#[test]
+fn a_failing_throttle_stops_the_run() {
+    let result = analyze(
+        Cursor::new(b"G1 X1\n".to_vec()),
+        Some(6),
+        &Options::default(),
+        &mut FailingThrottle,
+    );
+
+    assert!(matches!(result, Err(Error::Throttle)));
+}
+
 #[test]
 fn simple_cube_fixture_extrusion_and_extents() {
     let outcome = run_file("simple_cube.gcode", true);
@@ -102,6 +149,23 @@ fn simple_cube_fixture_layers_match_markers() {
         close(layer.minmax.max.y, 10.0);
         assert!(layer.commands > 0);
     }
+}
+
+#[test]
+fn layers_record_their_time_and_file_position() {
+    // Byte offsets: 4 + 16 + 9 + 11 = 40. The layer-creating move is
+    // attributed to the new layer before its own print time is accounted.
+    let outcome = run_text("M83\nG1 Z0.2 E1 F600\nG1 X1 E1\nG1 Z0.4 E1\n", layers());
+
+    assert_eq!(outcome.layers.len(), 2);
+    assert_eq!(outcome.layers[0].filepos, 20);
+    assert_eq!(outcome.layers[1].filepos, 40);
+    close(outcome.layers[0].time, 2.0 / 600.0);
+    close(outcome.layers[1].time, 1.0 / 600.0);
+    close(
+        outcome.layers[0].time + outcome.layers[1].time,
+        outcome.total_time,
+    );
 }
 
 #[test]

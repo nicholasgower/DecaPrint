@@ -346,24 +346,16 @@ class GcodeInterpreter:
             self.filename = filename
             self._fileSize = os.stat(filename).st_size
 
-            # The native backend has no per-line throttle. A caller that asks
-            # for one (the analysis CLI does, to keep the host responsive) must
-            # stay on the Python reference implementation. It also does not yet
-            # report the per-layer time and file position used by the GCODE
-            # viewer statistics, so layered runs stay on Python as well.
-            if (
-                throttle is None
-                and not self._incl_layers
-                and self._load_native(
-                    filename,
-                    speedx=speedx,
-                    speedy=speedy,
-                    speedz=speedz,
-                    offsets=offsets,
-                    max_extruders=max_extruders,
-                    g90_extruder=g90_extruder,
-                    bed_z=bed_z,
-                )
+            if self._load_native(
+                filename,
+                speedx=speedx,
+                speedy=speedy,
+                speedz=speedz,
+                offsets=offsets,
+                max_extruders=max_extruders,
+                g90_extruder=g90_extruder,
+                bed_z=bed_z,
+                throttle=throttle,
             ):
                 return
 
@@ -390,6 +382,7 @@ class GcodeInterpreter:
         max_extruders,
         g90_extruder,
         bed_z,
+        throttle,
     ):
         """
         Runs the native backend over ``filename`` and adopts its result.
@@ -415,6 +408,7 @@ class GcodeInterpreter:
                 progress=self._native_progress
                 if self._progress_callback is not None
                 else None,
+                throttle=throttle,
                 abort=lambda: self._abort,
             )
         except _native.Aborted as exc:
@@ -460,6 +454,8 @@ class GcodeInterpreter:
                 "z": layer["z"],
                 "commands": layer["commands"],
                 "minmax": self._minmax_from(layer["bounds"]),
+                "time": layer["time"],
+                "filepos": layer["filepos"],
             }
             for layer in result.get("layers", ())
         ]
