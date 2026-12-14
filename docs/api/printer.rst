@@ -1496,7 +1496,9 @@ and can remove every id, the last call to ``set_sensors`` for an id wins, and
 only remove ids they own. Third-party printer backends that do not implement the sensor
 interface keep working as no-ops: ``set_sensors``, ``remove_sensor`` and ``clear_sensors``
 return ``False`` and log a warning once per backend class, and ``get_sensors`` returns an
-empty mapping.
+empty mapping. ``GET /api/printer`` still answers ``409`` while the printer is not
+operational, whereas the ``current`` and ``history`` push messages keep delivering
+published sensors then (see :ref:`push updates <sec-api-push>`).
 
 .. pydantic-table:: octoprint.schema.api.printer.ApiSensor
 
