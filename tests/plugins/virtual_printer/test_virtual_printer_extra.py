@@ -309,6 +309,32 @@ def test_debug_sleep_after_next_is_applied_once(make_printer, monkeypatch):
     assert simulated.sleeps.count(3) == 1
 
 
+def test_debug_sleep_after_next_overrides_sleep_after_once(make_printer, monkeypatch):
+    simulated = SimulatedTime()
+    monkeypatch.setattr(virtual, "time", simulated)
+    printer = make_printer()
+
+    send(printer, "!!DEBUG:sleep_after G4 2")
+    assert read_count(printer, 1) == ["// going to sleep 2 seconds after each G4"]
+    send(printer, "!!DEBUG:sleep_after_next G4 3")
+    assert read_count(printer, 1) == ["// going to sleep 3 seconds after next G4"]
+
+    send(printer, "G4")
+    lines = read_until(printer, "ok")
+    assert "// sleeping for 3 seconds" in lines
+    assert simulated.sleeps.count(3) == 1
+    assert simulated.sleeps.count(2) == 0
+    assert printer._sleepAfterNext == {}
+    assert printer._sleepAfter == {"G4": 2}
+
+    send(printer, "G4")
+    lines = read_until(printer, "ok")
+    assert "// sleeping for 2 seconds" in lines
+    assert simulated.sleeps.count(3) == 1
+    assert simulated.sleeps.count(2) == 1
+    assert printer._sleepAfterNext == {}
+
+
 def test_debug_sleep_is_consumed_across_read_timeouts(make_printer, monkeypatch):
     simulated = SimulatedTime()
     monkeypatch.setattr(virtual, "time", simulated)

@@ -638,11 +638,10 @@ class VirtualPrinter:
                     # if we continued above
                     if len(self._sleepAfter) or len(self._sleepAfterNext):
                         interval = None
-                        if command in self._sleepAfter:
+                        if command in self._sleepAfterNext:
+                            interval = self._sleepAfterNext.pop(command)
+                        elif command in self._sleepAfter:
                             interval = self._sleepAfter[command]
-                        elif command in self._sleepAfterNext:
-                            interval = self._sleepAfterNext[command]
-                            del self._sleepAfterNext[command]
 
                         if interval is not None:
                             self._send(
