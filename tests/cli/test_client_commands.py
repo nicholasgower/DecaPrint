@@ -224,11 +224,12 @@ def test_patch_json_command_uses_json_encoding():
     assert result.output == "Status Code: 200\npatched\n"
 
 
-def test_post_from_file_rejects_missing_file(tmp_path):
+@pytest.mark.parametrize("flags", [[], ["--json"], ["--yaml"]])
+def test_post_from_file_rejects_missing_file(tmp_path, flags):
     fake_client = mock.Mock()
 
     result, _ = _invoke(
-        ["post_from_file", "/api/files", str(tmp_path / "missing.bin")],
+        ["post_from_file", "/api/files", str(tmp_path / "missing.bin"), *flags],
         fake_client,
     )
 
@@ -236,6 +237,81 @@ def test_post_from_file_rejects_missing_file(tmp_path):
     assert "does not exist" in result.output
     fake_client.post.assert_not_called()
     fake_client.post_json.assert_not_called()
+
+
+def test_post_from_file_raw_uploads_bytes(tmp_path):
+    file_path = tmp_path / "payload.bin"
+    file_path.write_bytes(b"\x00raw body\xff")
+    fake_client = mock.Mock()
+    fake_client.post.return_value = FakeResponse(text="raw posted")
+
+    result, _ = _invoke(
+        ["post_from_file", "/api/files", str(file_path), "--timeout", "8"],
+        fake_client,
+    )
+
+    assert result.exit_code == 0
+    fake_client.post.assert_called_once_with(
+        "/api/files", b"\x00raw body\xff", timeout=8.0
+    )
+    fake_client.post_json.assert_not_called()
+    assert result.output == "Status Code: 200\nraw posted\n"
+
+
+def test_post_from_file_json_parses_and_posts_json(tmp_path):
+    file_path = tmp_path / "payload.json"
+    file_path.write_text('{"command": "start", "count": 2}', encoding="utf-8")
+    fake_client = mock.Mock()
+    fake_client.post_json.return_value = FakeResponse(text="json posted")
+
+    result, _ = _invoke(
+        ["post_from_file", "/api/printer", str(file_path), "--json"],
+        fake_client,
+    )
+
+    assert result.exit_code == 0
+    fake_client.post_json.assert_called_once_with(
+        "/api/printer", {"command": "start", "count": 2}, timeout=None
+    )
+    fake_client.post.assert_not_called()
+    assert result.output == "Status Code: 200\njson posted\n"
+
+
+def test_post_from_file_yaml_parses_and_posts_json(tmp_path):
+    file_path = tmp_path / "payload.yaml"
+    file_path.write_text("command: pause\ncount: 3\n", encoding="utf-8")
+    fake_client = mock.Mock()
+    fake_client.post_json.return_value = FakeResponse(text="yaml posted")
+
+    result, _ = _invoke(
+        [
+            "post_from_file",
+            "/api/printer",
+            str(file_path),
+            "--yaml",
+            "--timeout",
+            "2.5",
+        ],
+        fake_client,
+    )
+
+    assert result.exit_code == 0
+    fake_client.post_json.assert_called_once_with(
+        "/api/printer", {"command": "pause", "count": 3}, timeout=2.5
+    )
+    fake_client.post.assert_not_called()
+    assert result.output == "Status Code: 200\nyaml posted\n"
+
+
+def test_post_from_file_help_keeps_json_yaml_options():
+    fake_client = mock.Mock()
+
+    result, _ = _invoke(["post_from_file", "--help"], fake_client)
+
+    assert result.exit_code == 0
+    assert "--json" in result.output
+    assert "--yaml" in result.output
+    assert "--timeout" in result.output
 
 
 def test_command_merges_typed_parameters_without_body():
