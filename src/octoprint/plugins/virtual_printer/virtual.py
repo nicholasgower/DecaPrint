@@ -2047,7 +2047,12 @@ class VirtualPrinter:
         self._selectedSdFilePos = 0
         try:
             with open(self._selectedSdFile, encoding="utf-8") as f:
-                for line in iter(f.readline, ""):
+                while True:
+                    if self._killed or not self._sdPrinting:
+                        break
+
+                    # if we are paused, wait for resuming
+                    self._sdPrintingSemaphore.wait()
                     if self._killed or not self._sdPrinting:
                         break
 
@@ -2056,13 +2061,12 @@ class VirtualPrinter:
                         f.seek(self._newSdFilePos)
                         self._newSdFilePos = None
 
+                    line = f.readline()
+                    if line == "":
+                        break
+
                     # read current file position
                     self._selectedSdFilePos = f.tell()
-
-                    # if we are paused, wait for resuming
-                    self._sdPrintingSemaphore.wait()
-                    if self._killed or not self._sdPrinting:
-                        break
 
                     # set target temps
                     if "M104" in line or "M109" in line:

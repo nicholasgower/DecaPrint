@@ -517,6 +517,26 @@ def test_m33_returns_long_name_for_dos_name(make_printer):
     assert missing == ["ok"]
 
 
+def test_m26_seek_skips_earlier_lines_before_sd_print(make_printer):
+    printer = make_printer()
+    content = b"G1 X1 F600000\nG1 X2 F600000\n"
+    _write_sd_file(printer, "seek.gcode", content)
+    seek_offset = content.index(b"G1 X2")
+
+    send(printer, "G91")
+    ack(printer)
+    send(printer, "M23 seek.gcode")
+    read_until(printer, "ok")
+    send(printer, f"M26 S{seek_offset}")
+    ack(printer)
+    send(printer, "M24")
+    read_until(printer, "Done printing file")
+
+    send(printer, "M400")
+    ack(printer)
+    assert "X:2.0" in _position(printer)
+
+
 # ---------------------------------------------------------------------------
 # configuration switches
 # ---------------------------------------------------------------------------
