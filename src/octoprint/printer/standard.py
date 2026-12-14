@@ -361,9 +361,13 @@ class Printer(PrinterMixin, ConnectedPrinterListenerMixin):
 
     def _stamp_printer_id(self, payload):
         """Adds ``printer_id`` to an event/state payload for non-default printers only."""
-        if payload is not None and not self._is_default_printer:
-            payload["printer_id"] = self._printer_id
-        return payload
+        from octoprint.printer.registry import stamp_event_payload
+
+        return stamp_event_payload(payload, self._printer_id)
+
+    def _fire_event(self, event, payload=None):
+        """Fires an event stamped with this printer's id."""
+        eventManager().fire(event, self._stamp_printer_id(payload))
 
     def _event_is_for_me(self, data):
         if not isinstance(data, dict):
@@ -683,7 +687,7 @@ class Printer(PrinterMixin, ConnectedPrinterListenerMixin):
                     extra={"plugin": name},
                 )
 
-        eventManager().fire(
+        self._fire_event(
             Events.CONNECTING,
             self._stamp_printer_id({"connector": connector}),
         )
@@ -737,19 +741,19 @@ class Printer(PrinterMixin, ConnectedPrinterListenerMixin):
         if self._connection and self._connection.connector:
             payload["connector"] = self._connection.connector
 
-        eventManager().fire(Events.DISCONNECTING, payload=self._stamp_printer_id(payload))
+        self._fire_event(Events.DISCONNECTING, payload=self._stamp_printer_id(payload))
         if self._connection is not None:
             self._connection.disconnect()
             self._connection = None
         elif not self._is_default_printer:
-            eventManager().fire(
+            self._fire_event(
                 Events.DISCONNECTED,
                 payload=self._stamp_printer_id(
                     {"connector": self._last_connected_connector}
                 ),
             )
         else:
-            eventManager().fire(Events.DISCONNECTED)
+            self._fire_event(Events.DISCONNECTED)
 
     @property
     def current_connection(self) -> ConnectedPrinter | None:
@@ -1798,7 +1802,7 @@ class Printer(PrinterMixin, ConnectedPrinterListenerMixin):
         self._streamingFailedCallback = on_failure
 
         def sd_upload_started(local_filename, remote_filename):
-            eventManager().fire(
+            self._fire_event(
                 Events.TRANSFER_STARTED,
                 self._stamp_printer_id(
                     {"local": local_filename, "remote": remote_filename}
@@ -1811,7 +1815,7 @@ class Printer(PrinterMixin, ConnectedPrinterListenerMixin):
                 "remote": remote_filename,
                 "time": elapsed,
             }
-            eventManager().fire(Events.TRANSFER_DONE, self._stamp_printer_id(payload))
+            self._fire_event(Events.TRANSFER_DONE, self._stamp_printer_id(payload))
             if callable(self._streamingFinishedCallback):
                 self._streamingFinishedCallback(
                     remote_filename, remote_filename, self._storage_key()
@@ -1823,7 +1827,7 @@ class Printer(PrinterMixin, ConnectedPrinterListenerMixin):
                 "remote": remote_filename,
                 "time": elapsed,
             }
-            eventManager().fire(Events.TRANSFER_FAILED, self._stamp_printer_id(payload))
+            self._fire_event(Events.TRANSFER_FAILED, self._stamp_printer_id(payload))
             if callable(self._streamingFailedCallback):
                 self._streamingFailedCallback(
                     remote_filename, remote_filename, self._storage_key()
@@ -1947,7 +1951,7 @@ class Printer(PrinterMixin, ConnectedPrinterListenerMixin):
                                     pl["time"],
                                     False,
                                 )
-                                eventManager().fire(Events.PRINT_FAILED, pl)
+                                self._fire_event(Events.PRINT_FAILED, pl)
 
                             thread = threading.Thread(target=finalize, args=(payload,))
                             thread.daemon = True
@@ -1962,7 +1966,7 @@ class Printer(PrinterMixin, ConnectedPrinterListenerMixin):
 
         if state == ConnectedPrinterState.PRINTING and state != old_state:
             # we are printing now but weren't before
-            eventManager().fire(
+            self._fire_event(
                 Events.CHART_MARKED,
                 self._chart_marked_payload("printing", "Printing"),
             )
@@ -1987,9 +1991,7 @@ class Printer(PrinterMixin, ConnectedPrinterListenerMixin):
                 self._printer_profile_manager.deselect()
 
             payload = {"connector": connector}
-            eventManager().fire(
-                Events.DISCONNECTED, payload=self._stamp_printer_id(payload)
-            )
+            self._fire_event(Events.DISCONNECTED, payload=self._stamp_printer_id(payload))
 
         self._set_state(state, state_string=state_str, error_string=error_str)
 
@@ -2032,7 +2034,7 @@ class Printer(PrinterMixin, ConnectedPrinterListenerMixin):
                 job=job,
                 action_user=user,
             )
-            eventManager().fire(Events.FILE_SELECTED, payload)
+            self._fire_event(Events.FILE_SELECTED, payload)
             self._logger_job.info(
                 "Print job selected - origin: {}, path: {}, owner: {}, user: {}".format(
                     payload.get("origin"),
@@ -2045,9 +2047,9 @@ class Printer(PrinterMixin, ConnectedPrinterListenerMixin):
             with self._selected_job_mutex:
                 if self._selected_job is not None:
                     if self._is_default_printer:
-                        eventManager().fire(Events.FILE_DESELECTED)
+                        self._fire_event(Events.FILE_DESELECTED)
                     else:
-                        eventManager().fire(
+                        self._fire_event(
                             Events.FILE_DESELECTED,
                             payload=self._stamp_printer_id({}),
                         )
@@ -2081,8 +2083,8 @@ class Printer(PrinterMixin, ConnectedPrinterListenerMixin):
         self._stateMonitor.trigger_progress_update()
         payload = self._payload_for_print_job_event(action_user=user)
         if payload:
-            eventManager().fire(Events.PRINT_STARTED, payload)
-            eventManager().fire(
+            self._fire_event(Events.PRINT_STARTED, payload)
+            self._fire_event(
                 Events.CHART_MARKED,
                 self._chart_marked_payload("print", "Start"),
             )
@@ -2120,7 +2122,7 @@ class Printer(PrinterMixin, ConnectedPrinterListenerMixin):
             action_user=user,
         )
         if payload:
-            eventManager().fire(Events.PRINT_PAUSED, payload)
+            self._fire_event(Events.PRINT_PAUSED, payload)
             self._logger_job.info(
                 "Print job paused - origin: {}, path: {}, owner: {}, user: {}, fileposition: {}, position: {}".format(
                     payload.get("origin"),
@@ -2131,7 +2133,7 @@ class Printer(PrinterMixin, ConnectedPrinterListenerMixin):
                     payload.get("position"),
                 )
             )
-            eventManager().fire(
+            self._fire_event(
                 Events.CHART_MARKED,
                 self._chart_marked_payload("pause", "Pause"),
             )
@@ -2146,8 +2148,8 @@ class Printer(PrinterMixin, ConnectedPrinterListenerMixin):
     def on_printer_job_resumed(self, suppress_script=False, user=None):
         payload = self._payload_for_print_job_event(action_user=user)
         if payload:
-            eventManager().fire(Events.PRINT_RESUMED, payload)
-            eventManager().fire(
+            self._fire_event(Events.PRINT_RESUMED, payload)
+            self._fire_event(
                 Events.CHART_MARKED,
                 self._chart_marked_payload("resume", "Resume"),
             )
@@ -2180,7 +2182,7 @@ class Printer(PrinterMixin, ConnectedPrinterListenerMixin):
         if payload:
             job_progress = self._connection.job_progress if self._connection else None
             payload["time"] = job_progress.elapsed if job_progress else 0
-            eventManager().fire(
+            self._fire_event(
                 Events.CHART_MARKED,
                 self._chart_marked_payload("done", "Done"),
             )
@@ -2198,7 +2200,7 @@ class Printer(PrinterMixin, ConnectedPrinterListenerMixin):
                 )
             )
 
-            eventManager().fire(Events.PRINT_DONE, payload)
+            self._fire_event(Events.PRINT_DONE, payload)
             self._logger_job.info(
                 "Print job done - origin: {}, path: {}, owner: {}".format(
                     payload.get("origin"),
@@ -2260,8 +2262,8 @@ class Printer(PrinterMixin, ConnectedPrinterListenerMixin):
         if payload:
             payload["time"] = job_progress.elapsed if job_progress else 0
 
-            eventManager().fire(Events.PRINT_CANCELLED, payload)
-            eventManager().fire(
+            self._fire_event(Events.PRINT_CANCELLED, payload)
+            self._fire_event(
                 Events.CHART_MARKED,
                 self._chart_marked_payload("cancel", "Cancel"),
             )
@@ -2294,7 +2296,7 @@ class Printer(PrinterMixin, ConnectedPrinterListenerMixin):
                     pl["time"],
                     False,
                 )
-                eventManager().fire(Events.PRINT_FAILED, pl)
+                self._fire_event(Events.PRINT_FAILED, pl)
 
             thread = threading.Thread(target=finalize, args=(payload,))
             thread.daemon = True
@@ -2313,7 +2315,7 @@ class Printer(PrinterMixin, ConnectedPrinterListenerMixin):
             # only send full position reports onwards
             payload = {"reason": reason}
             payload.update(position)
-            eventManager().fire(Events.POSITION_UPDATE, self._stamp_printer_id(payload))
+            self._fire_event(Events.POSITION_UPDATE, self._stamp_printer_id(payload))
 
     def on_printer_temperature_update(self, temperatures):
         self._add_temperature_data(temperatures)
@@ -2322,7 +2324,7 @@ class Printer(PrinterMixin, ConnectedPrinterListenerMixin):
         payload = {"connector": self._last_connected_connector}
         if self._connection and self._connection.connector:
             payload["connector"] = self._connection.connector
-        eventManager().fire(
+        self._fire_event(
             Events.PRINTER_CONTROLS_CHANGED, payload=self._stamp_printer_id(payload)
         )
 
@@ -2417,17 +2419,17 @@ class Printer(PrinterMixin, ConnectedPrinterListenerMixin):
             )
         )
 
-        eventManager().fire(
+        self._fire_event(
             Events.UPDATED_FILES, self._stamp_printer_id({"type": "printables"})
         )
 
     def on_printer_files_refreshed(self, files):
-        eventManager().fire(
+        self._fire_event(
             Events.UPDATED_FILES, self._stamp_printer_id({"type": "printables"})
         )
 
     def on_printer_files_upload_start(self, job: UploadJob):
-        eventManager().fire(
+        self._fire_event(
             Events.TRANSFER_STARTED,
             self._stamp_printer_id(
                 {
@@ -2461,12 +2463,12 @@ class Printer(PrinterMixin, ConnectedPrinterListenerMixin):
         }  # TODO local is deprecated as of 2.0.0, remove in 3.0.0
 
         if failed:
-            eventManager().fire(Events.TRANSFER_FAILED, self._stamp_printer_id(payload))
+            self._fire_event(Events.TRANSFER_FAILED, self._stamp_printer_id(payload))
             if callable(self._streamingFailedCallback):
                 self._streamingFailedCallback(job.path, job.path, self._storage_key())
                 self._streamingFailedCallback = self._streamingFinishedCallback = None
         else:
-            eventManager().fire(Events.TRANSFER_DONE, self._stamp_printer_id(payload))
+            self._fire_event(Events.TRANSFER_DONE, self._stamp_printer_id(payload))
             if callable(self._streamingFinishedCallback):
                 self._streamingFinishedCallback(job.path, job.path, self._storage_key())
                 self._streamingFailedCallback = self._streamingFinishedCallback = None
@@ -2502,7 +2504,7 @@ class Printer(PrinterMixin, ConnectedPrinterListenerMixin):
         if event_payload:
             if payload is not None:
                 event_payload.update(**payload)
-            eventManager().fire(event, event_payload)
+            self._fire_event(event, event_payload)
 
         return event_payload
 
@@ -2534,7 +2536,7 @@ class Printer(PrinterMixin, ConnectedPrinterListenerMixin):
         }
         if self._connection and self._connection.connector:
             payload["connector"] = self._connection.connector
-        eventManager().fire(Events.PRINTER_STATE_CHANGED, self._stamp_printer_id(payload))
+        self._fire_event(Events.PRINTER_STATE_CHANGED, self._stamp_printer_id(payload))
 
     def _add_log(self, log):
         self._log.append(log)

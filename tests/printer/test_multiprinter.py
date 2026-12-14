@@ -251,6 +251,90 @@ def test_default_printer_payloads_stay_unstamped(build_printer, events):
     assert "printer_id" not in printer.get_current_data()
 
 
+def test_non_default_printer_connection_events_are_stamped(build_printer, events):
+    from octoprint.printer import FirmwareInformation
+
+    printer = build_printer(printer_id="prusa-1")
+    events.clear()
+
+    printer.current_connection.firmware_info = FirmwareInformation(
+        name="Fake", data={"version": "1.0"}
+    )
+
+    payloads = events.payloads(Events.FIRMWARE_DATA)
+    assert len(payloads) == 1
+    assert payloads[0] == {
+        "name": "Fake",
+        "data": {"version": "1.0"},
+        "printer_id": "prusa-1",
+    }
+
+
+def test_non_default_printer_events_route_to_own_markings(build_printer, events):
+    default = build_printer()
+    prusa = build_printer(printer_id="prusa-1")
+    events.clear()
+
+    prusa._fire_event(Events.CONNECTED, {"connector": "serial"})
+    payload = events.payloads(Events.CONNECTED)[0]
+    assert payload["printer_id"] == "prusa-1"
+
+    default_before = list(default.get_markings())
+    prusa_before = list(prusa.get_markings())
+    default._on_event_Connected(Events.CONNECTED, payload)
+    prusa._on_event_Connected(Events.CONNECTED, payload)
+
+    assert list(default.get_markings()) == default_before
+    assert len(list(prusa.get_markings())) == len(prusa_before) + 1
+
+
+def test_non_default_printer_disconnect_payload_is_stamped(build_printer, events):
+    printer = build_printer(printer_id="prusa-1")
+    printer.current_connection.force_state(ConnectedPrinterState.CLOSED)
+    events.clear()
+
+    printer.on_printer_state_changed(ConnectedPrinterState.CLOSED)
+
+    disconnected = events.payloads(Events.DISCONNECTED)
+    assert disconnected == [{"connector": "fake", "printer_id": "prusa-1"}]
+    assert events.payloads(Events.PRINTER_STATE_CHANGED)[0]["printer_id"] == "prusa-1"
+
+
+def test_machinecom_stamps_connector_events(monkeypatch):
+    from _fakes.events import RecordingEventManager
+
+    import octoprint.plugins.serial_connector.serial_comm as serial_comm
+
+    recorded = RecordingEventManager()
+    monkeypatch.setattr(serial_comm, "eventManager", lambda: recorded)
+
+    class StubComm(serial_comm.MachineCom):
+        def __del__(self):
+            pass
+
+    comm = object.__new__(StubComm)
+    comm._printer_id = "prusa-1"
+    comm._fire_event(
+        Events.CONNECTED,
+        {"connector": "serial", "port": "VIRTUAL2", "baudrate": 115200},
+    )
+    assert recorded.payloads(Events.CONNECTED) == [
+        {
+            "connector": "serial",
+            "port": "VIRTUAL2",
+            "baudrate": 115200,
+            "printer_id": "prusa-1",
+        }
+    ]
+
+    comm._printer_id = "default"
+    comm._fire_event(Events.DISCONNECTED, {"connector": "serial"})
+    assert recorded.payloads(Events.DISCONNECTED) == [{"connector": "serial"}]
+
+    comm._fire_event(Events.Z_CHANGE)
+    assert recorded.payloads(Events.Z_CHANGE) == [None]
+
+
 def test_non_default_printer_records_recovery_with_id(build_printer, file_manager):
     printer = build_printer(printer_id="prusa-1")
     job = make_job(storage="printer_prusa-1", path="benchy.gcode")

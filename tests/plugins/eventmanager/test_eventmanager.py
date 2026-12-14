@@ -258,6 +258,76 @@ def test_command_trigger_ignores_invalid_subscriptions(make_trigger, subscriptio
     assert dict(trigger._subscriptions) == {}
 
 
+def test_command_trigger_routes_events_by_printer_id(monkeypatch):
+    class RoutingSettings(FakeSettings):
+        def get(self, path, defaults=None):
+            return copy.deepcopy(super().get(path, defaults))
+
+    settings = RoutingSettings(
+        {
+            "events": {
+                "enabled": True,
+                "subscriptions": [
+                    {
+                        "event": "Connected",
+                        "command": "M117 default",
+                        "type": "gcode",
+                        "printer_id": "default",
+                    },
+                    {
+                        "event": "Connected",
+                        "command": "M117 prusa",
+                        "type": "gcode",
+                        "printer_id": "prusa-1",
+                    },
+                    {
+                        "event": "Connected",
+                        "command": "echo system",
+                        "type": "system",
+                    },
+                ],
+            }
+        }
+    )
+    monkeypatch.setattr(octoprint.events, "settings", lambda: settings)
+    monkeypatch.setattr(CommandTrigger, "subscribe", lambda self, events: None)
+
+    system_calls = []
+    monkeypatch.setattr(
+        SystemEventSubscription,
+        "_execute",
+        lambda self, event, commands: system_calls.append(
+            (self.printer.printer_id, list(commands))
+        ),
+    )
+
+    class Printer(FakePrinter):
+        def __init__(self, printer_id):
+            super().__init__()
+            self.printer_id = printer_id
+
+    default_printer = Printer("default")
+    prusa_printer = Printer("prusa-1")
+    default_trigger = CommandTrigger(default_printer)
+    prusa_trigger = CommandTrigger(prusa_printer)
+
+    prusa_payload = {"connector": "serial", "printer_id": "prusa-1"}
+    default_trigger.eventCallback("Connected", prusa_payload)
+    prusa_trigger.eventCallback("Connected", prusa_payload)
+
+    assert prusa_printer.commands_sent == [["M117 prusa"]]
+    assert default_printer.commands_sent == []
+    assert system_calls == []
+
+    default_payload = {"connector": "serial"}
+    default_trigger.eventCallback("Connected", default_payload)
+    prusa_trigger.eventCallback("Connected", default_payload)
+
+    assert default_printer.commands_sent == [["M117 default"]]
+    assert prusa_printer.commands_sent == [["M117 prusa"]]
+    assert system_calls == [("default", ["echo system"])]
+
+
 def test_command_trigger_skips_disabled_subscriptions(make_trigger):
     trigger, subscribed, _ = make_trigger(
         [

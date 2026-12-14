@@ -57,6 +57,30 @@ def printer_id_from_storage_key(storage) -> str | None:
     return None
 
 
+def normalize_printer_id(printer_id) -> str:
+    """Returns a usable printer id, falling back to the default printer."""
+    if isinstance(printer_id, str) and printer_id:
+        return printer_id
+    return DEFAULT_PRINTER_ID
+
+
+def stamp_event_payload(payload, printer_id):
+    """
+    Stamps ``printer_id`` onto an event payload for non-default printers. The
+    default printer keeps the historic payload shape (no ``printer_id`` key),
+    and a missing payload becomes a minimal dict for non-default events so
+    subscriptions can still route the event.
+    """
+    printer_id = normalize_printer_id(printer_id)
+    if printer_id == DEFAULT_PRINTER_ID:
+        return payload
+    if payload is None:
+        payload = {}
+    if isinstance(payload, dict):
+        payload["printer_id"] = printer_id
+    return payload
+
+
 class PrinterRegistry:
     """Maps printer ids to printer instances plus their static metadata."""
 

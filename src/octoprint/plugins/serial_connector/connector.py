@@ -327,6 +327,10 @@ class ConnectedSerialPrinter(ConnectedPrinter, PrinterFilesMixin):
 
         event_start = f"GcodeScript{event_name}Running"
         payload = context.get("event", None) if isinstance(context, dict) else None
+        from octoprint.printer.registry import stamp_event_payload
+
+        owner = getattr(self, "_owner", None)
+        payload = stamp_event_payload(payload, getattr(owner, "printer_id", None))
 
         eventManager().fire(event_start, payload)
 

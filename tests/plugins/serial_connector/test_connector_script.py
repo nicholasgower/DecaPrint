@@ -50,6 +50,18 @@ def test_payload_is_taken_from_the_event_context(connector, recording_events):
     ]
 
 
+def test_non_default_printer_script_events_are_stamped(connector, recording_events):
+    from types import SimpleNamespace
+
+    connector._owner = SimpleNamespace(printer_id="prusa-1")
+
+    connector.script("payload", context={"event": {"payloadKey": "value"}})
+
+    expected = [{"payloadKey": "value", "printer_id": "prusa-1"}]
+    assert recording_events.payloads("GcodeScriptPayloadRunning") == expected
+    assert recording_events.payloads("GcodeScriptPayloadFinished") == expected
+
+
 @pytest.mark.parametrize(
     "context",
     [None, [], {"noEvent": {}}, "not-a-dict"],

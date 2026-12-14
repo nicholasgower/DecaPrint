@@ -31,6 +31,7 @@ import octoprint.plugin
 from octoprint.events import Events, eventManager
 from octoprint.filemanager import valid_file_type
 from octoprint.filemanager.destinations import FileDestinations
+from octoprint.printer.registry import normalize_printer_id, stamp_event_payload
 from octoprint.settings import ScriptRenderError, settings
 from octoprint.systemcommands import system_command_manager
 from octoprint.util import (
@@ -784,7 +785,8 @@ class MachineCom:
         # Additional printers must be given explicit port/baudrate parameters.
         _owner = getattr(callback, "_owner", None)
         _owner_id = getattr(_owner, "printer_id", None)
-        _is_default = _owner_id is None or _owner_id == "default"
+        self._printer_id = normalize_printer_id(_owner_id)
+        _is_default = self._printer_id == "default"
 
         preferred_params = {}
         if _is_default and (
@@ -1751,9 +1753,16 @@ class MachineCom:
             )
         )
 
+    def _fire_event(self, event, payload=None):
+        """Fires an event stamped with the id of the printer owning this comm."""
+        eventManager().fire(
+            event,
+            stamp_event_payload(payload, getattr(self, "_printer_id", None)),
+        )
+
     def _report_script_error(self, error):
         self._logger.error(str(error))
-        eventManager().fire(
+        self._fire_event(
             Events.GCODE_SCRIPT_ERROR,
             {
                 "type": error.script_type,
@@ -3496,7 +3505,7 @@ class MachineCom:
 
                             self._log("Warn: " + message)
                             self._logger.warning(message)
-                            eventManager().fire(
+                            self._fire_event(
                                 Events.INVALID_TOOL_REPORTED,
                                 payload,
                             )
@@ -3793,9 +3802,7 @@ class MachineCom:
                                 self._on_external_reset()
                                 self.cancelPrint(disable_log_position=True)
 
-                            eventManager().fire(
-                                Events.PRINTER_RESET, payload={"idle": idle}
-                            )
+                            self._fire_event(Events.PRINTER_RESET, payload={"idle": idle})
 
             except Exception:
                 self._logger.exception(
@@ -3805,7 +3812,7 @@ class MachineCom:
                 errorMsg = "See octoprint.log for details"
                 self._log(errorMsg)
                 self._errorValue = errorMsg
-                eventManager().fire(
+                self._fire_event(
                     Events.ERROR,
                     {
                         "error": self.getErrorString(),
@@ -3900,7 +3907,7 @@ class MachineCom:
             self._errorValue = (
                 "Too many consecutive timeouts, printer still connected and alive?"
             )
-            eventManager().fire(
+            self._fire_event(
                 Events.ERROR,
                 {"error": self._errorValue, "reason": "timeout", "connector": "serial"},
             )
@@ -4150,7 +4157,7 @@ class MachineCom:
 
                     if output is not None:
                         outputs[template_key] = output
-                eventManager().fire(
+                self._fire_event(
                     Events.REGISTERED_MESSAGE_RECEIVED,
                     {"key": feedback_key, "matched": matched_part, "outputs": outputs},
                 )
@@ -4299,7 +4306,7 @@ class MachineCom:
             self.initSdCard(tags={"trigger:comm.on_connected"})
 
         payload = {"connector": "serial", "port": self._port, "baudrate": self._baudrate}
-        eventManager().fire(Events.CONNECTED, payload)
+        self._fire_event(Events.CONNECTED, payload)
         try:
             self.sendGcodeScript("afterPrinterConnected", replacements={"event": payload})
         except ScriptRenderError:
@@ -5245,7 +5252,7 @@ class MachineCom:
 
                 if gcode and gcode in gcodeToEvent:
                     # if this is a gcode bound to an event, trigger that now
-                    eventManager().fire(gcodeToEvent[gcode])
+                    self._fire_event(gcodeToEvent[gcode])
 
                 # process @ commands
                 if gcode is None and cmd.startswith("@"):
@@ -5838,7 +5845,7 @@ class MachineCom:
             if not self._validate_tool(new_tool):
                 message = self.NOT_SENDING_T.format(action="queuing", tool=new_tool)
                 self._log("Warn: " + message)
-                eventManager().fire(
+                self._fire_event(
                     Events.COMMAND_SUPPRESSED,
                     {
                         "command": cmd,
@@ -5878,7 +5885,7 @@ class MachineCom:
                 message = self.NOT_SENDING_T.format(action="sending", tool=new_tool)
                 self._log("Warn: " + message)
                 self._logger.warning(message)
-                eventManager().fire(
+                self._fire_event(
                     Events.COMMAND_SUPPRESSED,
                     {
                         "command": cmd,
@@ -5896,7 +5903,7 @@ class MachineCom:
             new_tool = int(toolMatch.group("value"))
             self._toolBeforeChange = self._currentTool
             self._currentTool = new_tool
-            eventManager().fire(
+            self._fire_event(
                 Events.TOOL_CHANGE,
                 {"old": self._toolBeforeChange, "new": self._currentTool},
             )
@@ -5912,7 +5919,7 @@ class MachineCom:
                 try:
                     z = float(match.group("value"))
                     if self._currentZ != z:
-                        eventManager().fire(
+                        self._fire_event(
                             Events.Z_CHANGE, {"new": z, "old": self._currentZ}
                         )
                         self._currentZ = z
@@ -5984,7 +5991,7 @@ class MachineCom:
             )
             self._log("Warn: " + message)
             self._logger.warning(message)
-            eventManager().fire(
+            self._fire_event(
                 Events.COMMAND_SUPPRESSED,
                 {"command": cmd, "message": message, "severity": "warn"},
             )
@@ -6003,7 +6010,7 @@ class MachineCom:
             )
             self._log("Warn: " + message)
             self._logger.warning(message)
-            eventManager().fire(
+            self._fire_event(
                 Events.COMMAND_SUPPRESSED,
                 {"command": cmd, "message": message, "severity": "warn"},
             )
@@ -6247,7 +6254,7 @@ class MachineCom:
         # fire the M112 event since we sent it and we're going to prevent the caller from seeing it
         gcode = "M112"
         if gcode in gcodeToEvent:
-            eventManager().fire(gcodeToEvent[gcode])
+            self._fire_event(gcodeToEvent[gcode])
 
     def _gcode_M112_queuing(self, *args, **kwargs):
         self._trigger_emergency_stop()
@@ -6437,7 +6444,7 @@ class MachineCom:
                 )
                 self._log("Info: " + message)
                 self._logger.info(message)
-                eventManager().fire(
+                self._fire_event(
                     Events.COMMAND_SUPPRESSED,
                     {
                         "command": cmd,
@@ -6453,7 +6460,7 @@ class MachineCom:
                 )
                 self._log("Info: " + message)
                 self._logger.info(message)
-                eventManager().fire(
+                self._fire_event(
                     Events.COMMAND_SUPPRESSED,
                     {
                         "command": cmd,
