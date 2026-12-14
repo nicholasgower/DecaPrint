@@ -66,6 +66,20 @@ for several of them, and the Windows ARM64 wheel is cross-compiled on an x64 run
 
 Termux has no wheel and builds from the sdist; see `rust/README.md`.
 
+## Boundary rules
+
+- `rust/crates/gcode-core` is the analyzer and has no Python dependency and no `unsafe`.
+  `rust/crates/gcode-py` is the PyO3 binding and the only crate that knows about CPython.
+- `src/octoprint/util/_native.py` is the **only** Python module allowed to import the extension;
+  `tests/util/test_gcode_native.py` enforces that and compares both backends. Import it lazily,
+  never at server startup.
+- `GcodeInterpreter` stays the public API and the reference implementation. Change the Python
+  interpreter first, port the change, then extend both test suites. A native result that differs is
+  a bug in the native backend.
+- Changing the returned dict shape means bumping `API_VERSION` on both sides. `setup.py` builds the
+  extension with `optional=True`, so a broken toolchain falls back to Python instead of failing the
+  install.
+
 ## Working on it
 
 ```bash
