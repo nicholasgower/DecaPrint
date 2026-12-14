@@ -585,6 +585,31 @@ def test_daemon_dispatches_command(daemon_server_module, fake_daemon, command, t
     assert daemon.calls == [command]
 
 
+def test_daemon_uses_default_pidfile(daemon_server_module, fake_daemon):
+    result = CliRunner().invoke(daemon_server_module.cli, ["daemon", "status"])
+
+    assert result.exit_code == 0
+    assert len(fake_daemon.instances) == 1
+    daemon = fake_daemon.instances[0]
+    assert daemon.pidfile == "/tmp/octoprint.pid"
+    assert daemon.calls == ["status"]
+
+
+def test_daemon_preserves_explicit_pidfile(daemon_server_module, fake_daemon, tmp_path):
+    pidfile = tmp_path / "custom.pid"
+
+    result = CliRunner().invoke(
+        daemon_server_module.cli,
+        ["daemon", "status", "--pid", str(pidfile)],
+    )
+
+    assert result.exit_code == 0
+    assert len(fake_daemon.instances) == 1
+    daemon = fake_daemon.instances[0]
+    assert daemon.pidfile == str(pidfile)
+    assert daemon.calls == ["status"]
+
+
 def test_daemon_ipv4_defaults_to_all_interfaces(
     daemon_server_module, fake_daemon, tmp_path
 ):
