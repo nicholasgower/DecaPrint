@@ -205,6 +205,33 @@ def test_load_migrates_shared_nozzle_profile(profile_folder):
     assert raw["extruder"]["offsets"] == [[0.0, 0.0]]
 
 
+def test_load_does_not_rewrite_shared_nozzle_profile_with_zero_offsets(
+    profile_folder, monkeypatch
+):
+    manager = PrinterProfileManager()
+    profile = _profile("shared-stable", "Shared Stable")
+    profile["extruder"]["sharedNozzle"] = True
+    profile["extruder"]["offsets"] = [(0.0, 0.0)]
+    profile_folder.write_profile("shared-stable", profile)
+
+    save_calls = []
+    original_save = manager._save_to_path
+
+    def spy_save(*args, **kwargs):
+        save_calls.append(args)
+        return original_save(*args, **kwargs)
+
+    monkeypatch.setattr(manager, "_save_to_path", spy_save)
+    first = manager.get("shared-stable")
+    second = manager.get("shared-stable")
+
+    assert first is not None
+    assert first["extruder"]["sharedNozzle"] is True
+    assert first["extruder"]["offsets"] == [(0.0, 0.0)]
+    assert second == first
+    assert save_calls == []
+
+
 @pytest.mark.parametrize(
     ("connection", "temperature", "expected_connection", "expected_temperature"),
     [

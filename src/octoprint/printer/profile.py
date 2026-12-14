@@ -747,8 +747,9 @@ class PrinterProfileManager:
                 modified = True
 
             if "sharedNozzle" in extruder and extruder["sharedNozzle"]:
-                extruder["offsets"] = [(0.0, 0.0)]
-                modified = True
+                if not self._is_single_zero_offset(extruder.get("offsets")):
+                    extruder["offsets"] = [(0.0, 0.0)]
+                    modified = True
 
             if "defaultExtrusionLength" not in extruder:
                 extruder["defaultExtrusionLength"] = self.default["extruder"][
@@ -764,6 +765,19 @@ class PrinterProfileManager:
             modified = True
 
         return modified
+
+    @staticmethod
+    def _is_single_zero_offset(offsets):
+        if not isinstance(offsets, (list, tuple)) or len(offsets) != 1:
+            return False
+        offset = offsets[0]
+        if not isinstance(offset, (list, tuple)) or len(offset) != 2:
+            return False
+        try:
+            x_offset, y_offset = float(offset[0]), float(offset[1])
+        except (TypeError, ValueError, OverflowError):
+            return False
+        return x_offset == 0.0 and y_offset == 0.0
 
     def _migrate_connection_and_temperature(self, profile):
         # make sure the optional connection and temperature blocks exist with
