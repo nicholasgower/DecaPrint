@@ -416,6 +416,79 @@ class LocalStorageTest(unittest.TestCase):
         except StorageError as e:
             self.assertEqual(e.code, StorageError.ALREADY_EXISTS)
 
+    def test_copy_folder_allow_overwrite_replaces_existing_folder(self):
+        self._add_folder("source")
+        self._add_folder("destination")
+        self._add_folder("destination/copied")
+        self._add_file(
+            "source/crazyradio.stl", FILE_CRAZYRADIO_STL, display="Crazyradio.stl"
+        )
+        self._add_file("destination/copied/stale.stl", FILE_BP_CASE_STL)
+
+        source_metadata = self.storage.get_metadata("source/crazyradio.stl")
+        self.storage.get_metadata("destination/copied/stale.stl")
+        self.storage.list_storage_entries("destination/copied", recursive=False)
+
+        copied = self.storage.copy_folder(
+            "source", "destination/copied", allow_overwrite=True
+        )
+
+        self.assertEqual(copied, "destination/copied")
+        self.assertTrue(
+            os.path.isfile(os.path.join(self.basefolder, "source", "crazyradio.stl"))
+        )
+        self.assertTrue(
+            os.path.isfile(
+                os.path.join(self.basefolder, "destination", "copied", "crazyradio.stl")
+            )
+        )
+        self.assertFalse(
+            os.path.exists(
+                os.path.join(self.basefolder, "destination", "copied", "stale.stl")
+            )
+        )
+        self.assertEqual(
+            self.storage.get_metadata("destination/copied/crazyradio.stl"),
+            source_metadata,
+        )
+        self.assertIsNone(self.storage.get_metadata("destination/copied/stale.stl"))
+
+    def test_copy_folder_allow_overwrite_failure_keeps_destination(self):
+        self._add_folder("source")
+        self._add_file("source/crazyradio.stl", FILE_CRAZYRADIO_STL)
+        self._add_folder("destination")
+        self._add_folder("destination/copied")
+        self._add_file("destination/copied/stale.stl", FILE_BP_CASE_STL)
+
+        with mock.patch(
+            "octoprint.filemanager.storage.local.shutil.copytree",
+            side_effect=OSError("copy failed"),
+        ):
+            with self.assertRaises(StorageError) as context:
+                self.storage.copy_folder(
+                    "source", "destination/copied", allow_overwrite=True
+                )
+
+        self.assertEqual(context.exception.code, StorageError.UNKNOWN)
+        self.assertTrue(
+            os.path.isfile(
+                os.path.join(self.basefolder, "destination", "copied", "stale.stl")
+            )
+        )
+        self.assertFalse(
+            os.path.exists(
+                os.path.join(self.basefolder, "destination", "copied", "crazyradio.stl")
+            )
+        )
+        self.assertEqual(
+            [
+                entry
+                for entry in os.listdir(os.path.join(self.basefolder, "destination"))
+                if entry != "copied"
+            ],
+            [],
+        )
+
     def test_list(self):
         self._add_and_verify_file("bp_case.stl", "bp_case.stl", FILE_BP_CASE_STL)
         self._add_and_verify_file(

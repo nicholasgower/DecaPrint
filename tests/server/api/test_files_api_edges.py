@@ -697,6 +697,37 @@ def test_copy_folder_conflict_with_existing_folder_is_409(api_client):
     assert (_uploads(api_client) / "backup" / "prints").is_dir()
 
 
+def test_copy_folder_allow_overwrite_replaces_existing_folder(api_client):
+    _create_folder(api_client, "prints")
+    assert api_client.upload("cube.gcode", GCODE, path="prints").status_code == 201
+    _create_folder(api_client, "backup")
+    _create_folder(api_client, "prints", path="backup")
+    stale = _uploads(api_client) / "backup" / "prints" / "stale.gcode"
+    stale.write_bytes(GCODE_2)
+    # prime listings and metadata caches for the folder that will be replaced
+    assert api_client.get("/api/files/local/backup/prints").status_code == 200
+
+    response = _command(
+        api_client,
+        "prints",
+        command="copy",
+        destination="backup",
+        allow_overwrite=True,
+    )
+
+    assert response.status_code == 201
+    assert response.get_json()["path"] == "backup/prints"
+    assert (_uploads(api_client) / "backup" / "prints" / "cube.gcode").read_bytes() == (
+        GCODE
+    )
+    assert not stale.exists()
+    assert (_uploads(api_client) / "prints" / "cube.gcode").read_bytes() == GCODE
+
+    listed = api_client.get("/api/files/local/backup/prints")
+    assert listed.status_code == 200
+    assert [child["name"] for child in listed.get_json()["children"]] == ["cube.gcode"]
+
+
 def test_move_folder_onto_existing_file_is_409(api_client):
     _create_folder(api_client, "prints")
     assert api_client.upload("target.gcode", GCODE).status_code == 201
