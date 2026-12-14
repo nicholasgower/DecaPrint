@@ -747,3 +747,100 @@ QUnit.test(
         }
     }
 );
+
+QUnit.test("settings search truncates result strings with ...", function (assert) {
+    const vm = settingsVm(this);
+
+    assert.strictEqual(vm.settingsSearchTruncate("short", 100, false), "short");
+    assert.strictEqual(vm.settingsSearchTruncate("abcdef", 5, false), "ab...");
+    assert.strictEqual(vm.settingsSearchTruncate("abc", 100, true), "abc...");
+    assert.strictEqual(
+        vm.settingsSearchTruncate("a".repeat(300), 100, false).length,
+        100
+    );
+
+    const longTitle = Array(20).fill("webcam").join(" ");
+    const entries = [
+        {title: longTitle, help: "", breadcrumb: "", target: null},
+        {title: "Other", help: longTitle, breadcrumb: "", target: null}
+    ];
+    const titleResult = vm.settingsSearchRank(entries, "webcam");
+    assert.ok(titleResult.matches[0].title.endsWith("..."));
+    assert.ok(titleResult.matches[0].title.length <= 100);
+    const helpResult = vm.settingsSearchRank([entries[1]], "webcam");
+    assert.ok(helpResult.matches[0].helpSnippet.endsWith("..."));
+    assert.ok(helpResult.matches[0].helpSnippet.length <= 100);
+});
+
+QUnit.test(
+    "settings search stops at formatting changes and cuts result strings",
+    function (assert) {
+        const vm = settingsVm(this);
+        const longLabel = "Webcam " + "very long setting name ".repeat(8);
+        $("#qunit-fixture").html(`
+        <div id="settings_dialog">
+            <ul class="nav nav-list" id="settingsTabs">
+                <li><a href="#settings_serial" data-toggle="tab">Serial Connection</a></li>
+            </ul>
+            <div id="settings_dialog_content">
+                <div class="tab-pane active" id="settings_serial">
+                    <div class="control-group">
+                        <label class="control-label">${longLabel}</label>
+                    </div>
+                    <label class="checkbox">
+                        <input type="checkbox" />
+                        Enable the <code>shutdown</code> action command
+                        <span class="help-block">If enabled and the <strong>system</strong> shutdown command is configured.</span>
+                    </label>
+                    <label class="checkbox">
+                        Sanity check tool commands <span class="label label-important">Warning</span>
+                        <span class="help-block">Long description that should never run into the title.</span>
+                    </label>
+                    <label class="checkbox">
+                        First line
+                        Second line
+                    </label>
+                </div>
+            </div>
+        </div>
+    `);
+        vm.settingsDialog = $("#qunit-fixture");
+
+        const entries = vm.settingsSearchCollect($("#settings_dialog_content"));
+        assert.deepEqual(
+            entries.map((entry) => entry.title),
+            [
+                longLabel.trim(),
+                "Enable the shutdown action command",
+                "Sanity check tool commands Warning",
+                "First line Second line"
+            ],
+            "the full title is kept for matching without the help text"
+        );
+        assert.ok(
+            entries[1].help.includes("system"),
+            "the full help text is kept for matching"
+        );
+
+        let result = vm.settingsSearchRank(entries, "webcam");
+        assert.ok(result.matches[0].title.endsWith("..."));
+        assert.ok(result.matches[0].title.length <= 100);
+
+        result = vm.settingsSearchRank(entries, "shutdown");
+        const shutdown = result.matches.find((match) => match.title.startsWith("Enable"));
+        assert.strictEqual(shutdown.title, "Enable the...");
+        assert.notOk(shutdown.title.includes("shutdown"));
+
+        result = vm.settingsSearchRank(entries, "sanity");
+        assert.strictEqual(result.matches[0].title, "Sanity check tool commands...");
+
+        result = vm.settingsSearchRank(entries, "second");
+        assert.strictEqual(result.matches[0].title, "First line...");
+
+        result = vm.settingsSearchRank(entries, "configured");
+        const helpMatch = result.matches.find((match) =>
+            match.title.startsWith("Enable")
+        );
+        assert.strictEqual(helpMatch.helpSnippet, "If enabled and the...");
+    }
+);

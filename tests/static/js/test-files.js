@@ -484,6 +484,70 @@ QUnit.test("filesAndFolders orders by list style", function (assert) {
     );
 });
 
+QUnit.test(
+    "hide successfully printed keeps folders and hides successful files",
+    function (assert) {
+        const vm = this.vm;
+        const done = file("done.gcode", {prints: {success: 2}});
+        const fresh = file("fresh.gcode", {prints: {success: 0}});
+        const never = file("never.gcode");
+        const allDone = folder("all-done", {children: [done]});
+        const mixed = folder("mixed", {
+            children: [done, fresh, folder("nested")]
+        });
+
+        vm.listHelper.currentFilters([]);
+        vm.listHelper.updateItems([allDone, mixed, done, fresh, never]);
+        vm.listHelper.addFilter("printed");
+
+        assert.deepEqual(
+            vm.listHelper.items().map((item) => item.name),
+            ["all-done", "fresh.gcode", "mixed", "never.gcode"],
+            "folders stay visible and only successful files are hidden"
+        );
+
+        vm.listHelper.updateItems(allDone.children);
+        assert.deepEqual(
+            vm.listHelper.items(),
+            [],
+            "an all-successful folder keeps no files"
+        );
+
+        vm.listHelper.updateItems(mixed.children);
+        assert.deepEqual(
+            vm.listHelper.items().map((item) => item.name),
+            ["fresh.gcode", "nested"],
+            "a mixed folder shows unprinted files and nested folders"
+        );
+
+        vm.listHelper.updateItems([folder("empty")]);
+        assert.deepEqual(
+            vm.listHelper.items().map((item) => item.name),
+            ["empty"],
+            "an empty folder stays visible"
+        );
+
+        vm.listHelper.currentFilters([]);
+        vm.selectedFile = done;
+        vm.listHelper.updateItems([done]);
+        vm.listHelper.addFilter("printed");
+        assert.deepEqual(
+            vm.listHelper.items().map((item) => item.name),
+            ["done.gcode"],
+            "the selected file stays visible"
+        );
+
+        vm.selectedFile = undefined;
+        vm.listHelper.changeSearchFunction((item) => item.name.startsWith("fresh"));
+        vm.listHelper.updateItems([done, fresh]);
+        assert.deepEqual(
+            vm.listHelper.items().map((item) => item.name),
+            ["fresh.gcode"],
+            "search still applies on top of the filter"
+        );
+    }
+);
+
 QUnit.test("highlightFile selects the matching entry", function (assert) {
     const vm = this.vm;
     const fileA = file("a.gcode");
