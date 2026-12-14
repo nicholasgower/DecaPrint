@@ -203,6 +203,11 @@ def test_safemode_reports_init_settings_failure(monkeypatch):
         result = CliRunner().invoke(server_cli.cli, ["safemode"])
 
     assert result.exit_code == -1
+    assert "Traceback (most recent call last)" in result.output
+    assert (
+        "There was a fatal error initializing the settings manager: "
+        "cannot load settings" in result.output
+    )
     init_settings.assert_called_once_with(None, None, overlays=None)
 
 

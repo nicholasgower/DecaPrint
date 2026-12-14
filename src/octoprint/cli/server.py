@@ -288,12 +288,12 @@ def enable_safemode(ctx, **kwargs):
     except FatalStartupError as exc:
         from traceback import format_exc
 
-        ctx.exit(-1)
         click.echo(format_exc(), err=True)
         click.echo(
             f"There was a fatal error initializing the settings manager: {str(exc)}",
             err=True,
         )
+        ctx.exit(-1)
     else:
         settings.setBoolean(["server", "startOnceInSafeMode"], True)
         settings.save()
