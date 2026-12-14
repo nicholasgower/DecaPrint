@@ -9,6 +9,7 @@ guarantees that keep ``temperature`` untouched.
 from __future__ import annotations
 
 import re
+import threading
 
 import pytest
 from _fakes.printer import FakeSettings
@@ -159,6 +160,55 @@ def test_temperature_state_is_untouched(printer):
 
     assert printer.get_current_temperatures() == before
     assert "ambient" not in printer.get_current_temperatures()
+
+
+def test_concurrent_clear_cannot_leave_the_state_monitor_stale(printer, monkeypatch):
+    from octoprint.printer.sensors import SensorRegistry
+
+    snapshot_taken = threading.Event()
+    release_snapshot = threading.Event()
+    first_call = True
+    first_call_lock = threading.Lock()
+    original_snapshot = SensorRegistry.snapshot
+
+    def blocking_snapshot(self, *args, **kwargs):
+        nonlocal first_call
+        result = original_snapshot(self, *args, **kwargs)
+        with first_call_lock:
+            block = first_call
+            first_call = False
+        if block:
+            snapshot_taken.set()
+            assert release_snapshot.wait(5)
+        return result
+
+    monkeypatch.setattr(SensorRegistry, "snapshot", blocking_snapshot)
+
+    publisher = threading.Thread(
+        target=printer.set_sensors, args=({"enclosure": HUMIDITY},)
+    )
+    publisher.start()
+    remover = None
+    try:
+        assert snapshot_taken.wait(5)
+        remover = threading.Thread(target=printer.clear_sensors)
+        remover.start()
+        # Without a shared lock the clear finishes while the publisher is paused,
+        # and the publisher's older snapshot is then written back to the monitor.
+        remover.join(timeout=0.5)
+        release_snapshot.set()
+        publisher.join(5)
+        remover.join(5)
+        assert not publisher.is_alive()
+        assert not remover.is_alive()
+    finally:
+        release_snapshot.set()
+        publisher.join(5)
+        if remover is not None:
+            remover.join(5)
+
+    assert printer.get_sensors() == {}
+    assert printer.get_current_data()["sensors"] == {}
 
 
 def test_frozen_dict_mode_applies_to_sensor_entries(build_printer):

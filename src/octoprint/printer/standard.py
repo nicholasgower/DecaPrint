@@ -129,6 +129,7 @@ class Printer(PrinterMixin, ConnectedPrinterListenerMixin):
         self._log = deque([], 300)
 
         self._sensors = SensorRegistry()
+        self._sensors_lock = threading.Lock()
 
         self._last_z = None
         self._last_t = None
@@ -1466,18 +1467,21 @@ class Printer(PrinterMixin, ConnectedPrinterListenerMixin):
         return util.thaw_frozendict(self._stateMonitor.get_current_data())
 
     def set_sensors(self, sensors, *args, **kwargs):
-        self._sensors.set_many(sensors)
-        self._stateMonitor.set_sensors(self._sensors.snapshot(self._dict))
+        with self._sensors_lock:
+            self._sensors.set_many(sensors)
+            self._stateMonitor.set_sensors(self._sensors.snapshot(self._dict))
 
     def remove_sensor(self, sensor_id, *args, **kwargs):
-        removed = self._sensors.remove(sensor_id)
-        if removed:
-            self._stateMonitor.set_sensors(self._sensors.snapshot(self._dict))
+        with self._sensors_lock:
+            removed = self._sensors.remove(sensor_id)
+            if removed:
+                self._stateMonitor.set_sensors(self._sensors.snapshot(self._dict))
         return removed
 
     def clear_sensors(self, *args, **kwargs):
-        self._sensors.clear()
-        self._stateMonitor.set_sensors(self._sensors.snapshot(self._dict))
+        with self._sensors_lock:
+            self._sensors.clear()
+            self._stateMonitor.set_sensors(self._sensors.snapshot(self._dict))
 
     def get_sensors(self, *args, **kwargs):
         return self._sensors.snapshot()
