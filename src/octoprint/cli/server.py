@@ -134,6 +134,7 @@ def run_server(
             f"There was a fatal error initializing OctoPrint: {str(exc)}",
             err=True,
         )
+        return False
 
     else:
         from octoprint.server import CannotStartServerException, Server
@@ -163,6 +164,9 @@ def run_server(
             for method in logger, echo:
                 method(str(e))
                 method("There was a fatal error starting up OctoPrint.")
+            return False
+
+    return True
 
 
 def _ensure_development_only(flag):
@@ -288,12 +292,12 @@ def enable_safemode(ctx, **kwargs):
     except FatalStartupError as exc:
         from traceback import format_exc
 
-        ctx.exit(-1)
         click.echo(format_exc(), err=True)
         click.echo(
             f"There was a fatal error initializing the settings manager: {str(exc)}",
             err=True,
         )
+        ctx.exit(-1)
     else:
         settings.setBoolean(["server", "startOnceInSafeMode"], True)
         settings.save()
@@ -336,22 +340,26 @@ def serve_command(ctx, **kwargs):
     if v4 and not host:
         host = "0.0.0.0"
 
-    run_server(
-        basedir,
-        configfile,
-        host,
-        port,
-        v6,
-        debug,
-        allow_root,
-        logging,
-        verbosity,
-        safe_mode,
-        ignore_blocklist,
-        overlays=overlays,
-        disable_color=no_color,
-        disable_login=disable_login,
-    )
+    if (
+        run_server(
+            basedir,
+            configfile,
+            host,
+            port,
+            v6,
+            debug,
+            allow_root,
+            logging,
+            verbosity,
+            safe_mode,
+            ignore_blocklist,
+            overlays=overlays,
+            disable_color=no_color,
+            disable_login=disable_login,
+        )
+        is False
+    ):
+        ctx.exit(1)
 
 
 if sys.platform != "win32" and sys.platform != "darwin":
@@ -441,7 +449,7 @@ if sys.platform != "win32" and sys.platform != "darwin":
                 self._disable_login = disable_login
 
             def run(self):
-                run_server(
+                result = run_server(
                     self._basedir,
                     self._configfile,
                     self._host,
@@ -457,6 +465,8 @@ if sys.platform != "win32" and sys.platform != "darwin":
                     overlays=self._overlays,
                     disable_login=self._disable_login,
                 )
+                if result is False:
+                    sys.exit(1)
 
         octoprint_daemon = OctoPrintDaemon(
             pid,

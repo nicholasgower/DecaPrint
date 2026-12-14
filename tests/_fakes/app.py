@@ -22,6 +22,7 @@ assert both the response and the side effect.
 
 from __future__ import annotations
 
+import copy
 import io
 import shutil
 import sys
@@ -194,6 +195,8 @@ class ApiApp:
     connectivity_checker: object
     basedir: Path
     upload_dir: Path
+    settings_baseline: object = None
+    config_baseline: bytes | None = None
 
     @property
     def connector(self):
@@ -598,6 +601,9 @@ def api_app(tmp_path_factory):
         name: getattr(octoprint.server, name) for name in _SERVER_GLOBALS
     }
     app.module_globals = app.original_module_globals
+    app.settings_baseline = copy.deepcopy(app.settings._map)
+    config_path = Path(app.settings._configfile)
+    app.config_baseline = config_path.read_bytes() if config_path.exists() else None
     _deactivate_app(app, previous)
 
     yield app
@@ -618,6 +624,20 @@ def api_client(api_app):
     previous = _snapshot_process_globals()
     previous_connectors = ConnectedPrinterRegistration.connectors
     api_app.module_globals = _install_app_globals(api_app)
+
+    # Every test starts from the same settings tree and config file; tests that
+    # write settings through the API must not leak them into the next test in
+    # the same worker. Keep the generation moving forward so caches keyed on it
+    # do not mistake the restored tree for their previous payload.
+    generation = api_app.settings._map._generation
+    api_app.settings._map = copy.deepcopy(api_app.settings_baseline)
+    api_app.settings._map._generation = generation + 1
+    api_app.settings._value_cache.clear()
+    config_path = Path(api_app.settings._configfile)
+    if api_app.config_baseline is None:
+        config_path.unlink(missing_ok=True)
+    else:
+        config_path.write_bytes(api_app.config_baseline)
 
     api_app.reset()
     try:
