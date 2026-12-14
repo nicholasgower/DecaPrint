@@ -379,6 +379,29 @@ def test_writing_back_a_read_list_keeps_the_references(tmp_path, monkeypatch):
     ]
 
 
+def test_writing_back_a_changed_length_list_keeps_the_reference(tmp_path, monkeypatch):
+    monkeypatch.setenv("OCTOPRINT_TEST_TOKEN", "top-secret")
+    config_path = _write_config(
+        tmp_path,
+        {"plugins": {"myplugin": {"tokens": ["${OCTOPRINT_TEST_TOKEN}", "plain"]}}},
+    )
+    settings = _settings(tmp_path)
+
+    resolved = settings.get(["plugins", "myplugin", "tokens"])
+    settings.set(["plugins", "myplugin", "tokens"], ["new"] + resolved + ["tail"])
+    settings.save()
+
+    assert settings.config["plugins"]["myplugin"]["tokens"] == [
+        "new",
+        "${OCTOPRINT_TEST_TOKEN}",
+        "plain",
+        "tail",
+    ]
+    written = config_path.read_text(encoding="utf-8")
+    assert "${OCTOPRINT_TEST_TOKEN}" in written
+    assert "top-secret" not in written
+
+
 # ~~ parsing helpers
 
 

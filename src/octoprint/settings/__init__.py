@@ -2358,28 +2358,88 @@ class Settings:
         return self._keep_references(value, raw)
 
     def _keep_references(self, submitted, raw):
-        if isinstance(raw, str) and "${" in raw and contains_reference(raw):
-            try:
-                resolved, _ = self._secrets.resolve_string(raw, redacted=False)
-            except SecretError:
-                return submitted
-            return raw if submitted == resolved else submitted
+        if self._secrets is None:
+            return submitted
+        replacements = self._secret_replacements(raw)
+        return self._restore_kept_references(submitted, raw, replacements)
 
-        if isinstance(submitted, dict) and isinstance(raw, dict):
+    def _secret_replacements(self, raw):
+        """Maps every resolved reference value below ``raw`` back to its reference."""
+        replacements = {}
+
+        def add(value, raw_value):
+            if value and value != raw_value:
+                replacements[value] = raw_value
+
+        def walk(value):
+            if isinstance(value, str):
+                if "${" in value and contains_reference(value):
+                    try:
+                        resolved, _ = self._secrets.resolve_string(value, redacted=False)
+                    except SecretError:
+                        return
+                    add(resolved, value)
+            elif isinstance(value, dict):
+                for child in value.values():
+                    walk(child)
+            elif isinstance(value, (list, tuple)):
+                for child in value:
+                    walk(child)
+
+        walk(raw)
+        return replacements
+
+    def _replace_resolved_secret(self, value, replacements):
+        if isinstance(value, str):
+            return replacements.get(value, value)
+        if isinstance(value, dict):
             return {
-                key: self._keep_references(child, raw[key]) if key in raw else child
-                for key, child in submitted.items()
+                key: self._replace_resolved_secret(child, replacements)
+                for key, child in value.items()
             }
+        if isinstance(value, (list, tuple)):
+            return [self._replace_resolved_secret(child, replacements) for child in value]
+        return value
 
-        if (
-            isinstance(submitted, (list, tuple))
-            and isinstance(raw, (list, tuple))
-            and len(submitted) == len(raw)
-        ):
-            return [
-                self._keep_references(child, raw_child)
-                for child, raw_child in zip(submitted, raw)
-            ]
+    def _restore_kept_references(self, submitted, raw, replacements):
+        if isinstance(submitted, str):
+            if isinstance(raw, str):
+                if submitted == raw:
+                    return raw
+                if "${" in raw and contains_reference(raw):
+                    try:
+                        resolved, _ = self._secrets.resolve_string(raw, redacted=False)
+                    except SecretError:
+                        pass
+                    else:
+                        if submitted == resolved:
+                            return raw
+            return replacements.get(submitted, submitted)
+
+        if isinstance(submitted, dict):
+            if isinstance(raw, dict):
+                return {
+                    key: (
+                        self._restore_kept_references(child, raw[key], replacements)
+                        if key in raw
+                        else self._replace_resolved_secret(child, replacements)
+                    )
+                    for key, child in submitted.items()
+                }
+            return self._replace_resolved_secret(submitted, replacements)
+
+        if isinstance(submitted, (list, tuple)):
+            if isinstance(raw, (list, tuple)):
+                # Length can differ (a list edit such as append, insert or remove);
+                # the global replacement map still catches every element that carries
+                # a resolved secret, even when its index shifted.
+                return [
+                    self._restore_kept_references(child, raw[index], replacements)
+                    if index < len(raw)
+                    else self._replace_resolved_secret(child, replacements)
+                    for index, child in enumerate(submitted)
+                ]
+            return self._replace_resolved_secret(submitted, replacements)
 
         return submitted
 

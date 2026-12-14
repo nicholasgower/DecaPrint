@@ -104,6 +104,65 @@ def test_config_list_operations(invoke):
     assert json.loads(result.output) == ["c", "a"]
 
 
+def test_config_append_value_keeps_a_secret_reference_in_the_list(
+    invoke, write_config, cli_basedir, monkeypatch
+):
+    monkeypatch.setenv("OCTOPRINT_CLI_TOKEN", "tok-4f19")
+    _write_secrets(cli_basedir, {"token": "tok-4f19"})
+    write_config({"plugins": {"foo": {"values": ["${secret:token}", "plain"]}}})
+
+    result = invoke(["config", "append_value", "plugins.foo.values", "new"])
+
+    assert result.exit_code == 0, result.output
+    with open(os.path.join(cli_basedir, "config.yaml"), encoding="utf-8") as f:
+        written = f.read()
+    config = yaml.safe_load(written)
+    assert config["plugins"]["foo"]["values"] == [
+        "${secret:token}",
+        "plain",
+        "new",
+    ]
+    assert "tok-4f19" not in written
+
+
+def test_config_insert_value_keeps_a_secret_reference_in_the_list(
+    invoke, write_config, cli_basedir, monkeypatch
+):
+    monkeypatch.setenv("OCTOPRINT_CLI_TOKEN", "tok-4f19")
+    _write_secrets(cli_basedir, {"token": "tok-4f19"})
+    write_config({"plugins": {"foo": {"values": ["${secret:token}", "plain"]}}})
+
+    result = invoke(["config", "insert_value", "plugins.foo.values", "0", "first"])
+
+    assert result.exit_code == 0, result.output
+    with open(os.path.join(cli_basedir, "config.yaml"), encoding="utf-8") as f:
+        written = f.read()
+    config = yaml.safe_load(written)
+    assert config["plugins"]["foo"]["values"] == [
+        "first",
+        "${secret:token}",
+        "plain",
+    ]
+    assert "tok-4f19" not in written
+
+
+def test_config_remove_value_keeps_a_secret_reference_in_the_list(
+    invoke, write_config, cli_basedir, monkeypatch
+):
+    monkeypatch.setenv("OCTOPRINT_CLI_TOKEN", "tok-4f19")
+    _write_secrets(cli_basedir, {"token": "tok-4f19"})
+    write_config({"plugins": {"foo": {"values": ["${secret:token}", "plain"]}}})
+
+    result = invoke(["config", "remove_value", "plugins.foo.values", "plain"])
+
+    assert result.exit_code == 0, result.output
+    with open(os.path.join(cli_basedir, "config.yaml"), encoding="utf-8") as f:
+        written = f.read()
+    config = yaml.safe_load(written)
+    assert config["plugins"]["foo"]["values"] == ["${secret:token}"]
+    assert "tok-4f19" not in written
+
+
 def test_config_append_value_rejects_non_list(invoke):
     invoke(["config", "set", "server.host", "1.2.3.4"])
 

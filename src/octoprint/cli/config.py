@@ -2,6 +2,7 @@ __license__ = "GNU Affero General Public License http://www.gnu.org/licenses/agp
 __copyright__ = "Copyright (C) 2015 The OctoPrint Project - Released under terms of the AGPLv3 License"
 
 
+import copy
 import json
 import logging
 import os
@@ -20,6 +21,19 @@ def _to_settings_path(path):
     if not isinstance(path, (list, tuple)):
         path = list(filter(lambda x: x, (x.strip() for x in path.split("."))))
     return path
+
+
+def _raw_config_value(settings, path):
+    """Reads a value from the stored configuration without resolving secrets.
+
+    ``Settings.get`` resolves secret references, so reading a list through it and
+    writing the list back would replace every reference with its plaintext value.
+    The raw map keeps the configuration as stored.
+    """
+    try:
+        return copy.deepcopy(settings._map.get_by_path(path))
+    except KeyError:
+        return None
 
 
 def _set_helper(settings, path, value, data_type=None):
@@ -135,7 +149,7 @@ def append_value_command(ctx, path, value, as_json=False):
             click.echo(str(e), err=True)
             ctx.exit(-1)
 
-    current = ctx.obj.settings.get(path)
+    current = _raw_config_value(ctx.obj.settings, path)
     if current is None:
         current = []
     if not isinstance(current, list):
@@ -167,7 +181,7 @@ def insert_value_command(ctx, path, index, value, as_json=False):
             click.echo(str(e), err=True)
             ctx.exit(-1)
 
-    current = ctx.obj.settings.get(path)
+    current = _raw_config_value(ctx.obj.settings, path)
     if current is None:
         current = []
     if not isinstance(current, list):
@@ -199,7 +213,7 @@ def remove_value_command(ctx, path, value, as_json=False):
             click.echo(str(e), err=True)
             ctx.exit(-1)
 
-    current = ctx.obj.settings.get(path)
+    current = _raw_config_value(ctx.obj.settings, path)
     if current is None:
         current = []
     if not isinstance(current, list):
