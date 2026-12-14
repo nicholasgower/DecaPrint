@@ -508,6 +508,16 @@ def test_starting_the_job_keeps_the_id_when_the_owner_is_recorded(printer, event
     assert events.payloads(Events.PRINT_STARTED)[0]["id"] == job.id
 
 
+def test_update_job_user_keeps_the_id(printer):
+    job = select_job(printer, owner="alice")
+
+    printer._update_job_user("bob")
+
+    assert printer.current_job.owner == "bob"
+    assert printer.get_current_job()["id"] == job.id
+    assert printer.get_current_data()["job"]["id"] == job.id
+
+
 def test_pause_resume_and_restart_keep_the_id(printer, events):
     job = select_job(printer)
     events.clear()

@@ -9,6 +9,7 @@ metadata, with only the queue and the event manager mocked.
 from __future__ import annotations
 
 import io
+import uuid
 from pathlib import Path
 from unittest import mock
 
@@ -25,8 +26,15 @@ from octoprint.filemanager.storage import (
     StorageMeta,
 )
 from octoprint.filemanager.storage.local import LocalFileStorage
+from octoprint.printer.job import PrintJob
 
 GCODE = b"G28\nM104 S200\n"
+
+
+def assert_uuid4(value):
+    parsed = uuid.UUID(value)
+    assert parsed.version == 4
+    assert str(parsed) == value
 
 
 class Wrapper:
@@ -150,6 +158,21 @@ def test_delegating_helpers(manager):
 
 def test_current_capabilities_is_not_implemented_by_the_storages(manager):
     assert manager.current_capabilities("local").read_file
+
+
+def test_create_job_for_local_storage_gets_a_uuid4_id(manager):
+    path = _add(manager)
+
+    first = manager.create_job("local", path, owner="admin")
+    second = manager.create_job("local", path, owner="admin")
+
+    assert isinstance(first, PrintJob)
+    assert first.storage == "local"
+    assert first.path == path
+    assert first.owner == "admin"
+    assert_uuid4(first.id)
+    assert_uuid4(second.id)
+    assert first.id != second.id
 
 
 def test_get_storage_entry_and_lists(manager):
