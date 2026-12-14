@@ -13,6 +13,7 @@ from unittest.mock import MagicMock
 
 import pytest
 from _fakes.printer import make_job
+from pydantic import ValidationError
 
 from octoprint.events import Events
 from octoprint.filemanager import FileDestinations
@@ -434,6 +435,58 @@ def test_every_job_object_gets_its_own_uuid4():
     assert_uuid4(first.id)
     assert_uuid4(second.id)
     assert first.id != second.id
+
+
+def test_two_job_objects_for_the_same_file_get_different_ids():
+    first = make_job()
+    second = make_job()
+
+    assert_uuid4(first.id)
+    assert_uuid4(second.id)
+    assert first.id != second.id
+
+
+def test_job_id_cannot_be_reassigned():
+    job = make_job()
+    original = job.id
+
+    with pytest.raises(ValidationError):
+        job.id = str(uuid.uuid4())
+
+    assert job.id == original
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        pytest.param("", id="empty"),
+        pytest.param("not-a-uuid", id="arbitrary-string"),
+        pytest.param("6F1C3A1E-6A2E-4F7F-9D1E-2B8F9C0A4D61", id="uppercase"),
+        pytest.param(
+            "6f1c3a1e6a2e4f7f9d1e2b8f9c0a4d61",
+            id="missing-hyphens",
+        ),
+        pytest.param(
+            "urn:uuid:6f1c3a1e-6a2e-4f7f-9d1e-2b8f9c0a4d61",
+            id="urn-prefix",
+        ),
+        pytest.param("00000000-0000-0000-0000-000000000000", id="nil"),
+        pytest.param("6f1c3a1e-6a2e-1f7f-9d1e-2b8f9c0a4d61", id="version-1"),
+        pytest.param("6f1c3a1e-6a2e-4f7f-0d1e-2b8f9c0a4d61", id="non-rfc-variant"),
+        pytest.param("6f1c3a1e-6a2e-4f7f-9d1e-2b8f9c0a4d61\n", id="trailing-newline"),
+    ],
+)
+def test_constructed_job_rejects_invalid_ids(value):
+    with pytest.raises(ValidationError):
+        make_job(id=value)
+
+
+def test_constructed_job_accepts_a_canonical_uuid4_id():
+    supplied = str(uuid.uuid4())
+
+    job = make_job(id=supplied)
+
+    assert job.id == supplied
 
 
 def test_set_job_exposes_the_id_in_the_state_and_the_selection_event(printer, events):
