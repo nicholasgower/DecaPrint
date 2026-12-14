@@ -337,6 +337,52 @@ def test_plugin_hook_invalid_values_are_logged_and_ignored(
     assert "myplugin" in caplog.text
 
 
+def test_plugin_hook_repeated_failures_log_once_per_plugin_and_job(
+    build_printer, plugin_manager, caplog
+):
+    calls = {"invalid": 0, "exception": 0}
+
+    def invalid(*args):
+        calls["invalid"] += 1
+        return "not a percentage"
+
+    def broken(*args):
+        calls["exception"] += 1
+        raise RuntimeError("hook broke")
+
+    plugin_manager.hooks["octoprint.printer.progress"] = {
+        "invalidplugin": invalid,
+        "brokenplugin": broken,
+    }
+    printer = build_printer(plugin_manager=plugin_manager)
+    connection = printer.current_connection
+    job = make_job()
+    printer.set_job(job)
+    with_progress(printer, connection, job, 0.25, left_estimate=10)
+
+    with caplog.at_level(logging.WARNING, logger="octoprint.printer.standard"):
+        for _ in range(5):
+            printer.on_printer_job_progress()
+            progress = printer.get_current_data()["progress"]
+            assert progress["completion"] == pytest.approx(25.0)
+            assert progress["source"] == "printer"
+
+    assert calls == {"invalid": 5, "exception": 5}
+    invalid_logs = [
+        record
+        for record in caplog.records
+        if "invalid progress" in record.getMessage() and record.levelname == "WARNING"
+    ]
+    exception_logs = [
+        record
+        for record in caplog.records
+        if "Exception while calling octoprint.printer.progress hook"
+        in record.getMessage()
+    ]
+    assert len(invalid_logs) == 1
+    assert len(exception_logs) == 1
+
+
 def test_plugin_hook_none_falls_back_and_estimator_still_runs(
     build_printer, plugin_manager
 ):

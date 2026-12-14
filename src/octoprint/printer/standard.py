@@ -181,6 +181,9 @@ class Printer(PrinterMixin, ConnectedPrinterListenerMixin):
         # progress plugins
         self._lastProgressReport = None
         self._progressPlugins = plugin_manager().get_implementations(ProgressPlugin)
+        # (plugin, failure kind) pairs already logged for the current job, to keep
+        # a broken octoprint.printer.progress hook from flooding the log
+        self._progress_hook_logged = set()
 
         self._additional_data_hooks = plugin_manager().get_hooks(
             "octoprint.printer.additional_state_data"
@@ -2374,6 +2377,13 @@ class Printer(PrinterMixin, ConnectedPrinterListenerMixin):
             return "printer"
         return "file"
 
+    def _record_progress_hook_failure(self, name, kind):
+        key = (name, kind)
+        if key in self._progress_hook_logged:
+            return False
+        self._progress_hook_logged.add(key)
+        return True
+
     @staticmethod
     def _parse_plugin_progress(result):
         if isinstance(result, bool) or not isinstance(result, (int, float)):
@@ -2389,22 +2399,23 @@ class Printer(PrinterMixin, ConnectedPrinterListenerMixin):
     def _resolve_plugin_progress(self, job, filepos, progress, elapsed, left_estimate):
         try:
             hooks = plugin_manager().get_hooks("octoprint.printer.progress") or {}
-            hook_items = list(hooks.items())
         except Exception:
-            self._logger.exception(
-                "Error while retrieving octoprint.printer.progress hooks"
-            )
+            if self._record_progress_hook_failure("", "lookup"):
+                self._logger.exception(
+                    "Error while retrieving octoprint.printer.progress hooks"
+                )
             return None
 
-        for name, hook in hook_items:
+        for name, hook in hooks.items():
             try:
                 result = hook(job, filepos, progress, elapsed, left_estimate)
             except Exception:
-                self._logger.exception(
-                    "Exception while calling octoprint.printer.progress hook of plugin %s",
-                    name,
-                    extra={"plugin": name},
-                )
+                if self._record_progress_hook_failure(name, "exception"):
+                    self._logger.exception(
+                        "Exception while calling octoprint.printer.progress hook of plugin %s",
+                        name,
+                        extra={"plugin": name},
+                    )
                 continue
 
             if result is None:
@@ -2412,13 +2423,14 @@ class Printer(PrinterMixin, ConnectedPrinterListenerMixin):
 
             percentage = self._parse_plugin_progress(result)
             if percentage is None:
-                self._logger.warning(
-                    "Plugin %s returned invalid progress %r via "
-                    "octoprint.printer.progress, ignoring it",
-                    name,
-                    result,
-                    extra={"plugin": name},
-                )
+                if self._record_progress_hook_failure(name, "invalid"):
+                    self._logger.warning(
+                        "Plugin %s returned invalid progress %r via "
+                        "octoprint.printer.progress, ignoring it",
+                        name,
+                        result,
+                        extra={"plugin": name},
+                    )
                 continue
 
             return percentage, f"plugin:{name}"
@@ -2552,6 +2564,7 @@ class Printer(PrinterMixin, ConnectedPrinterListenerMixin):
         with self._selected_job_mutex:
             if job is None:
                 self._selected_job = None
+                self._progress_hook_logged.clear()
                 self._stateMonitor.set_job_data(
                     self._dict(
                         file=self._dict(
@@ -2609,6 +2622,8 @@ class Printer(PrinterMixin, ConnectedPrinterListenerMixin):
                     plate=job.plate,
                 )
             )
+            if self._selected_job is not job:
+                self._progress_hook_logged.clear()
             self._selected_job = job
 
     def _update_job_user(self, user):
