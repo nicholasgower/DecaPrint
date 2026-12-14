@@ -417,6 +417,32 @@ def test_upload_long_name_within_filesystem_limit_roundtrips(api_client):
     assert (_uploads(api_client) / name).read_bytes() == GCODE
 
 
+def test_upload_overlong_name_truncates_but_preserves_extension(api_client):
+    name = "a" * 300 + ".gcode"
+
+    response = api_client.upload(name, GCODE)
+
+    assert response.status_code == 201
+    entry = response.get_json()["files"]["local"]
+    assert entry["name"].endswith(".gcode")
+    assert len(entry["name"].encode()) <= 255
+    assert entry["path"] == entry["name"]
+    assert (_uploads(api_client) / entry["name"]).read_bytes() == GCODE
+
+
+def test_upload_overlong_unsafe_name_is_rejected(api_client):
+    response = _upload_form(
+        api_client,
+        "ignored.gcode",
+        GCODE,
+        filename="a" * 300 + "\\evil.gcode",
+    )
+
+    assert response.status_code == 400
+    assert "invalid provided file name" in response.get_json()["error"]
+    assert not (_uploads(api_client).parent / "evil.gcode").exists()
+
+
 def test_upload_unicode_folder_and_file_roundtrip(api_client):
     response = api_client.upload("café.gcode", GCODE, path="ünïcödé")
 

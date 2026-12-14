@@ -22,6 +22,9 @@ _WINDOWS_RESERVED_FILE_NAMES = ("CON", "PRN", "AUX", "CLOCK$", "NUL") + tuple(
 _MACOS_RESERVED_FILE_NAMES = (":",)
 
 
+_MAX_FILENAME_BYTES = 255
+
+
 def _sfn_really_universal(name, safe_chars="-_.()[] "):
     from octoprint.util.text import sanitize
 
@@ -30,6 +33,53 @@ def _sfn_really_universal(name, safe_chars="-_.()[] "):
     if root.upper() in (_WINDOWS_RESERVED_FILE_NAMES + _MACOS_RESERVED_FILE_NAMES):
         root += "_"
     return root + ext
+
+
+def _truncate_filename_part(value, max_bytes):
+    result = []
+    used = 0
+    for char in value:
+        char_len = len(os.fsencode(char))
+        if used + char_len > max_bytes:
+            break
+        result.append(char)
+        used += char_len
+    return "".join(result)
+
+
+def _truncate_filename(name):
+    if len(os.fsencode(name)) <= _MAX_FILENAME_BYTES:
+        return name
+
+    root, extension = os.path.splitext(name)
+    extension_len = len(os.fsencode(extension))
+    if not root or extension_len >= _MAX_FILENAME_BYTES:
+        return _truncate_filename_part(name, _MAX_FILENAME_BYTES)
+
+    truncated_root = _truncate_filename_part(root, _MAX_FILENAME_BYTES - extension_len)
+    return truncated_root + extension
+
+
+def _sanitize_filename_preserving_extension(name):
+    from pathvalidate import sanitize_filename as sfn
+
+    root, extension = os.path.splitext(name)
+    if not extension:
+        return sfn(name, max_len=_MAX_FILENAME_BYTES)
+
+    sanitized_extension = sfn(extension, max_len=_MAX_FILENAME_BYTES)
+    extension_len = len(os.fsencode(sanitized_extension))
+    if extension_len >= _MAX_FILENAME_BYTES:
+        return sfn(name, max_len=_MAX_FILENAME_BYTES)
+
+    root_budget = _MAX_FILENAME_BYTES - extension_len
+    while root_budget > 0:
+        sanitized_root = sfn(root, max_len=root_budget)
+        actual_len = len(os.fsencode(sanitized_root))
+        if actual_len <= root_budget:
+            return sanitized_root + sanitized_extension
+        root_budget -= actual_len - root_budget
+    return sanitized_extension
 
 
 def sanitize_filename(name, really_universal=False, safe_chars="-_.()[] "):
@@ -45,7 +95,8 @@ def sanitize_filename(name, really_universal=False, safe_chars="-_.()[] "):
     safe chars ``-_.()[] `` and all spaces replaced by ``_``. This is the old behaviour.
 
     In all cases, a single leading ``.`` will be removed (as it denotes hidden files
-    on *nix).
+    on *nix). Overlong names are truncated to the maximum filename length while
+    preserving the file extension.
 
     Args:
         name:          The file name to sanitize. Only the name, no path elements.
@@ -71,10 +122,12 @@ def sanitize_filename(name, really_universal=False, safe_chars="-_.()[] "):
 
     if really_universal:
         result = _sfn_really_universal(stripped, safe_chars=safe_chars)
+    elif len(os.fsencode(stripped)) > _MAX_FILENAME_BYTES:
+        result = _sanitize_filename_preserving_extension(stripped)
     else:
         result = sfn(stripped)
 
-    return result.lstrip(".")
+    return _truncate_filename(result).lstrip(".")
 
 
 def sanitize_pathnames(path, really_universal=False, safe_chars="-_.()[] "):

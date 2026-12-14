@@ -60,6 +60,50 @@ def test_sanitize_filename_invalid(filename):
 
 
 @pytest.mark.parametrize(
+    "filename, suffix",
+    (
+        ("a" * 300 + ".gcode", ".gcode"),
+        ("ö" * 200 + ".gcode", ".gcode"),
+        ("a" * 300 + ".g?code", ".gcode"),
+    ),
+)
+@pytest.mark.parametrize("really_universal", (False, True))
+def test_sanitize_filename_overlong_preserves_extension(
+    filename, suffix, really_universal
+):
+    actual = sanitize_filename(filename, really_universal=really_universal)
+
+    assert actual.endswith(suffix)
+    assert len(os.fsencode(actual)) <= 255
+
+
+def test_sanitize_filename_overlong_sanitizes_extension():
+    actual = sanitize_filename("a" * 300 + ".g:code")
+
+    assert actual.endswith(".gcode")
+    assert len(os.fsencode(actual)) <= 255
+
+
+def test_sanitize_filename_overlong_with_oversized_extension_is_bounded():
+    actual = sanitize_filename("a" * 300 + "." + "b" * 300)
+
+    assert len(os.fsencode(actual)) <= 255
+    assert actual
+
+
+@pytest.mark.parametrize(
+    "filename",
+    (
+        "a" * 300 + "/evil.gcode",
+        "a" * 300 + "\\evil.gcode",
+    ),
+)
+def test_sanitize_filename_overlong_unsafe_raises(filename):
+    with pytest.raises(ValueError):
+        sanitize_filename(filename)
+
+
+@pytest.mark.parametrize(
     "term, regex, expected",
     (
         ("umlaut", False, True),
