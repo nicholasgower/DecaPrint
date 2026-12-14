@@ -1402,10 +1402,11 @@ octoprint.printer.progress
    The resolved value feeds ``job.progress.completion`` in the REST API and the push
    socket payload, the value passed to ``on_print_progress`` handlers (still only once
    per 1% step) and ``job.progress.source`` (``file``, ``printer`` or
-   ``plugin:<identifier>`` naming the plugin that supplied the value). ``filepos`` is
-   left untouched: clients that need a file-relative position, such as the G-code
-   viewer, should keep using ``filepos``, while ``completion`` is the value to display
-   to users.
+   ``plugin:<identifier>`` naming the plugin that supplied the value). Connectors that do
+   not report a source are treated as ``file`` unless they explicitly report
+   ``printer``. ``filepos`` is left untouched: clients that need a
+   file-relative position, such as the G-code viewer, should keep using ``filepos``,
+   while ``completion`` is the value to display to users.
 
    .. warning::
 

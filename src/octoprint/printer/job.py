@@ -52,6 +52,8 @@ class JobProgress(BaseModel):
     left_estimate: float | None = None
     source: str | None = None
     """Origin of ``progress``: ``file`` if derived from the file position, ``printer`` if
-    supplied by the printer/connector, or ``plugin:<identifier>`` if supplied by a plugin
-    via the ``octoprint.printer.progress`` hook. ``None`` means the connector did not say.
+    supplied by the printer/connector (e.g. via M73), or ``None`` if the connector did not
+    say. A missing or unknown source is treated as ``file`` when resolving
+    ``job.progress.source``; a plugin-supplied override is reported there as
+    ``plugin:<identifier>``.
     """

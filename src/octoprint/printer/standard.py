@@ -2366,14 +2366,11 @@ class Printer(PrinterMixin, ConnectedPrinterListenerMixin):
 
     @staticmethod
     def _connector_progress_source(job_progress):
-        source = getattr(job_progress, "source", None)
-        if source in ("file", "printer"):
-            return source
-        # Connectors written before JobProgress.source existed do not say where
-        # their progress came from. In the serial connector a connector-supplied
-        # time-left estimate travels with printer (M73) progress, so use it as
-        # the fallback signal; anything else is file-position based.
-        if getattr(job_progress, "left_estimate", None) is not None:
+        # Only an explicit "printer" report (e.g. M73 progress in the serial
+        # connector) names printer-supplied progress. Connectors written before
+        # JobProgress.source existed, and unknown values, are treated as
+        # file-position based.
+        if getattr(job_progress, "source", None) == "printer":
             return "printer"
         return "file"
 

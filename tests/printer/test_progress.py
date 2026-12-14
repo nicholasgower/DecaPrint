@@ -332,7 +332,7 @@ def test_plugin_hook_invalid_values_are_logged_and_ignored(
         progress = printer.get_current_data()["progress"]
 
     assert progress["completion"] == pytest.approx(25.0)
-    assert progress["source"] == "printer"
+    assert progress["source"] == "file"
     assert "invalid progress" in caplog.text
     assert "myplugin" in caplog.text
 
@@ -365,7 +365,7 @@ def test_plugin_hook_repeated_failures_log_once_per_plugin_and_job(
             printer.on_printer_job_progress()
             progress = printer.get_current_data()["progress"]
             assert progress["completion"] == pytest.approx(25.0)
-            assert progress["source"] == "printer"
+            assert progress["source"] == "file"
 
     assert calls == {"invalid": 5, "exception": 5}
     invalid_logs = [
@@ -498,7 +498,7 @@ def test_plugin_hook_lookup_failure_falls_back(build_printer, plugin_manager, ca
         progress = printer.get_current_data()["progress"]
 
     assert progress["completion"] == pytest.approx(25.0)
-    assert progress["source"] == "printer"
+    assert progress["source"] == "file"
     assert "retrieving octoprint.printer.progress hooks" in caplog.text
 
 
@@ -506,10 +506,12 @@ def test_plugin_hook_lookup_failure_falls_back(build_printer, plugin_manager, ca
     ("job_progress_source", "left_estimate", "expected"),
     [
         ("printer", None, "printer"),
+        ("printer", 10, "printer"),
         ("file", 10, "file"),
-        ("bogus", 10, "printer"),
+        ("file", None, "file"),
+        ("bogus", 10, "file"),
         ("bogus", None, "file"),
-        (None, 10, "printer"),
+        (None, 10, "file"),
         (None, None, "file"),
     ],
 )

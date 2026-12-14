@@ -150,7 +150,7 @@ def test_progress_comes_from_the_connection(printer, connection):
         "printTime": 42,
         "printTimeLeft": 123,
         "printTimeLeftOrigin": "printer",
-        "source": "printer",
+        "source": "file",
     }
 
 
