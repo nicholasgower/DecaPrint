@@ -53,6 +53,16 @@ the Python backend.
 
 The nightly build publishes the universal wheel and the eight platform wheels.
 
+On pull requests `build.yml` splits the wheels into `core` (Linux x86-64, Linux ARM64,
+Windows x86-64) — the one wheel per OS and architecture the installation tests wait for — and
+`extra` (the QEMU-built ARMv7 wheel, the two musl wheels and the two cross-compiled Windows
+wheels). `extra` runs on a pull request only when the diff touches `rust/`, the packaging
+(`setup.py`, `pyproject.toml`, `MANIFEST.in`, `src/octoprint_setuptools/`) or
+`.github/workflows/native-wheels.yml`; nothing else can change whether those wheels build.
+Mainline, release and nightly builds build both groups through the default `group: all`.
+Every call still expands the workflow's full eight-entry matrix; because `matrix` is unavailable
+in a job-level `if`, entries that are not selected run no step and finish green as no-op jobs.
+
 Every wheel is checked before it is uploaded. `tools/ci/check_native_wheels.py` reads the
 executable header of the bundled `_gcode_core` extension and compares its machine type
 with the wheel tag, which catches a cross-compiled wheel that carries the right tag and
@@ -65,6 +75,20 @@ where installing the dependencies from source is too slow, 32-bit Windows has no
 for several of them, and the Windows ARM64 wheel is cross-compiled on an x64 runner.
 
 Termux has no wheel and builds from the sdist; see `rust/README.md`.
+
+## Boundary rules
+
+- `rust/crates/gcode-core` is the analyzer and has no Python dependency and no `unsafe`.
+  `rust/crates/gcode-py` is the PyO3 binding and the only crate that knows about CPython.
+- `src/octoprint/util/_native.py` is the **only** Python module allowed to import the extension;
+  `tests/util/test_gcode_native.py` enforces that and compares both backends. Import it lazily,
+  never at server startup.
+- `GcodeInterpreter` stays the public API and the reference implementation. Change the Python
+  interpreter first, port the change, then extend both test suites. A native result that differs is
+  a bug in the native backend.
+- Changing the returned dict shape means bumping `API_VERSION` on both sides. `setup.py` builds the
+  extension with `optional=True`, so a broken toolchain falls back to Python instead of failing the
+  install.
 
 ## Working on it
 
