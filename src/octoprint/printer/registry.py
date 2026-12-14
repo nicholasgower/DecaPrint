@@ -42,6 +42,21 @@ def printer_storage_key(printer_id) -> str:
     return f"printer_{printer_id}"
 
 
+def printer_id_from_storage_key(storage) -> str | None:
+    """
+    Returns the printer id a file manager storage key belongs to, or ``None`` if
+    the storage is not a printer SD card storage. The default printer keeps the
+    historic ``printer`` key; additional printers use ``printer_<id>``.
+    """
+    if storage == "printer":
+        return DEFAULT_PRINTER_ID
+    if isinstance(storage, str) and storage.startswith("printer_"):
+        printer_id = storage[len("printer_") :]
+        if printer_id:
+            return printer_id
+    return None
+
+
 class PrinterRegistry:
     """Maps printer ids to printer instances plus their static metadata."""
 

@@ -1638,6 +1638,24 @@ def permission_validator(request, permission):
         raise tornado.web.HTTPError(403)
 
 
+def storage_permission_validator(request, permission):
+    """
+    Enforces per-printer restrictions for file download storage endpoints
+    (``/downloads/files/<storage>/...``, ``/downloads/files/<storage>`` and
+    ``/downloads/thumbs/<storage>/...``). Non-printer storages are unaffected.
+    """
+    path = getattr(request, "path", "") or ""
+    parts = path.split("/")
+    if len(parts) < 4 or parts[1] != "downloads" or parts[2] not in ("files", "thumbs"):
+        return
+
+    from octoprint.server.util.printer_resolution import can_access_storage
+
+    user = get_flask_user_from_request(request)
+    if not can_access_storage(user, parts[3], permission):
+        raise tornado.web.HTTPError(403)
+
+
 def permission_and_fresh_credentials_validator(request, permission):
     """
     Validates that the given request is made by an authorized user, identified either by API key or existing Flask

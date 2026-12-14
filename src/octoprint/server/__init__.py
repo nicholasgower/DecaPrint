@@ -2099,6 +2099,11 @@ class Server:
                 util.flask.permission_validator,
                 permissions.Permissions.FILES_DOWNLOAD,
             ),
+            util.tornado.access_validation_factory(
+                app,
+                util.flask.storage_permission_validator,
+                permissions.Permissions.FILES_DOWNLOAD,
+            ),
         ] + access_validators_from_plugins
         # the logging plugin defines its permission; without the plugin loaded
         # the attribute is an unregistered decorator and every log download

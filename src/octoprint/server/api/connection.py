@@ -103,6 +103,7 @@ def connectionState():  # pre 2.0.0
         target, target_id, explicit = resolve_from_request(request)
     except UnknownPrinterError:
         return abort_unknown_printer()
+    check_printer_permission(Permissions.STATUS, target_id)
     connection_state = target.connection_state
     connection_state.pop("printer_id", None)
 
@@ -131,6 +132,7 @@ def connectionState_2_0_0():  # 2.0.0+
         target, target_id, explicit = resolve_from_request(request)
     except UnknownPrinterError:
         return abort_unknown_printer()
+    check_printer_permission(Permissions.STATUS, target_id)
     connection_state = target.connection_state
     connection_state.pop("printer_id", None)
 

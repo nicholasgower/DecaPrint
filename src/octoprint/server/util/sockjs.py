@@ -6,6 +6,7 @@ import logging
 import re
 import threading
 import time
+import weakref
 
 import wrapt
 
@@ -20,13 +21,29 @@ import octoprint.vendor.sockjs.tornado.proto
 import octoprint.vendor.sockjs.tornado.session
 import octoprint.vendor.sockjs.tornado.util
 from octoprint.access.groups import GroupChangeListener
-from octoprint.access.permissions import Permissions
+from octoprint.access.permissions import Permissions, can_for_printer
 from octoprint.access.users import LoginStatusListener, SessionUser
 from octoprint.events import Events
 from octoprint.settings import settings
 from octoprint.util import RepeatedTimer
 from octoprint.util.json import dumps as json_dumps
 from octoprint.util.version import get_python_version_string
+
+_connections_lock = threading.Lock()
+_connections = weakref.WeakSet()
+
+
+def notify_printer_targets_changed():
+    """Refreshes the printer target maps of all open SockJS connections."""
+    with _connections_lock:
+        connections = list(_connections)
+    for connection in connections:
+        try:
+            connection._refresh_printer_targets()
+        except Exception:
+            logging.getLogger(__name__).exception(
+                "Error while refreshing printer targets of socket connection"
+            )
 
 
 class ThreadSafeSession(octoprint.vendor.sockjs.tornado.session.Session):
@@ -193,6 +210,7 @@ class PrinterStateConnection(
 
         self._held_back_current = None
         self._held_back_mutex = threading.RLock()
+        self._targets_lock = threading.RLock()
 
         # multi-printer multiplexing: targets, per-printer backlogs/throttle/subscription
         if printers is not None and len(printers) > 0:
@@ -230,6 +248,25 @@ class PrinterStateConnection(
         self._keep_alive = RepeatedTimer(
             60, self._keep_alive_callback, condition=lambda: self._authed
         )
+        with _connections_lock:
+            _connections.add(self)
+
+    def _can_receive_printer_state(self, printer_id):
+        return (
+            self._user is not None
+            and self._user.has_permission(Permissions.STATUS)
+            and can_for_printer(self._user, Permissions.STATUS, printer_id)
+        )
+
+    def _printer_restriction_allows(self, printer_id):
+        from octoprint.server.util.printer_resolution import has_printer_restriction
+
+        if not has_printer_restriction(self._user, printer_id):
+            return True
+        return can_for_printer(self._user, Permissions.STATUS, printer_id)
+
+    def _listable_printer(self, printer_id):
+        return self._printer_restriction_allows(printer_id)
 
     @staticmethod
     def _get_remote_address(info):
@@ -313,6 +350,7 @@ class PrinterStateConnection(
                         "default": pid == "default",
                     }
                     for pid, target in self._printerTargets.items()
+                    if self._listable_printer(pid)
                 ],
             },
         )
@@ -337,6 +375,8 @@ class PrinterStateConnection(
         self._on_logout()
         self._remoteAddress = None
         self._pluginManager.unregister_message_receiver(self.on_plugin_message)
+        with _connections_lock:
+            _connections.discard(self)
 
     def on_message(self, message):
         try:
@@ -414,13 +454,24 @@ class PrinterStateConnection(
                     messages = pattern_or_boolean(state.get("messages", False))
                     printers_sub = state.get("printers")
                     if printers_sub == "all":
-                        printers_list = sorted(self._printerTargets.keys())
+                        printers_list = sorted(
+                            pid
+                            for pid in self._printerTargets
+                            if self._can_receive_printer_state(pid)
+                        )
                     elif isinstance(printers_sub, (list, tuple)):
                         printers_list = [
-                            pid for pid in printers_sub if pid in self._printerTargets
+                            pid
+                            for pid in printers_sub
+                            if pid in self._printerTargets
+                            and self._can_receive_printer_state(pid)
                         ]
                     else:
-                        printers_list = ["default"]
+                        printers_list = (
+                            ["default"]
+                            if self._can_receive_printer_state("default")
+                            else []
+                        )
                     state = {
                         "logs": logs,
                         "messages": messages,
@@ -449,10 +500,13 @@ class PrinterStateConnection(
                 self._subscriptions["events"] = events
 
                 if isinstance(state, dict):
-                    subscribed = state.get("printers") or ["default"]
+                    subscribed = state.get("printers") or []
                     self._subscribedPrinters = {
-                        pid for pid in subscribed if pid in self._printerTargets
-                    } or {"default"}
+                        pid
+                        for pid in subscribed
+                        if pid in self._printerTargets
+                        and self._can_receive_printer_state(pid)
+                    }
                 else:
                     self._subscribedPrinters = {"default"}
 
@@ -518,22 +572,11 @@ class PrinterStateConnection(
         self._send_current_for(printer_id, data)
 
     def _send_current_for(self, printer_id, data):
-        if not self._user.has_permission(Permissions.STATUS):
+        if not self._can_receive_printer_state(printer_id):
             return
 
         if printer_id not in self._subscribedPrinters:
             return
-
-        if printer_id != "default":
-            from octoprint.access.permissions import can_for_printer
-            from octoprint.server.util.printer_resolution import (
-                has_printer_restriction,
-            )
-
-            if has_printer_restriction(self._user, printer_id) and not can_for_printer(
-                self._user, Permissions.STATUS, printer_id
-            ):
-                return
 
         if self._subscriptions_active and not self._subscriptions["state"]:
             return
@@ -629,6 +672,8 @@ class PrinterStateConnection(
         self._send_initial_for(printer_id, data)
 
     def _send_initial_for(self, printer_id, data):
+        if not self._can_receive_printer_state(printer_id):
+            return
         if printer_id == "default":
             self._initial_data_sent = True
         self._initialDataSentByPrinter[printer_id] = True
@@ -728,14 +773,20 @@ class PrinterStateConnection(
         self._add_temperature_for("default", data)
 
     def _add_log_for(self, printer_id, data):
+        if not self._printer_restriction_allows(printer_id):
+            return
         with self._logBacklogMutex:
             self._log_backlog(printer_id).append(data)
 
     def _add_message_for(self, printer_id, data):
+        if not self._printer_restriction_allows(printer_id):
+            return
         with self._messageBacklogMutex:
             self._message_backlog(printer_id).append(data)
 
     def _add_temperature_for(self, printer_id, data):
+        if not self._printer_restriction_allows(printer_id):
+            return
         with self._temperatureBacklogMutex:
             self._temp_backlog(printer_id).append(data)
 
@@ -782,22 +833,70 @@ class PrinterStateConnection(
 
         self.sendEvent(event, payload)
 
+    def _remove_printer_target(self, pid):
+        with self._targets_lock:
+            old = self._printerTargets.pop(pid, None)
+            adapter = self._printerAdapters.pop(pid, None)
+            if adapter is not None and old is not None and self._registered:
+                try:
+                    old.unregister_callback(adapter)
+                except Exception:
+                    self._logger.exception(
+                        "Error while unregistering socket adapter for removed printer %s",
+                        pid,
+                    )
+            self._subscribedPrinters.discard(pid)
+            with self._held_back_mutex:
+                timer = self._heldBackByPrinter.pop(pid, None)
+                if timer is not None:
+                    timer.cancel()
+            self._temperatureBacklogByPrinter.pop(pid, None)
+            self._logBacklogByPrinter.pop(pid, None)
+            self._messageBacklogByPrinter.pop(pid, None)
+            self._lastCurrentByPrinter.pop(pid, None)
+            self._initialDataSentByPrinter.pop(pid, None)
+            state = self._subscriptions.get("state")
+            if isinstance(state, dict) and isinstance(state.get("printers"), list):
+                printers = [p for p in state["printers"] if p != pid]
+                if printers:
+                    state["printers"] = printers
+                    self._subscribedPrinters = set(printers)
+                else:
+                    state["printers"] = ["default"]
+                    self._subscribedPrinters = (
+                        {"default"}
+                        if self._can_receive_printer_state("default")
+                        else set()
+                    )
+
     def _refresh_printer_targets(self):
-        """Picks up printers added to the registry after this socket connected."""
+        """Reconciles this socket's printer targets with the live registry."""
         reg = getattr(octoprint.server, "printers", None)
         if reg is None:
             return
-        for pid, target in reg.items():
-            if pid in self._printerTargets or pid == "default":
-                continue
-            self._printerTargets[pid] = target
-            adapter = _PrinterStateAdapter(self, pid)
-            self._printerAdapters[pid] = adapter
-            self._logger.debug("Registered adapter for dynamically added printer %s", pid)
-            if self._registered:
-                target.register_callback(adapter)
-                if pid in self._subscribedPrinters:
-                    target.send_initial_callback(adapter)
+        current = dict(reg.items())
+        with self._targets_lock:
+            for pid in list(self._printerTargets.keys()):
+                if pid == "default":
+                    continue
+                if pid not in current:
+                    self._remove_printer_target(pid)
+            for pid, target in current.items():
+                if pid in self._printerTargets or pid == "default":
+                    continue
+                self._printerTargets[pid] = target
+                adapter = _PrinterStateAdapter(self, pid)
+                self._printerAdapters[pid] = adapter
+                self._logger.debug(
+                    "Registered adapter for dynamically added printer %s", pid
+                )
+                if self._registered:
+                    target.register_callback(adapter)
+                    if (
+                        pid in self._subscribedPrinters
+                        and self._can_receive_printer_state(pid)
+                    ):
+                        target.send_initial_callback(adapter)
 
     def _register(self):
         """Register this socket with the system if STATUS permission is available."""

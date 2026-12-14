@@ -207,13 +207,14 @@ def test_thread_safe_session_restores_send_pack():
 ##~~ PrinterStateConnection helpers
 
 
-def _user(*permissions):
+def _user(*permissions, printer_permissions=None):
     return User(
         "test",
         "hash",
         True,
         list(permissions),
         groups=[],
+        printer_permissions=printer_permissions,
     )
 
 
@@ -530,6 +531,85 @@ def test_on_message_subscribe_printers_filters_unknown_and_targets():
     assert connection._subscribedPrinters == {"prusa-1"}
     second.send_initial_callback.assert_called_once()
     default.send_initial_callback.assert_not_called()
+
+
+def test_restricted_user_cannot_subscribe_to_restricted_printer():
+    from octoprint.printer.registry import PrinterRegistry
+
+    registry = PrinterRegistry()
+    default = mock.MagicMock()
+    second = mock.MagicMock()
+    registry.register("default", default)
+    registry.register("prusa-1", second)
+
+    connection = make_connection(
+        user=_user(Permissions.STATUS, printer_permissions={"prusa-1": []}),
+        printers=registry,
+    )
+
+    connection.on_message(
+        '{"subscribe": {"state": {"logs": true, "messages": false, '
+        '"printers": ["prusa-1", "default"]}}}'
+    )
+
+    assert connection._subscriptions["state"]["printers"] == ["default"]
+    assert connection._subscribedPrinters == {"default"}
+    second.send_initial_callback.assert_not_called()
+    default.send_initial_callback.assert_called_once()
+
+    # "all" is filtered the same way
+    connection.on_message(
+        '{"subscribe": {"state": {"logs": true, "messages": false, "printers": "all"}}}'
+    )
+    assert connection._subscriptions["state"]["printers"] == ["default"]
+    assert connection._subscribedPrinters == {"default"}
+
+
+def test_restricted_user_state_history_current_and_backlog_are_dropped():
+    from octoprint.printer.registry import PrinterRegistry
+
+    registry = PrinterRegistry()
+    default = mock.MagicMock()
+    second = mock.MagicMock()
+    registry.register("default", default)
+    registry.register("prusa-1", second)
+
+    connection = make_connection(
+        user=_user(Permissions.STATUS, printer_permissions={"prusa-1": []}),
+        printers=registry,
+    )
+    connection._subscribedPrinters = {"prusa-1"}
+
+    connection._send_initial_for("prusa-1", {"logs": ["secret"]})
+    assert connection._initialDataSentByPrinter.get("prusa-1") is not True
+    connection._initialDataSentByPrinter["prusa-1"] = True
+    connection._send_current_for("prusa-1", {"state": "Operational"})
+    connection._add_temperature_for("prusa-1", {"tool0": [200]})
+    connection._add_log_for("prusa-1", "log line")
+    connection._add_message_for("prusa-1", "message")
+
+    assert connection.session.messages == []
+    assert connection._logBacklogByPrinter.get("prusa-1", []) == []
+    assert connection._messageBacklogByPrinter.get("prusa-1", []) == []
+    assert connection._temperatureBacklogByPrinter.get("prusa-1", []) == []
+
+
+def test_restricted_default_printer_state_and_backlog_are_dropped():
+    connection = make_connection(
+        user=_user(Permissions.STATUS, printer_permissions={"default": []})
+    )
+
+    connection._send_initial_for("default", {"logs": ["secret"]})
+    connection._initial_data_sent = True
+    connection._send_current_for("default", {"state": "Operational"})
+    connection._add_temperature_for("default", {"tool0": [200]})
+    connection._add_log_for("default", "log line")
+    connection._add_message_for("default", "message")
+
+    assert connection.session.messages == []
+    assert connection._logBacklog == []
+    assert connection._messageBacklog == []
+    assert connection._temperatureBacklog == []
 
 
 def test_printer_adapter_forwards_tagged_callbacks():

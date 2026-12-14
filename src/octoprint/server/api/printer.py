@@ -55,6 +55,7 @@ def _profile_for(target):
 @Permissions.STATUS.require(403)
 def printerState():
     target, target_id, explicit = _resolve_target()
+    check_printer_permission(Permissions.STATUS, target_id)
     if not target.is_operational():
         abort(409, description="Printer is not operational")
 
@@ -205,6 +206,7 @@ def printerToolCommand():
 @Permissions.STATUS.require(403)
 def printerToolState():
     target, target_id, _explicit = _resolve_target()
+    check_printer_permission(Permissions.STATUS, target_id)
     if not target.is_operational():
         abort(409, description="Printer is not operational")
 
@@ -263,6 +265,7 @@ def printerBedCommand():
 @Permissions.STATUS.require(403)
 def printerBedState():
     target, target_id, _explicit = _resolve_target()
+    check_printer_permission(Permissions.STATUS, target_id)
     if not target.is_operational():
         abort(409, description="Printer is not operational")
 
@@ -328,6 +331,7 @@ def printerChamberCommand():
 @Permissions.STATUS.require(403)
 def printerChamberState():
     target, target_id, _explicit = _resolve_target()
+    check_printer_permission(Permissions.STATUS, target_id)
     if not target.is_operational():
         abort(409, description="Printer is not operational")
 
@@ -446,6 +450,7 @@ def printerStorageCommand():
 @Permissions.STATUS.require(403)
 def printerStorageState():
     target, target_id, _explicit = _resolve_target()
+    check_printer_permission(Permissions.STATUS, target_id)
 
     if not settings().getBoolean(["feature", "sdSupport"]):
         abort(404, description="Printer storage support is disabled")
@@ -556,6 +561,7 @@ def _get_temperature_data(preprocessor, target=None):
 @Permissions.STATUS.require(403)
 def getLastPrinterError():
     target, target_id, _explicit = _resolve_target()
+    check_printer_permission(Permissions.STATUS, target_id)
     error_info = target.error_info
     if error_info is None:
         return jsonify(error="", reason="")

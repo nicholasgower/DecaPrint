@@ -131,6 +131,33 @@ def check_printer_permission(permission, printer_id):
         abort(403)
 
 
+def can_access_storage(user, storage, permission):
+    """
+    Returns whether ``user`` may access ``storage`` for ``permission``. Storages
+    that are not printer SD storages are always allowed (their global route
+    permission is enforced by the route decorator); ``printer`` and
+    ``printer_<id>`` storages are checked against the per-printer restriction
+    for the owning printer.
+    """
+    from octoprint.access.permissions import can_for_printer
+    from octoprint.printer.registry import printer_id_from_storage_key
+
+    printer_id = printer_id_from_storage_key(storage)
+    if printer_id is None:
+        return True
+    return can_for_printer(user, permission, printer_id)
+
+
+def check_storage_permission(permission, storage):
+    """Aborts with 403 when the current user may not access a printer SD storage."""
+    from flask import abort
+    from flask_login import current_user
+
+    if can_access_storage(current_user, storage, permission):
+        return
+    abort(403)
+
+
 def _default_printer_factory(printer_id, printer_config):
     import octoprint.server as server_module
     from octoprint.printer.standard import Printer, _AnalysisPauseCoordinator

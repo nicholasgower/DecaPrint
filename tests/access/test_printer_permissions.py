@@ -131,3 +131,61 @@ def test_user_as_dict_omits_empty_restrictions():
 
     restricted = make_user(["PRINT"], printer_permissions={"prusa-1": ["PRINT"]})
     assert restricted.as_dict()["printer_permissions"] == {"prusa-1": ["PRINT"]}
+
+
+def test_storage_keys_map_to_printer_ids():
+    from octoprint.printer.registry import printer_id_from_storage_key
+
+    assert printer_id_from_storage_key("printer") == "default"
+    assert printer_id_from_storage_key("printer_prusa-1") == "prusa-1"
+    assert printer_id_from_storage_key("local") is None
+    assert printer_id_from_storage_key("printer_") is None
+
+
+def test_storage_permission_check_uses_per_printer_restriction():
+    from octoprint.server.util.printer_resolution import can_access_storage
+
+    user = make_user(
+        ["FILES_LIST", "FILES_DOWNLOAD"],
+        printer_permissions={"prusa-1": []},
+    )
+
+    assert can_access_storage(user, "local", Permissions.FILES_LIST)
+    assert can_access_storage(user, "printer", Permissions.FILES_LIST)
+    assert not can_access_storage(user, "printer_prusa-1", Permissions.FILES_LIST)
+    assert can_access_storage(user, "printer_prusa-1", Permissions.PRINT) is False
+
+
+def test_storage_download_validator_refuses_restricted_printer(monkeypatch):
+    import tornado.web
+
+    from octoprint.server.util import flask as flask_util
+
+    user = make_user(
+        ["FILES_DOWNLOAD"],
+        printer_permissions={"prusa-1": []},
+    )
+    monkeypatch.setattr(flask_util, "get_flask_user_from_request", lambda request: user)
+
+    class Request:
+        def __init__(self, path):
+            self.path = path
+
+    flask_util.storage_permission_validator(
+        Request("/downloads/files/local/cube.gcode"), Permissions.FILES_DOWNLOAD
+    )
+    import pytest
+
+    with pytest.raises(tornado.web.HTTPError) as exc:
+        flask_util.storage_permission_validator(
+            Request("/downloads/files/printer_prusa-1/cube.gcode"),
+            Permissions.FILES_DOWNLOAD,
+        )
+    assert exc.value.status_code == 403
+
+    with pytest.raises(tornado.web.HTTPError) as exc:
+        flask_util.storage_permission_validator(
+            Request("/downloads/thumbs/printer_prusa-1/cube.gcode"),
+            Permissions.FILES_DOWNLOAD,
+        )
+    assert exc.value.status_code == 403

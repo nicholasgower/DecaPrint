@@ -13,7 +13,7 @@ from octoprint.printer.resume import (
     validate_request,
 )
 from octoprint.schema.api import job as apischema
-from octoprint.server import NO_CONTENT, current_user, printer
+from octoprint.server import NO_CONTENT, current_user
 from octoprint.server.api import api
 from octoprint.server.util.flask import (
     api_versioned,
@@ -23,6 +23,7 @@ from octoprint.server.util.flask import (
 from octoprint.server.util.printer_resolution import (
     UnknownPrinterError,
     abort_unknown_printer,
+    check_printer_permission,
     multi_printer_enabled,
     printer_id_from_request,
     registry,
@@ -95,7 +96,6 @@ def _resolve_job_targets(data):
     printer_ids = data.get("printer_ids") if isinstance(data, dict) else None
     single_id = printer_id_from_request(request, data=data)
 
-    bulk = False
     if printer_ids == "all" or single_id == "all":
         if not settings().getBoolean(["feature", "printOnAllPrinters"]):
             abort(
@@ -109,15 +109,22 @@ def _resolve_job_targets(data):
     if printer_ids is not None:
         if not isinstance(printer_ids, (list, tuple)):
             abort(400, description='"printer_ids" must be a list')
-        bulk = len(printer_ids) > 1
+        if not printer_ids:
+            abort(400, description='"printer_ids" must not be empty')
         targets = []
+        seen = set()
         for printer_id in printer_ids:
+            if not isinstance(printer_id, str) or not printer_id:
+                abort(400, description="printer_ids contains an invalid printer id")
+            if printer_id in seen:
+                continue
+            seen.add(printer_id)
             try:
                 target, resolved_id = resolve_printer(printer_id)
             except UnknownPrinterError:
                 abort_unknown_printer()
             targets.append((resolved_id, target))
-        return targets, bulk
+        return targets, len(targets) > 1
 
     try:
         target, resolved_id = resolve_printer(single_id)
@@ -142,8 +149,12 @@ def controlJob():
     # ordering (409 before 415/400 for the default printer).
     peeked_data = request.get_json(silent=True) or {}
     targets, bulk = _resolve_job_targets(peeked_data)
-    if not bulk and not targets[0][1].is_operational():
-        abort(409, description="Printer is not operational")
+    if not bulk:
+        printer_id, target = targets[0]
+        if not can_for_printer(current_user, Permissions.PRINT, printer_id):
+            abort(403)
+        if not target.is_operational():
+            abort(409, description="Printer is not operational")
 
     command, data, response = get_json_command_from_request(request, valid_commands)
     if response is not None:
@@ -183,9 +194,9 @@ def controlJob():
         return jsonify(command=command, results=results)
 
 
-def _resolve_single_target():
+def _resolve_single_target(data=None):
     try:
-        target, target_id, explicit = resolve_from_request(request)
+        target, target_id, explicit = resolve_from_request(request, data=data)
     except UnknownPrinterError:
         abort_unknown_printer()
     return target, target_id, explicit
@@ -195,6 +206,9 @@ def _resolve_single_target():
 @no_firstrun_access
 @Permissions.STATUS.require(403)
 def jobResumeInfo():
+    target, target_id, _explicit = _resolve_single_target(request.values)
+    check_printer_permission(Permissions.STATUS, target_id)
+
     line = request.values.get("line")
     if line is not None:
         try:
@@ -205,7 +219,7 @@ def jobResumeInfo():
             abort(400, description="line must be an integer >= 1")
 
     try:
-        info = printer.get_resume_info(line=line)
+        info = target.get_resume_info(line=line)
     except ResumeError as exc:
         abort(409, description=str(exc))
 
@@ -217,17 +231,21 @@ def jobResumeInfo():
 @Permissions.PRINT.require(403)
 @Permissions.CONTROL.require(403)
 def jobResumeStart():
-    if not printer.is_operational():
+    data = request.get_json(silent=True)
+    target, target_id, _explicit = _resolve_single_target(data)
+    check_printer_permission(Permissions.PRINT, target_id)
+    check_printer_permission(Permissions.CONTROL, target_id)
+
+    if not target.is_operational():
         abort(409, description="Printer is not operational")
 
-    data = request.get_json(silent=True)
     try:
         payload = validate_request(data)
     except ResumeValidationError as exc:
         abort(400, description=str(exc))
 
     try:
-        result = printer.resume_print_from_line(
+        result = target.resume_print_from_line(
             line=payload["line"],
             preamble=payload["preamble"],
             user=current_user.get_name(),
@@ -246,6 +264,7 @@ def jobResumeStart():
 @Permissions.STATUS.require(403)
 def jobState():
     target, target_id, explicit = _resolve_single_target()
+    check_printer_permission(Permissions.STATUS, target_id)
     response = _get_api_job_response(target)
 
     job_info = response.job
@@ -274,6 +293,7 @@ def jobState():
 @Permissions.STATUS.require(403)
 def jobState_post_2_0_0():
     target, target_id, explicit = _resolve_single_target()
+    check_printer_permission(Permissions.STATUS, target_id)
     payload = _get_api_job_response(target).model_dump(by_alias=True, exclude_none=True)
 
     if target_id != "default" and (explicit or multi_printer_enabled()):

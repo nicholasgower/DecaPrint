@@ -56,7 +56,10 @@ from octoprint.server.util.flask import (
 from octoprint.server.util.printer_resolution import (
     UnknownPrinterError,
     abort_unknown_printer,
+    can_access_storage,
     check_printer_permission,
+    check_storage_permission,
+    has_printer_restriction,
     printer_id_from_request,
     registry,
     resolve_from_request,
@@ -127,8 +130,27 @@ def _resolve_upload_targets():
     return targets, len(ids) > 1
 
 
+def _accessible_storages(permission, storages=None):
+    """Returns the registered storages the current user may access."""
+    if storages is None:
+        storages = fileManager.registered_storages
+    return [
+        storage
+        for storage in storages
+        if can_access_storage(current_user, storage, permission)
+    ]
+
+
+def _can_deselect_printer(printer_id):
+    if not has_printer_restriction(current_user, printer_id):
+        return True
+    return can_for_printer(current_user, Permissions.FILES_SELECT, printer_id)
+
+
 def _deselect_if_current(storage, path, folder=False):
-    for _pid, target in _all_printers():
+    for pid, target in _all_printers():
+        if not _can_deselect_printer(pid):
+            continue
         origin, current = _getCurrentFile(target)
         if current is None or origin != storage:
             continue
@@ -155,7 +177,7 @@ def _create_lastmodified(path, recursive, subpath=None):
     if path == "":
         # all storages involved
         lms = [0]
-        for storage in fileManager.registered_storages:
+        for storage in _accessible_storages(Permissions.FILES_LIST):
             try:
                 lms.append(
                     fileManager.last_modified(storage, path=subpath, recursive=recursive)
@@ -185,6 +207,9 @@ def _create_lastmodified(path, recursive, subpath=None):
 
         if subpath:
             path_in_storage = subpath
+
+        if not can_access_storage(current_user, storage, Permissions.FILES_LIST):
+            return None
 
         try:
             return fileManager.last_modified(
@@ -217,7 +242,7 @@ def _create_etag(path, filter=None, recursive=False, lm=None, subpath=None):
     storage_hashes = []
     if path == "":
         # all storages involved
-        for storage in sorted(fileManager.registered_storages):
+        for storage in sorted(_accessible_storages(Permissions.FILES_LIST)):
             try:
                 storage_hashes.append(
                     fileManager.hash(storage, path=subpath, recursive=recursive)
@@ -238,6 +263,9 @@ def _create_etag(path, filter=None, recursive=False, lm=None, subpath=None):
 
         if subpath:
             path_in_storage = subpath
+
+        if not can_access_storage(current_user, storage, Permissions.FILES_LIST):
+            return None
 
         try:
             storage_hashes.append(
@@ -287,7 +315,7 @@ def readGcodeFiles():  # pre 2.0.0
     force = request.values.get("force", "false") in valid_boolean_trues
 
     files = []
-    for storage in fileManager.registered_storages:
+    for storage in _accessible_storages(Permissions.FILES_LIST):
         try:
             files.extend(
                 _getFileList(
@@ -330,6 +358,8 @@ def readGcodeFiles_post_2_0_0():  # 2.0.0+
 
     storages: dict[str, apischema.ApiStorageData] = {}
     for storage, meta in fileManager.registered_storage_meta.items():
+        if not can_access_storage(current_user, storage, Permissions.FILES_LIST):
+            continue
         try:
             files = _getFileList(
                 storage,
@@ -408,6 +438,7 @@ def runFilesTest():
         return result
 
     try:
+        check_storage_permission(Permissions.FILES_LIST, data["storage"])
         if command == "sanitize":
             return jsonify(
                 **run_sanitize(data["storage"], data["path"], data["filename"])
@@ -449,6 +480,7 @@ def readGcodeFilesForOrigin(origin):
         storage_meta = fileManager.registered_storage_meta.get(origin)
         if storage_meta is None:
             abort(404)
+        check_storage_permission(Permissions.FILES_LIST, origin)
 
         files = _getFileList(
             origin,
@@ -501,6 +533,7 @@ def readGcodeFilesForOrigin(origin):
 )
 def readGcodeFile(target, filename):
     try:
+        check_storage_permission(Permissions.FILES_LIST, target)
         if not _validate_filename(target, filename):
             abort(404)
 
@@ -520,6 +553,7 @@ def readGcodeFile(target, filename):
 
 
 def _getFileDetails(origin, path, recursive=True):
+    check_storage_permission(Permissions.FILES_LIST, origin)
     if "/" in path:
         parent, _, name = path.rpartition("/")
     else:
@@ -934,6 +968,7 @@ def _parse_upload_int(name, required=False):
 @no_firstrun_access
 @Permissions.FILES_UPLOAD.require(403)
 def uploadGcodeFile(target):
+    check_storage_permission(Permissions.FILES_UPLOAD, target)
     input_name = "file"
     input_upload_name = (
         input_name + "." + settings().get(["server", "uploads", "nameSuffix"])
@@ -1444,6 +1479,7 @@ def gcodeFileCommand(storage, path=""):
 
         if command == "select":
             with Permissions.FILES_SELECT.require(403):
+                check_storage_permission(Permissions.FILES_SELECT, storage)
                 if not _verifyFileExists(storage, path):
                     abort(404)
 
@@ -1554,6 +1590,7 @@ def gcodeFileCommand(storage, path=""):
 
         elif command == "unselect":
             with Permissions.FILES_SELECT.require(403):
+                check_storage_permission(Permissions.FILES_SELECT, storage)
                 unselect_target, unselect_target_id, _unsel_explicit = (
                     _resolve_file_target(data)
                 )
@@ -1578,6 +1615,7 @@ def gcodeFileCommand(storage, path=""):
 
         elif command == "slice":
             with Permissions.SLICE.require(403):
+                check_storage_permission(Permissions.SLICE, storage)
                 slice_target, slice_target_id, _slice_explicit = _resolve_file_target(
                     data
                 )
@@ -1794,6 +1832,7 @@ def gcodeFileCommand(storage, path=""):
 
         elif command == "analyse":
             with Permissions.FILES_UPLOAD.require(403):
+                check_storage_permission(Permissions.FILES_UPLOAD, storage)
                 if not _verifyFileExists(storage, path):
                     abort(404)
 
@@ -1808,6 +1847,7 @@ def gcodeFileCommand(storage, path=""):
 
         elif command == "refresh_thumbnails":
             with Permissions.FILES_UPLOAD.require(403):
+                check_storage_permission(Permissions.FILES_UPLOAD, storage)
                 if not fileManager.capabilities(storage).thumbnails:
                     abort(
                         400,
@@ -1828,6 +1868,7 @@ def gcodeFileCommand(storage, path=""):
 
         elif command == "copy" or command == "move":
             with Permissions.FILES_UPLOAD.require(403):
+                check_storage_permission(Permissions.FILES_UPLOAD, storage)
                 allow_overwrite = data.get("allow_overwrite") in valid_boolean_trues
 
                 if not _verifyFileExists(storage, path) and not _verifyFolderExists(
@@ -1844,6 +1885,9 @@ def gcodeFileCommand(storage, path=""):
                 dst_storage = data.get(
                     "storage", storage
                 )  # if this is not the same as storage, this is a cross-storage operation
+                check_storage_permission(Permissions.FILES_UPLOAD, dst_storage)
+                if command == "move":
+                    check_storage_permission(Permissions.FILES_DELETE, storage)
 
                 if storage == dst_storage:
                     # general in-storage checks
@@ -1957,6 +2001,9 @@ def gcodeFileCommand(storage, path=""):
                                     403,
                                     description="File already exists, cannot overwrite due to a lack of permissions",
                                 )
+                            check_storage_permission(
+                                Permissions.FILES_DELETE, dst_storage
+                            )
 
                             if _isBusy(dst_storage, sanitized_destination):
                                 abort(
@@ -2079,6 +2126,7 @@ def gcodeFileCommand(storage, path=""):
 @no_firstrun_access
 @Permissions.FILES_DELETE.require(403)
 def deleteGcodeFile(filename, target):
+    check_storage_permission(Permissions.FILES_DELETE, target)
     try:
         if not _validate_filename(target, filename):
             abort(404)
