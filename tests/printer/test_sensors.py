@@ -100,6 +100,18 @@ def test_several_plugins_publish_side_by_side(printer):
     assert sensors["psu-power"] == POWER
 
 
+def test_remove_and_clear_are_global_across_plugins(printer):
+    printer.set_sensors({"plugin-a-humidity": HUMIDITY})
+    printer.set_sensors({"plugin-b-power": POWER})
+
+    assert printer.remove_sensor("plugin-a-humidity") is True
+    assert set(printer.get_sensors()) == {"plugin-b-power"}
+
+    printer.set_sensors({"plugin-a-humidity": HUMIDITY})
+    printer.clear_sensors()
+    assert printer.get_sensors() == {}
+
+
 def test_publishing_the_same_id_replaces_the_entry(printer):
     printer.set_sensors({"enclosure": HUMIDITY})
     printer.set_sensors({"enclosure": {**HUMIDITY, "unit": "%", "value": 30.0}})

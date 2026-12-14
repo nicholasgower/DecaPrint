@@ -80,7 +80,9 @@ class SensorRegistry:
 
     ``set_many`` merges complete entries into the registry, so several plugins can publish
     side by side. A call is atomic: when one entry is invalid nothing from that call is
-    stored. Publishing an id that already exists replaces its entry.
+    stored. Publishing an id that already exists replaces its entry. The ids are global to
+    the printer and not namespaced per plugin, so the last writer wins and ``clear`` drops
+    every plugin's readings.
     """
 
     def __init__(self, max_sensors=MAX_SENSORS):

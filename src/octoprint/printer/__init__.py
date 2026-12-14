@@ -531,6 +531,11 @@ class CommonPrinterMixin:
         that already exists replaces that entry. A call is atomic: if one entry is invalid,
         nothing from that call is stored.
 
+        Ids are global to the printer, not namespaced per plugin: any plugin can see,
+        replace or remove every id, and the last writer wins when two plugins publish the
+        same id. Use a plugin-specific prefix (for example ``myplugin-humidity``) and only
+        remove ids your plugin owns.
+
         The default implementation on :class:`CommonPrinterMixin` is a no-op so existing
         third-party printer backends keep working: it logs a warning once per backend class
         and returns ``False``. Backends that support sensors return ``True``.
@@ -558,7 +563,9 @@ class CommonPrinterMixin:
         """
         **DecaPrint exclusive**
 
-        Removes a previously published sensor.
+        Removes a previously published sensor. Removal is global: any plugin can remove
+        any published id, not only the ones it published itself, so call this only for
+        ids your plugin owns.
 
         The default implementation on :class:`CommonPrinterMixin` is a no-op that logs a
         warning once per backend class and returns ``False``.
@@ -577,7 +584,9 @@ class CommonPrinterMixin:
         """
         **DecaPrint exclusive**
 
-        Removes every published sensor.
+        Removes every published sensor. Clearing is global: readings published by every
+        plugin are removed, not only the caller's. Use :func:`remove_sensor` to drop
+        individual sensors your plugin owns.
 
         The default implementation on :class:`CommonPrinterMixin` is a no-op so existing
         third-party printer backends keep working: it logs a warning once per backend class
@@ -593,6 +602,8 @@ class CommonPrinterMixin:
     def get_sensors(self, *args, **kwargs) -> dict:
         """
         **DecaPrint exclusive**
+
+        The returned mapping contains sensors from every plugin; ids are not namespaced.
 
         The default implementation on :class:`CommonPrinterMixin` logs a warning once per
         backend class and returns an empty mapping, so existing third-party printer

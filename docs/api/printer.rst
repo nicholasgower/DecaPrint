@@ -1490,6 +1490,14 @@ sensors. At most 64 sensors can be published at once, an id is at most 64 charac
 a label at most 128 and a unit at most 16. The object is additive and returned whatever
 ``X-OctoPrint-Api-Version`` a client requests.
 
+Ids are global to the printer, not namespaced per plugin: every plugin sees, can replace
+and can remove every id, the last call to ``set_sensors`` for an id wins, and
+``clear_sensors`` removes the readings of all plugins. Plugins should prefix their ids and
+only remove ids they own. Third-party printer backends that do not implement the sensor
+interface keep working as no-ops: ``set_sensors``, ``remove_sensor`` and ``clear_sensors``
+return ``False`` and log a warning once per backend class, and ``get_sensors`` returns an
+empty mapping.
+
 .. pydantic-table:: octoprint.schema.api.printer.ApiSensor
 
 Supported types and their units:
