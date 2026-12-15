@@ -1,0 +1,15 @@
+{"type":"header","format":"decaprint-serial-trace","version":1,"captured":"2026-12-15","firmware_family":"Klipper","firmware_version":"v0.14.0-17-g9ef7a5b0","printer":"Ender 3 V2 Neo","transport":"serial","host_os":"linux","source":"serial.log","captured_with":"OctoPrint 2.1.0.dev911+gaad11b620","sanitized":true,"notes":"Idle M119, M20, M114 and M105 queries sent from the terminal API; SD filenames replaced with synthetic bench names and unrelated preceding sessions trimmed."}
+{"type":"tx","t":0,"data":"M119\n"}
+{"type":"rx","t":264,"data":"stepper_x:open stepper_y:open stepper_z:open\n"}
+{"type":"rx","t":265,"data":"ok\n"}
+{"type":"tx","t":267,"data":"M20\n"}
+{"type":"rx","t":269,"data":"Begin file list\n"}
+{"type":"rx","t":272,"data":"bench_calibration_cube.gcode 123456\n"}
+{"type":"rx","t":274,"data":"bench_test_wall.gcode 234567\n"}
+{"type":"rx","t":275,"data":"End file list\n"}
+{"type":"rx","t":276,"data":"ok\n"}
+{"type":"tx","t":278,"data":"M114\n"}
+{"type":"rx","t":289,"data":"X:0.000 Y:0.000 Z:0.000 E:0.000\n"}
+{"type":"rx","t":293,"data":"ok\n"}
+{"type":"tx","t":306,"data":"M105\n"}
+{"type":"rx","t":309,"data":"ok B:18.5 /0.0 T0:18.9 /0.0\n"}

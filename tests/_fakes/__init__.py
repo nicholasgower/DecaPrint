@@ -16,5 +16,12 @@ import octoprint.printer  # noqa: F401
 from .events import RecordingEventManager
 from .plugins import RecordingPluginManager
 from .serial import FakeSerial
+from .serial_trace import TraceSerial, load_trace
 
-__all__ = ["FakeSerial", "RecordingEventManager", "RecordingPluginManager"]
+__all__ = [
+    "FakeSerial",
+    "RecordingEventManager",
+    "RecordingPluginManager",
+    "TraceSerial",
+    "load_trace",
+]

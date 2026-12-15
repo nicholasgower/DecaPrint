@@ -1,0 +1,112 @@
+name: Hardware tests
+
+# Nightly bench checks for the Tier 1 printer families. These run only from the
+# default branch or a protected release tag on dedicated self-hosted runners:
+# never add pull_request or workflow_run triggers to this workflow, because a
+# self-hosted runner must not execute untrusted fork code. See
+# docs/development/hardware-testing-roadmap.md and hardware-bench.md.
+
+on:
+  schedule:
+    # Nightly, off the hour like the other scheduled jobs.
+    - cron: "47 3 * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: hardware-bench
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  DEFAULT_PYTHON: "3.12"
+
+jobs:
+  proxy:
+    name: 🧵 Proxy fault tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: 🏗 Set up Python ${{ env.DEFAULT_PYTHON }}
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ env.DEFAULT_PYTHON }}
+      - name: 🏗 Install test dependencies
+        run: |
+          pip install -e .[develop]
+      - name: 🧪 Run deterministic proxy faults
+        run: |
+          pytest tests/plugins/serial_connector/test_serial_proxy.py -q
+      - name: 🧪 Run recorded trace replay and capture
+        run: |
+          pytest tests/plugins/serial_connector/test_recorded_traces.py \
+            tests/plugins/serial_connector/test_serial_capture.py -q
+
+  hardware:
+    name: "🔌 ${{ matrix.family }} hardware smoke"
+    # Scheduled runs use the default branch; a manual run is accepted only for
+    # dev/main or a release tag so arbitrary branch code never reaches a runner.
+    if: >-
+      github.ref == 'refs/heads/dev' ||
+      github.ref == 'refs/heads/main' ||
+      startsWith(github.ref, 'refs/tags/')
+    runs-on: [self-hosted, linux, "${{ matrix.runner }}"]
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - family: klipper
+            runner: hardware-klipper
+          - family: marlin
+            runner: hardware-marlin
+    env:
+      # The bench host owns the URL and API key in its runner environment; do
+      # not store them as repository secrets just for this workflow.
+      HARDWARE_FIRMWARE_FAMILY: ${{ matrix.family }}
+      HARDWARE_BENCH_NAME: bench-${{ matrix.family }}
+      HARDWARE_ALLOW_MOTION: "1"
+      HARDWARE_ALLOW_HEAT: "0"
+      HARDWARE_ARTIFACT_DIR: ${{ runner.temp }}/hardware-artifacts
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: 🏗 Set up Python ${{ env.DEFAULT_PYTHON }}
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ env.DEFAULT_PYTHON }}
+      - name: 🏗 Install test dependencies
+        run: |
+          pip install -e .[develop]
+      - name: 🧪 Run hardware smoke suite
+        env:
+          FAMILY: ${{ matrix.family }}
+        run: |
+          set -o pipefail
+          mkdir -p "$HARDWARE_ARTIFACT_DIR"
+          python -m pytest tests/hardware -m hardware -q \
+            --junitxml="$RUNNER_TEMP/hardware-$FAMILY.xml" \
+            | tee "$RUNNER_TEMP/hardware-$FAMILY.log"
+          {
+            echo "### Hardware smoke: $FAMILY"
+            echo
+            echo '```'
+            tail -n 5 "$RUNNER_TEMP/hardware-$FAMILY.log"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: ⬆ Upload hardware artifacts
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: hardware-${{ matrix.family }}-${{ github.run_id }}
+          path: |
+            ${{ runner.temp }}/hardware-${{ matrix.family }}.xml
+            ${{ runner.temp }}/hardware-${{ matrix.family }}.log
+            ${{ runner.temp }}/hardware-artifacts/
+          retention-days: 14
+          if-no-files-found: warn
