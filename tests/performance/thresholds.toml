@@ -1,7 +1,7 @@
 # Comparison policy for the performance benchmarks.
 #
 # "advisory": regressions are reported but do not fail a pull request.
-# "blocking": a median regression above regression_pct fails the run.
+# "blocking": a regression above both regression_pct and min_delta_us fails the run.
 #
 # The threshold is 2x (100%). The fixed-round benchmarks take 200 samples
 # (policy.py), which removes their sampling error, but three runs of the same
@@ -14,7 +14,10 @@
 # A 2x threshold keeps real regressions visible without reporting that variance
 # as a regression.
 #
-# Stay advisory until the nightly baseline has collected data for about a week,
-# then switch to "blocking" (see docs/development/performance-roadmap.md).
-mode = "advisory"
+# min_delta_us is an absolute floor on the raw median increase (current minus
+# baseline). Tiny benchmarks can show a large ratio from a few microseconds; a
+# regression requires both limits to be exceeded, so 30 -> 39 us (9 us) passes
+# while a millisecond-scale regression still fails.
+mode = "blocking"
 regression_pct = 100
+min_delta_us = 10

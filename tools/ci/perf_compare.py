@@ -5,7 +5,9 @@ Two ratios are reported. ``Ratio`` is ``Current / Baseline`` of the medians
 printed in the table, so a reader can reproduce it by dividing the two columns.
 ``Normalized`` divides each median by the calibration loop of the same run
 first, which cancels runner speed differences between the two reports; the
-verdict uses it when both runs carry a calibration.
+verdict uses it when both runs carry a calibration. A relative regression is
+only marked when the raw median also grows by more than ``min_delta_us``, so a
+tiny benchmark moving by a few microseconds does not trip the gate.
 
 A benchmark that exists in only one of the two runs is listed too, as ``new`` or
 ``gone``, so a benchmark added by the change under review appears in the table
@@ -74,12 +76,13 @@ def normalize(medians: dict[str, float], calibration: float | None) -> dict[str,
     return {name: value / calibration for name, value in medians.items()}
 
 
-def load_thresholds(path: Path) -> tuple[str, float]:
+def load_thresholds(path: Path) -> tuple[str, float, float]:
     with path.open("rb") as handle:
         data = tomllib.load(handle)
     return (
         str(data.get("mode", "advisory")),
         float(data.get("regression_pct", 50)),
+        float(data.get("min_delta_us", 0.0)),
     )
 
 
@@ -97,6 +100,7 @@ def render(
     mode: str,
     regression_pct: float,
     calibration: tuple[float, float] | None = None,
+    min_delta_us: float = 0.0,
 ) -> str:
     calibrated = calibration is not None
     header = "| Benchmark | Baseline | Current | Ratio |"
@@ -143,7 +147,8 @@ def render(
     regressions = sum(1 for row in rows if row[5])
     lines.append("")
     lines.append(
-        f"Policy: `{mode}` at {regression_pct:g}% threshold; "
+        f"Policy: `{mode}` at {regression_pct:g}% threshold and "
+        f"{min_delta_us:g} us minimum median delta; "
         f"{regressions} regression(s) detected."
     )
     return "\n".join(lines) + "\n"
@@ -169,7 +174,7 @@ def main() -> int:
     )
     args = parser.parse_args()
 
-    mode, regression_pct = load_thresholds(args.thresholds)
+    mode, regression_pct, min_delta_us = load_thresholds(args.thresholds)
 
     if args.baseline is None or not args.baseline.is_file():
         print("### Performance comparison\n")
@@ -222,6 +227,7 @@ def main() -> int:
         if raw_baseline <= 0:
             continue
         normalized_ratio = current / baseline
+        median_delta_us = (raw_current - raw_baseline) * 1e6
         rows.append(
             (
                 name,
@@ -229,11 +235,12 @@ def main() -> int:
                 raw_current,
                 raw_current / raw_baseline,
                 normalized_ratio,
-                normalized_ratio > 1 + regression_pct / 100,
+                normalized_ratio > 1 + regression_pct / 100
+                and median_delta_us > min_delta_us,
             )
         )
 
-    print(render(rows, mode, regression_pct, calibration))
+    print(render(rows, mode, regression_pct, calibration, min_delta_us))
 
     if mode == "blocking" and any(row[5] for row in rows):
         return 1
