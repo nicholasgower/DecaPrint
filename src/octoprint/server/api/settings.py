@@ -30,6 +30,7 @@ from octoprint.server.util.flask import (
     with_revalidation_checking,
 )
 from octoprint.settings import _validate_folder, settings, valid_boolean_trues
+from octoprint.settings.secrets import redacted
 from octoprint.timelapse import configure_timelapse
 from octoprint.webcams import (
     get_default_webcam,
@@ -304,7 +305,11 @@ def getSettings():
     key = _settings_cache_key(s, legacy_api, webcam_included)
     payload = _settings_cache_get(key)
     if payload is None:
-        data = _build_settings_data(s, legacy_api, webcam_included)
+        # Every value that resolves from a secret reference is handed out as the
+        # placeholder: the resolved secret never leaves the process through this
+        # endpoint, and neither does it reach the payload cache.
+        with redacted():
+            data = _build_settings_data(s, legacy_api, webcam_included)
         payload = jsonify(data).get_data()
         _settings_cache_put(key, payload)
 
@@ -338,6 +343,7 @@ def _build_settings_data(s, legacy_api, webcam_included):
             "fuzzyTimes": s.getBoolean(["appearance", "fuzzyTimes"]),
             "closeModalsWithClick": s.getBoolean(["appearance", "closeModalsWithClick"]),
             "showInternalFilename": s.getBoolean(["appearance", "showInternalFilename"]),
+            "desktopNotifications": s.getBoolean(["appearance", "desktopNotifications"]),
             "thumbnails": {
                 "filelistEnabled": s.getBoolean(
                     ["appearance", "thumbnails", "filelistEnabled"]
@@ -358,6 +364,7 @@ def _build_settings_data(s, legacy_api, webcam_included):
         "controls": s.get(["controls"]),
         "feature": {
             "temperatureGraph": s.getBoolean(["feature", "temperatureGraph"]),
+            "fanSpeed": s.getBoolean(["feature", "fanSpeed"]),
             "sdSupport": s.getBoolean(["feature", "sdSupport"]),
             "keyboardControl": s.getBoolean(["feature", "keyboardControl"]),
             "pollWatched": s.getBoolean(["feature", "pollWatched"]),
@@ -385,6 +392,11 @@ def _build_settings_data(s, legacy_api, webcam_included):
         "gcodeAnalysis": {
             "runAt": s.get(["gcodeAnalysis", "runAt"]),
             "bedZ": s.getFloat(["gcodeAnalysis", "bedZ"]),
+        },
+        "files": {
+            "completenessCheck": s.getBoolean(["files", "completenessCheck"]),
+            "endOfFileMarkers": s.get(["files", "endOfFileMarkers"]),
+            "tailWindowBytes": s.getInt(["files", "tailWindowBytes"]),
         },
         "folder": {
             "uploads": s.getBaseFolder("uploads"),
@@ -701,7 +713,13 @@ def _validate_model_fields(values, model, path):
     for key, value in values.items():
         if key not in fields:
             continue
-        errors.extend(_validate_value(f"{path}.{key}", value, fields[key].annotation))
+        field = fields[key]
+        annotation = (
+            field.rebuild_annotation()
+            if hasattr(field, "rebuild_annotation")
+            else field.annotation
+        )
+        errors.extend(_validate_value(f"{path}.{key}", value, annotation))
     return errors
 
 
@@ -897,14 +915,19 @@ def _format_validation_errors(errors):
 def _saveSettings(data):
     logger = logging.getLogger(__name__)
 
+    s = settings()
+
+    # A client posts the placeholder back for every value it received in redacted
+    # form; turn each one into the reference it stands for before validating, so the
+    # save cannot inline a resolved secret into config.yaml.
+    data = s.apply_secret_placeholders(data)
+
     errors = _validate_settings_data(data)
     if errors:
         abort(400, description=_format_validation_errors(errors))
 
     if octoprint.util.dict_contains_any_keys(_reauth_requirements(), data):
         ensure_credentials_checked_recently()
-
-    s = settings()
 
     try:
         _apply_settings(s, data)
@@ -990,6 +1013,11 @@ def _apply_settings(s, data):
             s.setBoolean(
                 ["appearance", "showInternalFilename"],
                 data["appearance"]["showInternalFilename"],
+            )
+        if "desktopNotifications" in data["appearance"]:
+            s.setBoolean(
+                ["appearance", "desktopNotifications"],
+                data["appearance"]["desktopNotifications"],
             )
 
         if "thumbnails" in data["appearance"]:
@@ -1096,6 +1124,8 @@ def _apply_settings(s, data):
             s.setBoolean(
                 ["feature", "temperatureGraph"], data["feature"]["temperatureGraph"]
             )
+        if "fanSpeed" in data["feature"]:
+            s.setBoolean(["feature", "fanSpeed"], data["feature"]["fanSpeed"])
         if "sdSupport" in data["feature"]:
             s.setBoolean(["feature", "sdSupport"], data["feature"]["sdSupport"])
         if "keyboardControl" in data["feature"]:
@@ -1177,6 +1207,16 @@ def _apply_settings(s, data):
                 ["feature", "enableDragDropUpload"],
                 data["feature"]["enableDragDropUpload"],
             )
+
+    if "files" in data:
+        if "completenessCheck" in data["files"]:
+            s.setBoolean(
+                ["files", "completenessCheck"], data["files"]["completenessCheck"]
+            )
+        if "endOfFileMarkers" in data["files"]:
+            s.set(["files", "endOfFileMarkers"], data["files"]["endOfFileMarkers"])
+        if "tailWindowBytes" in data["files"]:
+            s.setInt(["files", "tailWindowBytes"], data["files"]["tailWindowBytes"])
 
     if "gcodeAnalysis" in data:
         if "runAt" in data["gcodeAnalysis"]:

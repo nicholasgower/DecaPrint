@@ -23,6 +23,7 @@ def test_current_data_has_the_expected_shape(printer):
         "progress",
         "offsets",
         "health",
+        "sensors",
         "currentZ",
         "currentTool",
     ]
@@ -34,6 +35,7 @@ def test_current_data_has_the_expected_shape(printer):
         "printTime": None,
         "printTimeLeft": None,
         "printTimeLeftOrigin": None,
+        "source": None,
     }
     assert data["offsets"] == {}
     assert data["health"] == {"count": 0, "transmitted": 0, "ratio": 0}
@@ -45,6 +47,7 @@ def test_current_job_without_a_selection(printer):
     printer.set_job(None)
 
     assert printer.get_current_job() == {
+        "id": None,
         "file": {
             "name": None,
             "path": None,
@@ -58,6 +61,7 @@ def test_current_job_without_a_selection(printer):
         "filament": None,
         "user": None,
         "plate": None,
+        "validation": None,
     }
 
 
@@ -78,6 +82,7 @@ def test_job_data_for_a_selected_job(printer):
     printer.set_job(job)
 
     assert printer.get_current_job() == {
+        "id": job.id,
         "file": {
             "name": "benchy.gcode",
             "path": "folder/benchy.gcode",
@@ -91,6 +96,7 @@ def test_job_data_for_a_selected_job(printer):
         "filament": {"tool0": {"length": 1000.0, "volume": 2.5, "weight": 3.0}},
         "user": "alice",
         "plate": 1,
+        "validation": {"state": "ok", "markers": ["M84"]},
     }
 
 
@@ -101,6 +107,7 @@ def test_update_progress_data_converts_units(printer):
         printTime=120.9,
         printTimeLeft=60.2,
         printTimeLeftOrigin="analysis",
+        source="file",
     )
 
     assert printer.get_current_data()["progress"] == {
@@ -109,6 +116,7 @@ def test_update_progress_data_converts_units(printer):
         "printTime": 120,
         "printTimeLeft": 60,
         "printTimeLeftOrigin": "analysis",
+        "source": "file",
     }
 
 
@@ -123,6 +131,7 @@ def test_update_progress_data_can_reset(printer):
         "printTime": None,
         "printTimeLeft": None,
         "printTimeLeftOrigin": None,
+        "source": None,
     }
 
 
@@ -146,6 +155,7 @@ def test_progress_comes_from_the_connection(printer, connection):
         "printTime": 42,
         "printTimeLeft": 123,
         "printTimeLeftOrigin": "printer",
+        "source": "file",
     }
 
 

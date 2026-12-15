@@ -13,9 +13,10 @@ use pyo3::exceptions::{PyException, PyOSError, PyRuntimeError};
 use pyo3::prelude::*;
 use pyo3::types::{PyDict, PyList};
 
-/// Bumped whenever the returned dict or the call signature changes. The Python
-/// boundary refuses to use an extension whose version it does not know.
-const API_VERSION: u32 = 4;
+/// Bumped whenever the returned dict, the call signature or the meaning of the
+/// returned values changes. The Python boundary refuses to use an extension
+/// whose version it does not know.
+const API_VERSION: u32 = 5;
 
 /// How often the abort callback is consulted, in lines.
 ///

@@ -9,6 +9,7 @@ metadata, with only the queue and the event manager mocked.
 from __future__ import annotations
 
 import io
+import uuid
 from pathlib import Path
 from unittest import mock
 
@@ -25,8 +26,15 @@ from octoprint.filemanager.storage import (
     StorageMeta,
 )
 from octoprint.filemanager.storage.local import LocalFileStorage
+from octoprint.printer.job import PrintJob
 
 GCODE = b"G28\nM104 S200\n"
+
+
+def assert_uuid4(value):
+    parsed = uuid.UUID(value)
+    assert parsed.version == 4
+    assert str(parsed) == value
 
 
 class Wrapper:
@@ -150,6 +158,21 @@ def test_delegating_helpers(manager):
 
 def test_current_capabilities_is_not_implemented_by_the_storages(manager):
     assert manager.current_capabilities("local").read_file
+
+
+def test_create_job_for_local_storage_gets_a_uuid4_id(manager):
+    path = _add(manager)
+
+    first = manager.create_job("local", path, owner="admin")
+    second = manager.create_job("local", path, owner="admin")
+
+    assert isinstance(first, PrintJob)
+    assert first.storage == "local"
+    assert first.path == path
+    assert first.owner == "admin"
+    assert_uuid4(first.id)
+    assert_uuid4(second.id)
+    assert first.id != second.id
 
 
 def test_get_storage_entry_and_lists(manager):
@@ -332,6 +355,37 @@ def test_log_print(manager):
     assert metadata["history"]
 
     manager.log_print("ghost", "cube.gcode", 1, 10, True, "_default")
+
+
+def test_clear_history(manager):
+    _add(manager)
+    manager.log_print("local", "cube.gcode", 1, 10, True, "_default")
+    assert manager.get_metadata("local", "cube.gcode")["history"]
+
+    events = octoprint.filemanager.eventManager.return_value.fire
+    events.reset_mock()
+
+    manager.clear_history("local", "cube.gcode")
+
+    metadata = manager.get_metadata("local", "cube.gcode")
+    assert "history" not in metadata
+    assert "statistics" not in metadata
+    events.assert_called_once_with(
+        octoprint.filemanager.Events.METADATA_STATISTICS_UPDATED,
+        {"storage": "local", "path": "cube.gcode"},
+    )
+
+    # a storage without a print history reports the operation as unavailable
+    from octoprint.filemanager.storage import StorageInterface
+
+    manager._storage_managers["nohistory"] = StorageInterface()
+    events.reset_mock()
+
+    with pytest.raises(StorageError) as exc:
+        manager.clear_history("nohistory", "cube.gcode")
+
+    assert exc.value.code == StorageError.UNSUPPORTED
+    assert not events.called
 
 
 def test_slicing_progress_callbacks(manager):

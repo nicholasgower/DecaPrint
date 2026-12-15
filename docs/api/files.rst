@@ -841,7 +841,11 @@ Upload file or create folder
          :form print:      Whether to start printing the file directly after upload (``true``) or not (``false``). If set, ``select``
                            is implicitly ``true`` as well. Optional, defaults to ``false``. If the
                            printer is not operational, this will have no effect and the ``effectivePrint`` field in the response will be set
-                           to ``false``. Ignored when creating a folder.
+                           to ``false``. **DecaPrint exclusive**. If the uploaded G-code is ``incomplete`` and ``force`` is not
+                           true, it is selected but not started, ``effectivePrint`` is ``false`` and the response carries the
+                           ``validation`` state. Ignored when creating a folder.
+         :form force:      **DecaPrint exclusive**. Optional boolean form value, only with ``print=true``. Starts the uploaded
+                           file even if the completeness check reported it as ``incomplete``. Ignored when creating a folder.
          :form userdata:   [Optional] An optional string that if specified will be interpreted as JSON and then saved along
                            with the file as metadata (metadata key ``userdata``). Ignored when creating a folder.
          :form foldername: The name of the folder to create. Ignored when uploading a file.
@@ -1023,7 +1027,11 @@ Upload file or create folder
          :form print:      Whether to start printing the file directly after upload (``true``) or not (``false``). If set, ``select``
                            is implicitly ``true`` as well. Optional, defaults to ``false``. If the
                            printer is not operational, this will have no effect and the ``effectivePrint`` field in the response will be set
-                           to ``false``. Ignored when creating a folder.
+                           to ``false``. **DecaPrint exclusive**. If the uploaded G-code is ``incomplete`` and ``force`` is not
+                           true, it is selected but not started, ``effectivePrint`` is ``false`` and the response carries the
+                           ``validation`` state. Ignored when creating a folder.
+         :form force:      **DecaPrint exclusive**. Optional boolean form value, only with ``print=true``. Starts the uploaded
+                           file even if the completeness check reported it as ``incomplete``. Ignored when creating a folder.
          :form userdata:   [Optional] An optional string that if specified will be interpreted as JSON and then saved along
                            with the file as metadata (metadata key ``userdata``). Ignored when creating a folder.
          :form foldername: The name of the folder to create. Ignored when uploading a file.
@@ -1270,6 +1278,11 @@ Issue a file command
      * ``print``: Optional, if set to ``true`` the file will start printing directly after selection. If the printer
        is not operational when this parameter is present and set to ``true``, the request will fail with a response
        of ``409 Conflict``.
+     * ``force``: **DecaPrint exclusive**. Optional JSON boolean, only with ``print: true``. Starts the file
+       even if the completeness check reported it as ``incomplete`` (see
+       :ref:`the files configuration <sec-configuration-config_yaml-files>`). Without it, an incomplete file is
+       not selected or started and the request returns ``409 Conflict`` with an ``error`` and the file's
+       ``validation`` state in the body.
 
      Upon success, a status code of :http:statuscode:`204` and an empty body is returned. If there already is an
      active print job, a :http:statuscode:`409` is returned.
@@ -1393,6 +1406,10 @@ Issue a file command
        If the printer is not operational or already printing when this parameter is present and set to ``true``, the request
        will fail with a response of ``409 Conflict``. Note that if this parameter is set, the parameter ``select`` does not
        need to be set, it is automatically assumed to be ``true`` too, otherwise no printing would be possible.
+       **DecaPrint exclusive**. The produced G-code is checked for completeness before it is started. If it is
+       ``incomplete`` and ``force`` is not ``true``, it is selected so the state is visible but not started.
+     * ``force``: **DecaPrint exclusive**. Optional JSON boolean, only with ``print: true``. Starts the sliced file
+       even if the completeness check reported it as ``incomplete``.
 
      If consecutive slicing calls are made targeting the same GCODE filename (that also holds true if the default is used),
      the slicing job already running in the background will be cancelled before the new one is started. Note that this will
@@ -1553,6 +1570,8 @@ Issue a file command
    :json string command:        The command to issue for the file, currently only ``select`` is supported
    :json boolean print:         ``select`` and ``slice`` command: Optional, whether to start printing the file directly after selection
                                 or slicing, defaults to ``false``.
+   :json boolean force:         **DecaPrint exclusive**. ``select`` and ``slice`` command: Optional JSON boolean, only with
+                                ``print: true``. Start the file even if the completeness check reported it as ``incomplete``.
    :json string slicer:         ``slice`` command: The slicer to use, defaults to the default slicer.
    :json string gcode:          ``slice`` command: The name of the gcode file to create, defaults to the targeted stl's file name
                                 with its extension changed to ``.gco`` (e.g. "test.stl" will be sliced to "test.gco" if not specified
@@ -1571,7 +1590,8 @@ Issue a file command
    :statuscode 409:             If a selected file is supposed to start printing directly but the printer is not operational
                                 or if a file is to be selected but the printer is already printing or
                                 if a file to be sliced is supposed to be selected or start printing directly but the printer
-                                is not operational or already printing.
+                                is not operational or already printing, or if a ``select`` command with ``print: true`` targets
+                                an incomplete file without ``force: true``.
 
 .. _sec-api-fileops-delete:
 
@@ -1602,6 +1622,84 @@ Delete file
    :statuscode 204: No error
    :statuscode 404: If ``location`` is not among the registered storages (e.g. ``local``, ``printer`` or its deprecated alias ``sdcard``) or the requested file was not found
    :statuscode 409: If the file to be deleted is currently being printed
+
+.. _sec-api-fileops-clearstatistics:
+
+Clear print statistics
+======================
+
+.. http:delete:: /api/files/statistics/(string:location)/(path:path)
+
+   **DecaPrint exclusive**
+
+   Removes the print history of the file at ``path`` together with the statistics
+   derived from it. A file that printed successfully loses its green marker and a
+   file whose last print failed loses its red one. The file itself, its analysis
+   and all other metadata are kept.
+
+   A file without a print history is answered the same way as one with history:
+   the request succeeds and returns the unchanged entry instead of failing.
+
+   Requires the ``FILES_DELETE`` permission.
+
+   .. versionadded:: 2.1.0
+
+   **Example Request**
+
+   .. sourcecode:: http
+
+      DELETE /api/files/statistics/local/whistle_v2.gcode HTTP/1.1
+      Host: example.com
+      Authorization: Bearer abcdef...
+
+   .. sourcecode:: http
+
+      HTTP/1.1 200 OK
+      Content-Type: application/json
+
+      {
+        "name": "whistle_v2.gcode",
+        "display": "whistle_v2.gcode",
+        "origin": "local",
+        "path": "whistle_v2.gcode",
+        "type": "machinecode",
+        "typePath": ["machinecode", "gcode"],
+        "date": 1765000000,
+        "size": 123456,
+        "refs": {
+          "resource": "http://example.com/api/files/local/whistle_v2.gcode",
+          "download": "http://example.com/downloads/files/local/whistle_v2.gcode"
+        },
+        "gcodeAnalysis": {
+          "estimatedPrintTime": 1234.5,
+          "filament": {
+            "tool0": {
+              "length": 1234.5,
+              "volume": 2962.8
+            }
+          }
+        },
+        "statistics": {
+          "averagePrintTime": {},
+          "lastPrintTime": {}
+        }
+      }
+
+   The entry is the :ref:`file entry <sec-api-fileops-datamodel-file>` without
+   its ``prints`` key; the ``statistics`` maps are empty because the history they
+   were derived from is gone. See also the
+   :ref:`clear statistics response <sec-api-fileops-datamodel-clearstatistics>`.
+
+   ``METADATA_STATISTICS_UPDATED`` is fired so every client refreshes the entry.
+
+   :param location: The target location on which the file is stored, by default ``local`` (for OctoPrint's ``uploads``
+                    folder) or ``printer`` or its deprecated alias ``sdcard`` for the printer's internal storage (if available)
+   :param path:     The path of the file whose print statistics to clear
+   :statuscode 200: No error, the updated entry is returned
+   :statuscode 400: If ``location`` is not a storage that keeps a print history (e.g. the printer's internal storage) or the storage reports that clearing history is unsupported
+   :statuscode 403: If the client lacks the ``FILES_DELETE`` permission
+   :statuscode 404: If ``location`` is not among the registered storages or the requested file was not found
+   :statuscode 409: If the file whose statistics are to be cleared is currently being printed
 
 .. _sec-api-fileops-datamodel:
 
@@ -1693,6 +1791,20 @@ Folder entry
 
    octoprint.schema.api.files.ApiStorageFile = File
    octoprint.schema.api.files.ApiStorageFolder = Folder
+   ApiEntryPrints = PrintStats
+
+.. _sec-api-fileops-datamodel-clearstatistics:
+
+Clear statistics response
+-------------------------
+
+**DecaPrint exclusive**
+
+.. pydantic-table:: octoprint.schema.api.files.ClearStatisticsResponse
+
+   ApiEntryLastPrint = LastPrint
+   ApiEntryAnalysis = Analysis
+   ApiEntryStatistics = Statistics
    ApiEntryPrints = PrintStats
 
 .. _sec-api-fileops-datamodel-uploaded-entry:

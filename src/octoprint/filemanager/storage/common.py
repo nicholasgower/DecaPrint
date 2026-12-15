@@ -525,6 +525,23 @@ class StorageInterface:
     def remove_history(self, path, index):
         raise NotImplementedError()
 
+    def clear_history(self, path):
+        """
+        Removes the whole print history of ``path`` and with it the statistics
+        derived from it. The file itself, its analysis and any other metadata are
+        kept.
+
+        Storages that do not keep a print history raise a :class:`StorageError`
+        with code ``unsupported``, so a caller reports the operation as
+        unavailable instead of pretending it succeeded.
+
+        :param string path: virtual path to the file whose history to clear
+        """
+        raise StorageError(
+            f"Clearing print history is not supported by storage {self.storage}",
+            code=StorageError.UNSUPPORTED,
+        )
+
     def has_thumbnail(self, path: str) -> bool:
         raise NotImplementedError()
 

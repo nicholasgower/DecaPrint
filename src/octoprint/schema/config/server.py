@@ -275,7 +275,11 @@ class ServerConfig(BaseModel):
     """Tracking of seen wizards and versions. You should usually not have to touch this."""
 
     secretKey: str | None = None
-    """Secret key for encrypting cookies and such, randomly generated on first run."""
+    """Secret key for encrypting cookies and such, randomly generated on first run.
+
+    Like every other string value this may be a secret reference -
+    ``${secret:secretKey}`` - so the key can live in the environment or in
+    ``secrets.yaml`` instead of ``config.yaml``."""
 
     heartbeat: int = CONST_15MIN
     """Interval in which to log the server heartbeat, defaults to every 15min."""

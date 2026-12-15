@@ -10,7 +10,7 @@ __plugin_name__ = "DecaPrint Switch"
 __plugin_version__ = "0.1.0"
 __plugin_author__ = "DecaPrint"
 __plugin_description__ = "Adds a switch back to DecaPrint while running OctoPrint."
-__plugin_pythoncompat__ = ">=3.11,<4"
+__plugin_pythoncompat__ = ">=3.9,<4"
 
 # Keep in sync with CORE_SOURCES["decaprint"] in the bundled software update
 # plugin's sources.py.
@@ -55,13 +55,18 @@ class DecaPrintSwitchPlugin(
     octoprint.plugin.AssetPlugin,
     octoprint.plugin.TemplatePlugin,
 ):
+    def _available(self):
+        if not _switch_supported() or self._plugin_manager is None:
+            return False
+        return self._plugin_manager.get_plugin_info("softwareupdate") is not None
+
     def get_assets(self):
-        if not _switch_supported():
+        if not self._available():
             return {}
         return {"js": ["js/decaprint_switch.js"]}
 
     def get_template_configs(self):
-        if not _switch_supported():
+        if not self._available():
             return []
         return [
             {

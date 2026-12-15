@@ -18,9 +18,9 @@ _logger = logging.getLogger(__name__)
 #: The extension module, as built by ``rust/crates/gcode-py``.
 EXTENSION = "octoprint.util._gcode_core"
 
-#: Bumped together with the Rust ``API_VERSION`` when the returned dict or the
-#: call signature changes.
-API_VERSION = 4
+#: Bumped together with the Rust ``API_VERSION`` when the returned dict, the
+#: call signature or the meaning of the returned values changes.
+API_VERSION = 5
 
 #: Environment variable that forces a backend: ``auto``, ``python`` or ``native``.
 BACKEND_ENV = "OCTOPRINT_GCODE_BACKEND"

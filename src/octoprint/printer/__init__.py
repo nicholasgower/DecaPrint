@@ -27,6 +27,7 @@ __license__ = "GNU Affero General Public License http://www.gnu.org/licenses/agp
 __copyright__ = "Copyright (C) 2014 The OctoPrint Project - Released under terms of the AGPLv3 License"
 
 import datetime
+import logging
 import re
 from collections.abc import Callable
 from typing import IO, TYPE_CHECKING, Any, Optional
@@ -67,6 +68,8 @@ class CommunicationHealth(BaseModel):
         return float(self.errors) / float(self.total)
 
 
+_warned_sensor_backends = set()
+
 ERROR_FAQS = {
     "mintemp": ("mintemp",),
     "maxtemp": ("maxtemp",),
@@ -79,6 +82,12 @@ ERROR_FAQS = {
         "bltouch",
     ),
 }
+
+INCOMPLETE_GCODE_FILE_MESSAGE = (
+    "The selected file appears to be incomplete and may stop mid-print. "
+    "Start it anyway with force=true."
+)
+"""Description returned when a start is refused because the file failed the completeness check."""
 
 
 class ErrorInformation(BaseModel):
@@ -376,14 +385,18 @@ class CommonPrinterMixin:
         self,
         tags: set[str] | None = None,
         params: dict | None = None,
+        force: bool = False,
         *args,
         **kwargs,
     ):
         """
         Starts printing the currently selected file. If no file is currently selected, does nothing.
 
+        A file that failed the completeness check is not started unless ``force`` is set.
+
         Arguments:
             tags (set of str): An optional set of tags to attach to the command(s) throughout their lifecycle
+            force (bool): Whether to start a file that was reported as incomplete
         """
 
     def pause_print(
@@ -499,6 +512,121 @@ class CommonPrinterMixin:
         Returns:
             (list) The temperature history.
         """
+
+    def _warn_sensors_unsupported(self, method):
+        backend = type(self)
+        if backend in _warned_sensor_backends:
+            return
+        _warned_sensor_backends.add(backend)
+        logging.getLogger(__name__).warning(
+            "Printer backend %s does not implement %s(); typed sensors are not "
+            "supported by this backend and the call had no effect. Implement "
+            "set_sensors, remove_sensor, clear_sensors and get_sensors on the printer "
+            "if your backend should support sensor readings.",
+            backend.__name__,
+            method,
+        )
+
+    def set_sensors(self, sensors, *args, **kwargs) -> bool:
+        """
+        **DecaPrint exclusive**
+
+        Publishes typed sensor readings. Published sensors are part of the printer state
+        returned by :func:`get_sensors` and ``get_current_data``, of the ``sensors`` object
+        of ``GET /api/printer`` and of the ``current`` and ``history`` push messages, so
+        plugins, apps and other clients can consume them without knowing which plugin
+        produced a value.
+
+        A call merges into the sensors other plugins already published; publishing an id
+        that already exists replaces that entry. A call is atomic: if one entry is invalid,
+        nothing from that call is stored.
+
+        Ids are global to the printer, not namespaced per plugin: any plugin can see,
+        replace or remove every id, and the last writer wins when two plugins publish the
+        same id. Use a plugin-specific prefix (for example ``myplugin-humidity``) and only
+        remove ids your plugin owns.
+
+        The default implementation on :class:`CommonPrinterMixin` is a no-op so existing
+        third-party printer backends keep working: it logs a warning once per backend class
+        and returns ``False``. Backends that support sensors return ``True``.
+
+        Arguments:
+            sensors (dict): A mapping of sensor ids to entries. Each entry is a dict with
+                the keys ``value`` (a number), ``type`` (one of ``temperature``,
+                ``humidity``, ``light_level``, ``power``, ``air_quality``, ``switch`` or
+                ``other``), ``unit`` (validated against the type) and an optional
+                ``label`` for display. Ids are matched exactly and are limited to 64
+                characters.
+
+        Returns:
+            (bool) ``True`` if the readings were stored, ``False`` if the active printer
+                backend does not support sensors
+
+        Raises:
+            ValueError: if an id or entry is invalid or publishing would exceed the limit
+                of 64 sensors
+        """
+        self._warn_sensors_unsupported("set_sensors")
+        return False
+
+    def remove_sensor(self, sensor_id, *args, **kwargs) -> bool:
+        """
+        **DecaPrint exclusive**
+
+        Removes a previously published sensor. Removal is global: any plugin can remove
+        any published id, not only the ones it published itself, so call this only for
+        ids your plugin owns.
+
+        The default implementation on :class:`CommonPrinterMixin` is a no-op that logs a
+        warning once per backend class and returns ``False``.
+
+        Arguments:
+            sensor_id (str): The id used when the sensor was published
+
+        Returns:
+            (bool) ``True`` if the sensor existed and was removed, ``False`` if it did not
+                exist or the active printer backend does not support sensors
+        """
+        self._warn_sensors_unsupported("remove_sensor")
+        return False
+
+    def clear_sensors(self, *args, **kwargs) -> bool:
+        """
+        **DecaPrint exclusive**
+
+        Removes every published sensor. Clearing is global: readings published by every
+        plugin are removed, not only the caller's. Use :func:`remove_sensor` to drop
+        individual sensors your plugin owns.
+
+        The default implementation on :class:`CommonPrinterMixin` is a no-op so existing
+        third-party printer backends keep working: it logs a warning once per backend class
+        and returns ``False``. Backends that support sensors return ``True``.
+
+        Returns:
+            (bool) ``True`` if the backend cleared its sensors, ``False`` if the active
+                printer backend does not support sensors
+        """
+        self._warn_sensors_unsupported("clear_sensors")
+        return False
+
+    def get_sensors(self, *args, **kwargs) -> dict:
+        """
+        **DecaPrint exclusive**
+
+        The returned mapping contains sensors from every plugin; ids are not namespaced.
+
+        The default implementation on :class:`CommonPrinterMixin` logs a warning once per
+        backend class and returns an empty mapping, so existing third-party printer
+        backends keep working.
+
+        Returns:
+            (dict) The currently published sensors, as a copy. Ids map to entries with the
+                keys ``value``, ``type``, ``unit`` and, if set, ``label``. An empty mapping
+                is returned when none are published or the active printer backend does not
+                support sensors.
+        """
+        self._warn_sensors_unsupported("get_sensors")
+        return {}
 
     def is_storage_mounted(self, *args, **kwargs):
         """Returns whether the printer has its internal storage mounted or not (if supported)"""
@@ -854,8 +982,23 @@ class PrinterMixin(CommonPrinterMixin):
         pos=None,
         tags=None,
         user=None,
+        force=False,
     ):
-        pass
+        """
+        Selects a job for printing.
+
+        Arguments:
+            job (PrintJob): The job to select, or ``None`` to deselect
+            print_after_select (boolean): Whether to start the job right after selecting it
+            pos (dict): Optional print head position to start from
+            tags (set of str): An optional set of tags to attach to the command(s)
+            user (str): The user selecting the job
+            force (boolean): Whether to start an incomplete file when ``print_after_select`` is set
+
+        Raises:
+            IncompleteGcodeFileError: if ``print_after_select`` is set, ``force`` is not, and the
+                selected file failed the completeness check
+        """
 
     def register_callback(self, callback, *args, **kwargs):
         """
@@ -1222,3 +1365,7 @@ class InvalidFileLocation(Exception):
 
 class InvalidFileType(Exception):
     pass
+
+
+class IncompleteGcodeFileError(Exception):
+    """Raised when a start is refused because the selected file is incomplete."""

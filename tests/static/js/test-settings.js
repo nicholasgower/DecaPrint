@@ -145,7 +145,10 @@ QUnit.test("fromResponse maps nested settings onto observables", function (asser
             showFahrenheitAlso: true,
             defaultLanguage: "de"
         },
-        feature: {autoUppercaseBlocklist: ["M117", "M118"]},
+        feature: {
+            autoUppercaseBlocklist: ["M117", "M118"],
+            fanSpeed: true
+        },
         temperature: {
             profiles: [{name: "PLA", extruder: 210, bed: 60, chamber: 0}]
         },
@@ -156,6 +159,7 @@ QUnit.test("fromResponse maps nested settings onto observables", function (asser
     assert.ok(vm.appearance_showFahrenheitAlso());
     assert.strictEqual(vm.appearance_defaultLanguage(), "de");
     assert.strictEqual(vm.feature_autoUppercaseBlocklist(), "M117, M118");
+    assert.strictEqual(vm.feature_fanSpeed(), true);
     assert.deepEqual(vm.temperature_profiles(), [
         {name: "PLA", extruder: 210, bed: 60, chamber: 0}
     ]);
@@ -311,6 +315,29 @@ QUnit.test("changesRequireReauth matches the configured leaves", function (asser
     assert.ok(vm.changesRequireReauth({appearance: {name: "x"}}));
     assert.notOk(vm.changesRequireReauth({appearance: {fuzzyTimes: true}}));
     assert.notOk(vm.changesRequireReauth({}));
+});
+
+QUnit.test("desktopNotifications round-trips through settings", function (assert) {
+    const vm = settingsVm(this);
+
+    vm.fromResponse({webcam: {}, appearance: {desktopNotifications: false}});
+    assert.strictEqual(vm.appearance_desktopNotifications(), false);
+
+    vm.appearance_desktopNotifications(true);
+    assert.strictEqual(
+        vm.getLocalData().appearance.desktopNotifications,
+        true,
+        "the observable maps back onto appearance.desktopNotifications"
+    );
+
+    vm.fromResponse({webcam: {}, appearance: {desktopNotifications: true}});
+    assert.strictEqual(vm.appearance_desktopNotifications(), true);
+
+    vm.appearance_desktopNotifications(false);
+    vm.saveData();
+    assert.deepEqual(this.savedPayloads[0], {
+        appearance: {desktopNotifications: false}
+    });
 });
 
 QUnit.test("saveData only sends changed values", function (assert) {

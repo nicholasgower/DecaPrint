@@ -67,5 +67,3 @@ For information about how to go about submitting bug reports or pull requests, p
 Cross-browser testing services are kindly provided by [BrowserStack](https://www.browserstack.com/).
 
 Profiling is done with the help of [PyVmMonitor](https://www.pyvmmonitor.com).
-
-Error tracking is powered and sponsored by [Sentry](https://sentry.io).

@@ -3,6 +3,7 @@ from typing import Union
 from pydantic import Field
 
 from octoprint.schema import BaseModel, BaseModelExtra
+from octoprint.schema.api.job import ApiJobValidation
 
 
 class ApiAnalysisVolume(BaseModel):
@@ -162,6 +163,17 @@ class ApiStorageFile(ApiStorageEntry):
     """Print statistics"""
 
 
+class ClearStatisticsResponse(ApiStorageFile):
+    """The file entry returned after its print statistics were cleared.
+
+    It is the same entry :ref:`the file details route
+    <sec-api-fileops-retrievefileinfo>` returns: ``prints`` is gone because the
+    history it was derived from was removed and the ``statistics`` maps are
+    empty, while ``gcodeAnalysis``, the file itself and every other field are
+    unchanged.
+    """
+
+
 class ApiAddedEntry(BaseModel):
     name: str
     """Internal name"""
@@ -262,6 +274,8 @@ class UploadResponse(BaseModel):
     the user lacked permissions, the printer was not operational or already printing and thus
     the request could not be fulfilled.
     """
+    validation: ApiJobValidation | None = None
+    """**DecaPrint exclusive**. Completeness check of the uploaded file when it was selected or printed"""
 
 
 class ChunkedUploadResponse(BaseModel):
@@ -279,6 +293,8 @@ class UploadResponse_pre_2_0_0(BaseModel):
     (File only) Information regarding the file that was just uploaded, mapped by the storage that it was uploaded to.
     Will only ever contain a single entry.
     """
+    validation: ApiJobValidation | None = None
+    """**DecaPrint exclusive**. Completeness check of the uploaded file when it was selected or printed"""
     folder: ApiAddedEntry | None = None
     """(Folder only) Information regarding the folder that was just created"""
     done: bool

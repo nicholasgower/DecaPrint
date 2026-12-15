@@ -49,6 +49,7 @@ def test_job_started_fires_events_and_script(printer, connection, events):
     payload = single(events, Events.PRINT_STARTED)
     assert payload == {
         "connector": "fake",
+        "id": job.id,
         "name": "benchy.gcode",
         "path": "folder/benchy.gcode",
         "origin": "local",
@@ -105,6 +106,7 @@ def test_job_paused_reports_position_and_progress(printer, connection, events):
     payload = single(events, Events.PRINT_PAUSED)
     assert payload == {
         "connector": "fake",
+        "id": job.id,
         "name": "benchy.gcode",
         "path": "folder/benchy.gcode",
         "origin": "local",
@@ -173,6 +175,7 @@ def test_job_done_reports_time_and_completes_progress(
         "printTime": 300,
         "printTimeLeft": 0,
         "printTimeLeftOrigin": None,
+        "source": None,
     }
     file_manager.delete_recovery_data.assert_called_once()
 

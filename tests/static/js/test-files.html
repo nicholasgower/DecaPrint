@@ -35,8 +35,20 @@
                 warn: () => {},
                 error: () => {}
             };
-            window.PNotify = function () {
+            window.PNotify = function (options) {
+                this.options = options;
+                notifications.push(options);
                 this.remove = function () {};
+            };
+
+            // confirmation dialogs are recorded and accepted without rendering a modal
+            window.confirmationDialogs = [];
+            window.notifications = [];
+            window.showConfirmationDialog = function (message, onacknowledge) {
+                confirmationDialogs.push(message);
+                if (onacknowledge) {
+                    onacknowledge();
+                }
             };
 
             window.SUPPORTED_FILETYPES = ["machinecode", "model"];
@@ -62,6 +74,10 @@
                         fileCalls.push(["delete", [origin, path]]);
                         return $.Deferred().resolve().promise();
                     },
+                    clearStatistics: function (origin, path) {
+                        fileCalls.push(["clearStatistics", [origin, path]]);
+                        return $.Deferred().resolve().promise();
+                    },
                     list: function () {
                         return $.Deferred().resolve({}).promise();
                     },
@@ -71,7 +87,8 @@
                     refreshThumbnails: function () {
                         return $.Deferred().resolve().promise();
                     },
-                    select: function () {
+                    select: function (origin, path, parameters) {
+                        fileCalls.push(["select", [origin, path, parameters]]);
                         return $.Deferred().resolve().promise();
                     }
                 },

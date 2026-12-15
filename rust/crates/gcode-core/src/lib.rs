@@ -12,7 +12,9 @@ pub mod cura;
 mod interpret;
 pub mod parse;
 
-pub use interpret::{analyze, analyze_file, Error, Hooks, Layer, NoHooks, Outcome};
+pub use interpret::{
+    analyze, analyze_file, Error, Hooks, Layer, NoHooks, Outcome, MAX_EXTRUSION_DELTA,
+};
 pub use parse::{get_float, get_int, parse_command, Command};
 
 /// A 3D coordinate, the counterpart of the Python `Vector3D`.

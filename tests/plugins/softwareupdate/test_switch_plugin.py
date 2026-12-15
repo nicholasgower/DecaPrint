@@ -2,6 +2,8 @@ import importlib.util
 import sys
 from pathlib import Path
 
+import pytest
+
 import octoprint
 
 PLUGIN_PATH = (
@@ -15,7 +17,17 @@ PLUGIN_PATH = (
 )
 
 
-def _load_plugin(monkeypatch, *, decaprint, platform):
+class _PluginManager:
+    def __init__(self, softwareupdate):
+        self._softwareupdate = softwareupdate
+
+    def get_plugin_info(self, identifier, require_enabled=True):
+        if self._softwareupdate and identifier == "softwareupdate":
+            return object()
+        return None
+
+
+def _load_plugin(monkeypatch, *, decaprint, platform, softwareupdate=True):
     monkeypatch.setattr(octoprint, "__decaprint__", decaprint, raising=False)
     monkeypatch.setattr(sys, "platform", platform)
 
@@ -24,6 +36,9 @@ def _load_plugin(monkeypatch, *, decaprint, platform):
     )
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
+    module.__plugin_implementation__._plugin_manager = (
+        None if softwareupdate is None else _PluginManager(softwareupdate)
+    )
     return module
 
 
@@ -82,3 +97,21 @@ def test_ui_available_on_octoprint(monkeypatch):
     assert len(templates) == 1
     assert templates[0]["type"] == "settings"
     assert templates[0]["template"] == "decaprint_switch_settings.jinja2"
+
+
+@pytest.mark.parametrize(
+    "softwareupdate",
+    [False, None],
+    ids=["plugin-unavailable", "no-plugin-manager"],
+)
+def test_ui_hidden_without_software_update(monkeypatch, softwareupdate):
+    module = _load_plugin(
+        monkeypatch,
+        decaprint=False,
+        platform="linux",
+        softwareupdate=softwareupdate,
+    )
+    implementation = module.__plugin_implementation__
+
+    assert implementation.get_assets() == {}
+    assert implementation.get_template_configs() == []

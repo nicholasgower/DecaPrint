@@ -461,6 +461,7 @@ FileSelected
    * ``name``: the file's name
    * ``path``: the file's path within its storage location
    * ``origin``: the origin storage location of the file, either ``local`` or ``printer``
+   * ``id``: **DecaPrint exclusive**. Unique id of the job in this server session, a UUID4 shared by all events of the same job and not persisted across a server restart
 
    .. versionchanged:: 1.4.0
 
@@ -526,6 +527,7 @@ PrintStarted
    * ``origin``: the origin storage location of the file, either ``local`` or ``sdcard``
    * ``size``: the file's size in bytes (if available)
    * ``owner``: the user who started the print job (if available)
+   * ``id``: **DecaPrint exclusive**. Unique id of the job in this server session, a UUID4 shared by all events of the same job and not persisted across a server restart
    * ``user``: the user who started the print job (if available)
 
    .. versionchanged:: 1.4.0
@@ -545,6 +547,7 @@ PrintFailed
    * ``origin``: the origin storage location of the file, either ``local`` or ``sdcard``
    * ``size``: the file's size in bytes (if available)
    * ``owner``: the user who started the print job (if available)
+   * ``id``: **DecaPrint exclusive**. Unique id of the job in this server session, a UUID4 shared by all events of the same job and not persisted across a server restart
    * ``time``: the elapsed time of the print when it failed, in seconds (float)
    * ``reason``: the reason the print failed, either ``cancelled`` or ``error``
 
@@ -565,6 +568,7 @@ PrintDone
    * ``origin``: the origin storage location of the file, either ``local`` or ``sdcard``
    * ``size``: the file's size in bytes (if available)
    * ``owner``: the user who started the print job (if available)
+   * ``id``: **DecaPrint exclusive**. Unique id of the job in this server session, a UUID4 shared by all events of the same job and not persisted across a server restart
    * ``time``: the time needed for the print, in seconds (float)
 
    .. versionchanged:: 1.4.0
@@ -584,6 +588,7 @@ PrintCancelling
    * ``origin``: the origin storage location of the file, either ``local`` or ``sdcard``
    * ``size``: the file's size in bytes (if available)
    * ``owner``: the user who started the print job (if available)
+   * ``id``: **DecaPrint exclusive**. Unique id of the job in this server session, a UUID4 shared by all events of the same job and not persisted across a server restart
    * ``user``: the user who cancelled the print job (if available)
    * ``firmwareError``: the firmware error that caused cancelling the print job, if any
 
@@ -604,6 +609,7 @@ PrintCancelled
    * ``origin``: the origin storage location of the file, either ``local`` or ``sdcard``
    * ``size``: the file's size in bytes (if available)
    * ``owner``: the user who started the print job (if available)
+   * ``id``: **DecaPrint exclusive**. Unique id of the job in this server session, a UUID4 shared by all events of the same job and not persisted across a server restart
    * ``time``: the elapsed time of the print when it was cancelled, in seconds (float)
    * ``user``: the user who cancelled the print job (if available)
    * ``position``: the print head position at the time of cancelling (if available, not available if recording of the
@@ -638,6 +644,7 @@ PrintPaused
    * ``origin``: the origin storage location of the file, either ``local`` or ``sdcard``
    * ``size``: the file's size in bytes (if available)
    * ``owner``: the user who started the print job (if available)
+   * ``id``: **DecaPrint exclusive**. Unique id of the job in this server session, a UUID4 shared by all events of the same job and not persisted across a server restart
    * ``user``: the user who paused the print job (if available)
    * ``position``: the print head position at the time of pausing (if available, not available if the recording of
      the position on pause is disabled or the pause is completely handled by the printer's firmware)
@@ -671,6 +678,7 @@ PrintResumed
    * ``origin``: the origin storage location of the file, either ``local`` or ``sdcard``
    * ``size``: the file's size in bytes (if available)
    * ``owner``: the user who started the print job (if available)
+   * ``id``: **DecaPrint exclusive**. Unique id of the job in this server session, a UUID4 shared by all events of the same job and not persisted across a server restart
    * ``user``: the user who resumed the print job (if available)
 
    .. versionchanged:: 1.4.0

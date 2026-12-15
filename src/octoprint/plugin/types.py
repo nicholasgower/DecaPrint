@@ -2585,6 +2585,11 @@ class ProgressPlugin(OctoPrintPlugin):
     """
     Via the ``ProgressPlugin`` mixing plugins can let themselves be called upon progress in print jobs or slicing jobs,
     limited to minimally 1% steps.
+
+    Plugins that do not just want to receive progress but want to supply a better progress value than the
+    file position based one should instead register a handler for the ``octoprint.printer.progress`` hook.
+    The resolved value (from connector, printer or such a hook) is what :meth:`on_print_progress` receives and
+    what clients display as ``completion``; ``filepos`` remains the raw position in the file.
     """
 
     # noinspection PyMethodMayBeStatic

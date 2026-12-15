@@ -27,6 +27,11 @@ Retrieve current settings
    the ``SETTINGS`` permission for access of backend-related settings and the ``ADMIN`` permission
    for access to access control and (deprecated) global API key settings.
 
+   **DecaPrint exclusive:** a value that resolves from a
+   :ref:`secret reference <sec-configuration-config_yaml-secrets>` is returned as the
+   stable placeholder ``<secret>``, never as the resolved value. Sending that
+   placeholder back keeps the reference in ``config.yaml``.
+
    .. versionchanged:: 2.0.0
 
       More granular permission checking.

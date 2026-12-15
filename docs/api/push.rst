@@ -259,6 +259,12 @@ Data model
      - 0..1
      - Integer
      - Currently selected tool based on commands *sent through OctoPrint*, ``null`` if unknown.
+   * - ``sensors``
+     - 1
+     - Map of sensor ids to :ref:`Sensor State <sec-api-printer-datamodel-sensor>`
+     - **DecaPrint exclusive**. Readings published by plugins, an empty object when none
+       are published. Unlike ``GET /api/printer``, which answers with ``409`` while the
+       printer is not operational, the socket keeps delivering published sensors then.
    * - ``offsets``
      - 0..1
      - :ref:`Temperature offsets <sec-api-datamodel-printer-tempoffset>`

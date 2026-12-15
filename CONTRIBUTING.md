@@ -24,6 +24,7 @@ or **[creating pull requests](#pull-requests)**.
     * [Generated files and docs](#generated-files-and-docs)
     * [The pull request description](#the-pull-request-description)
     * [After you open it](#after-you-open-it)
+    * [Compilation pull requests](#compilation-pull-requests)
   * [How is OctoPrint versioned](#how-is-octoprint-versioned)
   * [What do the branches mean?](#what-do-the-branches-mean)
   * [How should I format my commit messages?](#how-should-i-format-my-commit-messages)
@@ -435,6 +436,19 @@ Two things worth knowing before you read on:
   That is a success for the project.
 * **Keep the branch current** by rebasing on `dev`. Stale branches accumulate conflicts and
   eventually get closed along with the rest.
+
+### Compilation pull requests
+
+A compilation pull request combines several smaller pull requests into one integration pull
+request against `dev`. Each constituent must already be reviewed and approved on its own; the
+compilation pull request is not a substitute for reviewing them. Name its branch
+`compilation/...` (or `compile/...`, `chore/merge-prs-...`, or open it with the `compilation`
+label): CI recognizes it and runs the full mainline test matrix (unit, E2E, HTTP/API and installation
+tests on Python 3.11-3.15, every native wheel platform, and performance smoke) instead of the
+reduced pull-request matrix. Merge each constituent with its own merge commit, list them in the
+description with any conflict resolutions, wait for the full matrix to pass, and merge the
+compilation pull request with a merge commit. The complete procedure is in
+[`docs/development/agent-workflows.md`](docs/development/agent-workflows.md#compilation-pull-requests).
 
 ## How is OctoPrint versioned?
 

@@ -1335,6 +1335,14 @@ class MachineCom:
             return None
         return self._currentFile.getProgress()
 
+    def getPrintProgressSource(self):
+        if self._currentFile is None:
+            return None
+        get_progress_source = getattr(self._currentFile, "getProgressSource", None)
+        if not callable(get_progress_source):
+            return None
+        return get_progress_source()
+
     def getPrintFilepos(self):
         if self._currentFile is None:
             return None
@@ -6249,10 +6257,28 @@ class MachineCom:
 
         self.last_fanspeed = fanspeed
 
+        if not self._settings.global_get_boolean(["feature", "fanSpeed"]):
+            return
+
+        # Only the default fan (no ``P`` parameter, or ``P0``) is the part
+        # cooling fan that is reported to the printer state; commands
+        # addressing other fans still update ``last_fanspeed`` as before.
+        p_match = regexes_parameters["intP"].search(cmd)
+        if not p_match or int(p_match.group("value")) == 0:
+            fan_percent = max(0, min(100, round(fanspeed / 255 * 100)))
+            self._callback.on_comm_fan_speed_update(fan_percent)
+
     def _gcode_M107_sent(
         self, cmd, cmd_type=None, gcode=None, subcode=None, *args, **kwargs
     ):
         self.last_fanspeed = 0
+
+        if not self._settings.global_get_boolean(["feature", "fanSpeed"]):
+            return
+
+        p_match = regexes_parameters["intP"].search(cmd)
+        if not p_match or int(p_match.group("value")) == 0:
+            self._callback.on_comm_fan_speed_update(0)
 
     def _gcode_M220_sent(
         self, cmd, cmd_type=None, gcode=None, subcode=None, *args, **kwargs
@@ -6428,6 +6454,9 @@ class MachineComPrintCallback:
     def on_comm_temperature_update(self, temp, bedTemp, chamberTemp, customTemp):
         pass
 
+    def on_comm_fan_speed_update(self, fan_speed):
+        pass
+
     def on_comm_position_update(self, position, reason=None):
         pass
 
@@ -6533,6 +6562,9 @@ class PrintingFileInformation:
 
     def getUser(self):
         return self._user
+
+    def getProgressSource(self):
+        return "file"
 
     def getProgress(self):
         """
@@ -6656,6 +6688,9 @@ class PrintingGcodeFileInformation(PrintingFileInformation):
 
         self._progress_m73 = None
         self._print_time_left_m73 = None
+
+    def getProgressSource(self):
+        return "printer" if self._progress_m73 is not None else "file"
 
     def getProgress(self) -> float:
         """

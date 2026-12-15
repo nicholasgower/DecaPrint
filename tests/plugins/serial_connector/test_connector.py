@@ -58,6 +58,8 @@ class RecordingListener(ConnectedPrinterListenerMixin):
         self.position_event = threading.Event()
         self.temperatures: list[dict] = []
         self.temperature_event = threading.Event()
+        self.fan_speeds: list = []
+        self.fan_speed_event = threading.Event()
         self.errors: list = []
         self.error_event = threading.Event()
         self.firmware: list = []
@@ -137,6 +139,10 @@ class RecordingListener(ConnectedPrinterListenerMixin):
     def on_printer_temperature_update(self, temperatures):
         self.temperatures.append(temperatures)
         self.temperature_event.set()
+
+    def on_printer_fan_speed_update(self, fan_speed):
+        self.fan_speeds.append(fan_speed)
+        self.fan_speed_event.set()
 
     def on_printer_error(self, info):
         self.errors.append(info)
@@ -582,6 +588,23 @@ def test_select_local_file_creates_a_job_and_reports_progress(serial_factory, tm
     assert machine.printer.job_progress is not None
 
 
+def test_job_progress_reports_the_comm_progress_source(serial_factory, tmp_path):
+    machine = serial_factory().connect()
+    path = write_gcode(tmp_path, ["G1 X1", "G1 X2", "G1 X3"])
+    machine.printer._comm.selectFile(str(path), False)
+    assert machine.listener.job_event.wait(2)
+
+    # file-position based progress by default
+    assert machine.printer.job_progress.source == "file"
+
+    machine.printer._comm.getPrintProgressSource = lambda: "printer"
+    assert machine.printer.job_progress.source == "printer"
+
+    # a comm reporting a non-string source must not break JobProgress validation
+    machine.printer._comm.getPrintProgressSource = lambda: 123
+    assert machine.printer.job_progress.source is None
+
+
 def test_file_selected_falls_back_to_a_print_job_without_file_manager(
     serial_factory, tmp_path
 ):
@@ -938,6 +961,40 @@ def test_connection_preconditions_and_options(monkeypatch):
         ConnectedSerialPrinter.connection_preconditions_met({"port": "usb:0403:6001:XYZ"})
         is False
     )
+
+
+def test_fan_speed_commands_are_not_forwarded_by_default(serial_factory):
+    machine = serial_factory().connect()
+
+    machine.printer.commands("M106 S128")
+    assert machine.wait_for_written("M106 S128")
+    machine.printer.commands("M107")
+    assert machine.wait_for_written("M107")
+
+    assert machine.printer._comm.last_fanspeed == 0
+    assert machine.listener.fan_speeds == []
+
+
+def test_fan_speed_commands_are_forwarded(serial_factory):
+    machine = serial_factory(globals_={"feature": {"fanSpeed": True}}).connect()
+
+    machine.printer.commands("M106 S128")
+    assert machine.wait_for_written("M106 S128")
+    assert machine.listener._wait(
+        lambda: machine.listener.fan_speeds == [50],
+        machine.listener.fan_speed_event,
+        5,
+    )
+    assert machine.printer._comm.last_fanspeed == 128
+
+    machine.printer.commands("M107")
+    assert machine.wait_for_written("M107")
+    assert machine.listener._wait(
+        lambda: machine.listener.fan_speeds == [50, 0],
+        machine.listener.fan_speed_event,
+        5,
+    )
+    assert machine.printer._comm.last_fanspeed == 0
 
 
 def test_position_and_recovery_updates_are_forwarded(serial_factory):

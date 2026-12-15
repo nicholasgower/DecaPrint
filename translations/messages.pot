@@ -7366,6 +7366,26 @@ msgstr ""
 msgid "Failed to remove entry"
 msgstr ""
 
+#: src/octoprint/static/js/app/viewmodels/files.js:1188
+msgid ""
+"You are about to clear the print history of \"%(file)s\" and the statistics "
+"derived from it. The file itself and its analysis are kept."
+msgstr ""
+
+#: src/octoprint/static/js/app/viewmodels/files.js:1243
+msgid ""
+"Could not clear the print statistics. Please check octoprint.log for "
+"possible reasons."
+msgstr ""
+
+#: src/octoprint/static/js/app/viewmodels/files.js:1252
+msgid "Failed to clear print statistics"
+msgstr ""
+
+#: src/octoprint/templates/sidebar/files/files.jinja2:63
+msgid "Clear print statistics"
+msgstr ""
+
 #: src/octoprint/static/js/app/viewmodels/files.js:1393
 #: src/octoprint/templates/sidebar/files/files.jinja2:49
 #: src/octoprint/templates/sidebar/files/files.jinja2:77
@@ -7793,6 +7813,41 @@ msgstr ""
 msgid "Pauses the print job"
 msgstr ""
 
+#: src/octoprint/static/js/app/viewmodels/printerstate.js:674
+msgid "Print started"
+msgstr ""
+
+#: src/octoprint/static/js/app/viewmodels/printerstate.js:675
+msgid "Print done"
+msgstr ""
+
+#: src/octoprint/static/js/app/viewmodels/printerstate.js:676
+msgid "Print failed"
+msgstr ""
+
+#: src/octoprint/static/js/app/viewmodels/printerstate.js:677
+msgid "Print cancelled"
+msgstr ""
+
+#: src/octoprint/static/js/app/viewmodels/printerstate.js:678
+msgid "Print paused"
+msgstr ""
+
+#: src/octoprint/static/js/app/viewmodels/printerstate.js:703
+#, python-format
+msgid "File: %(name)s"
+msgstr ""
+
+#: src/octoprint/static/js/app/viewmodels/printerstate.js:715
+#, python-format
+msgid "Elapsed: %(time)s"
+msgstr ""
+
+#: src/octoprint/static/js/app/viewmodels/printerstate.js:725
+#, python-format
+msgid "Filament: %(filament)s"
+msgstr ""
+
 #: src/octoprint/static/js/app/viewmodels/printerstate.js:258
 msgid "Still stabilizing..."
 msgstr ""
@@ -7830,6 +7885,16 @@ msgstr ""
 #: src/octoprint/static/js/app/viewmodels/printerstate.js:306
 msgid "Based on information received from your printer (best accuracy)"
 msgstr ""
+
+#: src/octoprint/static/js/app/viewmodels/printerstate.js:351
+msgid "Progress provided by the printer"
+msgstr ""
+
+#: src/octoprint/static/js/app/viewmodels/printerstate.js:354
+#, python-format
+msgid "Progress provided by plugin %(id)s"
+msgstr ""
+
 
 #: src/octoprint/static/js/app/viewmodels/printerstate.js:346
 #: src/octoprint/static/js/app/viewmodels/temperature.js:598
@@ -9071,6 +9136,18 @@ msgid "Show internal filename in the files sidebar (if available)"
 msgstr ""
 
 #: src/octoprint/templates/dialogs/settings/appearance.jinja2:102
+msgid "Show desktop notifications while this tab is hidden (titles only)"
+msgstr ""
+
+#: src/octoprint/templates/dialogs/settings/appearance.jinja2:104
+msgid ""
+"Enabling this asks your browser for notification permission. Desktop "
+"notifications only show toast titles - never file names or other details - "
+"and they require a secure context (HTTPS or localhost), so they are "
+"unavailable over plain HTTP on a LAN address."
+msgstr ""
+
+#: src/octoprint/templates/dialogs/settings/appearance.jinja2:102
 msgid "Manage Language Packs..."
 msgstr ""
 
@@ -9201,6 +9278,16 @@ msgstr ""
 
 #: src/octoprint/templates/dialogs/settings/features.jinja2:9
 msgid "Enable Temperature Graph"
+msgstr ""
+
+#: src/octoprint/templates/dialogs/settings/features.jinja2:19
+msgid "Enable commanded fan speed in the temperature graph"
+msgstr ""
+
+#: src/octoprint/templates/dialogs/settings/features.jinja2:21
+msgid ""
+"Report the fan speed set by M106/M107 in the printer state and add an "
+"optional fan series to the temperature graph."
 msgstr ""
 
 #: src/octoprint/templates/dialogs/settings/features.jinja2:19
@@ -10787,12 +10874,20 @@ msgstr ""
 msgid "Temperature graph options"
 msgstr ""
 
+#: src/octoprint/static/js/app/viewmodels/temperature.js:812
+msgid "Fan (set)"
+msgstr ""
+
 #: src/octoprint/templates/tabs/temperature.jinja2:14
 msgid "Show state marks"
 msgstr ""
 
 #: src/octoprint/templates/tabs/temperature.jinja2:18
 msgid "Show non-stock state marks"
+msgstr ""
+
+#: src/octoprint/templates/tabs/temperature.jinja2:22
+msgid "Show fan speed"
 msgstr ""
 
 #: src/octoprint/templates/tabs/temperature.jinja2:36

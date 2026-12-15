@@ -97,6 +97,7 @@ class RecordingConnectedPrinter(ConnectedPrinter):
         self.cancelled = 0
         self.repaired = 0
         self._job = None
+        self._job_progress = None
 
     # -- connection -----------------------------------------------------
 
@@ -151,6 +152,14 @@ class RecordingConnectedPrinter(ConnectedPrinter):
         return []
 
     # -- jobs -----------------------------------------------------------
+
+    @property
+    def job_progress(self):
+        return self._job_progress
+
+    @job_progress.setter
+    def job_progress(self, value):
+        self._job_progress = value
 
     def supports_job(self, job):
         return True
@@ -208,6 +217,7 @@ class ApiApp:
         if self.printer.current_connection is not None:
             self.printer.disconnect()
         self.printer.set_job(None)
+        self.printer.clear_sensors()
 
         for leftover in self.upload_dir.iterdir():
             if leftover.is_file():

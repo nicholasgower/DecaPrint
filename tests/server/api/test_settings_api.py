@@ -22,6 +22,8 @@ and its payload; the SockJS ``event`` frame itself is not observable here.
 
 from __future__ import annotations
 
+import json
+import os
 import queue
 import threading
 from collections.abc import Callable
@@ -39,6 +41,7 @@ from octoprint.events import Events
 from octoprint.plugin import PluginSettings, SettingsPlugin
 from octoprint.schema.config import Config
 from octoprint.server.api import settings as settings_api
+from octoprint.settings.secrets import PLACEHOLDER
 
 V2 = {"X-OctoPrint-Api-Version": "2.0.0"}
 
@@ -49,6 +52,7 @@ PRE_2_TOP_LEVEL = {
     "controls",
     "devel",
     "feature",
+    "files",
     "folder",
     "gcodeAnalysis",
     "scripts",
@@ -202,7 +206,16 @@ def _read_events(client):
 def _read_feature(client):
     section = _settings(client)["feature"]
     assert section["temperatureGraph"] is True
+    assert section["fanSpeed"] is False
     assert section["sdSupport"] is True
+
+
+def _read_files(client):
+    assert _settings(client)["files"] == {
+        "completenessCheck": True,
+        "endOfFileMarkers": ["M2", "M30", "M84"],
+        "tailWindowBytes": 4096,
+    }
 
 
 def _read_folder(client):
@@ -386,6 +399,33 @@ def _invalid_feature(client, config_path):
         {"feature": {"temperatureGraph": "maybe"}},
         "temperatureGraph",
     )
+    _expect_rejected(
+        client,
+        config_path,
+        {"feature": {"fanSpeed": "maybe"}},
+        "fanSpeed",
+    )
+
+
+def _invalid_files(client, config_path):
+    _expect_rejected(
+        client,
+        config_path,
+        {"files": {"tailWindowBytes": "not-a-number"}},
+        "tailWindowBytes",
+    )
+    _expect_rejected(
+        client,
+        config_path,
+        {"files": {"tailWindowBytes": 0}},
+        "tailWindowBytes",
+    )
+    _expect_rejected(
+        client,
+        config_path,
+        {"files": {"tailWindowBytes": 1048577}},
+        "tailWindowBytes",
+    )
 
 
 def _invalid_folder(client, config_path):
@@ -504,6 +544,7 @@ SECTION_CASES = {
     "devel": SectionCase(_read_devel, _invalid_devel),
     "events": SectionCase(_read_events),
     "feature": SectionCase(_read_feature, _invalid_feature),
+    "files": SectionCase(_read_files, _invalid_files),
     "folder": SectionCase(_read_folder, _invalid_folder),
     "gcodeAnalysis": SectionCase(_read_gcode_analysis, _invalid_gcode_analysis),
     "plugins": SectionCase(_read_plugins),
@@ -524,6 +565,7 @@ SECTION_CASES = {
 READ_ALLOWLIST = {
     "estimation": "no /api/settings or dedicated REST surface",
     "printerParameters": "only printer.defaultExtrusionLength is writable, no read surface",
+    "secrets": "resolved only from config.yaml, not exposed via /api/settings",
 }
 
 INVALID_WRITE_ALLOWLIST = {
@@ -620,11 +662,13 @@ SECTION_SHAPES = {
         "fuzzyTimes",
         "closeModalsWithClick",
         "showInternalFilename",
+        "desktopNotifications",
         "thumbnails",
     },
     "devel": {"pluginTimings"},
     "feature": {
         "temperatureGraph",
+        "fanSpeed",
         "sdSupport",
         "keyboardControl",
         "pollWatched",
@@ -643,6 +687,7 @@ SECTION_SHAPES = {
     },
     "folder": {"uploads", "timelapse", "watched"},
     "gcodeAnalysis": {"runAt", "bedZ"},
+    "files": {"completenessCheck", "endOfFileMarkers", "tailWindowBytes"},
     "scripts": {"gcode", "failOnBrokenBeforePrintStarted", "validation"},
     "server": {"commands", "diskspace", "onlineCheck", "pluginBlacklist", "allowFraming"},
     "slicing": {"defaultSlicer"},
@@ -694,10 +739,12 @@ DEFAULTS = [
     (["accessControl", "autologinHeadsupAcknowledged"], False),
     (["api", "allowCrossOrigin"], False),
     (["appearance", "color"], "default"),
+    (["appearance", "desktopNotifications"], False),
     (["appearance", "thumbnails", "filelistScale"], 25),
     (["controls"], []),
     (["devel", "pluginTimings"], False),
     (["feature", "temperatureGraph"], True),
+    (["feature", "fanSpeed"], False),
     (["feature", "sdSupport"], True),
     (["gcodeAnalysis", "runAt"], "idle"),
     (["gcodeAnalysis", "bedZ"], 0.0),
@@ -1009,6 +1056,7 @@ def test_write_appearance_details(api_client, config_file):
                 "showFahrenheitAlso": True,
                 "closeModalsWithClick": False,
                 "showInternalFilename": False,
+                "desktopNotifications": True,
                 "thumbnails": {
                     "filelistEnabled": False,
                     "filelistScale": 40,
@@ -1024,6 +1072,8 @@ def test_write_appearance_details(api_client, config_file):
     assert response.status_code == 200
     appearance = response.get_json()["appearance"]
     assert appearance["color"] == "blue"
+    assert appearance["desktopNotifications"] is True
+    assert _dig(_settings(api_client), ["appearance", "desktopNotifications"]) is True
     assert appearance["thumbnails"]["filelistAlignment"] == "center"
     assert appearance["thumbnails"]["stateScale"] == 60
 
@@ -1190,9 +1240,16 @@ VALID_WRITES = [
     ),
     pytest.param(
         "feature",
-        {"feature": {"temperatureGraph": False, "keyboardControl": False}},
+        {
+            "feature": {
+                "temperatureGraph": False,
+                "fanSpeed": True,
+                "keyboardControl": False,
+            }
+        },
         [
             (["feature", "temperatureGraph"], False),
+            (["feature", "fanSpeed"], True),
             (["feature", "keyboardControl"], False),
         ],
         None,
@@ -1723,3 +1780,99 @@ def test_settings_post_with_only_scripts_returns_fresh_payload(
     assert response.status_code == 200
     assert response.get_json()["scripts"]["gcode"]["cacheprobe"] == "M84\n"
     assert _settings(api_client)["scripts"]["gcode"]["cacheprobe"] == "M84\n"
+
+
+# ~~ secret references
+
+
+@pytest.fixture
+def secrets_file(api_client, config_file):
+    """A secrets file next to ``config.yaml``, removed again after the test."""
+    path = Path(api_client.application.basedir) / "secrets.yaml"
+
+    yield path
+
+    path.unlink(missing_ok=True)
+    api_client.application.settings._secrets.invalidate()
+
+
+def _write_secrets_file(path, data):
+    path.write_text(yaml.safe_dump(data), encoding="utf-8")
+    if os.name == "posix":
+        os.chmod(path, 0o600)
+
+
+def test_secret_references_are_redacted_and_not_inlined(
+    api_client, config_file, secrets_file, monkeypatch
+):
+    monkeypatch.setenv("OCTOPRINT_TEST_NAME", "My Printer")
+    s = api_client.application.settings
+    s.set(["appearance", "name"], "${secret:OCTOPRINT_TEST_NAME}")
+    s.set(["server", "onlineCheck", "host"], "${secret:check_host}")
+    s.save()
+
+    _write_secrets_file(secrets_file, {"check_host": "check.example.com"})
+    s.load()
+
+    data = _settings(api_client)
+    assert data["appearance"]["name"] == PLACEHOLDER
+    assert data["server"]["onlineCheck"]["host"] == PLACEHOLDER
+    body = json.dumps(data)
+    assert "My Printer" not in body
+    assert "check.example.com" not in body
+
+    # the settings dialog sends the redacted view back unchanged
+    response = _post(
+        api_client,
+        {
+            "appearance": {"name": PLACEHOLDER},
+            "server": {"onlineCheck": {"host": PLACEHOLDER}},
+        },
+    )
+    assert response.status_code == 200, response.get_json()
+
+    written = config_file.read_text(encoding="utf-8")
+    assert "${secret:OCTOPRINT_TEST_NAME}" in written
+    assert "${secret:check_host}" in written
+    assert "My Printer" not in written
+    assert "check.example.com" not in written
+
+    payload = response.get_json()
+    assert payload["appearance"]["name"] == PLACEHOLDER
+    assert payload["server"]["onlineCheck"]["host"] == PLACEHOLDER
+
+
+def test_plugin_secret_reference_is_redacted_and_kept(
+    api_client, config_file, secrets_file, fake_settings_plugin
+):
+    s = api_client.application.settings
+    s.set(
+        ["plugins", fake_settings_plugin._identifier, "nested", "label"],
+        "${secret:plugin_label}",
+    )
+    s.save()
+
+    _write_secrets_file(secrets_file, {"plugin_label": "plugin-2b7c"})
+    s.load()
+
+    data = _settings(api_client)
+    plugin_settings = data["plugins"][fake_settings_plugin._identifier]
+    assert plugin_settings["nested"]["label"] == PLACEHOLDER
+    assert "plugin-2b7c" not in json.dumps(data)
+
+    response = _post(
+        api_client,
+        {
+            "plugins": {
+                fake_settings_plugin._identifier: {"nested": {"label": PLACEHOLDER}}
+            }
+        },
+    )
+    assert response.status_code == 200, response.get_json()
+
+    written = config_file.read_text(encoding="utf-8")
+    assert "${secret:plugin_label}" in written
+    assert "plugin-2b7c" not in written
+
+    plugin_settings = _settings(api_client)["plugins"][fake_settings_plugin._identifier]
+    assert plugin_settings["nested"]["label"] == PLACEHOLDER

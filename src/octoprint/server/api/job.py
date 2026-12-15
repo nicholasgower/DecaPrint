@@ -5,6 +5,7 @@ __copyright__ = "Copyright (C) 2014 The OctoPrint Project - Released under terms
 from flask import abort, jsonify, request
 
 from octoprint.access.permissions import Permissions
+from octoprint.printer import IncompleteGcodeFileError
 from octoprint.printer.resume import (
     ResumeError,
     ResumeUnsafeError,
@@ -53,8 +54,11 @@ def controlJob():
                     409,
                     description="Printer already has an active print job, did you mean 'restart'?",
                 )
+            force = data.get("force", False) is True
             try:
-                printer.start_print(tags=tags, user=user, params=params)
+                printer.start_print(tags=tags, user=user, params=params, force=force)
+            except IncompleteGcodeFileError as exc:
+                abort(409, description=str(exc))
             except ScriptRenderError as exc:
                 abort(400, description=str(exc))
         elif command == "restart":
@@ -63,6 +67,8 @@ def controlJob():
                     409,
                     description="Printer does not have an active print job or is not paused",
                 )
+            # a restart of an already accepted job is never gated by the
+            # completeness check
             try:
                 printer.start_print(tags=tags, user=user, params=params)
             except ScriptRenderError as exc:
@@ -150,6 +156,7 @@ def jobState():
 
     job_info = response.job
     job_info_pre_2_0_0 = apischema.ApiJobInfo_pre_2_0_0(
+        id=job_info.id,
         file=job_info.file,
         estimatedPrintTime=job_info.estimatedPrintTime,
         lastPrintTime=None,
@@ -164,7 +171,9 @@ def jobState():
         error=response.error,
     )
 
-    return jsonify(**response_pre_2_0_0.model_dump(by_alias=True))
+    return jsonify(
+        **response_pre_2_0_0.model_dump(by_alias=True, exclude={"job": {"validation"}})
+    )
 
 
 @jobState.version(">=2.0.0")
@@ -191,10 +200,12 @@ def _get_api_job_response() -> apischema.ApiJobResponse:
         )
 
         job = apischema.ApiJobInfo(
+            id=job_data.get("id"),
             file=file,
             estimatedPrintTime=job_data.get("estimatedPrintTime"),
             filament=job_data.get("filament"),
             user=job_data.get("user"),
+            validation=job_data.get("validation"),
         )
     else:
         file = apischema.ApiJobFile()

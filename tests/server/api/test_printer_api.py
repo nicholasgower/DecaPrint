@@ -32,7 +32,8 @@ def test_printer_state_excludes(api_client, connected):
     assert "state" not in payload
 
     payload = _printer(
-        api_client, query_string={"exclude": "state,temperature,storage,sd"}
+        api_client,
+        query_string={"exclude": "state,temperature,storage,sd,sensors"},
     )
     assert payload == {}
 
@@ -42,6 +43,50 @@ def test_printer_state_storage_key_for_api_2(api_client, connected, v2):
 
     assert "storage" in payload
     assert "sd" not in payload
+
+
+def test_printer_state_sensors_empty_by_default(api_client, connected):
+    payload = _printer(api_client)
+
+    assert payload["sensors"] == {}
+
+
+def test_printer_state_exposes_published_sensors(api_client, connected):
+    api_client.application.printer.set_sensors(
+        {
+            "enclosure": {
+                "value": 41.2,
+                "type": "humidity",
+                "unit": "%",
+                "label": "Enclosure humidity",
+            }
+        }
+    )
+
+    payload = _printer(api_client)
+
+    assert payload["sensors"] == {
+        "enclosure": {
+            "value": 41.2,
+            "type": "humidity",
+            "unit": "%",
+            "label": "Enclosure humidity",
+        }
+    }
+    assert payload["temperature"] == {}
+
+
+def test_printer_state_sensors_exclude(api_client, connected):
+    payload = _printer(api_client, query_string={"exclude": "sensors"})
+    assert "sensors" not in payload
+
+    payload = _printer(api_client, query_string={"exclude": "state"})
+    assert payload["sensors"] == {}
+
+
+def test_printer_state_sensors_in_both_api_versions(api_client, connected, v2):
+    assert _printer(api_client, headers=v2)["sensors"] == {}
+    assert _printer(api_client)["sensors"] == {}
 
 
 def test_tool_commands(api_client, connected):

@@ -79,5 +79,6 @@ is the cross-compile check CI runs; building on the device itself needs no NDK.
 2. Port the same change to `crates/gcode-core`.
 3. Add a matching test to `crates/gcode-core/tests/interpret.rs` **and** to
    `tests/util/test_gcode_interpreter.py`.
-4. If the result dict or the `analyze` signature changes, bump `API_VERSION` in
-   `crates/gcode-py/src/lib.rs` and `src/octoprint/util/_native.py` together.
+4. If the result dict, the `analyze` signature or the meaning of a result field
+   changes, bump `API_VERSION` in `crates/gcode-py/src/lib.rs` and
+   `src/octoprint/util/_native.py` together.

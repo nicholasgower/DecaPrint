@@ -138,6 +138,7 @@ $(function () {
         self.appearance_fuzzyTimes = ko.observable(undefined);
         self.appearance_closeModalsWithClick = ko.observable(undefined);
         self.appearance_showInternalFilename = ko.observable(undefined);
+        self.appearance_desktopNotifications = ko.observable(undefined);
 
         self.printer_defaultExtrusionLength = ko.observable(undefined);
 
@@ -158,6 +159,7 @@ $(function () {
         self.webcam_webcams = ko.observableArray([]);
 
         self.feature_temperatureGraph = ko.observable(undefined);
+        self.feature_fanSpeed = ko.observable(undefined);
         self.feature_sdSupport = ko.observable(undefined);
         self.feature_keyboardControl = ko.observable(undefined);
         self.feature_pollWatched = ko.observable(undefined);
