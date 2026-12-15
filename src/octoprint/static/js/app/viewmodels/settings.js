@@ -159,6 +159,7 @@ $(function () {
         self.webcam_webcams = ko.observableArray([]);
 
         self.feature_temperatureGraph = ko.observable(undefined);
+        self.feature_fanSpeed = ko.observable(undefined);
         self.feature_sdSupport = ko.observable(undefined);
         self.feature_keyboardControl = ko.observable(undefined);
         self.feature_pollWatched = ko.observable(undefined);

@@ -129,6 +129,17 @@ class ConnectedPrinterListenerMixin:
     def on_printer_temperature_update(self, temperatures):
         pass
 
+    def on_printer_fan_speed_update(self, fan_speed: int | None):
+        """
+        ``fan_speed`` is the commanded (set) part cooling fan speed as a
+        percentage in the range 0-100, or ``None`` if no fan speed is known.
+
+        Reporting is optional: connectors that cannot report a fan speed
+        simply never call this, and the printer state then keeps reporting
+        ``None``. Existing implementations do not need to override this.
+        """
+        pass
+
     def on_printer_controls_updated(self, controls: list[dict[str, Any]]):
         pass
 

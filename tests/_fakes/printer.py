@@ -59,6 +59,7 @@ class FakeSettings:
             ("devel", "useFrozenDictForPrinterState"): False,
             ("temperature", "cutoff"): 30,
             ("feature", "sdSupport"): False,
+            ("feature", "fanSpeed"): False,
             ("gcodeAnalysis", "runAt"): "idle",
             ("files", "completenessCheck"): True,
             ("files", "endOfFileMarkers"): ["M2", "M30", "M84"],
@@ -523,12 +524,6 @@ def build_printer(
         printer._last_connected_connector = connection.connector
         # mirror what on_printer_state_changed does to the state push, but
         # without firing an event during fixture setup
-        printer._stateMonitor.set_state(
-            printer._dict(
-                text=printer.get_state_string(),
-                flags=printer._get_state_flags(),
-                error=printer.get_error(),
-            )
-        )
+        printer._stateMonitor.set_state(printer._state_dict())
 
     return printer

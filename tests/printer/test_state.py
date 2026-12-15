@@ -224,6 +224,98 @@ def test_get_error_remembers_the_last_error_without_a_connection(printer):
     assert printer.get_error() == "boom"
 
 
+@pytest.fixture
+def fan_speed_printer(printer_settings, build_printer):
+    printer_settings.set(["feature", "fanSpeed"], True)
+    return build_printer()
+
+
+def test_fan_speed_is_disabled_by_default(printer):
+    assert "fanSpeed" not in printer.get_current_data()["state"]
+
+    printer.on_printer_fan_speed_update(80)
+    assert "fanSpeed" not in printer.get_current_data()["state"]
+
+    printer.on_printer_temperature_update({"tool0": (200.0, 200.0)})
+    assert "fanSpeed" not in printer.get_temperature_history()[-1]
+
+
+def test_fan_speed_is_none_before_the_first_fan_command(fan_speed_printer):
+    assert fan_speed_printer.get_current_data()["state"]["fanSpeed"] is None
+
+
+def test_fan_speed_update_is_published_in_the_state(fan_speed_printer):
+    fan_speed_printer.on_printer_fan_speed_update(80)
+    assert fan_speed_printer.get_current_data()["state"]["fanSpeed"] == 80
+
+    # reporting the same speed again leaves the state untouched
+    fan_speed_printer.on_printer_fan_speed_update(80)
+    assert fan_speed_printer.get_current_data()["state"]["fanSpeed"] == 80
+
+    # M107 reports 0
+    fan_speed_printer.on_printer_fan_speed_update(0)
+    assert fan_speed_printer.get_current_data()["state"]["fanSpeed"] == 0
+
+
+def test_fan_speed_is_clamped_to_the_percent_range(fan_speed_printer):
+    fan_speed_printer.on_printer_fan_speed_update(150)
+    assert fan_speed_printer.get_current_data()["state"]["fanSpeed"] == 100
+
+    fan_speed_printer.on_printer_fan_speed_update(-5)
+    assert fan_speed_printer.get_current_data()["state"]["fanSpeed"] == 0
+
+    fan_speed_printer.on_printer_fan_speed_update(None)
+    assert fan_speed_printer.get_current_data()["state"]["fanSpeed"] is None
+
+
+def test_invalid_fan_speed_values_are_ignored_and_logged(fan_speed_printer, caplog):
+    fan_speed_printer.on_printer_fan_speed_update(40)
+
+    for invalid in ("not-a-number", object(), float("inf")):
+        fan_speed_printer.on_printer_fan_speed_update(invalid)
+        assert fan_speed_printer.get_current_data()["state"]["fanSpeed"] == 40
+
+    assert "Invalid fan speed value" in caplog.text
+
+
+def test_fan_speed_survives_state_updates(fan_speed_printer):
+    fan_speed_printer.on_printer_fan_speed_update(50)
+
+    fan_speed_printer.on_printer_job_changed(None)
+
+    assert fan_speed_printer.get_current_data()["state"]["fanSpeed"] == 50
+
+
+def test_fan_speed_is_reset_when_the_connection_closes(fan_speed_printer):
+    fan_speed_printer.on_printer_fan_speed_update(50)
+
+    fan_speed_printer.on_printer_state_changed(ConnectedPrinterState.CLOSED)
+
+    assert fan_speed_printer.get_current_data()["state"]["fanSpeed"] is None
+
+
+def test_temperature_update_includes_the_known_fan_speed(fan_speed_printer):
+    printer = fan_speed_printer
+    printer.on_printer_temperature_update({"tool0": (200.0, 200.0)})
+    history_length = len(printer.get_temperature_history())
+    assert "fanSpeed" not in printer.get_temperature_history()[-1]
+
+    printer.on_printer_fan_speed_update(75)
+    assert printer.get_current_data()["state"]["fanSpeed"] == 75
+    # fan history points are only recorded with the next temperature sample
+    assert len(printer.get_temperature_history()) == history_length
+
+    printer.on_printer_temperature_update({"tool0": (201.0, 200.0)})
+
+    assert len(printer.get_temperature_history()) == history_length + 1
+    assert printer.get_temperature_history()[-1]["fanSpeed"] == 75
+
+    # the fanSpeed scalar is not a heater entry
+    assert printer.get_current_temperatures() == {
+        "tool0": {"actual": 201.0, "target": 200.0, "offset": 0}
+    }
+
+
 def test_is_storage_mounted_requires_sd_support(printer, printer_settings):
     assert printer.is_storage_mounted() is False
 

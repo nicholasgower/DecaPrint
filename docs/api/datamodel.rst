@@ -67,6 +67,18 @@ Printer State
      - 1
      - Boolean
      - ``true`` if the printer is disconnected (possibly due to an error), ``false`` otherwise
+   * - ``fanSpeed``
+     - 0..1
+     - Integer
+     - **DecaPrint exclusive**. Commanded (set) fan speed in percent (0-100), or ``null`` if no fan speed is known, e.g. because no fan
+       command has been sent yet or the connector does not report fan speeds. Only included when the optional
+       ``feature.fanSpeed`` setting is enabled (disabled by default); when disabled the field is omitted. This is the speed that was set
+       (for example via ``M106``), not a measured speed; firmware only reports a measured fan speed when
+       ``REPORT_FAN_CHANGE`` is compiled in, which DecaPrint does not use. The serial connector only reports the default
+       fan (no ``P`` parameter or ``P0``). Connectors that cannot report fan speeds are not required to: they simply
+       leave the value ``null``. Changes are published in the printer state immediately, while the
+       :ref:`historic temperature data <sec-api-datamodel-printer-temphistory>` records the speed with the next
+       temperature sample.
 
 .. _sec-api-datamodel-printer-tempdata:
 
@@ -120,6 +132,14 @@ Historic Temperature Data Point
      - 0..*
      - :ref:`Temperature Data <sec-api-datamodel-printer-tempdata>`
      - Temperature stats for the printer's heated bed. Not included if querying only tool state.
+   * - ``fanSpeed``
+     - 0..1
+     - Integer
+     - **DecaPrint exclusive**. Commanded (set) fan speed in percent (0-100) at the time of this data point, as described for
+       :ref:`Printer State <sec-api-datamodel-printer-state>`. Left out if no fan speed was known or if the optional
+       ``feature.fanSpeed`` setting is disabled (the default). Fan history points are
+       tied to temperature samples: a fan speed change is reflected in the printer state immediately, but only appears
+       in the history when the next temperature sample is recorded.
 
 .. _sec-api-datamodel-printer-tempoffset:
 
