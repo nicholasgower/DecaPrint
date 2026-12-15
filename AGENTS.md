@@ -162,6 +162,11 @@ folder. It is deliberately not a bundled plugin: do not move it under top-level
 `src/octoprint/plugins/`, where the distribution would replace it. Keep it self-contained and on
 public plugin APIs so it can be extracted; see its `README.md`.
 
+The publishable `OctoPrint-DecaPrintSwitch` distribution lives in
+`standalone/decaprint_switch/` with its own `pyproject.toml`, `src/` layout and assets. It
+duplicates the plugin sources on purpose until that extraction is done, so keep the two copies
+identical.
+
 ## Native G-code backend
 
 `rust/` holds the optional Rust accelerator (`octoprint.util._gcode_core`), never a requirement.
