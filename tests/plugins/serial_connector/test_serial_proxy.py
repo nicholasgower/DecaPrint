@@ -20,6 +20,9 @@ UPSTREAM = "/dev/fake-printer"
 def _load_module():
     spec = importlib.util.spec_from_file_location("serial_proxy_dev", _SCRIPT)
     module = importlib.util.module_from_spec(spec)
+    # Dataclasses resolves annotations through sys.modules; without registering
+    # the module, Python 3.11-3.14 fail while Python 3.15 happens to pass.
+    sys.modules[spec.name] = module
     spec.loader.exec_module(module)
     return module
 

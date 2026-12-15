@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import sys
 from pathlib import Path
 
 import serial as pyserial
@@ -16,6 +17,7 @@ _SCRIPT = Path(__file__).resolve().parents[3] / "tools" / "dev" / "serial_captur
 def _load_module():
     spec = importlib.util.spec_from_file_location("serial_capture_dev", _SCRIPT)
     module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module
     spec.loader.exec_module(module)
     return module
 
