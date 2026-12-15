@@ -42,19 +42,6 @@
                         return promise;
                     }
                 },
-                job: {
-                    getResumeInfo: function () {
-                        const promise = {
-                            done: function () {
-                                return promise;
-                            },
-                            fail: function () {
-                                return promise;
-                            }
-                        };
-                        return promise;
-                    }
-                },
                 files: {
                     get: function () {
                         const promise = {
@@ -69,6 +56,17 @@
                     }
                 },
                 job: {
+                    getResumeInfo: function () {
+                        const promise = {
+                            done: function () {
+                                return promise;
+                            },
+                            fail: function () {
+                                return promise;
+                            }
+                        };
+                        return promise;
+                    },
                     start: function (payload) {
                         jobStarts.push(payload);
                         return $.Deferred().resolve().promise();
