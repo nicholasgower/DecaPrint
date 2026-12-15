@@ -11,8 +11,11 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-GCODE = b"G28\nM104 S200\n"
-GCODE_2 = b"G28\nM104 S210\n"
+from octoprint.printer import INCOMPLETE_GCODE_FILE_MESSAGE
+
+GCODE = b"G28\nM104 S200\nM84\n"
+GCODE_2 = b"G28\nM104 S210\nM84\n"
+INCOMPLETE_GCODE = b"G28\nM104 S200\nG1 X0 Y0\n"
 BOX_STL = b"solid box\nendsolid box\n"
 
 
@@ -254,6 +257,69 @@ def test_select_refuses_a_model_file(api_client, connected, tmp_path):
 
     assert response.status_code == 415
     assert "not a machinecode file" in response.get_json()["error"]
+
+
+def test_select_and_print_refuses_an_incomplete_file(api_client, connected):
+    assert api_client.upload("cut.gcode", INCOMPLETE_GCODE).status_code == 201
+
+    response = _command(api_client, "cut.gcode", command="select", print=True)
+
+    assert response.status_code == 409
+    payload = response.get_json()
+    assert payload["error"] == INCOMPLETE_GCODE_FILE_MESSAGE
+    assert payload["validation"] == {"state": "incomplete", "markers": []}
+    assert connected.started == 0
+    assert not api_client.application.printer.is_printing()
+    assert api_client.application.printer.get_current_job()["file"]["path"] is None
+
+
+def test_select_and_print_can_force_an_incomplete_file(api_client, connected):
+    assert api_client.upload("cut.gcode", INCOMPLETE_GCODE).status_code == 201
+
+    response = _command(api_client, "cut.gcode", command="select", print=True, force=True)
+
+    assert response.status_code == 204
+    assert connected.started == 1
+    assert api_client.application.printer.is_printing()
+
+
+def test_select_and_print_force_must_be_a_boolean(api_client, connected):
+    assert api_client.upload("cut.gcode", INCOMPLETE_GCODE).status_code == 201
+
+    response = _command(
+        api_client, "cut.gcode", command="select", print=True, force="true"
+    )
+
+    assert response.status_code == 409
+    assert response.get_json()["error"] == INCOMPLETE_GCODE_FILE_MESSAGE
+    assert connected.started == 0
+
+
+def test_upload_with_print_does_not_start_an_incomplete_file(api_client, connected):
+    response = api_client.upload("cut.gcode", INCOMPLETE_GCODE, print="true")
+
+    assert response.status_code == 201
+    payload = response.get_json()
+    assert payload["effectivePrint"] is False
+    assert payload["validation"] == {"state": "incomplete", "markers": []}
+    assert connected.started == 0
+    assert not api_client.application.printer.is_printing()
+    job = api_client.application.printer.get_current_job()
+    assert job["file"]["path"] == "cut.gcode"
+    assert job["validation"] == {"state": "incomplete", "markers": []}
+
+
+def test_upload_with_print_can_force_an_incomplete_file(api_client, connected):
+    response = api_client.upload(
+        "cut.gcode", INCOMPLETE_GCODE, print="true", force="true"
+    )
+
+    assert response.status_code == 201
+    payload = response.get_json()
+    assert payload["effectivePrint"] is True
+    assert payload["validation"] == {"state": "incomplete", "markers": []}
+    assert connected.started == 1
+    assert api_client.application.printer.is_printing()
 
 
 def test_select_while_printing_is_allowed(api_client, connected):

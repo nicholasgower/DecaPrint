@@ -2030,3 +2030,224 @@ const recursiveMatch = (matcher, data) => {
     });
     return result;
 };
+
+var sanitizeDesktopNotificationTitle = function (title) {
+    if (typeof title !== "string") return title;
+    // OS notification titles are plain text. Drop markup characters outright
+    // rather than stripping tags with a regex, which can leave a partial tag
+    // behind.
+    return title.replace(/[<>]/g, "");
+};
+
+var installPNotifyDesktopPrivacy = function (PNotify, warn) {
+    warn =
+        warn ||
+        function (message) {
+            if (typeof log !== "undefined" && log && typeof log.warn === "function") {
+                log.warn(message);
+            } else if (typeof console !== "undefined" && console.warn) {
+                console.warn(message);
+            }
+        };
+
+    if (!PNotify || !PNotify.prototype) {
+        warn("PNotify is unavailable; desktop notification privacy guard not installed");
+        return false;
+    }
+
+    var options = PNotify.prototype.options && PNotify.prototype.options.desktop;
+    if (!options) {
+        warn(
+            "pnotify.desktop options are missing; desktop notification privacy guard not installed"
+        );
+        return false;
+    }
+
+    // Mirroring stays off by default, falls back to the in-app toast, and
+    // never fetches pnotify's remote default icon.
+    options.desktop = false;
+    options.fallback = true;
+    options.icon = false;
+
+    var module = PNotify.prototype.modules && PNotify.prototype.modules.desktop;
+    if (!module || typeof module.genNotice !== "function") {
+        warn(
+            "pnotify.desktop module is missing or has an unexpected shape; desktop notification privacy guard not installed"
+        );
+        return false;
+    }
+
+    // The bundled pnotify.desktop module turns a toast into an OS
+    // notification with the toast's title and text as title/body. Toast text
+    // routinely carries file names and other job details, so OS notifications
+    // must never inherit it: wrap genNotice so the OS body is empty (titles
+    // only) unless a caller explicitly passes a sanitized desktop body.
+    var originalDesktopGenNotice = module.genNotice;
+    module.genNotice = function (notice, desktopOptions) {
+        var noticeOptions = notice && notice.options;
+        if (!noticeOptions) {
+            return originalDesktopGenNotice.call(this, notice, desktopOptions);
+        }
+
+        var originalTitle = noticeOptions.title;
+        var originalText = noticeOptions.text;
+
+        if (desktopOptions && typeof desktopOptions.title === "string") {
+            noticeOptions.title = desktopOptions.title;
+        }
+        if (typeof noticeOptions.title === "string") {
+            noticeOptions.title = sanitizeDesktopNotificationTitle(noticeOptions.title);
+        }
+        noticeOptions.text =
+            desktopOptions && typeof desktopOptions.body === "string"
+                ? desktopOptions.body
+                : "";
+
+        try {
+            return originalDesktopGenNotice.call(this, notice, desktopOptions);
+        } finally {
+            noticeOptions.title = originalTitle;
+            noticeOptions.text = originalText;
+        }
+    };
+    return true;
+};
+
+var createDesktopNotificationManager = function (options) {
+    options = options || {};
+    var coreui = options.coreui || {};
+    var pnotify = options.pnotify;
+    var getNotification =
+        options.getNotification ||
+        function () {
+            return typeof Notification !== "undefined" ? Notification : undefined;
+        };
+    var isSecureContext =
+        options.isSecureContext ||
+        function () {
+            return window.isSecureContext !== false;
+        };
+    var isVisible =
+        options.isVisible ||
+        function () {
+            if (coreui && typeof coreui.isVisible === "function") {
+                return !!coreui.isVisible();
+            }
+            return true;
+        };
+    var logger = options.log;
+    var permissionRequested = false;
+
+    var getCurrentPermission = function () {
+        var notification = getNotification();
+        if (notification && notification.permission) {
+            return notification.permission;
+        }
+        return "unsupported";
+    };
+
+    var applyDefault = function () {
+        // PNotify copies the prototype options when a toast is created, so
+        // toggling this on settings/permission/visibility changes controls
+        // mirroring for toasts raised from that point on. Mirroring only
+        // ever applies while the tab is hidden.
+        var desktopOptions =
+            pnotify &&
+            pnotify.prototype &&
+            pnotify.prototype.options &&
+            pnotify.prototype.options.desktop;
+        if (!desktopOptions) return;
+        desktopOptions.desktop = !!(
+            coreui.desktopNotificationsEnabled &&
+            coreui.desktopNotificationPermission === "granted" &&
+            !isVisible()
+        );
+    };
+
+    var updatePermission = function (permission) {
+        if (typeof permission === "string") {
+            coreui.desktopNotificationPermission = permission;
+        } else {
+            coreui.desktopNotificationPermission = getCurrentPermission();
+        }
+        applyDefault();
+    };
+
+    coreui.desktopNotificationsEnabled = false;
+    coreui.desktopNotificationPermission = getCurrentPermission();
+
+    return {
+        applyDefault: applyDefault,
+
+        // Apply a persisted setting (for example at startup). Never prompts:
+        // only an explicit user enable action may request permission.
+        applySetting: function (enabled) {
+            coreui.desktopNotificationsEnabled = !!enabled;
+            updatePermission(getCurrentPermission());
+        },
+
+        // Explicit user enable/toggle action. Requests permission once per
+        // page load while permission is still default; a dismissed prompt
+        // stays default across reloads and must not become a load-time loop.
+        setEnabledByUser: function (enabled) {
+            coreui.desktopNotificationsEnabled = !!enabled;
+            if (!coreui.desktopNotificationsEnabled) {
+                applyDefault();
+                return;
+            }
+
+            var notification = getNotification();
+
+            // The Notification API only exists in secure contexts (HTTPS or
+            // localhost / 127.0.0.1) in current browsers. Every failure here
+            // degrades silently to in-app toasts: no prompt, no console error.
+            if (
+                !isSecureContext() ||
+                typeof notification === "undefined" ||
+                !notification ||
+                !("requestPermission" in notification)
+            ) {
+                if (logger && typeof logger.debug === "function") {
+                    logger.debug(
+                        "Desktop notifications are unavailable (Notification API requires a secure context)"
+                    );
+                }
+                coreui.desktopNotificationPermission = "unsupported";
+                applyDefault();
+                return;
+            }
+
+            if (notification.permission !== "default") {
+                // Already decided (and remembered by the browser across
+                // reloads): never prompt again.
+                updatePermission(notification.permission);
+                return;
+            }
+
+            if (permissionRequested) {
+                applyDefault();
+                return;
+            }
+            permissionRequested = true;
+
+            try {
+                var request = notification.requestPermission(updatePermission);
+                if (request && typeof request.then === "function") {
+                    request.then(updatePermission).catch(function () {
+                        applyDefault();
+                    });
+                }
+            } catch (exc) {
+                if (logger && typeof logger.debug === "function") {
+                    logger.debug(
+                        "Desktop notification permission request failed: %s",
+                        exc && exc.message
+                    );
+                }
+                applyDefault();
+            }
+        },
+
+        handleVisibilityChange: applyDefault
+    };
+};

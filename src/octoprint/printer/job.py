@@ -1,4 +1,5 @@
 import datetime
+from typing import Literal
 
 from octoprint.schema import BaseModel
 
@@ -14,6 +15,11 @@ class FilamentEstimate(BaseModel):
     weight: float | None = None
 
 
+class JobValidation(BaseModel):
+    state: Literal["ok", "incomplete", "unverifiable"] = "unverifiable"
+    markers: list[str] = []
+
+
 class PrintJob(BaseModel):
     storage: str
     path: str
@@ -25,6 +31,7 @@ class PrintJob(BaseModel):
     duration_estimate: DurationEstimate | None = None
     filament_estimate: dict[str, FilamentEstimate] = {}
     path_on_disk: str | None = None
+    validation: JobValidation | None = None
 
     params: dict | None = None
 

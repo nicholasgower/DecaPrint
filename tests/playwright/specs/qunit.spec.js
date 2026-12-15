@@ -24,7 +24,13 @@ const PAGES = [
     "test-system.html",
     "test-loginstate.html",
     "test-login-mfa.html",
-    "test-announcements.html"
+    "test-announcements.html",
+    "test-usersettings.html",
+    "test-firstrun-wizard.html",
+    "test-wizard.html",
+    "test-appearance.html",
+    "test-navigation.html",
+    "test-bindings-extra.html"
 ];
 
 for (const pageName of PAGES) {

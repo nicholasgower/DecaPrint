@@ -93,6 +93,17 @@
             </label>
         </div>
     </div>
+    <div class="control-group">
+        <div class="controls">
+            <label class="checkbox">
+                <input type="checkbox"
+                       data-bind="checked: appearance_desktopNotifications"
+                       id="settings-appearanceDesktopNotifications">
+                {{ _("Show desktop notifications while this tab is hidden (titles only)") }}
+            </label>
+            <span class="help-block">{{ _("Enabling this asks your browser for notification permission. Desktop notifications only show toast titles - never file names or other details - and they require a secure context (HTTPS or localhost), so they are unavailable over plain HTTP on a LAN address.") }}</span>
+        </div>
+    </div>
 </form>
 
 <div id="settings_appearance_managelanguagesdialog"

@@ -27,8 +27,11 @@ from octoprint.filemanager import (
 )
 from octoprint.filemanager.analysis import AnalysisQueue
 from octoprint.filemanager.storage.printer import PrinterFileStorage
+from octoprint.filemanager.util import find_end_of_file_markers, read_file_tail
 from octoprint.plugin import ProgressPlugin, plugin_manager
 from octoprint.printer import (
+    INCOMPLETE_GCODE_FILE_MESSAGE,
+    IncompleteGcodeFileError,
     PrinterCallback,
     PrinterFilesMixin,
     PrinterMixin,
@@ -40,7 +43,7 @@ from octoprint.printer.connection import (
     ConnectedPrinterState,
 )
 from octoprint.printer.estimation import PrintTimeEstimator
-from octoprint.printer.job import PrintJob, UploadJob
+from octoprint.printer.job import JobValidation, PrintJob, UploadJob
 from octoprint.printer.profile import (
     merge_connection_settings,
     profile_temperature_settings,
@@ -135,6 +138,7 @@ class Printer(PrinterMixin, ConnectedPrinterListenerMixin):
 
         self._print_after_select = False
         self._pos_after_select = None
+        self._force_after_select = False
 
         # sd handling
         self._sdPrinting = False
@@ -215,6 +219,7 @@ class Printer(PrinterMixin, ConnectedPrinterListenerMixin):
                 lastPrintTime=None,
                 filament=self._dict(),
                 user=None,
+                validation=None,
             ),
             progress=self._dict(
                 completion=None,
@@ -877,6 +882,7 @@ class Printer(PrinterMixin, ConnectedPrinterListenerMixin):
         pos=None,
         tags=None,
         user=None,
+        force=False,
         *args,
         **kwargs,
     ):
@@ -889,6 +895,7 @@ class Printer(PrinterMixin, ConnectedPrinterListenerMixin):
         tags |= {"trigger:printer.set_job"}
 
         if job is None:
+            self._force_after_select = False
             super().set_job(None, tags=tags, user=user)
             self._connection.set_job(None, tags=tags, user=user)
             self._update_progress_data()
@@ -902,6 +909,15 @@ class Printer(PrinterMixin, ConnectedPrinterListenerMixin):
         if not self._connection.supports_job(job):
             self._logger.info("Cannot load job: printer doesn't support it")
             return
+
+        job.validation = self._validate_job(job)
+        if (
+            print_after_select
+            and not force
+            and job.validation is not None
+            and job.validation.state == "incomplete"
+        ):
+            raise IncompleteGcodeFileError(INCOMPLETE_GCODE_FILE_MESSAGE)
 
         try:
             recovery_data = self._file_manager.get_recovery_data()
@@ -925,6 +941,7 @@ class Printer(PrinterMixin, ConnectedPrinterListenerMixin):
 
         self._print_after_select = print_after_select
         self._pos_after_select = pos
+        self._force_after_select = force
 
         super().set_job(
             job, print_after_select=print_after_select, pos=pos, tags=tags, user=user
@@ -960,6 +977,7 @@ class Printer(PrinterMixin, ConnectedPrinterListenerMixin):
         params: dict | None = None,
         resume_line: int | None = None,
         preamble: list[str] | None = None,
+        force: bool = False,
         *args,
         **kwargs,
     ):
@@ -980,6 +998,20 @@ class Printer(PrinterMixin, ConnectedPrinterListenerMixin):
         with self._selected_job_mutex:
             if self._selected_job is None:
                 return
+            incomplete = (
+                self._selected_job.validation is not None
+                and self._selected_job.validation.state == "incomplete"
+            )
+
+        # a restart from pause and a resume from a line continue a job that was
+        # already accepted, so the check does not apply to them
+        if (
+            incomplete
+            and not force
+            and resume_line is None
+            and not self._connection.is_paused()
+        ):
+            raise IncompleteGcodeFileError(INCOMPLETE_GCODE_FILE_MESSAGE)
 
         if resume_line is not None or preamble is not None:
             if not getattr(self._connection, "supports_resume_from_line", False):
@@ -1836,6 +1868,9 @@ class Printer(PrinterMixin, ConnectedPrinterListenerMixin):
     def on_printer_job_changed(self, job, user=None, data=None):
         self._last_resume_state = None
         if job is not None:
+            if job.validation is None:
+                job.validation = self._validate_job(job)
+
             payload = self._payload_for_print_job_event(
                 job=job,
                 action_user=user,
@@ -1874,7 +1909,15 @@ class Printer(PrinterMixin, ConnectedPrinterListenerMixin):
 
         if self._print_after_select:
             self._print_after_select = False
-            self.start_print(pos=self._pos_after_select, user=user)
+            force = self._force_after_select
+            self._force_after_select = False
+            try:
+                self.start_print(pos=self._pos_after_select, user=user, force=force)
+            except IncompleteGcodeFileError:
+                self._logger_job.warning(
+                    "Not starting the selected job: the file appears to be incomplete "
+                    "and the start was not forced"
+                )
 
     def on_printer_job_started(self, suppress_script=False, user=None):
         self._update_job_user(
@@ -2555,6 +2598,56 @@ class Printer(PrinterMixin, ConnectedPrinterListenerMixin):
     def _refresh_job_data(self):
         self._set_job_data(self._selected_job)
 
+    def _validate_job(self, job: PrintJob) -> JobValidation | None:
+        """
+        Checks the tail of ``job`` for a configured end-of-file marker.
+
+        Returns ``None`` when the check is disabled, ``unverifiable`` when the
+        tail cannot be read (so the result never blocks a print), and otherwise
+        ``ok`` or ``incomplete``. Only the tail window is read, through the file
+        manager so the path stays canonical.
+        """
+        try:
+            if not settings().getBoolean(["files", "completenessCheck"]):
+                return None
+
+            markers = settings().get(["files", "endOfFileMarkers"])
+            if not isinstance(markers, list):
+                return JobValidation(state="unverifiable")
+            markers = [
+                marker.strip()
+                for marker in markers
+                if isinstance(marker, str) and marker.strip()
+            ]
+            if not markers:
+                # an empty marker list would otherwise flag every file
+                return JobValidation(state="unverifiable")
+
+            window = settings().getInt(["files", "tailWindowBytes"])
+            if window <= 0:
+                return JobValidation(state="unverifiable")
+
+            if not self._file_manager.capabilities(job.storage).read_file:
+                return JobValidation(state="unverifiable")
+
+            with self._file_manager.read_file(job.storage, job.path) as file_object:
+                tail = read_file_tail(file_object, window)
+
+            if tail is None:
+                return JobValidation(state="unverifiable")
+
+            found = find_end_of_file_markers(tail, markers)
+            return JobValidation(
+                state="ok" if found else "incomplete",
+                markers=found,
+            )
+        except Exception:
+            # never turn an unreadable tail into a blocked print
+            self._logger.exception(
+                f"Could not check completeness of {job}, treating it as unverifiable"
+            )
+            return JobValidation(state="unverifiable")
+
     def _set_job_data(
         self, job: PrintJob, user: str | None = None, data: dict | None = None
     ):
@@ -2577,6 +2670,7 @@ class Printer(PrinterMixin, ConnectedPrinterListenerMixin):
                         filament=None,
                         user=None,
                         plate=None,
+                        validation=None,
                     )
                 )
                 return
@@ -2585,6 +2679,7 @@ class Printer(PrinterMixin, ConnectedPrinterListenerMixin):
 
             estimatedPrintTime = None
             filament = None
+            validation = job.validation.model_dump() if job.validation else None
 
             if job.display:
                 display_name = job.display
@@ -2617,6 +2712,7 @@ class Printer(PrinterMixin, ConnectedPrinterListenerMixin):
                     filament=filament,
                     user=user,
                     plate=job.plate,
+                    validation=validation,
                 )
             )
             if self._selected_job is not job:
@@ -2636,6 +2732,7 @@ class Printer(PrinterMixin, ConnectedPrinterListenerMixin):
                         filament=job_data["filament"],
                         user=user,
                         plate=job_data["plate"],
+                        validation=job_data.get("validation"),
                     )
                 )
 

@@ -30,6 +30,8 @@ from octoprint.filemanager.storage import (
     StorageFile,
     StorageFolder,
 )
+from octoprint.printer import IncompleteGcodeFileError
+from octoprint.printer.job import JobValidation
 from octoprint.schema.api import files as apischema
 from octoprint.server import (
     NO_CONTENT,
@@ -1014,6 +1016,7 @@ def uploadGcodeFile(target):
                 and request.values["print"] in valid_boolean_trues
                 and Permissions.PRINT.can()
             )
+            force_print = request.values.get("force") in valid_boolean_trues
 
             to_select = select_request
             to_print = print_request
@@ -1140,11 +1143,27 @@ def uploadGcodeFile(target):
                         exc_info=True,
                     )
 
+            validation = None
             if octoprint.filemanager.valid_file_type(added_file, "gcode") and (
                 to_select or to_print or reselect
             ):
                 job = fileManager.create_job(target, added_file, owner=user)
-                printer.set_job(job, print_after_select=to_print)
+                try:
+                    printer.set_job(job, print_after_select=to_print, force=force_print)
+                except IncompleteGcodeFileError as exc:
+                    # The file itself was uploaded successfully. Keep it
+                    # selected so its validation is visible, but never claim
+                    # that it was printed.
+                    _logger.warning(
+                        "Uploaded file %s:%s was not started: %s",
+                        target,
+                        added_file,
+                        exc,
+                    )
+                    to_print = False
+                    printer.set_job(job, print_after_select=False)
+                if isinstance(job.validation, JobValidation):
+                    validation = job.validation.model_dump()
 
             if userdata is not None:
                 # upload included userdata, add this now to the metadata
@@ -1199,6 +1218,7 @@ def uploadGcodeFile(target):
                     done=upload_done,
                     effectiveSelect=to_select,
                     effectivePrint=to_print,
+                    validation=validation,
                 )
             else:
                 resp = apischema.UploadResponse_pre_2_0_0(
@@ -1206,10 +1226,14 @@ def uploadGcodeFile(target):
                     done=upload_done,
                     effectiveSelect=to_select,
                     effectivePrint=to_print,
+                    validation=validation,
                 )
 
+            payload_data = resp.model_dump(by_alias=True)
+            if payload_data.get("validation") is None:
+                payload_data.pop("validation", None)
             r = make_response(
-                jsonify(**resp.model_dump(by_alias=True)),
+                jsonify(**payload_data),
                 201,
             )
             r.headers["Location"] = entry.refs["resource"]
@@ -1352,8 +1376,19 @@ def gcodeFileCommand(storage, path=""):
                         start_print = True
 
                 params = data.get("params", {})
+                force = data.get("force", False) is True
                 job = fileManager.create_job(storage, path, owner=user, params=params)
-                printer.set_job(job, print_after_select=start_print)
+                try:
+                    printer.set_job(job, print_after_select=start_print, force=force)
+                except IncompleteGcodeFileError as exc:
+                    validation = (
+                        job.validation.model_dump()
+                        if isinstance(job.validation, JobValidation)
+                        else None
+                    )
+                    return make_response(
+                        jsonify(error=str(exc), validation=validation), 409
+                    )
 
         elif command == "unselect":
             with Permissions.FILES_SELECT.require(403):
@@ -1523,10 +1558,25 @@ def gcodeFileCommand(storage, path=""):
                 for key in override_keys:
                     overrides[key[len("profile.") :]] = data[key]
 
+                force = data.get("force", False) is True
+
                 def slicing_done(target, path, select_after_slicing, print_after_slicing):
                     if select_after_slicing or print_after_slicing:
                         job = fileManager.create_job(target, path, owner=user)
-                        printer.set_job(job, print_after_select=print_after_slicing)
+                        try:
+                            printer.set_job(
+                                job,
+                                print_after_select=print_after_slicing,
+                                force=force,
+                            )
+                        except IncompleteGcodeFileError as exc:
+                            _logger.warning(
+                                "Sliced file %s:%s was not started: %s",
+                                target,
+                                path,
+                                exc,
+                            )
+                            printer.set_job(job, print_after_select=False)
 
                 try:
                     fileManager.slice(
@@ -1671,7 +1721,10 @@ def gcodeFileCommand(storage, path=""):
 
                 sanitized_source = fileManager.path_in_storage(storage, path)
 
-                destination = sanitize_pathnames(data["destination"])
+                try:
+                    destination = sanitize_pathnames(data["destination"])
+                except (TypeError, ValueError):
+                    abort(400, description="Invalid destination")
                 if fileManager.folder_exists(
                     dst_storage, destination
                 ) and not destination.endswith("/"):

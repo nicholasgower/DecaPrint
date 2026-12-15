@@ -13,6 +13,7 @@ honest while every command is recorded instead of touching a serial port.
 
 from __future__ import annotations
 
+import io
 import threading
 from types import SimpleNamespace
 from typing import NamedTuple
@@ -59,6 +60,9 @@ class FakeSettings:
             ("temperature", "cutoff"): 30,
             ("feature", "sdSupport"): False,
             ("gcodeAnalysis", "runAt"): "idle",
+            ("files", "completenessCheck"): True,
+            ("files", "endOfFileMarkers"): ["M2", "M30", "M84"],
+            ("files", "tailWindowBytes"): 4096,
             ("controls",): [],
             ("estimation", "printTime", "statsWeighingUntil"): 0.5,
             ("estimation", "printTime", "validityRange"): 0.05,
@@ -405,8 +409,11 @@ def make_file_manager():
     file_manager.path_on_disk.side_effect = (
         lambda storage, path: f"/basedir/{storage}/{path}"
     )
-    file_manager.capabilities.return_value = MagicMock(path_on_disk=False)
+    file_manager.capabilities.return_value = MagicMock(path_on_disk=False, read_file=True)
     file_manager.get_recovery_data.return_value = None
+    file_manager.read_file.side_effect = lambda storage, path: io.BytesIO(
+        b"G1 X0 Y0\nM84\n"
+    )
     file_manager.split_path.side_effect = _split_path
     return file_manager
 

@@ -103,6 +103,12 @@ tasks:
         npx node-qunit-puppeteer test-classicwebcam.html
         npx node-qunit-puppeteer test-login-mfa.html
         npx node-qunit-puppeteer test-announcements.html
+        npx node-qunit-puppeteer test-usersettings.html
+        npx node-qunit-puppeteer test-firstrun-wizard.html
+        npx node-qunit-puppeteer test-wizard.html
+        npx node-qunit-puppeteer test-appearance.html
+        npx node-qunit-puppeteer test-navigation.html
+        npx node-qunit-puppeteer test-bindings-extra.html
 
   test-qunit-install:
     desc: Install QUnit test dependencies

@@ -338,6 +338,7 @@ def _build_settings_data(s, legacy_api, webcam_included):
             "fuzzyTimes": s.getBoolean(["appearance", "fuzzyTimes"]),
             "closeModalsWithClick": s.getBoolean(["appearance", "closeModalsWithClick"]),
             "showInternalFilename": s.getBoolean(["appearance", "showInternalFilename"]),
+            "desktopNotifications": s.getBoolean(["appearance", "desktopNotifications"]),
             "thumbnails": {
                 "filelistEnabled": s.getBoolean(
                     ["appearance", "thumbnails", "filelistEnabled"]
@@ -385,6 +386,11 @@ def _build_settings_data(s, legacy_api, webcam_included):
         "gcodeAnalysis": {
             "runAt": s.get(["gcodeAnalysis", "runAt"]),
             "bedZ": s.getFloat(["gcodeAnalysis", "bedZ"]),
+        },
+        "files": {
+            "completenessCheck": s.getBoolean(["files", "completenessCheck"]),
+            "endOfFileMarkers": s.get(["files", "endOfFileMarkers"]),
+            "tailWindowBytes": s.getInt(["files", "tailWindowBytes"]),
         },
         "folder": {
             "uploads": s.getBaseFolder("uploads"),
@@ -701,7 +707,13 @@ def _validate_model_fields(values, model, path):
     for key, value in values.items():
         if key not in fields:
             continue
-        errors.extend(_validate_value(f"{path}.{key}", value, fields[key].annotation))
+        field = fields[key]
+        annotation = (
+            field.rebuild_annotation()
+            if hasattr(field, "rebuild_annotation")
+            else field.annotation
+        )
+        errors.extend(_validate_value(f"{path}.{key}", value, annotation))
     return errors
 
 
@@ -991,6 +1003,11 @@ def _apply_settings(s, data):
                 ["appearance", "showInternalFilename"],
                 data["appearance"]["showInternalFilename"],
             )
+        if "desktopNotifications" in data["appearance"]:
+            s.setBoolean(
+                ["appearance", "desktopNotifications"],
+                data["appearance"]["desktopNotifications"],
+            )
 
         if "thumbnails" in data["appearance"]:
             thumbnails = data["appearance"]["thumbnails"]
@@ -1177,6 +1194,16 @@ def _apply_settings(s, data):
                 ["feature", "enableDragDropUpload"],
                 data["feature"]["enableDragDropUpload"],
             )
+
+    if "files" in data:
+        if "completenessCheck" in data["files"]:
+            s.setBoolean(
+                ["files", "completenessCheck"], data["files"]["completenessCheck"]
+            )
+        if "endOfFileMarkers" in data["files"]:
+            s.set(["files", "endOfFileMarkers"], data["files"]["endOfFileMarkers"])
+        if "tailWindowBytes" in data["files"]:
+            s.setInt(["files", "tailWindowBytes"], data["files"]["tailWindowBytes"])
 
     if "gcodeAnalysis" in data:
         if "runAt" in data["gcodeAnalysis"]:

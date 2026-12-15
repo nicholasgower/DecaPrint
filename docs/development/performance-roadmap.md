@@ -119,9 +119,9 @@ kept under roughly two seconds so the suite stays usable locally.
 ### Pull requests
 
 A single `performance-smoke` job in `.github/workflows/build.yml` runs the fast subset
-(`-m perf_smoke`) on Python 3.12 only. It compares against the latest baseline artifact
-from `dev`, writes a summary table to the job summary, and runs with
-`continue-on-error: true` while the baseline is being established.
+(`-m perf_smoke`) on mainline pushes on Python 3.12 only and writes a summary table to
+the job summary. It is a blocking job; the regression comparison against the latest
+baseline artifact from `dev` runs in `performance.yml`.
 
 The existing unit matrix is untouched: the `performance` marker is excluded in
 `pytest.ini` exactly like `http_api`.
@@ -145,13 +145,14 @@ comparison locally with `task test-performance`.
 Thresholds live in `tests/performance/thresholds.toml`:
 
 ```toml
-mode = "advisory" # "advisory" until a stable baseline week has passed, then "blocking"
+mode = "blocking"
 regression_pct = 100
+min_delta_us = 10
 ```
 
-Flipping `mode` to `blocking` is a separate pull request after a week of stable nightly
-runs. From then on, a median regression above the threshold fails the pull request;
-noisy metrics remain advisory.
+The gate became `blocking` after a week of successful nightly runs. A median
+regression must exceed both the relative threshold and the absolute-delta floor to
+fail the pull request; noisy metrics remain advisory.
 
 The threshold is 2x because calibration normalizes CPU time but not the filesystem.
 Disk-bound benchmarks can therefore move further than the CPU-bound ones in the same
@@ -189,10 +190,11 @@ reds the manifest test.
   costs, share of runtime, ranked findings, and recommendations.
 - Land each finding as its own follow-up pull request with before/after numbers.
 
-### Phase 4: enable the gate
+### Phase 4: enable the gate (done)
 
-- After a stable week, set `mode = "blocking"` and drop `continue-on-error`.
-- Document how to tune the threshold and refresh a baseline.
+- Enabled `mode = "blocking"` with a 10 us absolute-delta floor after a week of stable
+  nightly baselines, and dropped `continue-on-error` from `performance-smoke`.
+- Documented how to tune the threshold and refresh a baseline.
 
 ## Risks and mitigations
 

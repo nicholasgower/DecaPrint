@@ -6,7 +6,8 @@ const gcodeContent = [
     "G28 X0 Y0",
     ...Array.from({length: 40}, (_, index) => `M117 print flow line ${index}`),
     "G1 X10 Y10",
-    "M117 print flow done"
+    "M117 print flow done",
+    "M84 X0 Y0"
 ].join("\n");
 
 const headers = {"X-OctoPrint-Api-Version": "2.0.0"};

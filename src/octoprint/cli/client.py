@@ -155,8 +155,8 @@ def patch_json(ctx, path, data, timeout):
 @click.argument(
     "file_path", type=click.Path(exists=True, dir_okay=False, resolve_path=True)
 )
-@click.option("--json", is_flag=True)
-@click.option("--yaml", is_flag=True)
+@click.option("--json", "json_flag", is_flag=True)
+@click.option("--yaml", "yaml_flag", is_flag=True)
 @click.option("--timeout", type=float, default=None, help="Request timeout in seconds")
 @click.pass_context
 def post_from_file(ctx, path, file_path, json_flag, yaml_flag, timeout):
