@@ -1,0 +1,12 @@
+<h3>{{ _("DecaPrint") }}</h3>
+
+<p>{{ _("This installation is running OctoPrint. You can switch back to DecaPrint at any time.") }}</p>
+<p>
+    {{ _("The switch replaces the installed application with the current DecaPrint development build and restarts the server. Your configuration, plugins and printer profiles stay untouched.") }}
+</p>
+
+<div id="decaprint_switch_status" class="alert" style="display: none"></div>
+
+<button class="btn btn-primary" id="decaprint_switch_button">
+    <i class="fas fa-exchange-alt"></i> {{ _("Switch to DecaPrint") }}
+</button>

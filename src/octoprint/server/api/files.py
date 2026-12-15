@@ -1987,6 +1987,48 @@ def deleteGcodeFile(filename, target):
     return NO_CONTENT
 
 
+@api.route("/files/statistics/<string:target>/<path:filename>", methods=["DELETE"])
+@no_firstrun_access
+@Permissions.FILES_DELETE.require(403)
+def clearFileStatistics(target, filename):
+    try:
+        if not _validate_filename(target, filename):
+            abort(404)
+    except ValueError:
+        abort(404)
+
+    if target not in fileManager.registered_storages:
+        abort(404)
+
+    if not _verifyFileExists(target, filename):
+        abort(404)
+
+    unsupported_description = f"Print statistics on {target} cannot be cleared"
+    if not fileManager.capabilities(target).history:
+        abort(400, description=unsupported_description)
+
+    if _isBusy(target, filename):
+        abort(
+            409,
+            description="Trying to clear the statistics of a file that is currently in use",
+        )
+
+    try:
+        fileManager.clear_history(target, filename)
+    except StorageError as e:
+        if e.code == StorageError.UNSUPPORTED:
+            abort(400, description=unsupported_description)
+        _abortWithException(e)
+    except OSError as e:
+        _abortWithException(e)
+
+    file = _getFileDetails(target, filename, recursive=False)
+    if not file:
+        abort(404)
+
+    return jsonify(file.model_dump(by_alias=True, exclude_none=True))
+
+
 def _abortWithException(error):
     if type(error) is StorageError:
         _logger.error(f"{error}: {error.code}", exc_info=error.cause)

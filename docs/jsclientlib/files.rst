@@ -154,6 +154,23 @@
    :param object opts: Additional options for the request
    :returns Promise: A `jQuery Promise <http://api.jquery.com/Types/#Promise>`_ for the request's response
 
+.. js:function:: clearStatistics(location, path, opts)
+
+   **DecaPrint exclusive**
+
+   Removes the print history of the file at ``location`` and ``path`` and the
+   statistics derived from it.
+
+   See :ref:`Clear print statistics <sec-api-fileops-clearstatistics>` for more
+   details.
+
+   .. versionadded:: 2.1.0
+
+   :param string location: The location of the file whose statistics to clear
+   :param string path: The path of the file whose statistics to clear
+   :param object opts: Additional options for the request
+   :returns Promise: A `jQuery Promise <http://api.jquery.com/Types/#Promise>`_ for the request's response
+
 .. js:function:: copy(location, path, destination, allowOverwrite, opts)
 
    Copies file or folder ``path`` on ``location`` to new parent folder ``destination`` on ``location``.

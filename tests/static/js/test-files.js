@@ -11,8 +11,11 @@ QUnit.module("FilesViewModel", {
         ];
         this.vm = makeVm(this);
         this.originalListForLocation = OctoPrint.files.listForLocation;
+        this.originalClearStatistics = OctoPrint.files.clearStatistics;
         fileCalls.length = 0;
         this.printCalls = [];
+        confirmationDialogs.length = 0;
+        notifications.length = 0;
 
         // the viewmodel would wire the dropzone and the upload button on the
         // real page; neither exists here and neither is under test
@@ -21,6 +24,7 @@ QUnit.module("FilesViewModel", {
     },
     afterEach: function () {
         OctoPrint.files.listForLocation = this.originalListForLocation;
+        OctoPrint.files.clearStatistics = this.originalClearStatistics;
     }
 });
 
@@ -605,6 +609,181 @@ QUnit.test(
         assert.notOk(vm.enableMove(gcode), "moving needs delete permission");
     }
 );
+
+QUnit.test(
+    "enableClearStatistics requires history, a capable storage and the permission",
+    function (assert) {
+        const vm = this.vm;
+        const printed = file("a.gcode", {
+            prints: {success: 1, failure: 0, last: {success: true, date: 1}}
+        });
+
+        setStorage(vm, [printed], {capabilities: {history: true}});
+        assert.ok(vm.enableClearStatistics(printed));
+
+        const failed = file("b.gcode", {
+            prints: {success: 0, failure: 1, last: {success: false, date: 1}}
+        });
+        assert.ok(vm.enableClearStatistics(failed), "a failed print clears too");
+
+        assert.notOk(
+            vm.enableClearStatistics(file("c.gcode")),
+            "a file without history has nothing to clear"
+        );
+        assert.notOk(vm.enableClearStatistics(folder("a")), "folders have no history");
+
+        vm._printerState.busyFiles(["local:a.gcode"]);
+        assert.notOk(vm.enableClearStatistics(printed), "a busy file is left alone");
+        vm._printerState.busyFiles([]);
+
+        setStorage(vm, [printed], {capabilities: {history: false}});
+        assert.notOk(
+            vm.enableClearStatistics(printed),
+            "a storage without history cannot clear"
+        );
+
+        setStorage(vm, [printed], {capabilities: {history: true}});
+        this.permissions = ["FILES_LIST"];
+        assert.notOk(
+            vm.enableClearStatistics(printed),
+            "clearing needs the delete permission"
+        );
+    }
+);
+
+QUnit.test(
+    "clearStatistics confirms, clears and leaves the refresh to the event",
+    function (assert) {
+        const vm = this.vm;
+        const printed = file("a.gcode", {
+            prints: {success: 1, failure: 0, last: {success: true, date: 1}}
+        });
+        setStorage(vm, [printed], {capabilities: {history: true}});
+
+        let refreshed = 0;
+        vm.requestData = function () {
+            refreshed++;
+            return $.Deferred().resolve().promise();
+        };
+        vm._requestDataDebounced = function () {
+            vm.requestData();
+        };
+
+        vm.clearStatistics(printed);
+
+        assert.equal(confirmationDialogs.length, 1, "one confirmation dialog");
+        assert.ok(
+            confirmationDialogs[0].indexOf("print history") >= 0,
+            "the dialog says what is lost"
+        );
+        assert.ok(
+            confirmationDialogs[0].indexOf("kept") >= 0,
+            "the dialog says the file is kept"
+        );
+        assert.deepEqual(fileCalls, [["clearStatistics", ["local", "a.gcode"]]]);
+        assert.equal(refreshed, 0, "clearing does not refresh the list itself");
+
+        vm.onEventMetadataStatisticsUpdated({storage: "local", path: "a.gcode"});
+        assert.equal(
+            refreshed,
+            1,
+            "the statistics updated event refreshes the list once"
+        );
+    }
+);
+
+QUnit.test(
+    "clearStatistics keeps the clicked icon when confirmation is delayed",
+    function (assert) {
+        const vm = this.vm;
+        const printed = file("a.gcode", {
+            prints: {success: 1, failure: 0, last: {success: true, date: 1}}
+        });
+        setStorage(vm, [printed], {capabilities: {history: true}});
+        vm.requestData = () => $.Deferred().resolve().promise();
+
+        const fixture = $("#qunit-fixture");
+        fixture.html(
+            '<div id="row-a"><i class="fas fa-eraser"></i></div>' +
+                '<div id="row-b"><i class="fas fa-eraser"></i></div>'
+        );
+        const row = fixture.find("#row-a")[0];
+        const otherIcon = fixture.find("#row-b i");
+        const event = {currentTarget: row};
+
+        const originalShowConfirmationDialog = window.showConfirmationDialog;
+        let proceed;
+        window.showConfirmationDialog = function (message, callback) {
+            confirmationDialogs.push(message);
+            proceed = callback;
+        };
+        const pending = $.Deferred();
+        OctoPrint.files.clearStatistics = function (origin, path) {
+            fileCalls.push(["clearStatistics", [origin, path]]);
+            return pending.promise();
+        };
+
+        try {
+            vm.clearStatistics(printed, event);
+            event.currentTarget = null;
+
+            assert.equal(confirmationDialogs.length, 1, "the dialog is shown");
+            assert.ok(proceed, "the confirmation waits for an answer");
+            proceed();
+
+            const icon = $(row).find("i");
+            assert.ok(icon.hasClass("fa-spinner"), "the clicked icon spins");
+            assert.ok(icon.hasClass("fa-spin"), "the spinner animates");
+            assert.notOk(icon.hasClass("fa-eraser"), "the eraser is replaced");
+            assert.ok(
+                otherIcon.hasClass("fa-eraser"),
+                "another file's eraser is untouched"
+            );
+            assert.notOk(
+                otherIcon.hasClass("fa-spinner"),
+                "another file's icon does not spin"
+            );
+
+            pending.resolve();
+
+            assert.ok(icon.hasClass("fa-eraser"), "the eraser returns");
+            assert.notOk(icon.hasClass("fa-spinner"), "the spinner is removed");
+        } finally {
+            window.showConfirmationDialog = originalShowConfirmationDialog;
+        }
+    }
+);
+
+QUnit.test("clearStatisticsMessage escapes the file name", function (assert) {
+    const vm = this.vm;
+
+    const message = vm.clearStatisticsMessage({name: "<b>.gcode"});
+
+    assert.notOk(message.indexOf("<b>") >= 0, "the name is not markup");
+    assert.ok(message.indexOf("&lt;b&gt;") >= 0, "the name is escaped");
+});
+
+QUnit.test("a failed clear shows a notification", function (assert) {
+    const vm = this.vm;
+    const printed = file("a.gcode", {
+        prints: {success: 1, failure: 0, last: {success: true, date: 1}}
+    });
+    setStorage(vm, [printed], {capabilities: {history: true}});
+    notifications.length = 0;
+
+    OctoPrint.files.clearStatistics = function (origin, path) {
+        return $.Deferred()
+            .reject({responseJSON: {error: "nope"}})
+            .promise();
+    };
+
+    vm._clearStatistics(printed);
+
+    assert.equal(notifications.length, 1, "one notification");
+    assert.equal(notifications[0].title, "Failed to clear print statistics");
+    assert.ok(notifications[0].text.indexOf("nope") >= 0, "the server's reason is shown");
+    assert.equal(notifications[0].type, "error");
+});
 
 QUnit.test("mutating file operations send the expected payload", function (assert) {
     const vm = this.vm;

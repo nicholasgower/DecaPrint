@@ -147,6 +147,17 @@
         return this.base.delete(resourceForEntry(location, path), opts);
     };
 
+    OctoPrintFilesClient.prototype.clearStatistics = function (location, path, opts) {
+        return this.base.delete(
+            url +
+                "/statistics/" +
+                OctoPrintClient.escapePath(location) +
+                "/" +
+                OctoPrintClient.escapePath(path),
+            opts
+        );
+    };
+
     OctoPrintFilesClient.prototype.copy = function (
         location,
         path,

@@ -1167,6 +1167,84 @@ $(function () {
             }
         };
 
+        self.clearStatisticsMessage = function (file) {
+            return _.sprintf(
+                gettext(
+                    'You are about to clear the print history of "%(file)s" and the statistics derived from it. The file itself and its analysis are kept.'
+                ),
+                {file: _.escape(file.name)}
+            );
+        };
+
+        self.clearStatistics = function (file, event) {
+            if (!self.loginState.hasPermission(self.access.permissions.FILES_DELETE)) {
+                return;
+            }
+
+            if (!file || file.type === "folder") {
+                return;
+            }
+
+            if (!self.enableClearStatistics(file)) {
+                return;
+            }
+
+            // the click event is gone by the time the confirmation is answered,
+            // so remember the button it was fired from while it is still there
+            const target = event && event.currentTarget ? event.currentTarget : undefined;
+            showConfirmationDialog(self.clearStatisticsMessage(file), function () {
+                self._clearStatistics(file, target);
+            });
+        };
+
+        self._clearStatistics = function (entry, target) {
+            var icon = target ? $("i.fa-eraser", target) : $();
+
+            var activateSpinner = function () {};
+            var finishSpinner = function () {};
+            if (icon.length) {
+                activateSpinner = function () {
+                    icon.removeClass("fas fa-eraser").addClass("fas fa-spinner fa-spin");
+                };
+                finishSpinner = function () {
+                    icon.removeClass("fas fa-spinner fa-spin").addClass("fas fa-eraser");
+                };
+            }
+            activateSpinner();
+
+            var deferred = $.Deferred();
+            OctoPrint.files
+                .clearStatistics(entry.origin, entry.path)
+                .done(function () {
+                    deferred.resolve();
+                })
+                .fail(function (data) {
+                    deferred.reject();
+
+                    // Notify user
+                    var error =
+                        "<p>" +
+                        gettext(
+                            "Could not clear the print statistics. Please check octoprint.log for possible reasons."
+                        ) +
+                        "</p>";
+                    if (data.responseJSON && data.responseJSON.error) {
+                        error += pnotifyAdditionalInfo(
+                            "<pre>" + _.escape(data.responseJSON.error) + "</pre>"
+                        );
+                    }
+                    new PNotify({
+                        title: gettext("Failed to clear print statistics"),
+                        text: error,
+                        type: "error",
+                        hide: false
+                    });
+                })
+                .always(finishSpinner);
+
+            return deferred.promise();
+        };
+
         self.sliceFile = function (file) {
             if (!self.loginState.hasPermission(self.access.permissions.SLICE)) return;
 
@@ -1484,6 +1562,24 @@ $(function () {
                 self.loginState.hasPermission(self.access.permissions.FILES_DELETE) &&
                 ((data.type == "folder" && capabilities.remove_folder) ||
                     (data.type != "folder" && capabilities.remove_file))
+            );
+        };
+
+        self.enableClearStatistics = function (data) {
+            if (!data) return false;
+            if (data.type === "folder") return false;
+            if (self.entryIsBusy(data)) return false;
+
+            const storage = data.origin;
+            const capabilities = self.storageCapabilities(storage);
+
+            const prints = data.prints;
+            const hasHistory = prints && prints.success + prints.failure > 0;
+
+            return (
+                self.loginState.hasPermission(self.access.permissions.FILES_DELETE) &&
+                capabilities.history === true &&
+                hasHistory
             );
         };
 

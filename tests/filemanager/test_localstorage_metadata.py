@@ -150,6 +150,36 @@ def test_history_statistics(storage):
     storage.add_history("ghost.gcode", {"success": True, "printerProfile": "p"})
 
 
+def test_clear_history_keeps_the_file_and_analysis(storage):
+    path = _add(storage, "cube.gcode")
+    storage.set_additional_metadata(
+        path, "analysis", {"estimatedPrintTime": 60}, overwrite=True
+    )
+    storage.add_history(
+        path,
+        {"timestamp": 1, "success": True, "printTime": 10, "printerProfile": "p"},
+    )
+    storage.add_history(
+        path,
+        {"timestamp": 2, "success": False, "printerProfile": "p"},
+    )
+    assert storage.get_metadata(path)["history"]
+    assert storage.get_metadata(path)["statistics"]
+
+    storage.clear_history(path)
+
+    metadata = storage.get_metadata(path)
+    assert "history" not in metadata
+    assert "statistics" not in metadata
+    assert metadata["analysis"]["estimatedPrintTime"] == 60
+    assert storage.file_exists(path)
+
+    # clearing again, or a file that never had a history, is a no-op
+    storage.clear_history(path)
+    storage.clear_history("ghost.gcode")
+    assert storage.get_metadata(path)["analysis"]["estimatedPrintTime"] == 60
+
+
 def test_thumbnails_of_a_sliced_file(storage, tmp_path):
     path = storage.add_file(
         "thumb.gcode", Wrapper(_gcode_with_thumbnail(tmp_path)), user="admin"

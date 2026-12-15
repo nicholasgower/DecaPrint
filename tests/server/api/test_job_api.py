@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import uuid
+
 from octoprint.printer import INCOMPLETE_GCODE_FILE_MESSAGE
 from octoprint.printer.job import JobProgress
 
@@ -28,6 +30,7 @@ def test_job_state_pre_2_api_shape(api_client):
     payload = _job(api_client)
 
     assert set(payload["job"]) == {
+        "id",
         "file",
         "estimatedPrintTime",
         "lastPrintTime",
@@ -44,11 +47,46 @@ def test_job_state_2_api_shape(api_client):
     # the 2.0 variant omits None values
     assert "file" in payload["job"]
     assert set(payload["job"]) <= {
+        "id",
         "file",
         "filament",
         "estimatedPrintTime",
         "user",
     }
+
+
+def test_job_state_2_api_exposes_the_job_id(api_client, connected):
+    api_client.upload("job.gcode", GCODE, select="true")
+
+    payload = _job(api_client, headers={"X-OctoPrint-Api-Version": "2.0.0"})
+
+    assert uuid.UUID(payload["job"]["id"]).version == 4
+
+
+def test_job_id_survives_pause_resume_and_restart(api_client, connected):
+    api_client.upload("job.gcode", GCODE, select="true")
+    api_client.post_json("/api/job", {"command": "start"})
+    job_id = _job(api_client)["job"]["id"]
+
+    api_client.post_json("/api/job", {"command": "pause"})
+    assert _job(api_client)["job"]["id"] == job_id
+
+    api_client.post_json("/api/job", {"command": "pause", "action": "resume"})
+    assert _job(api_client)["job"]["id"] == job_id
+
+    api_client.post_json("/api/job", {"command": "pause"})
+    api_client.post_json("/api/job", {"command": "restart"})
+    assert _job(api_client)["job"]["id"] == job_id
+
+
+def test_selecting_the_same_file_again_gets_a_new_id(api_client, connected):
+    api_client.upload("job.gcode", GCODE, select="true")
+    first = _job(api_client)["job"]["id"]
+
+    response = api_client.post_json("/api/files/local/job.gcode", {"command": "select"})
+    assert response.status_code == 204
+
+    assert _job(api_client)["job"]["id"] != first
 
 
 def test_job_commands_require_an_operational_printer(api_client):

@@ -104,6 +104,65 @@ def test_config_list_operations(invoke):
     assert json.loads(result.output) == ["c", "a"]
 
 
+def test_config_append_value_keeps_a_secret_reference_in_the_list(
+    invoke, write_config, cli_basedir, monkeypatch
+):
+    monkeypatch.setenv("OCTOPRINT_CLI_TOKEN", "tok-4f19")
+    _write_secrets(cli_basedir, {"token": "tok-4f19"})
+    write_config({"plugins": {"foo": {"values": ["${secret:token}", "plain"]}}})
+
+    result = invoke(["config", "append_value", "plugins.foo.values", "new"])
+
+    assert result.exit_code == 0, result.output
+    with open(os.path.join(cli_basedir, "config.yaml"), encoding="utf-8") as f:
+        written = f.read()
+    config = yaml.safe_load(written)
+    assert config["plugins"]["foo"]["values"] == [
+        "${secret:token}",
+        "plain",
+        "new",
+    ]
+    assert "tok-4f19" not in written
+
+
+def test_config_insert_value_keeps_a_secret_reference_in_the_list(
+    invoke, write_config, cli_basedir, monkeypatch
+):
+    monkeypatch.setenv("OCTOPRINT_CLI_TOKEN", "tok-4f19")
+    _write_secrets(cli_basedir, {"token": "tok-4f19"})
+    write_config({"plugins": {"foo": {"values": ["${secret:token}", "plain"]}}})
+
+    result = invoke(["config", "insert_value", "plugins.foo.values", "0", "first"])
+
+    assert result.exit_code == 0, result.output
+    with open(os.path.join(cli_basedir, "config.yaml"), encoding="utf-8") as f:
+        written = f.read()
+    config = yaml.safe_load(written)
+    assert config["plugins"]["foo"]["values"] == [
+        "first",
+        "${secret:token}",
+        "plain",
+    ]
+    assert "tok-4f19" not in written
+
+
+def test_config_remove_value_keeps_a_secret_reference_in_the_list(
+    invoke, write_config, cli_basedir, monkeypatch
+):
+    monkeypatch.setenv("OCTOPRINT_CLI_TOKEN", "tok-4f19")
+    _write_secrets(cli_basedir, {"token": "tok-4f19"})
+    write_config({"plugins": {"foo": {"values": ["${secret:token}", "plain"]}}})
+
+    result = invoke(["config", "remove_value", "plugins.foo.values", "plain"])
+
+    assert result.exit_code == 0, result.output
+    with open(os.path.join(cli_basedir, "config.yaml"), encoding="utf-8") as f:
+        written = f.read()
+    config = yaml.safe_load(written)
+    assert config["plugins"]["foo"]["values"] == ["${secret:token}"]
+    assert "tok-4f19" not in written
+
+
 def test_config_append_value_rejects_non_list(invoke):
     invoke(["config", "set", "server.host", "1.2.3.4"])
 
@@ -175,3 +234,181 @@ def test_config_effective_outputs_full_config(invoke):
     config = json.loads(result.output)
     assert config["server"]["port"] == 5000
     assert "plugins" in config
+
+
+def _write_secrets(cli_basedir, data):
+    os.makedirs(cli_basedir, exist_ok=True)
+    path = os.path.join(cli_basedir, "secrets.yaml")
+    with open(path, "w", encoding="utf-8") as f:
+        yaml.safe_dump(data, f)
+    if os.name == "posix":
+        os.chmod(path, 0o600)
+    return path
+
+
+def test_config_get_redacts_a_secret_reference(invoke, write_config, monkeypatch):
+    monkeypatch.setenv("OCTOPRINT_TEST_HOST", "printer.local")
+    write_config(
+        {
+            "secrets": {"implicitReferences": True},
+            "server": {"host": "${OCTOPRINT_TEST_HOST}"},
+        }
+    )
+
+    result = invoke(["config", "get", "server.host"])
+
+    assert result.exit_code == 0
+    assert result.output.strip() == "'<secret>'"
+    assert "printer.local" not in result.output
+
+
+def test_config_get_keeps_a_bare_reference_literal_by_default(
+    invoke, write_config, monkeypatch
+):
+    monkeypatch.setenv("OCTOPRINT_TEST_HOST", "printer.local")
+    write_config({"server": {"host": "${OCTOPRINT_TEST_HOST}"}})
+
+    result = invoke(["config", "get", "server.host"])
+
+    assert result.exit_code == 0
+    assert result.output.strip() == "'${OCTOPRINT_TEST_HOST}'"
+    assert "printer.local" not in result.output
+
+
+def test_config_effective_keeps_the_references_as_stored(
+    invoke, write_config, cli_basedir, monkeypatch
+):
+    monkeypatch.setenv("OCTOPRINT_TEST_HOST", "printer.local")
+    write_config({"server": {"host": "${secret:OCTOPRINT_TEST_HOST}"}})
+    _write_secrets(cli_basedir, {"token": "tok-4f19"})
+    invoke(["config", "set", "plugins.foo.token", "${secret:token}"])
+
+    result = invoke(["config", "effective", "--json"])
+
+    assert result.exit_code == 0
+    config = json.loads(result.output)
+    assert config["server"]["host"] == "${secret:OCTOPRINT_TEST_HOST}"
+    assert config["plugins"]["foo"]["token"] == "${secret:token}"
+    assert "printer.local" not in result.output
+    assert "tok-4f19" not in result.output
+
+
+def test_config_secrets_reports_resolved_references_without_values(
+    invoke, write_config, cli_basedir, monkeypatch
+):
+    monkeypatch.setenv("OCTOPRINT_TEST_HOST", "printer.local")
+    write_config(
+        {
+            "server": {
+                "host": "${secret:OCTOPRINT_TEST_HOST}",
+                "secretKey": "${secret:bt}",
+            },
+            "plugins": {"foo": {"token": "${secret:token}"}},
+        }
+    )
+    _write_secrets(cli_basedir, {"bt": "boot-9f3a", "token": "tok-4f19"})
+
+    result = invoke(["config", "secrets"])
+
+    assert result.exit_code == 0, result.output
+    assert "server.host: ${secret:OCTOPRINT_TEST_HOST} resolves from the environment" in (
+        result.output
+    )
+    assert "server.secretKey: ${secret:bt} resolves from" in result.output
+    assert "plugins.foo.token: ${secret:token} resolves from" in result.output
+    assert "boot-9f3a" not in result.output
+    assert "tok-4f19" not in result.output
+    assert "printer.local" not in result.output
+
+
+def test_config_secrets_ignores_bare_references_by_default(
+    invoke, write_config, monkeypatch
+):
+    monkeypatch.setenv("OCTOPRINT_TEST_HOST", "printer.local")
+    write_config({"server": {"host": "${OCTOPRINT_TEST_HOST}"}})
+
+    result = invoke(["config", "secrets"])
+
+    assert result.exit_code == 0, result.output
+    assert "No secret references found" in result.output
+    assert "printer.local" not in result.output
+
+
+def test_config_secrets_reports_an_unresolved_reference(invoke, write_config):
+    write_config({"server": {"secretKey": "${secret:missing}"}})
+
+    result = invoke(["config", "secrets"])
+
+    assert result.exit_code == -1
+    assert "server.secretKey" in result.output
+    assert "UNRESOLVED" in result.output
+    assert "${secret:missing}" in result.output
+
+
+def test_config_secrets_filters_by_path(invoke, write_config, cli_basedir):
+    _write_secrets(cli_basedir, {"a": "one", "b": "two"})
+    write_config(
+        {
+            "server": {"host": "${secret:a}"},
+            "plugins": {"foo": {"token": "${secret:b}"}},
+        }
+    )
+
+    result = invoke(["config", "secrets", "plugins"])
+
+    assert result.exit_code == 0, result.output
+    assert "plugins.foo.token" in result.output
+    assert "server.host" not in result.output
+
+
+def test_config_secrets_without_a_config_file(invoke):
+    result = invoke(["config", "secrets"])
+
+    assert result.exit_code == 0
+    assert "No configuration found" in result.output
+
+
+def test_config_secrets_scans_overlays(invoke, write_config, cli_basedir, tmp_path):
+    write_config({"server": {"host": "1.2.3.4"}})
+    _write_secrets(cli_basedir, {"a": "one", "b": "two"})
+
+    overlay_dir = tmp_path / "overlays"
+    overlay_dir.mkdir()
+    (overlay_dir / "extra.yaml").write_text(
+        yaml.safe_dump({"plugins": {"foo": {"token": "${secret:b}"}}}),
+        encoding="utf-8",
+    )
+    (overlay_dir / "ignored.txt").write_text("not yaml", encoding="utf-8")
+
+    overlay_file = tmp_path / "one.yaml"
+    overlay_file.write_text(
+        yaml.safe_dump({"appearance": {"name": "${secret:a}"}}), encoding="utf-8"
+    )
+
+    result = invoke(
+        [
+            "--overlay",
+            str(overlay_dir),
+            "--overlay",
+            str(overlay_file),
+            "config",
+            "secrets",
+        ]
+    )
+
+    assert result.exit_code == 0, result.output
+    assert "plugins.foo.token" in result.output
+    assert "appearance.name" in result.output
+    assert "ignored.txt" not in result.output
+
+
+def test_config_secrets_does_not_quote_a_broken_overlay(invoke, write_config, tmp_path):
+    write_config({"server": {"host": "1.2.3.4"}})
+    overlay = tmp_path / "broken.yaml"
+    overlay.write_text("appearance: [unterminated\nname: sekrit-4f19\n", encoding="utf-8")
+
+    result = invoke(["--overlay", str(overlay), "config", "secrets"])
+
+    assert result.exit_code == 0, result.output
+    assert "not valid YAML" in result.output
+    assert "sekrit-4f19" not in result.output

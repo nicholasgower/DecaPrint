@@ -1,5 +1,6 @@
 // @ts-check
 const {devices} = require("@playwright/test");
+const {parseShard} = require("./shard");
 
 const allProjects = [
     {
@@ -33,9 +34,18 @@ if (onlyProject && !allProjects.some((project) => project.name === onlyProject))
     );
 }
 
+// CI splits one browser's suite between two jobs with PLAYWRIGHT_SHARD=<current>/<total>,
+// and hands the split to Playwright, which shards whole test files: a spec file
+// never runs in two shards at once. An unset value runs the whole suite, as for
+// local runs. The parser lives in ./shard so it can be tested without Playwright.
+const shard = process.env.PLAYWRIGHT_SHARD
+    ? parseShard(process.env.PLAYWRIGHT_SHARD)
+    : undefined;
+
 const config = {
     testDir: "./specs",
     timeout: 60_000,
+    ...(shard ? {shard} : {}),
     expect: {
         timeout: 10_000
     },
