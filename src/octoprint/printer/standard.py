@@ -2099,6 +2099,9 @@ class Printer(PrinterMixin, ConnectedPrinterListenerMixin):
         self._add_temperature_data(temperatures)
 
     def on_printer_fan_speed_update(self, fan_speed: int | None):
+        if not settings().getBoolean(["feature", "fanSpeed"]):
+            return
+
         if fan_speed is None:
             cleaned = None
         else:
@@ -2426,7 +2429,7 @@ class Printer(PrinterMixin, ConnectedPrinterListenerMixin):
 
     def _add_temperature_data(self, temperatures=None):
         data = {"time": int(time.time())}
-        if self._fan_speed is not None:
+        if self._fan_speed is not None and settings().getBoolean(["feature", "fanSpeed"]):
             data["fanSpeed"] = self._fan_speed
         if temperatures:
             for key, value in temperatures.items():
@@ -2550,12 +2553,14 @@ class Printer(PrinterMixin, ConnectedPrinterListenerMixin):
         if error_string is None:
             error_string = self.get_error()
 
-        return self._dict(
-            text=state_string,
-            flags=self._get_state_flags(),
-            error=error_string,
-            fanSpeed=self._fan_speed,
-        )
+        state = {
+            "text": state_string,
+            "flags": self._get_state_flags(),
+            "error": error_string,
+        }
+        if settings().getBoolean(["feature", "fanSpeed"]):
+            state["fanSpeed"] = self._fan_speed
+        return self._dict(state)
 
     def _get_state_flags(self):
         return self._dict(

@@ -18,6 +18,15 @@ class FeatureConfig(BaseModel):
     temperatureGraph: bool = True
     """Whether to enable the temperature graph in the UI or not."""
 
+    fanSpeed: bool = False
+    """Whether to report the commanded fan speed in the printer state and offer it as an optional
+    series in the temperature graph.
+
+    When disabled (the default), the serial connector does not report the fan speed set by
+    ``M106``/``M107``, the printer state omits ``fanSpeed`` and the temperature graph hides its
+    "Show fan speed" option.
+    """
+
     sdSupport: bool = True
     """Specifies whether support for SD printing and file management should be enabled."""
 

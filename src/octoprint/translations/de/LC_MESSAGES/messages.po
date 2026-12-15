@@ -10649,6 +10649,18 @@ msgid "Enable Temperature Graph"
 msgstr "Temperaturgraph aktivieren"
 
 #: src/octoprint/templates/dialogs/settings/features.jinja2:19
+msgid "Enable commanded fan speed in the temperature graph"
+msgstr "Befehlsgesteuerte L?ftergeschwindigkeit im Temperaturgraph aktivieren"
+
+#: src/octoprint/templates/dialogs/settings/features.jinja2:21
+msgid ""
+"Report the fan speed set by M106/M107 in the printer state and add an "
+"optional fan series to the temperature graph."
+msgstr ""
+"Meldet die durch M106/M107 gesetzte L?ftergeschwindigkeit im Druckerstatus "
+"und f?gt dem Temperaturgraphen eine optionale L?fterreihe hinzu."
+
+#: src/octoprint/templates/dialogs/settings/features.jinja2:19
 msgid "Enable model size detection and warn if model exceeds print bed"
 msgstr ""
 "Objektgrößenerkennung aktivieren und warnen, falls Objekt das "

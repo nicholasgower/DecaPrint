@@ -6249,6 +6249,9 @@ class MachineCom:
 
         self.last_fanspeed = fanspeed
 
+        if not self._settings.global_get_boolean(["feature", "fanSpeed"]):
+            return
+
         # Only the default fan (no ``P`` parameter, or ``P0``) is the part
         # cooling fan that is reported to the printer state; commands
         # addressing other fans still update ``last_fanspeed`` as before.
@@ -6261,6 +6264,9 @@ class MachineCom:
         self, cmd, cmd_type=None, gcode=None, subcode=None, *args, **kwargs
     ):
         self.last_fanspeed = 0
+
+        if not self._settings.global_get_boolean(["feature", "fanSpeed"]):
+            return
 
         p_match = regexes_parameters["intP"].search(cmd)
         if not p_match or int(p_match.group("value")) == 0:

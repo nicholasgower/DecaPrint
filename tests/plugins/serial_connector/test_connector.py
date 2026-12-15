@@ -946,8 +946,20 @@ def test_connection_preconditions_and_options(monkeypatch):
     )
 
 
-def test_fan_speed_commands_are_forwarded(serial_factory):
+def test_fan_speed_commands_are_not_forwarded_by_default(serial_factory):
     machine = serial_factory().connect()
+
+    machine.printer.commands("M106 S128")
+    assert machine.wait_for_written("M106 S128")
+    machine.printer.commands("M107")
+    assert machine.wait_for_written("M107")
+
+    assert machine.printer._comm.last_fanspeed == 0
+    assert machine.listener.fan_speeds == []
+
+
+def test_fan_speed_commands_are_forwarded(serial_factory):
+    machine = serial_factory(globals_={"feature": {"fanSpeed": True}}).connect()
 
     machine.printer.commands("M106 S128")
     assert machine.wait_for_written("M106 S128")

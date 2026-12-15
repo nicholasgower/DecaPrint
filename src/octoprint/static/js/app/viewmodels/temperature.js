@@ -277,6 +277,11 @@ $(function () {
             self.showNonStockStateMarks(!self.showNonStockStateMarks());
         };
 
+        self.fanSpeedEnabled = ko.pureComputed(function () {
+            var setting = self.settingsViewModel.feature_fanSpeed;
+            return !!(setting && ko.unwrap(setting));
+        });
+
         self.showFanSpeed = ko.observable(
             loadFromLocalStorage("temperatureGraph.showFanSpeed", false)
         );
@@ -339,8 +344,12 @@ $(function () {
             self.isError(data.flags.error);
             self.isReady(data.flags.ready);
             self.isLoading(data.flags.loading);
-            if (data.fanSpeed !== undefined) {
-                self.currentFanSpeed(data.fanSpeed);
+            if (self.fanSpeedEnabled()) {
+                if (data.fanSpeed !== undefined) {
+                    self.currentFanSpeed(data.fanSpeed);
+                }
+            } else {
+                self.currentFanSpeed(null);
             }
         };
 
@@ -422,7 +431,7 @@ $(function () {
             if (!result) {
                 result = {};
             }
-            if (!result.hasOwnProperty("fanSpeed")) {
+            if (self.fanSpeedEnabled() && !result.hasOwnProperty("fanSpeed")) {
                 result["fanSpeed"] = [];
             }
 
@@ -443,7 +452,7 @@ $(function () {
                     result[type].actual.push([time, d[type].actual]);
                     result[type].target.push([time, d[type].target]);
                 });
-                if (typeof d.fanSpeed === "number") {
+                if (self.fanSpeedEnabled() && typeof d.fanSpeed === "number") {
                     result["fanSpeed"].push([time, d.fanSpeed]);
                 }
             });
@@ -803,7 +812,7 @@ $(function () {
             var hasFanData = _.some(fanData, function (point) {
                 return typeof point[1] === "number";
             });
-            var fanAxis = !!(self.showFanSpeed() && hasFanData);
+            var fanAxis = !!(self.fanSpeedEnabled() && self.showFanSpeed() && hasFanData);
 
             if (fanAxis) {
                 var currentFanSpeed = self.currentFanSpeed();

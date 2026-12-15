@@ -145,7 +145,10 @@ QUnit.test("fromResponse maps nested settings onto observables", function (asser
             showFahrenheitAlso: true,
             defaultLanguage: "de"
         },
-        feature: {autoUppercaseBlocklist: ["M117", "M118"]},
+        feature: {
+            autoUppercaseBlocklist: ["M117", "M118"],
+            fanSpeed: true
+        },
         temperature: {
             profiles: [{name: "PLA", extruder: 210, bed: 60, chamber: 0}]
         },
@@ -156,6 +159,7 @@ QUnit.test("fromResponse maps nested settings onto observables", function (asser
     assert.ok(vm.appearance_showFahrenheitAlso());
     assert.strictEqual(vm.appearance_defaultLanguage(), "de");
     assert.strictEqual(vm.feature_autoUppercaseBlocklist(), "M117, M118");
+    assert.strictEqual(vm.feature_fanSpeed(), true);
     assert.deepEqual(vm.temperature_profiles(), [
         {name: "PLA", extruder: 210, bed: 60, chamber: 0}
     ]);

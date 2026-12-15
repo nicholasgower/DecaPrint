@@ -358,6 +358,7 @@ def _build_settings_data(s, legacy_api, webcam_included):
         "controls": s.get(["controls"]),
         "feature": {
             "temperatureGraph": s.getBoolean(["feature", "temperatureGraph"]),
+            "fanSpeed": s.getBoolean(["feature", "fanSpeed"]),
             "sdSupport": s.getBoolean(["feature", "sdSupport"]),
             "keyboardControl": s.getBoolean(["feature", "keyboardControl"]),
             "pollWatched": s.getBoolean(["feature", "pollWatched"]),
@@ -1096,6 +1097,8 @@ def _apply_settings(s, data):
             s.setBoolean(
                 ["feature", "temperatureGraph"], data["feature"]["temperatureGraph"]
             )
+        if "fanSpeed" in data["feature"]:
+            s.setBoolean(["feature", "fanSpeed"], data["feature"]["fanSpeed"])
         if "sdSupport" in data["feature"]:
             s.setBoolean(["feature", "sdSupport"], data["feature"]["sdSupport"])
         if "keyboardControl" in data["feature"]:

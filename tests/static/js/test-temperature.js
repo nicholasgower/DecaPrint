@@ -10,6 +10,7 @@ QUnit.module("TemperatureViewModel", {
             temperature_cutoff: ko.observable(undefined),
             temperature_sendAutomatically: ko.observable(false),
             temperature_sendAutomaticallyAfter: ko.observable(0),
+            feature_fanSpeed: ko.observable(false),
             settings: {
                 appearance: {showFahrenheitAlso: ko.observable(false)}
             },
@@ -329,6 +330,10 @@ QUnit.test("enableOffsetSupport follows the connector capabilities", function (a
     assert.ok(vm.enableOffsetSupport(), "offsets supported");
 });
 
+function enableFanSpeed(context) {
+    context.settings.feature_fanSpeed(true);
+}
+
 function feedFanData(vm) {
     const fanState = state();
     fanState.fanSpeed = 80;
@@ -351,7 +356,28 @@ function feedFanData(vm) {
     );
 }
 
+QUnit.test("fan speed feature is disabled by default", function (assert) {
+    const vm = prepare(this, {extruders: 1, heatedBed: true});
+
+    assert.notOk(vm.fanSpeedEnabled(), "feature is off by default");
+    vm.showFanSpeed(true);
+
+    feedFanData(vm);
+    assert.strictEqual(vm.currentFanSpeed(), null, "state is ignored");
+    assert.notOk(
+        vm.temperatures.hasOwnProperty("fanSpeed"),
+        "history points are ignored"
+    );
+    const plotInfo = vm._getPlotInfo();
+    assert.notOk(plotInfo.fanAxis, "no fan axis while the feature is disabled");
+    assert.notOk(
+        plotInfo.data.some((series) => series.fanSpeed),
+        "no fan series while the feature is disabled"
+    );
+});
+
 QUnit.test("fan speed is off by default and hidden without data", function (assert) {
+    enableFanSpeed(this);
     const vm = prepare(this, {extruders: 1, heatedBed: true});
 
     assert.notOk(vm.showFanSpeed(), "fan series is off by default");
@@ -382,6 +408,7 @@ QUnit.test("fan speed is off by default and hidden without data", function (asse
 });
 
 QUnit.test("fan series uses its own axis with percent values", function (assert) {
+    enableFanSpeed(this);
     const vm = prepare(this, {extruders: 1, heatedBed: true});
     feedFanData(vm);
     vm.toggleFanSpeed();
@@ -411,6 +438,7 @@ QUnit.test("fan series uses its own axis with percent values", function (assert)
 QUnit.test(
     "fan speed state updates the current value and tolerates missing data",
     function (assert) {
+        enableFanSpeed(this);
         const vm = prepare(this, {});
 
         const withFan = state();

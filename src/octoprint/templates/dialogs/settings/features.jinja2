@@ -14,6 +14,17 @@
         <div class="controls">
             <label class="checkbox">
                 <input type="checkbox"
+                       data-bind="checked: feature_fanSpeed"
+                       id="settings-featureFanSpeed">
+                {{ _("Enable commanded fan speed in the temperature graph") }} <span class="label label-info">{{ _("Beta") }}</span>
+            </label>
+            <span class="help-block">{{ _("Report the fan speed set by M106/M107 in the printer state and add an optional fan series to the temperature graph.") }}</span>
+        </div>
+    </div>
+    <div class="control-group">
+        <div class="controls">
+            <label class="checkbox">
+                <input type="checkbox"
                        data-bind="checked: feature_modelSizeDetection"
                        id="settings-modelSizeDetection">
                 {{ _("Enable model size detection and warn if model exceeds print bed") }} <span class="label label-info">{{ _("Beta") }}</span>

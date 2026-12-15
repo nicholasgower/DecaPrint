@@ -668,12 +668,34 @@ class _FanTestComm(comm.MachineCom):
         pass
 
 
+class _FanSettings:
+    def __init__(self, enabled=True):
+        self.enabled = enabled
+
+    def global_get_boolean(self, path, default=False):
+        if tuple(path) == ("feature", "fanSpeed"):
+            return self.enabled
+        return default
+
+
 class TestFanSpeedCommands(unittest.TestCase):
-    def _create_comm(self, last_fanspeed=None):
+    def _create_comm(self, last_fanspeed=None, fan_speed_enabled=True):
         instance = _FanTestComm.__new__(_FanTestComm)
         instance.last_fanspeed = last_fanspeed
         instance._callback = _RecordingFanCallback()
+        instance._settings = _FanSettings(enabled=fan_speed_enabled)
         return instance
+
+    def test_m106_and_m107_are_not_reported_when_the_feature_is_disabled(self):
+        instance = self._create_comm(fan_speed_enabled=False)
+
+        instance._gcode_M106_sent("M106 S128")
+        self.assertEqual(128, instance.last_fanspeed)
+        self.assertEqual([], instance._callback.fan_speeds)
+
+        instance._gcode_M107_sent("M107")
+        self.assertEqual(0, instance.last_fanspeed)
+        self.assertEqual([], instance._callback.fan_speeds)
 
     def test_m106_reports_percent_and_updates_last_fanspeed(self):
         instance = self._create_comm()

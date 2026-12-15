@@ -84,8 +84,9 @@ All GCODE scripts have access to the following template variables through the te
   note that ``actual`` and ``target`` might be ``None``.
 * ``last_fanspeed``: Last fan speed set. It contains the value taken from commands (M106 and M107) sent through
   OctoPrint. The value might be ``None`` if no fan speed has been set. Commands addressing another fan through ``P``
-  still update this value, but the commanded fan speed reported in the printer state and temperature graph only tracks
-  the default fan (no ``P`` parameter or ``P0``).
+  still update this value, but when the optional ``feature.fanSpeed`` setting is enabled (disabled by default) the
+  commanded fan speed reported in the printer state and temperature graph only tracks the default fan (no ``P``
+  parameter or ``P0``).
 * ``relative_axes_requested``: If ``true``, relative axes coordinates were requested through OctoPrint using ``G91``. See the note below.
 * ``relative_extruder_requested``: If ``true``, relative extrusion coordinates were requested through OctoPrint, by sending ``M83``. See the note below.
 * ``script``: An object wrapping the script's type (``gcode``) and name (e.g. ``afterPrintCancelled``) as ``script.type``

@@ -202,6 +202,7 @@ def _read_events(client):
 def _read_feature(client):
     section = _settings(client)["feature"]
     assert section["temperatureGraph"] is True
+    assert section["fanSpeed"] is False
     assert section["sdSupport"] is True
 
 
@@ -385,6 +386,12 @@ def _invalid_feature(client, config_path):
         config_path,
         {"feature": {"temperatureGraph": "maybe"}},
         "temperatureGraph",
+    )
+    _expect_rejected(
+        client,
+        config_path,
+        {"feature": {"fanSpeed": "maybe"}},
+        "fanSpeed",
     )
 
 
@@ -625,6 +632,7 @@ SECTION_SHAPES = {
     "devel": {"pluginTimings"},
     "feature": {
         "temperatureGraph",
+        "fanSpeed",
         "sdSupport",
         "keyboardControl",
         "pollWatched",
@@ -698,6 +706,7 @@ DEFAULTS = [
     (["controls"], []),
     (["devel", "pluginTimings"], False),
     (["feature", "temperatureGraph"], True),
+    (["feature", "fanSpeed"], False),
     (["feature", "sdSupport"], True),
     (["gcodeAnalysis", "runAt"], "idle"),
     (["gcodeAnalysis", "bedZ"], 0.0),
@@ -1190,9 +1199,16 @@ VALID_WRITES = [
     ),
     pytest.param(
         "feature",
-        {"feature": {"temperatureGraph": False, "keyboardControl": False}},
+        {
+            "feature": {
+                "temperatureGraph": False,
+                "fanSpeed": True,
+                "keyboardControl": False,
+            }
+        },
         [
             (["feature", "temperatureGraph"], False),
+            (["feature", "fanSpeed"], True),
             (["feature", "keyboardControl"], False),
         ],
         None,
