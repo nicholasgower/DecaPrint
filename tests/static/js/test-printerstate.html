@@ -27,6 +27,7 @@
 
             // minimal globals the viewmodel touches during construction
             window.OCTOPRINT_VIEWMODELS = [];
+            window.jobStarts = [];
             window.PNotify = function () {
                 this.remove = function () {};
             };
@@ -65,6 +66,18 @@
                             }
                         };
                         return promise;
+                    }
+                },
+                job: {
+                    start: function (payload) {
+                        jobStarts.push(payload);
+                        return $.Deferred().resolve().promise();
+                    },
+                    get: function () {
+                        return $.Deferred().resolve({job: {}}).promise();
+                    },
+                    restart: function () {
+                        return $.Deferred().resolve().promise();
                     }
                 }
             };

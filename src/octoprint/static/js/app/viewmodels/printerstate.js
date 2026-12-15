@@ -117,6 +117,7 @@ $(function () {
 
         self.filedata = ko.observable(undefined);
         self.filepos = ko.observable(undefined);
+        self.jobValidation = ko.observable(undefined);
 
         self.plate = ko.observable(undefined);
 
@@ -493,6 +494,7 @@ $(function () {
 
             self._syncMetadata(data);
 
+            self.jobValidation(data.validation);
             self.estimatedPrintTime(data.estimatedPrintTime);
 
             const result = [];
@@ -612,6 +614,20 @@ $(function () {
             }
         };
 
+        self.refreshJobValidation = function () {
+            return OctoPrint.job
+                .get()
+                .done((data) => {
+                    const validation = data && data.job ? data.job.validation : undefined;
+                    self.jobValidation(validation);
+                })
+                .fail(() => {
+                    // never let a stale validation from the previously selected
+                    // file decide whether the new file may start
+                    self.jobValidation(undefined);
+                });
+        };
+
         self._lastLifecycleNotificationKey = undefined;
 
         self._lifecycleNotificationKey = function (kind, payload) {
@@ -718,7 +734,7 @@ $(function () {
             });
         };
 
-        self.print = function () {
+        self.print = function (fileData) {
             if (self.isPaused()) {
                 showConfirmationDialog({
                     message: gettext(
@@ -734,9 +750,13 @@ $(function () {
                     }
                 });
             } else {
-                const proceed = function (p) {
+                const proceed = function (force) {
                     const callback = function (params) {
-                        OctoPrint.job.start({params: params}).fail((xhr) => {
+                        const payload = {params: params};
+                        if (force) {
+                            payload.force = true;
+                        }
+                        OctoPrint.job.start(payload).fail((xhr) => {
                             self.showJobCommandError(
                                 xhr,
                                 gettext("Could not start print job")
@@ -747,7 +767,8 @@ $(function () {
                     let prevented = false;
                     callViewModels(self.allViewModels, "onBeforePrintStart", (method) => {
                         prevented =
-                            prevented || method(callback, self.filedata()) === false;
+                            prevented ||
+                            method(callback, fileData || self.filedata()) === false;
                     });
 
                     if (!prevented) {
@@ -755,8 +776,28 @@ $(function () {
                     }
                 };
 
-                if (!self.settings.feature_printStartConfirmation()) {
-                    proceed();
+                const validation = self.jobValidation();
+                const incomplete =
+                    validation !== undefined &&
+                    validation !== null &&
+                    validation.state === "incomplete";
+
+                if (incomplete) {
+                    showConfirmationDialog({
+                        message: gettext(
+                            "The selected file appears to be incomplete and may stop mid-print. " +
+                                "It was most likely truncated during upload. Please check the file before printing."
+                        ),
+                        question: gettext("Do you want to start the print job anyway?"),
+                        cancel: gettext("No"),
+                        proceed: gettext("Yes, start anyway"),
+                        onproceed: function () {
+                            proceed(true);
+                        },
+                        nofade: true
+                    });
+                } else if (!self.settings.feature_printStartConfirmation()) {
+                    proceed(false);
                 } else {
                     showConfirmationDialog({
                         message: gettext(
@@ -765,7 +806,9 @@ $(function () {
                         question: gettext("Do you want to start the print job now?"),
                         cancel: gettext("No"),
                         proceed: gettext("Yes"),
-                        onproceed: proceed,
+                        onproceed: function () {
+                            proceed(false);
+                        },
                         nofade: true
                     });
                 }

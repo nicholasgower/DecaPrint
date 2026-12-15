@@ -138,7 +138,9 @@ def test_slice_refuses_a_wrong_source_type(api_client, slice_env, monkeypatch):
 
 
 def test_slice_while_printing_into_the_current_file(api_client, slice_env, connected):
-    assert api_client.upload("model.gcode", b"G28\n", print="true").status_code == 201
+    assert (
+        api_client.upload("model.gcode", b"G28\nM84\n", print="true").status_code == 201
+    )
 
     response = _slice(
         api_client,
@@ -175,6 +177,48 @@ def test_slice_passes_profiles_position_and_overrides(api_client, slice_env):
     assert kwargs["printer_profile_id"] == "_default"
     assert kwargs["position"] == {"x": 1, "y": 2}
     assert kwargs["overrides"] == {"fill": 20}
+
+
+def _slice_with_incomplete_result(api_client, slice_env, payload):
+    def run(*args, **kwargs):
+        uploads = Path(api_client.application.settings.getBaseFolder("uploads"))
+        produced = uploads / kwargs.get("dest_path", "model.gco")
+        produced.write_bytes(b"G28\nG1 X0 Y0\n")
+        api_client.application.file_manager._storage("local")._filelist_cache.clear()
+        callback = kwargs["callback"]
+        callback(*kwargs["callback_args"])
+
+    slice_env.side_effect = run
+    return _slice(api_client, payload)
+
+
+def test_slice_print_does_not_start_an_incomplete_result(
+    api_client, slice_env, connected
+):
+    response = _slice_with_incomplete_result(
+        api_client,
+        slice_env,
+        {"command": "slice", "slicer": "demo", "print": True},
+    )
+
+    assert response.status_code == 202
+    assert connected.started == 0
+    assert not api_client.application.printer.is_printing()
+    job = api_client.application.printer.get_current_job()
+    assert job["file"]["path"] == "model.gco"
+    assert job["validation"] == {"state": "incomplete", "markers": []}
+
+
+def test_slice_print_can_force_an_incomplete_result(api_client, slice_env, connected):
+    response = _slice_with_incomplete_result(
+        api_client,
+        slice_env,
+        {"command": "slice", "slicer": "demo", "print": True, "force": True},
+    )
+
+    assert response.status_code == 202
+    assert connected.started == 1
+    assert api_client.application.printer.is_printing()
 
 
 def test_slice_after_a_slicing_callback_selects_the_result(api_client, slice_env):

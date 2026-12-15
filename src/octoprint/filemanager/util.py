@@ -268,3 +268,160 @@ class LineProcessorStream(io.RawIOBase):
 
     def writable(self, *args, **kwargs):
         return False
+
+
+def _read_requested_bytes(file_object, length):
+    """Reads ``length`` bytes, looping over short reads, or until EOF."""
+    chunks = []
+    remaining = length
+    while remaining > 0:
+        chunk = file_object.read(remaining)
+        if chunk is None:
+            return None
+        if not chunk:
+            break
+        if not isinstance(chunk, (bytes, bytearray, memoryview)):
+            return None
+        chunk = bytes(chunk)
+        if len(chunk) > remaining:
+            chunk = chunk[:remaining]
+        chunks.append(chunk)
+        remaining -= len(chunk)
+    return b"".join(chunks)
+
+
+def read_file_tail(file_object, max_bytes, max_prefix_bytes=4096):
+    """
+    Reads at most ``max_bytes`` from the end of ``file_object``.
+
+    Only the tail is read, never the whole file, so a large G-code file costs the
+    same as a small one. When the window starts in the middle of a line, up to
+    ``max_prefix_bytes`` before it are read as well and the result starts at the
+    beginning of that line, so a marker split across the boundary is still seen.
+    Reads are looped until the requested length or EOF, so wrappers and streams
+    that return short reads are handled like ordinary files.
+
+    Arguments:
+        file_object (io.IOBase): the stream to read, positioned anywhere
+        max_bytes (int): size of the tail window in bytes
+        max_prefix_bytes (int): how far back to look for the start of the first
+            line in the window
+
+    Returns:
+        bytes or None: the tail, ``b""`` for an empty file, or ``None`` when the
+        tail cannot be determined (a non-seekable stream, a read error, or a
+        single line longer than the window plus the prefix)
+    """
+    if max_bytes is None or max_bytes <= 0:
+        return None
+
+    try:
+        if not file_object.seekable():
+            return None
+
+        file_object.seek(0, io.SEEK_END)
+        size = file_object.tell()
+        if size <= 0:
+            return b""
+
+        start = max(0, size - max_bytes)
+        length = min(max_bytes, size - start)
+        file_object.seek(start)
+        data = _read_requested_bytes(file_object, length)
+        if data is None or len(data) != length:
+            return None
+
+        if start == 0:
+            return data
+
+        prefix_length = min(start, max(0, max_prefix_bytes))
+        if prefix_length <= 0:
+            return None
+
+        file_object.seek(start - prefix_length)
+        prefix = _read_requested_bytes(file_object, prefix_length)
+        if prefix is None or len(prefix) != prefix_length:
+            return None
+
+        combined = prefix + data
+        # The window starts in the middle of combined. Drop the line that the
+        # window starts in by cutting at the last newline before it, so a
+        # marker split across the boundary is still a complete line.
+        cut = prefix.rfind(b"\n")
+        if cut >= 0:
+            return combined[cut + 1 :]
+
+        # No line break in the prefix: the line that the window starts in is
+        # longer than we were allowed to look back. Drop it up to its own end.
+        cut = data.find(b"\n")
+        if cut < 0:
+            return None
+        return data[cut + 1 :]
+    except (OSError, ValueError, TypeError, AttributeError, io.UnsupportedOperation):
+        return None
+
+
+def _gcode_command(line):
+    """Returns the command word of a G-code line, or ``None``."""
+    if not isinstance(line, str):
+        return None
+    line = line.split(";", 1)[0].strip()
+    if not line:
+        return None
+    tokens = line.split()
+    if (
+        len(tokens) >= 2
+        and len(tokens[0]) > 1
+        and tokens[0][0] in ("N", "n")
+        and tokens[0][1:].isdigit()
+    ):
+        tokens = tokens[1:]
+    if not tokens:
+        return None
+    command = tokens[0].split("*", 1)[0].strip().upper()
+    return command or None
+
+
+def find_end_of_file_markers(data, markers):
+    """
+    Returns the configured G-code markers found as commands in ``data``.
+
+    A marker only matches a line that starts with it as a complete command, so
+    ``M84`` matches ``M84``, ``M84 X0`` and ``M84 ; disable steppers`` but not
+    ``M840``. A line number (``N123``) and checksum (``*42``) are ignored, as
+    are comments, and comparisons are case-insensitive. Marker entries are
+    reduced to their leading command word too, so extra whitespace, a trailing
+    comment or a different case does not stop them from matching. Non-string
+    and empty entries are ignored.
+
+    The result keeps the first-occurrence order of ``markers``, contains no
+    duplicates, and consists of the normalized uppercase command words.
+
+    Arguments:
+        data (bytes): the file tail to search
+        markers (list of str): the commands to look for
+
+    Returns:
+        list of str: the normalized markers that were found
+    """
+    if not data or not markers:
+        return []
+
+    wanted = []
+    wanted_set = set()
+    for marker in markers:
+        command = _gcode_command(marker)
+        if command and command not in wanted_set:
+            wanted_set.add(command)
+            wanted.append(command)
+
+    if not wanted_set:
+        return []
+
+    found = set()
+    for raw_line in data.splitlines():
+        command = _gcode_command(raw_line.decode("ascii", "ignore"))
+        if command in wanted_set:
+            found.add(command)
+
+    return [command for command in wanted if command in found]
