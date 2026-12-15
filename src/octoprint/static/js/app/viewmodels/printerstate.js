@@ -612,6 +612,112 @@ $(function () {
             }
         };
 
+        self._lastLifecycleNotificationKey = undefined;
+
+        self._lifecycleNotificationKey = function (kind, payload) {
+            payload = payload || {};
+            var parts = [
+                kind,
+                payload.origin || "",
+                payload.path || payload.name || self.filepath() || "",
+                payload.time,
+                payload.progress,
+                payload.fileposition
+            ];
+            return _.map(parts, function (part) {
+                return part === undefined || part === null ? "" : String(part);
+            }).join(":");
+        };
+
+        self._notifyPrintLifecycle = function (kind, payload) {
+            // Always raise the in-app toast. Desktop mirroring is decoupled:
+            // PNotify's desktop default is only enabled for toasts created
+            // while the tab is hidden with the setting on and permission
+            // granted, so this toast mirrors to the OS there and stays
+            // in-app otherwise.
+            payload = payload || {};
+
+            // Cancelling a print fires PrintCancelled and then PrintFailed
+            // with reason "cancelled" for the same job. Normalize the
+            // second event onto the first so the pair raises one toast,
+            // which also covers a duplicated delivery after a reconnect.
+            var normalizedKind = kind;
+            if (kind === "failed" && payload.reason === "cancelled") {
+                normalizedKind = "cancelled";
+            }
+
+            var key = self._lifecycleNotificationKey(normalizedKind, payload);
+            if (key === self._lastLifecycleNotificationKey) return;
+            self._lastLifecycleNotificationKey = key;
+
+            var titles = {
+                started: [gettext("Print started"), "success"],
+                done: [gettext("Print done"), "success"],
+                failed: [gettext("Print failed"), "error"],
+                cancelled: [gettext("Print cancelled"), "error"],
+                paused: [gettext("Print paused"), "notice"]
+            };
+            var titleAndType = titles[normalizedKind] || titles.started;
+
+            var details = [];
+
+            var data = self.filedata();
+            var displayName;
+            if (
+                data &&
+                data.display &&
+                (payload.path === undefined ||
+                    data.path === payload.path ||
+                    (payload.name && data.name === payload.name))
+            ) {
+                displayName = data.display;
+            } else if (payload.name) {
+                displayName = payload.name;
+            } else if (data && data.display) {
+                displayName = data.display;
+            }
+            if (displayName) {
+                // Toast text is HTML; a file name is user-supplied input
+                // and must never be interpolated unescaped.
+                details.push(
+                    _.sprintf(gettext("File: %(name)s"), {
+                        name: _.escape(displayName)
+                    })
+                );
+            }
+
+            var elapsed = payload.time;
+            if (!elapsed && normalizedKind === "paused") {
+                elapsed = self.printTime();
+            }
+            if (elapsed) {
+                details.push(
+                    _.sprintf(gettext("Elapsed: %(time)s"), {
+                        time: formatDuration(elapsed)
+                    })
+                );
+            }
+
+            if (normalizedKind === "started") {
+                var filamentEntries = self.filament() || [];
+                if (filamentEntries.length) {
+                    details.push(
+                        _.sprintf(gettext("Filament: %(filament)s"), {
+                            filament: _.map(filamentEntries, function (entry) {
+                                return formatFilament(entry.data());
+                            }).join(", ")
+                        })
+                    );
+                }
+            }
+
+            new PNotify({
+                title: titleAndType[0],
+                text: details.join("<br>"),
+                type: titleAndType[1]
+            });
+        };
+
         self.print = function () {
             if (self.isPaused()) {
                 showConfirmationDialog({
@@ -988,18 +1094,40 @@ $(function () {
             self.requestResumeInfo();
         };
 
-        self.onEventPrintStarted = () => {
+        self.onEventPrintStarted = (payload) => {
             self.layersPrinted(undefined);
             self.requestErrorInfo();
             self.requestResumeInfo();
+            self._notifyPrintLifecycle("started", payload);
         };
 
-        self.onEventPrintFailed =
-            self.onEventPrintCancelled =
-            self.onEventPrintDone =
-                () => {
-                    self.requestResumeInfo();
-                };
+        self.onEventPrintDone = (payload) => {
+            self.requestResumeInfo();
+            self._notifyPrintLifecycle("done", payload);
+        };
+
+        self.onEventPrintFailed = (payload) => {
+            self.requestResumeInfo();
+            self._notifyPrintLifecycle(
+                payload && payload.reason === "cancelled" ? "cancelled" : "failed",
+                payload
+            );
+        };
+
+        self.onEventPrintCancelled = (payload) => {
+            self.requestResumeInfo();
+            self._notifyPrintLifecycle("cancelled", payload);
+        };
+
+        self.onEventPrintPaused = (payload) => {
+            self._notifyPrintLifecycle("paused", payload);
+        };
+
+        self.onEventPrintResumed = () => {
+            // A pause after a resume is a new lifecycle event, not a replay
+            // of the pause before it.
+            self._lastLifecycleNotificationKey = undefined;
+        };
 
         self.onEventConnected = self.onEventDisconnected = () => {
             self.requestErrorInfo();
