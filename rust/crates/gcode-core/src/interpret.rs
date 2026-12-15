@@ -10,6 +10,25 @@ use crate::{MinMax, Options, Peak, V3};
 const TAU: f64 = std::f64::consts::TAU;
 const PI: f64 = std::f64::consts::PI;
 
+/// Smallest and largest filament diameter `M200 D` may select, in mm.
+///
+/// A value outside the range is ignored, exactly like the Python interpreter: an
+/// absurd diameter must not be able to shrink the cross-section used to turn a
+/// volume back into a length.
+const MIN_VOLUMETRIC_DIAMETER: f64 = 0.1;
+const MAX_VOLUMETRIC_DIAMETER: f64 = 25.4;
+
+/// Largest absolute `E` delta that contributes to the extrusion totals, in the
+/// unit the file uses: millimetres of filament, or cubic millimetres once
+/// volumetric extrusion is active. Retractions are bounded like extrusions.
+pub const MAX_EXTRUSION_DELTA: f64 = 1_000_000.0;
+
+/// The filament cross-section in mm² for a diameter in mm.
+fn filament_cross_section(diameter: f64) -> f64 {
+    let radius = diameter / 2.0;
+    PI * radius * radius
+}
+
 #[derive(Debug)]
 pub enum Error {
     Io(std::io::Error),
@@ -149,6 +168,10 @@ struct State {
     current_e: Vec<f64>,
     total_e: Vec<f64>,
     max_e: Vec<f64>,
+    total_volume: Vec<f64>,
+    max_volume: Vec<f64>,
+    volumetric_seen: bool,
+    volumetric_diameter: f64,
     extruder: usize,
     total_time: f64,
     relative_e: bool,
@@ -187,6 +210,10 @@ impl State {
             current_e: vec![0.0],
             total_e: vec![0.0],
             max_e: vec![0.0],
+            total_volume: vec![0.0],
+            max_volume: vec![0.0],
+            volumetric_seen: false,
+            volumetric_diameter: 0.0,
             extruder: 0,
             total_time: 0.0,
             relative_e: false,
@@ -216,12 +243,22 @@ impl State {
     }
 
     fn finish(self) -> Outcome {
-        let radius = self.filament_diameter / 2.0;
-        let extrusion_volume = self
-            .max_e
-            .iter()
-            .map(|amount| amount * (PI * radius * radius) / 1000.0)
-            .collect();
+        let extrusion_volume = if self.volumetric_seen {
+            // Every delta was converted at the diameter in effect, so the
+            // volume total is the result of the file's own M200 commands.
+            self.max_volume
+                .iter()
+                .map(|volume| volume / 1000.0)
+                .collect()
+        } else {
+            // A purely linear file keeps the historical result: the volume of
+            // the maximum extrusion length at the file's filament diameter.
+            let area = filament_cross_section(self.filament_diameter);
+            self.max_e
+                .iter()
+                .map(|amount| amount * area / 1000.0)
+                .collect()
+        };
         Outcome {
             total_time: self.total_time,
             extrusion_length: self.max_e,
@@ -295,6 +332,7 @@ impl State {
             Command::G(92, _) => self.set_position(line),
             Command::M(82, _) => self.relative_e = false,
             Command::M(83, _) => self.relative_e = true,
+            Command::M(200, _) => self.set_volumetric_diameter(line),
             Command::M(207, _) => {
                 if let (Some(distance), Some(rate)) = (get_float(line, 'S'), get_float(line, 'F')) {
                     self.firmware_retract_time = if rate > 0.0 { distance / rate } else { 0.0 };
@@ -391,24 +429,64 @@ impl State {
         } else {
             value - self.current_e[self.extruder]
         };
+        // Update the tracked coordinate with the unbounded delta so absolute
+        // extrusion (M82) does not drift from the commanded coordinate, and
+        // clamp only what contributes to the extrusion totals.
+        let bounded = delta.clamp(-MAX_EXTRUSION_DELTA, MAX_EXTRUSION_DELTA);
 
-        self.total_e[self.extruder] += delta;
-        self.current_e[self.extruder] += delta;
-        if self.total_e[self.extruder] > self.max_e[self.extruder] {
-            self.max_e[self.extruder] = self.total_e[self.extruder];
-        }
+        // Without M200, E is a length in mm and the volume follows from the
+        // filament diameter. With M200 D<d>, E is already a volume in mm³: it
+        // is added to the totals as such and the length is derived from the
+        // selected diameter, so the cross-section is not applied a second time.
+        let (length, volume) = if self.volumetric_diameter > 0.0 {
+            self.volumetric_seen = true;
+            (
+                bounded / filament_cross_section(self.volumetric_diameter),
+                bounded,
+            )
+        } else {
+            (
+                bounded,
+                bounded * filament_cross_section(self.filament_diameter),
+            )
+        };
 
-        if self.extruder == 0 && self.current_e.len() > 1 && self.duplication_mode {
-            for index in 1..self.current_e.len() {
-                self.total_e[index] += delta;
-                self.current_e[index] += delta;
-                if self.total_e[index] > self.max_e[index] {
-                    self.max_e[index] = self.total_e[index];
-                }
+        // Firmware duplication copies the first extruder's moves to all the
+        // others, so the same delta applies to every one of them.
+        let duplicate = self.extruder == 0 && self.current_e.len() > 1 && self.duplication_mode;
+        let count = if duplicate { self.current_e.len() } else { 1 };
+        for offset in 0..count {
+            let index = if duplicate { offset } else { self.extruder };
+
+            self.current_e[index] += delta;
+            self.total_e[index] += length;
+            if self.total_e[index] > self.max_e[index] {
+                self.max_e[index] = self.total_e[index];
+            }
+            self.total_volume[index] += volume;
+            if self.total_volume[index] > self.max_volume[index] {
+                self.max_volume[index] = self.total_volume[index];
             }
         }
 
-        delta
+        length
+    }
+
+    fn set_volumetric_diameter(&mut self, line: &str) {
+        // D0 returns to linear extrusion, a positive D selects the filament
+        // diameter E refers to as a volume. Without D the current mode and
+        // diameter are kept. One diameter applies to all tools; per-tool M200
+        // variants are not modeled.
+        let Some(diameter) = get_float(line, 'D') else {
+            return;
+        };
+
+        if diameter == 0.0 {
+            self.volumetric_diameter = 0.0;
+        } else if (MIN_VOLUMETRIC_DIAMETER..=MAX_VOLUMETRIC_DIAMETER).contains(&diameter) {
+            self.volumetric_diameter = diameter;
+        }
+        // Out of range: ignored, the current mode and diameter are kept.
     }
 
     fn linear_move(&mut self, line: &str) {
@@ -619,6 +697,12 @@ impl State {
         }
         if self.total_e.len() <= tool {
             self.total_e.resize(tool + 1, 0.0);
+        }
+        if self.max_volume.len() <= tool {
+            self.max_volume.resize(tool + 1, 0.0);
+        }
+        if self.total_volume.len() <= tool {
+            self.total_volume.resize(tool + 1, 0.0);
         }
     }
 
