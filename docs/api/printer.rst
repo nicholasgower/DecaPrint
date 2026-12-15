@@ -75,6 +75,7 @@ Retrieve the current printer state
       
          * temperature information (see also :ref:`Retrieve the current tool state <sec-api-printer-toolstate>` and
            :ref:`Retrieve the current bed state <sec-api-printer-bedstate>`)
+         * sensor readings published by plugins (see :ref:`Sensor State <sec-api-printer-datamodel-sensor>`)
          * storage state (if available, see also :ref:`sec-api-printer-storagestate`)
          * general printer state
       
@@ -208,7 +209,8 @@ Retrieve the current printer state
             }
       
          :query exclude:  An optional comma-separated list of fields to exclude from the response (e.g. if not needed by
-                          the client). Valid values to supply here are ``temperature``, ``storage`` and ``state``.
+                          the client). Valid values to supply here are ``temperature``, ``storage``, ``state`` and
+                          ``sensors``.
          :query history:  If set to ``true`` (or: ``yes``, ``y``, ``1``), history information will be included in the response
                           too. If no ``limit`` parameter is given, all available temperature history data will be returned.
          :query limit:    If set to an integer (``n``), only the last ``n`` data points from the printer's temperature history
@@ -224,6 +226,7 @@ Retrieve the current printer state
       
          * temperature information (see also :ref:`Retrieve the current tool state <sec-api-printer-toolstate>` and
            :ref:`Retrieve the current bed state <sec-api-printer-bedstate>`)
+         * sensor readings published by plugins (see :ref:`Sensor State <sec-api-printer-datamodel-sensor>`)
          * storage state (if available, see also :ref:`sec-api-printer-storagestate`)
          * general printer state
       
@@ -355,7 +358,8 @@ Retrieve the current printer state
             }
       
          :query exclude:  An optional comma-separated list of fields to exclude from the response (e.g. if not needed by
-                          the client). Valid values to supply here are ``temperature``, ``sd`` and ``state``.
+                          the client). Valid values to supply here are ``temperature``, ``sd``, ``state`` and
+                          ``sensors``.
          :query history:  If set to ``true`` (or: ``yes``, ``y``, ``1``), history information will be included in the response
                           too. If no ``limit`` parameter is given, all available temperature history data will be returned.
          :query limit:    If set to an integer (``n``), only the last ``n`` data points from the printer's temperature history
@@ -1399,6 +1403,11 @@ Full State Response (2.0.0+)
      - 0..1
      - :ref:`Temperature State <sec-api-printer-datamodel-temps>`
      - The printer's temperature state data
+   * - ``sensors``
+     - 1
+     - Map of sensor ids to :ref:`Sensor State <sec-api-printer-datamodel-sensor>`
+     - **DecaPrint exclusive**. Readings published by plugins, an empty object when none
+       are published.
    * - ``storage``
      - 0..1
      - :ref:`Internal Storage State <sec-api-printer-datamodel-storagestate>`
@@ -1425,6 +1434,11 @@ Full State Response (pre 2.0.0)
      - 0..1
      - :ref:`Temperature State <sec-api-printer-datamodel-temps>`
      - The printer's temperature state data
+   * - ``sensors``
+     - 1
+     - Map of sensor ids to :ref:`Sensor State <sec-api-printer-datamodel-sensor>`
+     - **DecaPrint exclusive**. Readings published by plugins, an empty object when none
+       are published.
    * - ``sd``
      - 0..1
      - :ref:`Internal Storage State <sec-api-printer-datamodel-storagestate>`
@@ -1461,6 +1475,83 @@ Temperature State
      - 0..1
      - List of :ref:`Historic Temperature Datapoint <sec-api-datamodel-printer-temphistory>`
      - Temperature history
+
+.. _sec-api-printer-datamodel-sensor:
+
+Sensor State
+------------
+
+**DecaPrint exclusive**
+
+A mapping of sensor ids to sensor entries, published by plugins through
+:func:`octoprint.printer.PrinterInterface.set_sensors`. Ids are chosen by the plugin and
+matched exactly, so ``Ambient humidity`` and ``ambient humidity`` are two different
+sensors. At most 64 sensors can be published at once, an id is at most 64 characters long,
+a label at most 128 and a unit at most 16. The object is additive and returned whatever
+``X-OctoPrint-Api-Version`` a client requests.
+
+Ids are global to the printer, not namespaced per plugin: every plugin sees, can replace
+and can remove every id, the last call to ``set_sensors`` for an id wins, and
+``clear_sensors`` removes the readings of all plugins. Plugins should prefix their ids and
+only remove ids they own. Third-party printer backends that do not implement the sensor
+interface keep working as no-ops: ``set_sensors``, ``remove_sensor`` and ``clear_sensors``
+return ``False`` and log a warning once per backend class, and ``get_sensors`` returns an
+empty mapping. ``GET /api/printer`` still answers ``409`` while the printer is not
+operational, whereas the ``current`` and ``history`` push messages keep delivering
+published sensors then (see :ref:`push updates <sec-api-push>`).
+
+.. pydantic-table:: octoprint.schema.api.printer.ApiSensor
+
+Supported types and their units:
+
+.. list-table::
+   :widths: 20 60
+   :header-rows: 1
+
+   * - Type
+     - Accepted units
+   * - ``temperature``
+     - ``°C``, ``C``, ``°F``, ``F``, ``K``
+   * - ``humidity``
+     - ``%``
+   * - ``light_level``
+     - ``lx``, ``%``
+   * - ``power``
+     - ``W``, ``kW``
+   * - ``air_quality``
+     - ``ppm``, ``ppb``, ``µg/m³``, ``index``
+   * - ``switch``
+     - none, an empty unit; the value is ``0`` or ``1``
+   * - ``other``
+     - any unit up to 16 characters
+
+A temperature sensor published here is a reading of its own and is never merged into the
+``temperature`` state above.
+
+Example:
+
+.. sourcecode:: http
+
+   HTTP/1.1 200 OK
+   Content-Type: application/json
+
+   {
+     "temperature": {},
+     "sensors": {
+       "enclosure": {
+         "value": 41.2,
+         "type": "humidity",
+         "unit": "%",
+         "label": "Enclosure humidity"
+       }
+     },
+     "state": {
+       "text": "Operational",
+       "flags": {
+         ...
+       }
+     }
+   }
 
 .. _sec-api-printer-datamodel-storagestate:
 

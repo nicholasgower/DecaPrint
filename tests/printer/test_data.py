@@ -23,6 +23,7 @@ def test_current_data_has_the_expected_shape(printer):
         "progress",
         "offsets",
         "health",
+        "sensors",
         "currentZ",
         "currentTool",
     ]
