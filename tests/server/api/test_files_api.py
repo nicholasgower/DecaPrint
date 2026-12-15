@@ -16,7 +16,7 @@ from octoprint.filemanager.storage import StorageCapabilities
 from octoprint.filemanager.storage.printer import PrinterFileStorage
 from octoprint.printer import PrinterFile, PrinterFilesMixin
 
-GCODE = b"G28\nM104 S200\n"
+GCODE = b"G28\nM104 S200\nM84\n"
 
 
 def _listing(api_client, path="/api/files", **kwargs):
