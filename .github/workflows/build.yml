@@ -108,11 +108,9 @@ jobs:
 
   performance-smoke:
     name: ⚡ Performance smoke
-    # Advisory until the nightly baseline has been collected for a week, and a
-    # trend rather than a gate: it reports on the mainline, not on pull
-    # requests.
+    # Runs the smoke benchmarks on mainline pushes; the regression comparison
+    # runs in the Performance workflow.
     if: github.event_name != 'pull_request'
-    continue-on-error: true
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

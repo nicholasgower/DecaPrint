@@ -107,7 +107,7 @@ request job; the nightly startup benchmark pays about two seconds. It does not
 remove the larger run-to-run term: three runs of the same commit moved the
 calibration median from 0.71 to 1.35 ms and the normalized medians by 5-23%.
 That residual is machine state, not sample count, which is why
-``thresholds.toml`` stays advisory with a 2x (100%) threshold.
+``thresholds.toml`` uses a 2x (100%) threshold and a 10 us absolute-delta floor.
 
 Continuous integration
 ----------------------
@@ -116,9 +116,9 @@ Continuous integration
 keeps benchmarks out of them.
 
 ``⚡ Performance smoke`` (``build.yml``)
-    Runs the ``perf_smoke`` subset on every pull request on Python 3.12. It is
-    advisory (``continue-on-error``) until the nightly baseline has been stable
-    for about a week.
+    Runs the ``perf_smoke`` subset on mainline pushes on Python 3.12. It is a
+    blocking job (no ``continue-on-error``); the regression comparison and
+    threshold verdict run in ``performance.yml``.
 
 ``📈 Benchmarks`` (``performance.yml``)
     Runs nightly on ``dev``, on ``workflow_dispatch``, and on pull requests that
@@ -151,14 +151,20 @@ changes do not leave a stale baseline behind.
 
 .. code-block:: toml
 
-   mode = "advisory"
+   mode = "blocking"
    regression_pct = 100
+   min_delta_us = 10
 
 ``advisory`` reports regressions without failing the run. ``blocking`` fails the
-run when a normalized median regresses by more than ``regression_pct``. Switch
-to ``blocking`` in a separate pull request after about a week of stable nightly
-runs. To reset the baseline, let the old artifact expire (90 days) or run the
-workflow on ``dev`` again; the next run uses its own predecessor.
+run when a normalized median regresses by more than ``regression_pct`` **and**
+the raw median grows by more than ``min_delta_us``. The absolute floor ignores
+tiny measurements moving by a few microseconds (a 30 -> 39 us step adds 9 us and
+passes), while a millisecond-scale regression (1 -> 3 ms) exceeds both limits
+and fails. The gate was switched to ``blocking`` after a week of successful
+nightly baselines. To tune it, change ``regression_pct`` or ``min_delta_us`` in
+``thresholds.toml`` in a reviewed pull request and record the reason in the file
+comment. To reset the baseline, let the old artifact expire (90 days) or run
+the workflow on ``dev`` again; the next run uses its own predecessor.
 
 Adding a benchmark
 ------------------

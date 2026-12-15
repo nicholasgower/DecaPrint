@@ -47,9 +47,22 @@ def _write(tmp_path, name, report):
     return path
 
 
-def _run(monkeypatch, current, baseline, tmp_path, mode="blocking"):
+def _run(
+    monkeypatch,
+    current,
+    baseline,
+    tmp_path,
+    mode="blocking",
+    regression_pct=50,
+    min_delta_us=0,
+):
     thresholds = tmp_path / "thresholds.toml"
-    thresholds.write_text(f'mode = "{mode}"\nregression_pct = 50\n', encoding="utf-8")
+    thresholds.write_text(
+        f'mode = "{mode}"\n'
+        f"regression_pct = {regression_pct}\n"
+        f"min_delta_us = {min_delta_us}\n",
+        encoding="utf-8",
+    )
     monkeypatch.setattr(
         sys,
         "argv",
@@ -78,6 +91,52 @@ def test_a_real_median_regression_still_fails_in_blocking_mode(
     assert _run(monkeypatch, current, baseline, tmp_path) == 1
     out = capsys.readouterr().out
     assert "2.00x" in out
+    assert "1 regression(s) detected" in out
+
+
+def test_a_small_median_delta_below_the_floor_is_not_a_regression(
+    tmp_path, monkeypatch, capsys
+):
+    # Event dispatch is around 30 us. A 30% move (30 -> 39 us) crosses a 25%
+    # relative threshold but only adds 9 us, below the 10 us absolute floor.
+    baseline = _write(tmp_path, "baseline.json", _report(1.0, 30e-6, 30e-6))
+    current = _write(tmp_path, "current.json", _report(1.0, 39e-6, 39e-6))
+
+    assert (
+        _run(
+            monkeypatch,
+            current,
+            baseline,
+            tmp_path,
+            regression_pct=25,
+            min_delta_us=10,
+        )
+        == 0
+    )
+    out = capsys.readouterr().out
+    assert "1.30x" in out
+    assert "0 regression(s) detected" in out
+
+
+def test_a_millisecond_regression_above_the_floor_still_fails(
+    tmp_path, monkeypatch, capsys
+):
+    baseline = _write(tmp_path, "baseline.json", _report(1.0, 1e-3, 1e-3))
+    current = _write(tmp_path, "current.json", _report(1.0, 3e-3, 3e-3))
+
+    assert (
+        _run(
+            monkeypatch,
+            current,
+            baseline,
+            tmp_path,
+            regression_pct=25,
+            min_delta_us=10,
+        )
+        == 1
+    )
+    out = capsys.readouterr().out
+    assert "3.00x" in out
     assert "1 regression(s) detected" in out
 
 
