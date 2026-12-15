@@ -89,6 +89,31 @@ def test_invalid_config_yaml_is_a_fatal_startup_error(quiet_platform, tmp_path):
     assert isinstance(error.__cause__, octoprint.FatalStartupError)
 
 
+def test_unresolved_secret_reference_is_a_fatal_startup_error(quiet_platform, tmp_path):
+    from octoprint.settings import InvalidSettings
+
+    basedir = tmp_path / "basedir"
+    basedir.mkdir()
+    (basedir / "config.yaml").write_text(
+        "server:\n  secretKey: ${secret:boot_key}\n", encoding="utf-8"
+    )
+
+    before = _thread_ids()
+    with pytest.raises(octoprint.FatalStartupError) as raised:
+        _init_platform(basedir)
+    _assert_no_leftover_threads(before)
+
+    error = raised.value
+    message = str(error)
+    # the startup stops before login or the user manager, naming the key and the
+    # reference instead of starting up with an empty secret
+    assert "Could not initialize settings manager" in message
+    assert "server.secretKey" in message
+    assert "${secret:boot_key}" in message
+    assert "secrets.yaml" in message
+    assert any(isinstance(item, InvalidSettings) for item in _cause_chain(error))
+
+
 def test_basedir_that_cannot_be_created_names_the_path(quiet_platform, tmp_path):
     basedir = tmp_path / "basedir"
     # a regular file where the basedir should be is enough to make creation fail
