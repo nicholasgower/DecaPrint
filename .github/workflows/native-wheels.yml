@@ -4,6 +4,10 @@ name: Native wheels
 # it for pull requests, mainline and releases; `nightly-build.yml` calls it for the
 # nightly release. macOS has no native wheel and installs the universal
 # `py3-none-any` wheel, which runs the Python backend.
+#
+# Pull requests build only the platforms marked `pr`; a compilation pull request
+# (branch `compilation/...`, `compile/...` or `chore/merge-prs-...`, or label
+# `compilation`) builds every platform like a mainline push.
 
 on:
   workflow_call:
@@ -90,24 +94,24 @@ jobs:
             pr: false
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        if: github.event_name != 'pull_request' || matrix.pr
+        if: github.event_name != 'pull_request' || startsWith(github.head_ref, 'compilation/') || startsWith(github.head_ref, 'compile/') || startsWith(github.head_ref, 'chore/merge-prs-') || contains(github.event.pull_request.labels.*.name, 'compilation') || matrix.pr
         with:
           ref: ${{ inputs.ref || github.sha }}
           fetch-depth: 0
           persist-credentials: false
       - name: 🏗 Set up QEMU
-        if: (github.event_name != 'pull_request' || matrix.pr) && matrix.qemu
+        if: (github.event_name != 'pull_request' || startsWith(github.head_ref, 'compilation/') || startsWith(github.head_ref, 'compile/') || startsWith(github.head_ref, 'chore/merge-prs-') || contains(github.event.pull_request.labels.*.name, 'compilation') || matrix.pr) && matrix.qemu
         uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
         with:
           platforms: ${{ matrix.qemu }}
       - name: 🏗 Set up PR environment
-        if: github.event_name == 'pull_request' && matrix.pr
+        if: github.event_name == 'pull_request' && (matrix.pr || startsWith(github.head_ref, 'compilation/') || startsWith(github.head_ref, 'compile/') || startsWith(github.head_ref, 'chore/merge-prs-') || contains(github.event.pull_request.labels.*.name, 'compilation'))
         run: |
           echo "GIT_VERSION_BRANCH=${GITHUB_EVENT_PULL_REQUEST_BASE_REF}" >> "$GITHUB_ENV"
         env:
           GITHUB_EVENT_PULL_REQUEST_BASE_REF: ${{ github.event.pull_request.base.ref }}
       - name: 🏗 Configure the build
-        if: github.event_name != 'pull_request' || matrix.pr
+        if: github.event_name != 'pull_request' || startsWith(github.head_ref, 'compilation/') || startsWith(github.head_ref, 'compile/') || startsWith(github.head_ref, 'chore/merge-prs-') || contains(github.event.pull_request.labels.*.name, 'compilation') || matrix.pr
         shell: bash
         run: |
           echo "CIBW_BUILD=${{ matrix.build }}" >> "$GITHUB_ENV"
@@ -125,7 +129,7 @@ jobs:
           fi
           echo "CIBW_ENVIRONMENT_LINUX=$linux_env" >> "$GITHUB_ENV"
       - name: 🛠 Build the native wheels
-        if: github.event_name != 'pull_request' || matrix.pr
+        if: github.event_name != 'pull_request' || startsWith(github.head_ref, 'compilation/') || startsWith(github.head_ref, 'compile/') || startsWith(github.head_ref, 'chore/merge-prs-') || contains(github.event.pull_request.labels.*.name, 'compilation') || matrix.pr
         uses: pypa/cibuildwheel@f9b966cfadf4109556cadc5bb39ddb72d0ce664e # v4.3.5
         env:
           # Distro-aware, and only when the image has no curl of its own: the
@@ -149,10 +153,10 @@ jobs:
           CIBW_BEFORE_ALL_WINDOWS: rustup target add i686-pc-windows-msvc aarch64-pc-windows-msvc
           CIBW_TEST_COMMAND: 'python -c "from octoprint.util import _native; assert _native.available()"'
       - name: 🔍 Verify the wheels
-        if: github.event_name != 'pull_request' || matrix.pr
+        if: github.event_name != 'pull_request' || startsWith(github.head_ref, 'compilation/') || startsWith(github.head_ref, 'compile/') || startsWith(github.head_ref, 'chore/merge-prs-') || contains(github.event.pull_request.labels.*.name, 'compilation') || matrix.pr
         run: python tools/ci/check_native_wheels.py wheelhouse
       - name: ⬆ Upload the wheels
-        if: github.event_name != 'pull_request' || matrix.pr
+        if: github.event_name != 'pull_request' || startsWith(github.head_ref, 'compilation/') || startsWith(github.head_ref, 'compile/') || startsWith(github.head_ref, 'chore/merge-prs-') || contains(github.event.pull_request.labels.*.name, 'compilation') || matrix.pr
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: dist-native-${{ matrix.name }}

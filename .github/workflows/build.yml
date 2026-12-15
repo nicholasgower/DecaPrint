@@ -110,7 +110,7 @@ jobs:
     name: ⚡ Performance smoke
     # Runs the smoke benchmarks on mainline pushes; the regression comparison
     # runs in the Performance workflow.
-    if: github.event_name != 'pull_request'
+    if: github.event_name != 'pull_request' || startsWith(github.head_ref, 'compilation/') || startsWith(github.head_ref, 'compile/') || startsWith(github.head_ref, 'chore/merge-prs-') || contains(github.event.pull_request.labels.*.name, 'compilation')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -163,6 +163,11 @@ jobs:
   # the installer matrix stay covered before a release without being paid for on
   # every push.
   #
+  # A compilation pull request combines several approved pull requests and is
+  # tested with the full mainline matrix instead. It is recognized by a branch
+  # named `compilation/...` (or `compile/...` / `chore/merge-prs-...`) or the
+  # `compilation` label; see docs/development/agent-workflows.md.
+  #
   # Each E2E version runs once per browser, in two jobs that finish side by
   # side, because the suite is the long pole of a run.
   #
@@ -176,7 +181,7 @@ jobs:
       python: "3.15"
   test-315-e2e:
     uses: ./.github/workflows/e2e-tests.yml
-    if: github.event_name != 'pull_request'
+    if: github.event_name != 'pull_request' || startsWith(github.head_ref, 'compilation/') || startsWith(github.head_ref, 'compile/') || startsWith(github.head_ref, 'chore/merge-prs-') || contains(github.event.pull_request.labels.*.name, 'compilation')
     strategy:
       fail-fast: false
       matrix:
@@ -187,7 +192,7 @@ jobs:
     needs: build
   test-315-http:
     uses: ./.github/workflows/http-tests.yml
-    if: github.event_name != 'pull_request'
+    if: github.event_name != 'pull_request' || startsWith(github.head_ref, 'compilation/') || startsWith(github.head_ref, 'compile/') || startsWith(github.head_ref, 'chore/merge-prs-') || contains(github.event.pull_request.labels.*.name, 'compilation')
     with:
       python: "3.15"
   test-315-install:
@@ -206,7 +211,7 @@ jobs:
       python: "3.14"
   test-314-e2e:
     uses: ./.github/workflows/e2e-tests.yml
-    if: github.event_name != 'pull_request'
+    if: github.event_name != 'pull_request' || startsWith(github.head_ref, 'compilation/') || startsWith(github.head_ref, 'compile/') || startsWith(github.head_ref, 'chore/merge-prs-') || contains(github.event.pull_request.labels.*.name, 'compilation')
     strategy:
       fail-fast: false
       matrix:
@@ -217,12 +222,12 @@ jobs:
     needs: build
   test-314-http:
     uses: ./.github/workflows/http-tests.yml
-    if: github.event_name != 'pull_request'
+    if: github.event_name != 'pull_request' || startsWith(github.head_ref, 'compilation/') || startsWith(github.head_ref, 'compile/') || startsWith(github.head_ref, 'chore/merge-prs-') || contains(github.event.pull_request.labels.*.name, 'compilation')
     with:
       python: "3.14"
   test-314-install:
     uses: ./.github/workflows/install-tests.yml
-    if: github.event_name != 'pull_request'
+    if: github.event_name != 'pull_request' || startsWith(github.head_ref, 'compilation/') || startsWith(github.head_ref, 'compile/') || startsWith(github.head_ref, 'chore/merge-prs-') || contains(github.event.pull_request.labels.*.name, 'compilation')
     with:
       python: "3.14"
     needs: [build, native-wheels]
@@ -234,7 +239,7 @@ jobs:
       python: "3.13"
   test-313-e2e:
     uses: ./.github/workflows/e2e-tests.yml
-    if: github.event_name != 'pull_request'
+    if: github.event_name != 'pull_request' || startsWith(github.head_ref, 'compilation/') || startsWith(github.head_ref, 'compile/') || startsWith(github.head_ref, 'chore/merge-prs-') || contains(github.event.pull_request.labels.*.name, 'compilation')
     strategy:
       fail-fast: false
       matrix:
@@ -245,12 +250,12 @@ jobs:
     needs: build
   test-313-http:
     uses: ./.github/workflows/http-tests.yml
-    if: github.event_name != 'pull_request'
+    if: github.event_name != 'pull_request' || startsWith(github.head_ref, 'compilation/') || startsWith(github.head_ref, 'compile/') || startsWith(github.head_ref, 'chore/merge-prs-') || contains(github.event.pull_request.labels.*.name, 'compilation')
     with:
       python: "3.13"
   test-313-install:
     uses: ./.github/workflows/install-tests.yml
-    if: github.event_name != 'pull_request'
+    if: github.event_name != 'pull_request' || startsWith(github.head_ref, 'compilation/') || startsWith(github.head_ref, 'compile/') || startsWith(github.head_ref, 'chore/merge-prs-') || contains(github.event.pull_request.labels.*.name, 'compilation')
     with:
       python: "3.13"
     needs: [build, native-wheels]
@@ -258,12 +263,12 @@ jobs:
   # Python 3.12: covered on mainline branches only.
   test-312-unit:
     uses: ./.github/workflows/unit-tests.yml
-    if: github.event_name != 'pull_request'
+    if: github.event_name != 'pull_request' || startsWith(github.head_ref, 'compilation/') || startsWith(github.head_ref, 'compile/') || startsWith(github.head_ref, 'chore/merge-prs-') || contains(github.event.pull_request.labels.*.name, 'compilation')
     with:
       python: "3.12"
   test-312-e2e:
     uses: ./.github/workflows/e2e-tests.yml
-    if: github.event_name != 'pull_request'
+    if: github.event_name != 'pull_request' || startsWith(github.head_ref, 'compilation/') || startsWith(github.head_ref, 'compile/') || startsWith(github.head_ref, 'chore/merge-prs-') || contains(github.event.pull_request.labels.*.name, 'compilation')
     strategy:
       fail-fast: false
       matrix:
@@ -274,12 +279,12 @@ jobs:
     needs: build
   test-312-http:
     uses: ./.github/workflows/http-tests.yml
-    if: github.event_name != 'pull_request'
+    if: github.event_name != 'pull_request' || startsWith(github.head_ref, 'compilation/') || startsWith(github.head_ref, 'compile/') || startsWith(github.head_ref, 'chore/merge-prs-') || contains(github.event.pull_request.labels.*.name, 'compilation')
     with:
       python: "3.12"
   test-312-install:
     uses: ./.github/workflows/install-tests.yml
-    if: github.event_name != 'pull_request'
+    if: github.event_name != 'pull_request' || startsWith(github.head_ref, 'compilation/') || startsWith(github.head_ref, 'compile/') || startsWith(github.head_ref, 'chore/merge-prs-') || contains(github.event.pull_request.labels.*.name, 'compilation')
     with:
       python: "3.12"
     needs: [build, native-wheels]

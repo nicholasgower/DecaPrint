@@ -28,6 +28,9 @@ rename or incompatibly change anything a plugin can depend on. See
   `.pre-commit-config.yaml`. Never hand-format generated CSS or vendored code.
 - After opening a PR, run `gh pr checks <number> --repo nicholasgower/DecaPrint --watch`. Fix
   failures in follow-up commits on the same branch and watch again; do not leave a red PR.
+- A compilation PR combines several approved PRs into one integration PR. Name its branch
+  `compilation/...` (CI then runs the full mainline matrix instead of the reduced PR matrix) and
+  follow [Compilation pull requests](docs/development/agent-workflows.md#compilation-pull-requests).
 - A reported performance regression is a hint, not a verdict. Check whether your changed code is
   on the benchmark path, measure branch against parent yourself, fix real mistakes, and keep
   deliberate costs (record numbers in `docs/development/performance-audit.md`; never edit the
@@ -237,7 +240,8 @@ executed. Compare outputs with `octoprint.util.pp`; warnings are errors
   whose changed lines are uncovered; remaining plan: `docs/development/testing-roadmap.md`.
 - The PR suite is deliberately asymmetric: unit tests run on 3.11, 3.13, 3.14 and 3.15, with E2E,
   HTTP/API and coverage on 3.11 and a sdist install on the newest interpreter; the full matrix runs
-  on mainline merges. Do not reintroduce the full matrix on pull requests.
+  on mainline merges and compilation PRs (`compilation/...` branches). Do not reintroduce the full
+  matrix on ordinary pull requests.
 - `http_api` tests are skipped by default; run `pytest -m http_api` against a running server (see
   `tests/http_api/conftest.py` and `.github/ci/e2econfig`).
 - E2E: Playwright in `tests/playwright` (`NO_SERVER` reuses a server); print lifecycle and terminal
