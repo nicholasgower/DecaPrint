@@ -332,8 +332,11 @@ class AnnouncementPlugin(
             for key, entries in channel_data.items():
                 if not entries:
                     continue
+                internal_feed = self._to_internal_feed(entries)
+                if not internal_feed:
+                    continue
                 last = sorted(
-                    self._to_internal_feed(entries),
+                    internal_feed,
                     key=lambda x: x["published"],
                     reverse=True,
                 )[0]["published"]

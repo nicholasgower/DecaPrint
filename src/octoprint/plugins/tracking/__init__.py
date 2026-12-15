@@ -22,6 +22,10 @@ TRACKING_URL = "https://tracking.octoprint.org/track/{id}/{event}/"
 FIRMWARE_INFO_TIMEOUT = 15
 
 
+def _is_decaprint():
+    return bool(getattr(octoprint, "__decaprint__", False))
+
+
 # noinspection PyMissingConstructor
 class TrackingPlugin(
     octoprint.plugin.SettingsPlugin,
@@ -50,6 +54,8 @@ class TrackingPlugin(
         self._startup_time = time.monotonic()
 
     def initialize(self):
+        if _is_decaprint():
+            return
         self._init_id()
 
     ##~~ SettingsPlugin
@@ -84,21 +90,30 @@ class TrackingPlugin(
         }
 
     def on_settings_save(self, data):
+        if _is_decaprint():
+            return
+
         enabled = self._settings.get_boolean(["enabled"])
 
         octoprint.plugin.SettingsPlugin.on_settings_save(self, data)
 
-        if enabled is None and self._settings.get_boolean(["enabled"]):
+        now_enabled = self._settings.get_boolean(["enabled"])
+        if not enabled and now_enabled:
             # tracking was just enabled, let's start up tracking
             self._start_tracking()
+        elif enabled and not now_enabled:
+            # tracking was just disabled, stop running workers
+            self._stop_tracking()
 
     ##~~ SimpleApiPlugin
 
     def get_api_commands(self):
+        if _is_decaprint():
+            return {}
         return {"track": ["event", "payload"]}
 
     def on_api_command(self, command, data):
-        if command != "track":
+        if _is_decaprint() or command != "track":
             return
 
         event = data.pop("event")
@@ -128,7 +143,7 @@ class TrackingPlugin(
     ##~~ ShutdownPlugin
 
     def on_shutdown(self):
-        if not self._settings.get_boolean(["enabled"]):
+        if _is_decaprint() or not self._settings.get_boolean(["enabled"]):
             return
         self._track_shutdown()
         self._executor.shutdown(wait=True)
@@ -137,7 +152,7 @@ class TrackingPlugin(
 
     # noinspection PyUnresolvedReferences
     def on_event(self, event, payload):
-        if not self._settings.get_boolean(["enabled"]):
+        if _is_decaprint() or not self._settings.get_boolean(["enabled"]):
             return
 
         if event in (
@@ -202,6 +217,8 @@ class TrackingPlugin(
     ##~~ TemplatePlugin
 
     def get_template_configs(self):
+        if _is_decaprint():
+            return []
         return [
             {
                 "type": "settings",
@@ -221,11 +238,15 @@ class TrackingPlugin(
     ##~~ AssetPlugin
 
     def get_assets(self):
+        if _is_decaprint():
+            return {}
         return {"js": ["js/usage.js"], "clientjs": ["clientjs/usage.js"]}
 
     ##~~ WizardPlugin
 
     def is_wizard_required(self):
+        if _is_decaprint():
+            return False
         return self._settings.get(["enabled"]) is None
 
     ##~~ helpers
@@ -238,7 +259,7 @@ class TrackingPlugin(
             self._settings.save()
 
     def _start_tracking(self):
-        if not self._settings.get_boolean(["enabled"]):
+        if _is_decaprint() or not self._settings.get_boolean(["enabled"]):
             return
 
         if self._helpers_get_throttle_state is None:
@@ -275,6 +296,19 @@ class TrackingPlugin(
 
         # now that we have everything set up, phone home.
         self._track_startup()
+
+    def _stop_tracking(self):
+        if self._ping_worker is not None:
+            self._ping_worker.cancel()
+            self._ping_worker = None
+
+        if self._pong_worker is not None:
+            self._pong_worker.cancel()
+            self._pong_worker = None
+
+        if self._printer_connected_timer is not None:
+            self._printer_connected_timer.cancel()
+            self._printer_connected_timer = None
 
     def _track_ping(self):
         if not self._settings.get_boolean(["enabled"]):
@@ -544,13 +578,13 @@ class TrackingPlugin(
         self._track("slicing_started", slicer=payload.get("slicer", "unknown"))
 
     def _track(self, event, **kwargs):
-        if not self._settings.get_boolean(["enabled"]):
+        if _is_decaprint() or not self._settings.get_boolean(["enabled"]):
             return
 
         self._executor.submit(self._do_track, event, **kwargs)
 
     def _do_track(self, event, body=False, **kwargs):
-        if not self._connectivity_checker.online:
+        if _is_decaprint() or not self._connectivity_checker.online:
             return
 
         if not self._settings.get_boolean(["enabled"]):
@@ -615,6 +649,11 @@ class TrackingPlugin(
                 ]["octopiuptodate_build"]
 
         return payload
+
+
+def __plugin_check__():
+    # DecaPrint must not report to OctoPrint's upstream tracking service.
+    return not _is_decaprint()
 
 
 __plugin_name__ = "Anonymous Usage Tracking"

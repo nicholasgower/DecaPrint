@@ -1,3 +1,5 @@
+import shutil
+import tempfile
 import unittest
 from unittest import mock
 
@@ -60,8 +62,16 @@ class PluginTestCase(unittest.TestCase):
 
         import os
 
-        self.plugin_folder = os.path.join(
+        source_folder = os.path.join(
             os.path.dirname(os.path.realpath(__file__)), "_plugins"
+        )
+        temp_folder = tempfile.mkdtemp(prefix="octoprint-plugin-core-")
+        self.addCleanup(shutil.rmtree, temp_folder, ignore_errors=True)
+        self.plugin_folder = os.path.join(temp_folder, "_plugins")
+        shutil.copytree(
+            source_folder,
+            self.plugin_folder,
+            ignore=shutil.ignore_patterns("__pycache__"),
         )
 
         # prepare compiled files

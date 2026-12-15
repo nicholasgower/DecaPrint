@@ -32,6 +32,11 @@ SETTINGS_DEFAULTS = {
     "url_coreui": SENTRY_URL_COREUI,
 }
 
+
+def _is_decaprint():
+    return bool(getattr(octoprint, "__decaprint__", False))
+
+
 IGNORED_EXCEPTIONS = [
     # serial exceptions in octoprint.util.comm
     (
@@ -140,6 +145,9 @@ def _enable_errortracking():
 
     global _enabled
 
+    if _is_decaprint():
+        return
+
     if _enabled:
         return
 
@@ -246,10 +254,19 @@ def _enable_errortracking():
 
 
 def _is_enabled(enabled, enabled_unreleased):
+    if _is_decaprint():
+        return False
     return enabled and (enabled_unreleased or is_released_octoprint_version())
 
 
+def __plugin_check__():
+    # DecaPrint must not report to OctoPrint's upstream Sentry projects.
+    return not _is_decaprint()
+
+
 def __plugin_enable__():
+    if _is_decaprint():
+        return
     _enable_errortracking()
 
 

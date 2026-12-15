@@ -481,6 +481,18 @@ def test_i18n_javascript_is_conditional(admin_client):
     )
     assert conditional.status == 304
 
+    modified_since_only = admin_client.get(
+        "/i18n/de/messages.js",
+        headers={"If-Modified-Since": response.last_modified},
+    )
+    assert modified_since_only.status == 304
+
+    etag_only = admin_client.get(
+        "/i18n/de/messages.js",
+        headers={"If-None-Match": response.etag},
+    )
+    assert etag_only.status == 304
+
 
 def test_index_is_conditional(admin_client):
     response = admin_client.get("/")
