@@ -181,7 +181,10 @@ def hidden_option(*param_decls, **attrs):
 
 
 def set_ctx_obj_option(ctx, param, value):
-    """Helper for setting eager options on the context."""
+    """Helper for setting eager options on the context.
+
+    Returns the value unchanged so Click keeps using it as the parsed value.
+    """
     if ctx.obj is None:
         ctx.obj = OctoPrintContext()
     if (
@@ -190,6 +193,7 @@ def set_ctx_obj_option(ctx, param, value):
         and value != param.default
     ):
         setattr(ctx.obj, param.name, value)
+    return value
 
 
 # ~~ helper for retrieving context options

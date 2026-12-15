@@ -110,7 +110,8 @@ def test_daemon_status(invoke, cli_basedir):
     result = invoke(["daemon", "status"])
 
     assert result.exit_code in (0, 1)
-    assert "OctoPrint" in result.output or "pid" in result.output.lower()
+    output = result.output.lower()
+    assert "daemon is not running" in output or "pid" in output
 
 
 @pytest.mark.skipif(

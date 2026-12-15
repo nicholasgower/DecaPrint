@@ -32,6 +32,29 @@
                 this.remove = function () {};
             };
             window.OctoPrint = {
+                printer: {
+                    getErrorInfo: function () {
+                        const promise = {
+                            then: function () {
+                                return promise;
+                            }
+                        };
+                        return promise;
+                    }
+                },
+                job: {
+                    getResumeInfo: function () {
+                        const promise = {
+                            done: function () {
+                                return promise;
+                            },
+                            fail: function () {
+                                return promise;
+                            }
+                        };
+                        return promise;
+                    }
+                },
                 files: {
                     get: function () {
                         const promise = {

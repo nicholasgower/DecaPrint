@@ -8,6 +8,7 @@ import datetime
 import logging
 import os
 import shutil
+import tempfile
 import time
 import typing
 from collections.abc import Callable
@@ -541,15 +542,75 @@ class LocalFileStorage(StorageInterface):
                 destination_data["path"], destination_data["name"], destination_meta
             )
 
+    def _replace_folder_with_copy(self, source: str, destination: str) -> None:
+        """Replace an existing folder with a copy of ``source``.
+
+        The copy is prepared in a temporary sibling folder first and then
+        swapped in, so a failure during the copy leaves the original
+        destination untouched.
+        """
+        if not os.path.isdir(destination):
+            raise StorageError(
+                f"{os.path.basename(destination)} is not a folder",
+                code=StorageError.ALREADY_EXISTS,
+            )
+
+        parent = os.path.dirname(destination)
+        new_path = None
+        old_path = None
+        replaced = False
+        try:
+            new_path = tempfile.mkdtemp(prefix=".octoprint-copy-", dir=parent)
+            shutil.copytree(source, new_path, dirs_exist_ok=True)
+
+            old_path = tempfile.mkdtemp(prefix=".octoprint-copy-old-", dir=parent)
+            os.rmdir(old_path)
+            os.rename(destination, old_path)
+            try:
+                os.rename(new_path, destination)
+            except Exception:
+                os.rename(old_path, destination)
+                old_path = None
+                raise
+            new_path = None
+            replaced = True
+        finally:
+            if new_path is not None:
+                shutil.rmtree(new_path, ignore_errors=True)
+            if replaced and old_path is not None:
+                shutil.rmtree(old_path, ignore_errors=True)
+
+    def _invalidate_folder_tree_caches(self, path: str) -> None:
+        prefix = path + os.sep
+        with self._filelist_cache_mutex:
+            for key in [
+                key
+                for key in self._filelist_cache
+                if key == path or key.startswith(prefix)
+            ]:
+                del self._filelist_cache[key]
+        for key in list(self._metadata_cache.keys()):
+            if key == path or key.startswith(prefix):
+                self._metadata_cache.pop(key, None)
+
     def copy_folder(self, source, destination, allow_overwrite: bool = False):
         source_data, destination_data = self._get_source_destination_data(
             source, destination, must_not_equal=True, allow_overwrite=allow_overwrite
         )
 
+        overwrite = allow_overwrite and os.path.exists(destination_data["fullpath"])
+
         try:
-            shutil.copytree(source_data["fullpath"], destination_data["fullpath"])
+            if overwrite:
+                self._replace_folder_with_copy(
+                    source_data["fullpath"], destination_data["fullpath"]
+                )
+            else:
+                shutil.copytree(source_data["fullpath"], destination_data["fullpath"])
             self._update_last_activity()
         except Exception as e:
+            if isinstance(e, StorageError):
+                raise
             raise StorageError(
                 "Could not copy %s in %s to %s in %s"
                 % (
@@ -561,6 +622,8 @@ class LocalFileStorage(StorageInterface):
                 cause=e,
             ) from e
 
+        if overwrite:
+            self._invalidate_folder_tree_caches(destination_data["fullpath"])
         self._set_display_metadata(destination_data, source_data=source_data)
 
         return self.path_in_storage(destination_data["fullpath"])

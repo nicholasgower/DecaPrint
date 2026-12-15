@@ -1046,9 +1046,14 @@ class UploadStorageFallbackHandler(RequestlessExceptionLoggingMixin, CorsSupport
             result = self._fallback(self.request, body)
             if result is not None:
                 await result
+        except Exception:
+            self.log_exception(*sys.exc_info())
+            if not self._finished:
+                self.send_error(500)
         finally:
-            self._finished = True
-            self.on_finish()
+            if not self._finished:
+                self._finished = True
+                self.on_finish()
 
     def on_finish(self):
         self._cleanup_files()
@@ -1786,6 +1791,7 @@ class LargeResponseHandler(
         self._mime_type_guesser = mime_type_guesser
         self._is_pre_compressed = is_pre_compressed
         self._stream_body = stream_body
+        self._serving_precompressed = False
 
     def should_use_precompressed(self):
         return self._is_pre_compressed and "gzip" in self.request.headers.get(
@@ -1802,6 +1808,7 @@ class LargeResponseHandler(
             if os.path.exists(os.path.join(self.root, path + ".gz")):
                 self.set_header("Content-Encoding", "gzip")
                 path = path + ".gz"
+                self._serving_precompressed = True
             else:
                 logging.getLogger(__name__).warning(
                     "Precompressed assets expected but {}.gz does not exist "
@@ -1868,7 +1875,9 @@ class LargeResponseHandler(
             self.set_header("Cache-Control", "max-age=0, must-revalidate, private")
             self.set_header("Expires", "-1")
 
-        self.set_header("X-Original-Content-Length", str(self.get_content_size()))
+        self.set_header(
+            "X-Original-Content-Length", str(self.get_original_content_size())
+        )
 
     @property
     def original_absolute_path(self):
@@ -1876,6 +1885,12 @@ class LargeResponseHandler(
         if self._is_pre_compressed:
             return self.absolute_path.removesuffix(".gz")
         return self.absolute_path
+
+    def get_original_content_size(self):
+        """Return the uncompressed size of the resource being served."""
+        if self._serving_precompressed:
+            return os.stat(self.original_absolute_path).st_size
+        return self.get_content_size()
 
     def compute_etag(self):
         if self._etag_generator is not None:

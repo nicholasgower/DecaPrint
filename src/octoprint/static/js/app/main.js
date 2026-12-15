@@ -54,7 +54,9 @@ $(function () {
                 is_mac: false // special delivery because Macs like to be difficult
             },
             viewmodels: {},
-            startedUp: false
+            startedUp: false,
+            desktopNotificationsEnabled: false,
+            desktopNotificationPermission: undefined
         };
 
         var browserVisibilityCallbacks = [];
@@ -315,6 +317,34 @@ $(function () {
 
     PNotify.prototype.options.maxheight.maxheight = function () {
         return $(window).height() - 170; // top margin + header + footer + some safety margin
+    };
+
+    //~~ Desktop notifications (appearance.desktopNotifications)
+    //
+    // Titles-only OS notifications, no remote icon fetch, and a safe
+    // warning when the bundled pnotify.desktop module shape changes. See
+    // installPNotifyDesktopPrivacy in helpers.js.
+
+    installPNotifyDesktopPrivacy(PNotify);
+
+    var desktopNotifications = createDesktopNotificationManager({
+        coreui: OctoPrint.coreui,
+        pnotify: PNotify,
+        log: log
+    });
+
+    OctoPrint.coreui.onBrowserVisibilityChange(
+        desktopNotifications.handleVisibilityChange
+    );
+
+    // Startup/persisted setting application never prompts.
+    OctoPrint.coreui.applyDesktopNotificationsSetting = function (enabled) {
+        desktopNotifications.applySetting(enabled);
+    };
+
+    // Explicit user toggle: may request permission once.
+    OctoPrint.coreui.updateDesktopNotifications = function (enabled) {
+        desktopNotifications.setEnabledByUser(enabled);
     };
 
     // single button notify
@@ -1018,6 +1048,20 @@ $(function () {
                         "settingsViewModel"
                     ].appearance_closeModalsWithClick.subscribe(
                         adjustModalDefaultBehaviour
+                    );
+
+                    var adjustDesktopNotificationBehaviour = function (enabled) {
+                        OctoPrint.coreui.updateDesktopNotifications(enabled);
+                    };
+                    OctoPrint.coreui.applyDesktopNotificationsSetting(
+                        viewModelMap[
+                            "settingsViewModel"
+                        ].appearance_desktopNotifications()
+                    );
+                    viewModelMap[
+                        "settingsViewModel"
+                    ].appearance_desktopNotifications.subscribe(
+                        adjustDesktopNotificationBehaviour
                     );
 
                     // There appears to be an odd race condition either in JQuery's AJAX implementation or
