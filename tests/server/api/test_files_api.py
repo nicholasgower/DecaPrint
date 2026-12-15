@@ -9,8 +9,12 @@ it. That is exactly what ``request.values`` contains in production, see
 from __future__ import annotations
 
 from pathlib import Path
+from unittest import mock
 
 import octoprint.server.api.files as files_api
+from octoprint.filemanager.storage import StorageCapabilities
+from octoprint.filemanager.storage.printer import PrinterFileStorage
+from octoprint.printer import PrinterFile, PrinterFilesMixin
 
 GCODE = b"G28\nM104 S200\n"
 
@@ -348,6 +352,162 @@ def test_delete_missing_file(api_client):
     response = api_client.delete("/api/files/local/missing.gcode")
 
     assert response.status_code == 404
+
+
+def test_delete_file_named_statistics_in_a_folder_is_not_shadowed(api_client):
+    api_client.post("/api/files/local", data={"foldername": "prints"})
+    api_client.upload("cube.gcode", GCODE, path="prints")
+    _log_print(api_client, "prints/cube.gcode")
+    uploads = Path(api_client.application.settings.getBaseFolder("uploads"))
+    (uploads / "prints" / "statistics").write_bytes(GCODE)
+    storage = api_client.application.file_manager._storage("local")
+    storage._filelist_cache.clear()
+    storage._metadata_cache.clear()
+
+    response = api_client.delete("/api/files/local/prints/statistics")
+
+    assert response.status_code == 204
+    assert not (uploads / "prints" / "statistics").exists()
+
+    # the clear route works for a nested path as well
+    response = api_client.delete("/api/files/statistics/local/prints/cube.gcode")
+
+    assert response.status_code == 200
+    payload = response.get_json()
+    assert payload["path"] == "prints/cube.gcode"
+    assert "prints" not in payload
+    assert (uploads / "prints" / "cube.gcode").exists()
+
+
+def _log_print(api_client, path="cube.gcode"):
+    api_client.application.file_manager.log_print(
+        "local", path, 1765000000, 1234, True, "_default"
+    )
+
+
+def test_clear_print_statistics(api_client):
+    api_client.upload("cube.gcode", GCODE)
+    api_client.application.file_manager.set_additional_metadata(
+        "local", "cube.gcode", "analysis", {"estimatedPrintTime": 60}, overwrite=True
+    )
+    _log_print(api_client)
+
+    before = api_client.get("/api/files/local/cube.gcode").get_json()
+    assert before["prints"]["success"] == 1
+    assert before["prints"]["last"]["success"] is True
+    assert before["statistics"]["averagePrintTime"] == {"_default": 1234.0}
+    assert before["gcodeAnalysis"]["estimatedPrintTime"] == 60
+
+    response = api_client.delete("/api/files/statistics/local/cube.gcode")
+
+    assert response.status_code == 200
+    payload = response.get_json()
+    assert payload["path"] == "cube.gcode"
+    assert payload["type"] == "machinecode"
+    assert "prints" not in payload
+    assert payload["statistics"] == {"averagePrintTime": {}, "lastPrintTime": {}}
+    assert payload["gcodeAnalysis"]["estimatedPrintTime"] == 60
+
+    # the green marker is gone, the file itself and its analysis are kept
+    after = api_client.get("/api/files/local/cube.gcode").get_json()
+    assert "prints" not in after
+    assert after["size"] == len(GCODE)
+    assert after["gcodeAnalysis"]["estimatedPrintTime"] == 60
+
+    on_disk = Path(api_client.application.settings.getBaseFolder("uploads"))
+    assert (on_disk / "cube.gcode").read_bytes() == GCODE
+
+
+def test_clear_print_statistics_without_history_returns_the_entry(api_client):
+    api_client.upload("empty-history.gcode", GCODE)
+
+    response = api_client.delete("/api/files/statistics/local/empty-history.gcode")
+
+    assert response.status_code == 200
+    payload = response.get_json()
+    assert payload["name"] == "empty-history.gcode"
+    assert "prints" not in payload
+
+
+def test_clear_print_statistics_missing_file(api_client):
+    response = api_client.delete("/api/files/statistics/local/missing.gcode")
+
+    assert response.status_code == 404
+
+
+def test_clear_print_statistics_path_traversal_is_rejected(api_client):
+    response = api_client.delete("/api/files/statistics/local/..%2f..%2fsecret.txt")
+
+    assert response.status_code in (400, 404)
+    assert "secret" not in response.get_data(as_text=True)
+
+
+def test_clear_print_statistics_requires_the_delete_permission(api_client):
+    api_client.upload("cube.gcode", GCODE)
+    _log_print(api_client)
+
+    response = api_client.delete("/api/files/statistics/local/cube.gcode", user="limited")
+
+    assert response.status_code == 403
+    after = api_client.get("/api/files/local/cube.gcode").get_json()
+    assert after["prints"]["success"] == 1
+
+
+def test_clear_print_statistics_of_a_printing_file_is_refused(api_client, connected):
+    assert api_client.upload("cube.gcode", GCODE, print="true").status_code == 201
+    _log_print(api_client)
+    assert api_client.application.printer.is_printing()
+
+    response = api_client.delete("/api/files/statistics/local/cube.gcode")
+
+    assert response.status_code == 409
+    assert "currently in use" in response.get_json()["error"]
+    after = api_client.get("/api/files/local/cube.gcode").get_json()
+    assert after["prints"]["success"] == 1
+
+
+def test_clear_print_statistics_on_storage_without_history_is_rejected(api_client):
+    connection = mock.MagicMock(PrinterFilesMixin)
+    connection.current_storage_capabilities = StorageCapabilities(
+        read_file=True, write_file=True
+    )
+    connection.sanitize_file_name.side_effect = lambda name, *args, **kwargs: name
+    connection.get_printer_files.return_value = [
+        PrinterFile(path="cube.gcode", display="cube.gcode", size=len(GCODE), date=None)
+    ]
+
+    file_manager = api_client.application.file_manager
+    file_manager.add_storage("printer", PrinterFileStorage(connection))
+    try:
+        response = api_client.delete("/api/files/statistics/printer/cube.gcode")
+    finally:
+        file_manager.remove_storage("printer")
+
+    assert response.status_code == 400
+    assert response.get_json()["error"] == "Print statistics on printer cannot be cleared"
+
+
+def test_clear_print_statistics_unsupported_by_storage_uses_stable_description(
+    api_client,
+):
+    connection = mock.MagicMock(PrinterFilesMixin)
+    connection.current_storage_capabilities = StorageCapabilities(
+        read_file=True, write_file=True, history=True
+    )
+    connection.sanitize_file_name.side_effect = lambda name, *args, **kwargs: name
+    connection.get_printer_files.return_value = [
+        PrinterFile(path="cube.gcode", display="cube.gcode", size=len(GCODE), date=None)
+    ]
+
+    file_manager = api_client.application.file_manager
+    file_manager.add_storage("printer", PrinterFileStorage(connection))
+    try:
+        response = api_client.delete("/api/files/statistics/printer/cube.gcode")
+    finally:
+        file_manager.remove_storage("printer")
+
+    assert response.status_code == 400
+    assert response.get_json()["error"] == "Print statistics on printer cannot be cleared"
 
 
 def test_unknown_origin(api_client):

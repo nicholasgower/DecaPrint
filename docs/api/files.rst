@@ -1623,6 +1623,84 @@ Delete file
    :statuscode 404: If ``location`` is not among the registered storages (e.g. ``local``, ``printer`` or its deprecated alias ``sdcard``) or the requested file was not found
    :statuscode 409: If the file to be deleted is currently being printed
 
+.. _sec-api-fileops-clearstatistics:
+
+Clear print statistics
+======================
+
+.. http:delete:: /api/files/statistics/(string:location)/(path:path)
+
+   **DecaPrint exclusive**
+
+   Removes the print history of the file at ``path`` together with the statistics
+   derived from it. A file that printed successfully loses its green marker and a
+   file whose last print failed loses its red one. The file itself, its analysis
+   and all other metadata are kept.
+
+   A file without a print history is answered the same way as one with history:
+   the request succeeds and returns the unchanged entry instead of failing.
+
+   Requires the ``FILES_DELETE`` permission.
+
+   .. versionadded:: 2.1.0
+
+   **Example Request**
+
+   .. sourcecode:: http
+
+      DELETE /api/files/statistics/local/whistle_v2.gcode HTTP/1.1
+      Host: example.com
+      Authorization: Bearer abcdef...
+
+   .. sourcecode:: http
+
+      HTTP/1.1 200 OK
+      Content-Type: application/json
+
+      {
+        "name": "whistle_v2.gcode",
+        "display": "whistle_v2.gcode",
+        "origin": "local",
+        "path": "whistle_v2.gcode",
+        "type": "machinecode",
+        "typePath": ["machinecode", "gcode"],
+        "date": 1765000000,
+        "size": 123456,
+        "refs": {
+          "resource": "http://example.com/api/files/local/whistle_v2.gcode",
+          "download": "http://example.com/downloads/files/local/whistle_v2.gcode"
+        },
+        "gcodeAnalysis": {
+          "estimatedPrintTime": 1234.5,
+          "filament": {
+            "tool0": {
+              "length": 1234.5,
+              "volume": 2962.8
+            }
+          }
+        },
+        "statistics": {
+          "averagePrintTime": {},
+          "lastPrintTime": {}
+        }
+      }
+
+   The entry is the :ref:`file entry <sec-api-fileops-datamodel-file>` without
+   its ``prints`` key; the ``statistics`` maps are empty because the history they
+   were derived from is gone. See also the
+   :ref:`clear statistics response <sec-api-fileops-datamodel-clearstatistics>`.
+
+   ``METADATA_STATISTICS_UPDATED`` is fired so every client refreshes the entry.
+
+   :param location: The target location on which the file is stored, by default ``local`` (for OctoPrint's ``uploads``
+                    folder) or ``printer`` or its deprecated alias ``sdcard`` for the printer's internal storage (if available)
+   :param path:     The path of the file whose print statistics to clear
+   :statuscode 200: No error, the updated entry is returned
+   :statuscode 400: If ``location`` is not a storage that keeps a print history (e.g. the printer's internal storage) or the storage reports that clearing history is unsupported
+   :statuscode 403: If the client lacks the ``FILES_DELETE`` permission
+   :statuscode 404: If ``location`` is not among the registered storages or the requested file was not found
+   :statuscode 409: If the file whose statistics are to be cleared is currently being printed
+
 .. _sec-api-fileops-datamodel:
 
 Data model
@@ -1713,6 +1791,20 @@ Folder entry
 
    octoprint.schema.api.files.ApiStorageFile = File
    octoprint.schema.api.files.ApiStorageFolder = Folder
+   ApiEntryPrints = PrintStats
+
+.. _sec-api-fileops-datamodel-clearstatistics:
+
+Clear statistics response
+-------------------------
+
+**DecaPrint exclusive**
+
+.. pydantic-table:: octoprint.schema.api.files.ClearStatisticsResponse
+
+   ApiEntryLastPrint = LastPrint
+   ApiEntryAnalysis = Analysis
+   ApiEntryStatistics = Statistics
    ApiEntryPrints = PrintStats
 
 .. _sec-api-fileops-datamodel-uploaded-entry:
