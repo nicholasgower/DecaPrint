@@ -24,6 +24,27 @@ Issue a job command
      Starts the print of the currently selected file. For selecting a file, see :ref:`Issue a file command <sec-api-fileops-filecommand>`.
      If a print job is already active, a :http:statuscode:`409` will be returned.
 
+     **DecaPrint exclusive**. If the selected file failed the completeness check (its tail contains none of
+     the configured end-of-file markers, see :ref:`the files configuration <sec-configuration-config_yaml-files>`),
+     a :http:statuscode:`409` with the incomplete-file description is returned and
+     nothing is started. Pass ``"force": true`` along with the command to start it
+     anyway. An ``unverifiable`` file never blocks.
+
+     The error description is the stable string
+     ``The selected file appears to be incomplete and may stop mid-print. Start it anyway with force=true.``
+
+     .. note::
+
+        **DecaPrint exclusive**. The completeness check is enabled by default
+        (``files.completenessCheck: true`` with ``files.endOfFileMarkers: ["M2", "M30", "M84"]``).
+        This is a behavior change for existing API clients and test fixtures that start
+        G-code files without one of those markers: they now receive the :http:statuscode:`409`
+        above instead of a :http:statuscode:`204`. To migrate, either emit one of the
+        configured markers at the end of the file (for example ``M84`` in the slicer's end
+        script), configure ``files.endOfFileMarkers`` to match the commands your slicer
+        actually emits, or disable the gate with ``files.completenessCheck: false``.
+        Selecting a file without printing it is never blocked.
+
    cancel
      Cancels the current print job.  If no print job is active (either paused or printing), a :http:statuscode:`409`
      will be returned.
@@ -167,6 +188,7 @@ Issue a job command
       HTTP/1.1 204 No Content
 
    :json string command: The command to issue, either ``start``, ``restart``, ``pause`` or ``cancel``
+   :json boolean force:  **DecaPrint exclusive**. Only for ``start``: start the file even if the completeness check reported it as incomplete
    :statuscode 204:      No error
    :statuscode 409:      If the printer is not operational or the current print job state does not match the preconditions
                          for the command.
@@ -175,6 +197,17 @@ Issue a job command
 
 Retrieve information about the current job
 ==========================================
+
+**DecaPrint exclusive**. ``progress.completion`` is the percentage clients should display to users. It may be
+derived from the position in the file (``progress.source`` is ``file``), supplied by the
+printer/connector (``printer``) or supplied by a plugin
+(``plugin:<identifier>``). Connectors that do not report a source are treated as
+``file`` unless they explicitly report ``printer``. ``source`` is ``null`` when no
+source is known, including when the server sets completion itself (for example to 100
+on job done). ``progress.filepos`` always remains the raw position in the printed file
+and is only suitable for file-relative work (such as positioning the G-code viewer); it
+may not agree with ``completion`` when the source is not ``file``. See also
+:ref:`Job progress <sec-api-datamodel-printer-progress>`.
 
 .. md-tab-set::
 
@@ -216,18 +249,20 @@ Retrieve information about the current job
                      "volume": 5.36
                    }
                  },
-                 "user": "someone"
+                 "user": "someone",
+                 "validation": {"state": "ok", "markers": ["M84"]}
                },
                "progress": {
                  "completion": 0.2298468264184775,
                  "filepos": 337942,
                  "printTime": 276,
                  "printTimeLeft": 912,
-                 "printTimeLeftOrigin": "linear"
+                 "printTimeLeftOrigin": "linear",
+                 "source": "file"
                },
                "state": "Printing"
              }
- 
+
          :statuscode 200: No error
 
    .. md-tab-item:: API version pre 2.0.0
@@ -276,7 +311,8 @@ Retrieve information about the current job
                  "filepos": 337942,
                  "printTime": 276,
                  "printTimeLeft": 912,
-                 "printTimeLeftOrigin": "linear"
+                 "printTimeLeftOrigin": "linear",
+                 "source": "file"
                },
                "state": "Printing"
              }

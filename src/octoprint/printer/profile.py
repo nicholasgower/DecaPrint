@@ -176,6 +176,8 @@ import logging
 import os
 import re
 
+from yaml import YAMLError
+
 from octoprint.settings import settings, valid_boolean_trues
 from octoprint.util import (
     dict_contains_keys,
@@ -414,8 +416,12 @@ class PrinterProfileManager:
             )
             return
 
+        current_default = settings().get(["printerProfiles", "default"])
         default_overrides["id"] = "_default"
-        self.save(default_overrides)
+        self.save(
+            default_overrides,
+            make_default=not current_default or current_default == "_default",
+        )
 
         settings().set(["printerProfiles", "defaultProfile"], None)
         settings().save()
@@ -645,7 +651,11 @@ class PrinterProfileManager:
         if not os.path.exists(path) or not os.path.isfile(path):
             return None
 
-        profile = yaml.load_from_file(path=path)
+        try:
+            profile = yaml.load_from_file(path=path)
+        except YAMLError as e:
+            self._logger.warning("Error while loading profile from %s: %s", path, e)
+            raise InvalidProfileError() from e
 
         if profile is None or not isinstance(profile, dict):
             raise InvalidProfileError("Profile is None or not a dictionary")
@@ -720,39 +730,36 @@ class PrinterProfileManager:
         # make sure profile format is up to date
         modified = False
 
-        if (
-            "volume" in profile
-            and "formFactor" in profile["volume"]
-            and "origin" not in profile["volume"]
-        ):
-            profile["volume"]["origin"] = (
-                BedOrigin.CENTER
-                if profile["volume"]["formFactor"] == BedFormFactor.CIRCULAR
-                else BedOrigin.LOWERLEFT
-            )
-            modified = True
+        volume = profile.get("volume")
+        if isinstance(volume, dict):
+            if "formFactor" in volume and "origin" not in volume:
+                volume["origin"] = (
+                    BedOrigin.CENTER
+                    if volume["formFactor"] == BedFormFactor.CIRCULAR
+                    else BedOrigin.LOWERLEFT
+                )
+                modified = True
 
-        if "volume" in profile and "custom_box" not in profile["volume"]:
-            profile["volume"]["custom_box"] = False
-            modified = True
+            if "custom_box" not in volume:
+                volume["custom_box"] = False
+                modified = True
 
-        if "extruder" in profile and "sharedNozzle" not in profile["extruder"]:
-            profile["extruder"]["sharedNozzle"] = False
-            modified = True
+        extruder = profile.get("extruder")
+        if isinstance(extruder, dict):
+            if "sharedNozzle" not in extruder:
+                extruder["sharedNozzle"] = False
+                modified = True
 
-        if (
-            "extruder" in profile
-            and "sharedNozzle" in profile["extruder"]
-            and profile["extruder"]["sharedNozzle"]
-        ):
-            profile["extruder"]["offsets"] = [(0.0, 0.0)]
-            modified = True
+            if "sharedNozzle" in extruder and extruder["sharedNozzle"]:
+                if not self._is_single_zero_offset(extruder.get("offsets")):
+                    extruder["offsets"] = [(0.0, 0.0)]
+                    modified = True
 
-        if "extruder" in profile and "defaultExtrusionLength" not in profile["extruder"]:
-            profile["extruder"]["defaultExtrusionLength"] = self.default["extruder"][
-                "defaultExtrusionLength"
-            ]
-            modified = True
+            if "defaultExtrusionLength" not in extruder:
+                extruder["defaultExtrusionLength"] = self.default["extruder"][
+                    "defaultExtrusionLength"
+                ]
+                modified = True
 
         if "heatedChamber" not in profile:
             profile["heatedChamber"] = False
@@ -762,6 +769,19 @@ class PrinterProfileManager:
             modified = True
 
         return modified
+
+    @staticmethod
+    def _is_single_zero_offset(offsets):
+        if not isinstance(offsets, (list, tuple)) or len(offsets) != 1:
+            return False
+        offset = offsets[0]
+        if not isinstance(offset, (list, tuple)) or len(offset) != 2:
+            return False
+        try:
+            x_offset, y_offset = float(offset[0]), float(offset[1])
+        except (TypeError, ValueError, OverflowError):
+            return False
+        return x_offset == 0.0 and y_offset == 0.0
 
     def _migrate_connection_and_temperature(self, profile):
         # make sure the optional connection and temperature blocks exist with
@@ -949,53 +969,63 @@ class PrinterProfileManager:
             profile["volume"]["depth"] = profile["volume"]["width"]
 
         # if we have a custom bounding box, validate it
-        if profile["volume"]["custom_box"] and isinstance(
-            profile["volume"]["custom_box"], dict
-        ):
-            if not len(profile["volume"]["custom_box"]):
-                profile["volume"]["custom_box"] = False
-
-            else:
-                default_box = self._default_box_for_volume(profile["volume"])
-                for prop, limiter in (
-                    ("x_min", min),
-                    ("y_min", min),
-                    ("z_min", min),
-                    ("x_max", max),
-                    ("y_max", max),
-                    ("z_max", max),
-                ):
-                    if (
-                        prop not in profile["volume"]["custom_box"]
-                        or profile["volume"]["custom_box"][prop] is None
-                    ):
-                        profile["volume"]["custom_box"][prop] = default_box[prop]
-                    else:
-                        value = profile["volume"]["custom_box"][prop]
-                        try:
-                            value = limiter(float(value), default_box[prop])
-                            profile["volume"]["custom_box"][prop] = value
-                        except Exception:
-                            self._logger.warning(
-                                "Profile has invalid value in volume.custom_box.{}: {!r}".format(
-                                    prop, value
-                                )
-                            )
-                            return False
-
-                # make sure we actually do have a custom box and not just the same values as the
-                # default box
-                for prop in profile["volume"]["custom_box"]:
-                    if profile["volume"]["custom_box"][prop] != default_box[prop]:
-                        break
+        custom_box = profile["volume"]["custom_box"]
+        if not isinstance(custom_box, dict):
+            if custom_box:
+                self._logger.warning(
+                    "Profile has invalid value in volume.custom_box: {!r}".format(
+                        custom_box
+                    )
+                )
+            profile["volume"]["custom_box"] = False
+        elif not custom_box:
+            profile["volume"]["custom_box"] = False
+        else:
+            default_box = self._default_box_for_volume(profile["volume"])
+            for prop, limiter in (
+                ("x_min", min),
+                ("y_min", min),
+                ("z_min", min),
+                ("x_max", max),
+                ("y_max", max),
+                ("z_max", max),
+            ):
+                if prop not in custom_box or custom_box[prop] is None:
+                    custom_box[prop] = default_box[prop]
                 else:
-                    # exactly the same as the default box, remove custom box
-                    profile["volume"]["custom_box"] = False
+                    value = custom_box[prop]
+                    try:
+                        value = limiter(float(value), default_box[prop])
+                        custom_box[prop] = value
+                    except Exception:
+                        self._logger.warning(
+                            "Profile has invalid value in volume.custom_box.{}: {!r}".format(
+                                prop, value
+                            )
+                        )
+                        return False
+
+            # make sure we actually do have a custom box and not just the same values as the
+            # default box
+            for prop in custom_box:
+                if custom_box[prop] != default_box[prop]:
+                    break
+            else:
+                # exactly the same as the default box, remove custom box
+                profile["volume"]["custom_box"] = False
 
         # validate offsets
         offsets = []
-        for offset in profile["extruder"]["offsets"]:
-            if not len(offset) == 2:
+        raw_offsets = profile["extruder"]["offsets"]
+        if not isinstance(raw_offsets, (list, tuple)):
+            self._logger.warning(
+                "Profile has invalid extruder.offsets: {offsets!r}".format(
+                    offsets=raw_offsets
+                )
+            )
+            return False
+        for offset in raw_offsets:
+            if not isinstance(offset, (list, tuple)) or len(offset) != 2:
                 self._logger.warning(
                     "Profile has an invalid extruder.offsets entry: {entry!r}".format(
                         entry=offset

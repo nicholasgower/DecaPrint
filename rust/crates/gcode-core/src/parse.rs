@@ -142,6 +142,7 @@ mod tests {
         assert_eq!(parse_command("G01 X1"), Some(Command::G(1, None)));
         assert_eq!(parse_command("G28.1"), Some(Command::G(28, Some(1))));
         assert_eq!(parse_command("M117 Done"), Some(Command::M(117, None)));
+        assert_eq!(parse_command("M200 D1.75"), Some(Command::M(200, None)));
         assert_eq!(parse_command("T0"), Some(Command::Tool(0)));
         assert_eq!(parse_command("this is not gcode"), None);
         assert_eq!(parse_command("; G1 X1"), None);
@@ -159,6 +160,8 @@ mod tests {
         assert_eq!(get_float("G1 Xinf", 'X'), None);
         assert_eq!(get_float("G1 X1_000", 'X'), Some(1000.0));
         assert_eq!(get_float("G1 X+1.5", 'X'), Some(1.5));
+        assert_eq!(get_float("M200 D1.75", 'D'), Some(1.75));
+        assert_eq!(get_float("M200", 'D'), None);
     }
 
     #[test]

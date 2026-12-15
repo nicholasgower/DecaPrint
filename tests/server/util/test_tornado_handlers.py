@@ -102,10 +102,20 @@ class _FallbackResponse:
         request.connection.finish()
 
 
+class _RaisingFallback:
+    def __init__(self):
+        self.calls = 0
+
+    def __call__(self, request, body):
+        self.calls += 1
+        raise RuntimeError("fallback exploded")
+
+
 class UploadStorageFallbackHandlerTest(AsyncHTTPTestCase):
     def setUp(self):
         self.tmpdir = tempfile.mkdtemp()
         self.fallback = _FallbackResponse()
+        self.failing_fallback = _RaisingFallback()
         super().setUp()
 
     def tearDown(self):
@@ -124,6 +134,11 @@ class UploadStorageFallbackHandlerTest(AsyncHTTPTestCase):
                     r"/scoped",
                     UploadStorageFallbackHandler,
                     {"fallback": self.fallback, "path": self.tmpdir},
+                ),
+                (
+                    r"/failing",
+                    UploadStorageFallbackHandler,
+                    {"fallback": self.failing_fallback, "path": self.tmpdir},
                 ),
                 (
                     r"/limited",
@@ -284,6 +299,15 @@ class UploadStorageFallbackHandlerTest(AsyncHTTPTestCase):
 
         assert response.code == 400
         assert self.fallback.requests == []
+
+    def test_fallback_exception_returns_500_and_cleans_up(self):
+        response = self.post_multipart(
+            "/failing", [("file", "test.gcode", "text/plain", "G28")]
+        )
+
+        assert response.code == 500
+        assert self.failing_fallback.calls == 1
+        assert os.listdir(self.tmpdir) == []
 
 
 class LargeResponseHandlerTest(AsyncHTTPTestCase):

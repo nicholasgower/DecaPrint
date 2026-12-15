@@ -4,6 +4,7 @@ from unittest import mock
 
 import pytest
 
+import octoprint
 from octoprint.plugin import PluginSettings
 from octoprint.plugins.tracking import TrackingPlugin
 
@@ -12,6 +13,12 @@ ENVIRONMENT = {
     "python": {"version": "3.11.0", "pip": "23.0"},
     "hardware": {"cores": 4, "freq": 1.5, "ram": 2048},
 }
+
+
+@pytest.fixture(autouse=True)
+def upstream_octoprint(monkeypatch):
+    # The inherited behaviour tests describe OctoPrint, not DecaPrint.
+    monkeypatch.setattr(octoprint, "__decaprint__", False, raising=False)
 
 
 @pytest.fixture(autouse=True)

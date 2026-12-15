@@ -49,6 +49,7 @@ PRE_2_TOP_LEVEL = {
     "controls",
     "devel",
     "feature",
+    "files",
     "folder",
     "gcodeAnalysis",
     "scripts",
@@ -204,6 +205,14 @@ def _read_feature(client):
     assert section["temperatureGraph"] is True
     assert section["fanSpeed"] is False
     assert section["sdSupport"] is True
+
+
+def _read_files(client):
+    assert _settings(client)["files"] == {
+        "completenessCheck": True,
+        "endOfFileMarkers": ["M2", "M30", "M84"],
+        "tailWindowBytes": 4096,
+    }
 
 
 def _read_folder(client):
@@ -395,6 +404,27 @@ def _invalid_feature(client, config_path):
     )
 
 
+def _invalid_files(client, config_path):
+    _expect_rejected(
+        client,
+        config_path,
+        {"files": {"tailWindowBytes": "not-a-number"}},
+        "tailWindowBytes",
+    )
+    _expect_rejected(
+        client,
+        config_path,
+        {"files": {"tailWindowBytes": 0}},
+        "tailWindowBytes",
+    )
+    _expect_rejected(
+        client,
+        config_path,
+        {"files": {"tailWindowBytes": 1048577}},
+        "tailWindowBytes",
+    )
+
+
 def _invalid_folder(client, config_path):
     folders = _settings(client)["folder"]
     _expect_rejected(
@@ -511,6 +541,7 @@ SECTION_CASES = {
     "devel": SectionCase(_read_devel, _invalid_devel),
     "events": SectionCase(_read_events),
     "feature": SectionCase(_read_feature, _invalid_feature),
+    "files": SectionCase(_read_files, _invalid_files),
     "folder": SectionCase(_read_folder, _invalid_folder),
     "gcodeAnalysis": SectionCase(_read_gcode_analysis, _invalid_gcode_analysis),
     "plugins": SectionCase(_read_plugins),
@@ -627,6 +658,7 @@ SECTION_SHAPES = {
         "fuzzyTimes",
         "closeModalsWithClick",
         "showInternalFilename",
+        "desktopNotifications",
         "thumbnails",
     },
     "devel": {"pluginTimings"},
@@ -651,6 +683,7 @@ SECTION_SHAPES = {
     },
     "folder": {"uploads", "timelapse", "watched"},
     "gcodeAnalysis": {"runAt", "bedZ"},
+    "files": {"completenessCheck", "endOfFileMarkers", "tailWindowBytes"},
     "scripts": {"gcode", "failOnBrokenBeforePrintStarted", "validation"},
     "server": {"commands", "diskspace", "onlineCheck", "pluginBlacklist", "allowFraming"},
     "slicing": {"defaultSlicer"},
@@ -702,6 +735,7 @@ DEFAULTS = [
     (["accessControl", "autologinHeadsupAcknowledged"], False),
     (["api", "allowCrossOrigin"], False),
     (["appearance", "color"], "default"),
+    (["appearance", "desktopNotifications"], False),
     (["appearance", "thumbnails", "filelistScale"], 25),
     (["controls"], []),
     (["devel", "pluginTimings"], False),
@@ -1018,6 +1052,7 @@ def test_write_appearance_details(api_client, config_file):
                 "showFahrenheitAlso": True,
                 "closeModalsWithClick": False,
                 "showInternalFilename": False,
+                "desktopNotifications": True,
                 "thumbnails": {
                     "filelistEnabled": False,
                     "filelistScale": 40,
@@ -1033,6 +1068,8 @@ def test_write_appearance_details(api_client, config_file):
     assert response.status_code == 200
     appearance = response.get_json()["appearance"]
     assert appearance["color"] == "blue"
+    assert appearance["desktopNotifications"] is True
+    assert _dig(_settings(api_client), ["appearance", "desktopNotifications"]) is True
     assert appearance["thumbnails"]["filelistAlignment"] == "center"
     assert appearance["thumbnails"]["stateScale"] == 60
 

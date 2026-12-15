@@ -93,6 +93,23 @@ def test_add_profile_validation(api_client):
     assert response.get_json()["error"] == "profile.name is missing"
 
 
+def test_add_profile_rejects_malformed_extruder_offsets(api_client):
+    response = api_client.post_json(
+        "/api/printerprofiles",
+        {
+            "profile": {
+                "id": "bad-offsets",
+                "name": "Bad Offsets",
+                "extruder": {"offsets": [5]},
+            }
+        },
+    )
+
+    assert response.status_code == 400
+    assert response.get_json()["error"] == "profile is invalid"
+    assert api_client.get("/api/printerprofiles/bad-offsets").status_code == 404
+
+
 def test_add_duplicate_profile(api_client, temp_profile):
     temp_profile("duplicate")
 

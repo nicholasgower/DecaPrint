@@ -5,6 +5,13 @@ Error Tracking Plugin
 
 .. versionadded:: 1.3.11
 
+.. note::
+
+   DecaPrint disables this plugin. It is not loaded, its settings and
+   release-candidate prompt are unavailable, and no error data is sent to
+   OctoPrint's Sentry projects. DecaPrint-specific error tracking is planned
+   separately.
+
 The Error Tracking plugin will cause any logged exceptions in the server and the browser interface to be sent to
 OctoPrint's `Sentry instance <https://sentry.io/>`_.
 

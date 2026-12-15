@@ -5,6 +5,12 @@ Anonymous Usage Tracking Plugin
 
 .. versionadded:: 1.3.10
 
+.. note::
+
+   DecaPrint disables this plugin. It is not loaded, its setup wizard and
+   settings are unavailable, and no usage data is sent to OctoPrint's tracking
+   service.
+
 The Anonymous Usage Tracking plugin provides valuable insights into how many instances running what versions of
 OctoPrint are out there, whether they are successfully completing print jobs and various other metrics.
 

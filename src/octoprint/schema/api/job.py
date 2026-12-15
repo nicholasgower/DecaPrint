@@ -1,3 +1,5 @@
+from typing import Literal
+
 from octoprint.schema import BaseModel
 
 
@@ -18,6 +20,17 @@ class ApiJobFile(BaseModel):
     """Whether this file is currently being uploaded (true) or already available on the storage (false)"""
 
 
+class ApiJobValidation(BaseModel):
+    state: Literal["ok", "incomplete", "unverifiable"]
+    """
+    Completeness verdict for the selected file: ``ok`` when an end-of-file marker
+    was found in the tail, ``incomplete`` when none was found, and
+    ``unverifiable`` when the tail could not be read.
+    """
+    markers: list[str] = []
+    """The configured end-of-file markers that were found in the tail."""
+
+
 class ApiJobInfo(BaseModel):
     file: ApiJobFile
     """File being printed"""
@@ -27,6 +40,8 @@ class ApiJobInfo(BaseModel):
     """Filament usage information as mapping from printer profile to mappings from tool to used length, if known"""
     user: str | None = None
     """The user who started the job, if known"""
+    validation: ApiJobValidation | None = None
+    """**DecaPrint exclusive**. Completeness check of the selected file, if available"""
 
 
 class ApiJobInfo_pre_2_0_0(ApiJobInfo):
@@ -56,6 +71,21 @@ class ApiProgressInfo(BaseModel):
     * ``mixed-analysis``: mixture of ``estimate`` and ``analysis``
     * ``mixed-average``: mixture of ``estimate`` and ``average``
     * ``printer``: estimate by printer
+    """
+    source: str | None = None
+    """
+    Origin of the ``completion`` value:
+
+    * ``file``: derived from the current position in the printed file
+    * ``printer``: supplied by the printer/connector (e.g. via M73)
+    * ``plugin:<identifier>``: supplied by the plugin with that identifier via the
+      ``octoprint.printer.progress`` hook
+
+    ``None`` means no source is known, or that the server set ``completion`` itself (for
+    example to 100 when the print job is done).
+
+    ``completion`` is the value clients should display; ``filepos`` is for file-relative
+    work only and may not agree with ``completion`` when the source is not ``file``.
     """
 
 

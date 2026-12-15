@@ -14,7 +14,8 @@ three.
 
 Run-to-run machine state remains the larger term: the same three runs moved the
 calibration median by almost 2x and the normalized medians by 5-23%. More rounds
-cannot remove that, which is why the regression gate stays advisory.
+cannot remove that, which is why ``thresholds.toml`` uses a 2x threshold and an
+absolute-delta floor.
 """
 
 FIXED_ROUNDS = 200

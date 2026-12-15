@@ -1368,6 +1368,73 @@ octoprint.printer.estimation.factory
    :return: The :class:`~octoprint.printer.estimation.PrintTimeEstimator` class to use, or a factory method
    :rtype: class or function
 
+.. _sec-plugins-hook-octoprint-printer-progress:
+
+octoprint.printer.progress
+~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+.. py:function:: printer_progress_hook(job, filepos, progress, elapsed, left_estimate, *args, **kwargs)
+
+   **DecaPrint exclusive**
+
+   .. versionadded:: 2.1.0
+
+   Allows plugins to supply the print progress percentage that is shown to clients as
+   ``job.progress.completion`` and passed to :meth:`ProgressPlugin.on_print_progress`
+   handlers, instead of (or in addition to) overriding the UI in JavaScript.
+
+   Handlers are called in registration order whenever the connector reports new progress
+   for a print job, with the values supplied by the connector: the current
+   :class:`~octoprint.printer.job.PrintJob` as ``job``, the current position in the file
+   in bytes as ``filepos``, the connector's progress as a fraction between 0 and 1 as
+   ``progress`` (may be ``None``), the elapsed print time in seconds as ``elapsed`` and
+   the connector's time-left estimate in seconds as ``left_estimate`` (may be ``None``).
+
+   Return a percentage between 0 and 100 to override the progress, or ``None`` to keep
+   the connector's value. The first handler returning a valid percentage wins; handlers
+   returning ``None``, raising an exception or returning a non-numeric, non-finite or
+   out-of-range-for-a-float value are ignored. Returned values are clamped to the range
+   0 to 100, so a broken handler cannot wedge progress reporting. Invalid returns and
+   exceptions are logged once per plugin and failure kind per print job to keep a broken
+   handler from flooding the log on every progress update; every invalid result is still
+   ignored.
+
+   The resolved value feeds ``job.progress.completion`` in the REST API and the push
+   socket payload, the value passed to ``on_print_progress`` handlers (still only once
+   per 1% step) and ``job.progress.source`` (``file``, ``printer`` or
+   ``plugin:<identifier>`` naming the plugin that supplied the value). Connectors that do
+   not report a source are treated as ``file`` unless they explicitly report
+   ``printer``. When the server sets completion itself, for example to 100 on job done,
+   ``source`` is ``null``. ``filepos`` is left untouched: clients that need a
+   file-relative position, such as the G-code viewer, should keep using ``filepos``,
+   while ``completion`` is the value to display to users.
+
+   .. warning::
+
+      Make sure handlers stay cheap: they run on the printer state's progress path on
+      every progress update. Do not perform I/O or other long running actions in them.
+
+   **Example:**
+
+   .. code-block:: python
+
+      def progress_hook(job, filepos, progress, elapsed, left_estimate):
+          # Report the slicer's own percentage instead of the file position based one
+          return my_model.estimate(job, filepos, elapsed)
+
+      __plugin_hooks__ = {
+          "octoprint.printer.progress": progress_hook
+      }
+
+   :param job: The current print job
+   :type job: :class:`~octoprint.printer.job.PrintJob`
+   :param int filepos: Current position in the printed file in bytes
+   :param float progress: Connector-supplied progress as a fraction between 0 and 1, or ``None``
+   :param float elapsed: Elapsed print time in seconds
+   :param float left_estimate: Connector-supplied time-left estimate in seconds, or ``None``
+   :return: Progress percentage between 0 and 100, or ``None`` to keep the current value
+   :rtype: float or None
+
 .. _sec-plugins-hook-octoprint-printer-sdcardupload:
 
 octoprint.printer.sdcardupload
