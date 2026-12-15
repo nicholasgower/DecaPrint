@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html>
+    <head>
+        <meta charset="utf-8" />
+        <title>src/octoprint/static/js/app/viewmodels/appearance.js Tests</title>
+        <link rel="stylesheet" href="lib/qunit-3.0.0.css" />
+        <link rel="shortcut icon"
+              href="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" />
+        <link rel="mask-icon-theme"
+              href="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" />
+    </head>
+    <body>
+        <div id="qunit"></div>
+        <div id="qunit-fixture"></div>
+        <script src="lib/qunit-3.0.0.js"></script>
+        <script src="../../../src/octoprint/static/js/lib/jquery/jquery.min.js"></script>
+        <script src="../../../src/octoprint/static/js/lib/knockout.js"></script>
+        <script src="../../../src/octoprint/static/js/lib/lodash.min.js"></script>
+        <script src="../../../src/octoprint/static/js/lib/sprintf.min.js"></script>
+        <script src="../../../src/octoprint/static/js/lib/babel.js"></script>
+        <script>
+            _.mixin({sprintf: sprintf, vsprintf: vsprintf});
+
+            babel.Translations.load({
+                messages: undefined,
+                plural_expr: undefined,
+                locale: undefined,
+                domain: undefined
+            }).install();
+
+            window.OCTOPRINT_VIEWMODELS = [];
+        </script>
+        <script src="../../../src/octoprint/static/js/app/viewmodels/appearance.js"></script>
+        <script src="test-appearance.js"></script>
+    </body>
+</html>

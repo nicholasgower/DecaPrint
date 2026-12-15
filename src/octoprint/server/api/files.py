@@ -1671,7 +1671,10 @@ def gcodeFileCommand(storage, path=""):
 
                 sanitized_source = fileManager.path_in_storage(storage, path)
 
-                destination = sanitize_pathnames(data["destination"])
+                try:
+                    destination = sanitize_pathnames(data["destination"])
+                except (TypeError, ValueError):
+                    abort(400, description="Invalid destination")
                 if fileManager.folder_exists(
                     dst_storage, destination
                 ) and not destination.endswith("/"):

@@ -833,7 +833,7 @@ class Server:
     def _setup_plugin_permissions(self):
         from octoprint.access.permissions import PluginOctoPrintPermission
 
-        key_allowlist = re.compile(r"[A-Za-z0-9_]*")
+        key_allowlist = re.compile(r"[A-Za-z0-9_]+")
 
         def permission_key(plugin, definition):
             return "PLUGIN_{}_{}".format(plugin.upper(), definition["key"].upper())
@@ -912,7 +912,9 @@ class Server:
                     if "key" not in p or "name" not in p:
                         continue
 
-                    if not key_allowlist.match(p["key"]):
+                    if not isinstance(p["key"], str) or not key_allowlist.fullmatch(
+                        p["key"]
+                    ):
                         self._logger.warning(
                             "Got permission with invalid key from plugin {}: {}".format(
                                 name, p["key"]
@@ -1406,7 +1408,9 @@ class Server:
 
         preferred_stylesheet = self._settings.get(["devel", "stylesheet"])
 
-        dynamic_core_assets = util.flask.collect_core_assets()
+        dynamic_core_assets = util.flask.collect_core_assets(
+            preferred_stylesheet=preferred_stylesheet
+        )
         dynamic_plugin_assets = util.flask.collect_plugin_assets(
             preferred_stylesheet=preferred_stylesheet
         )
@@ -3090,7 +3094,9 @@ class Server:
                                 continue
                         except Exception:
                             logger.exception(
-                                "Error while trying to check if plugin {} has preemptive caching enabled, skipping entry"
+                                "Error while trying to check if plugin {} has preemptive caching enabled, skipping entry".format(
+                                    plugin
+                                )
                             )
                             continue
 

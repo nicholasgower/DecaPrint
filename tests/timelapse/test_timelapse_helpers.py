@@ -22,6 +22,9 @@ class TimelapseTest(unittest.TestCase):
     def setUp(self):
         self.addCleanup(self.cleanUp)
 
+        octoprint.timelapse._extensions = None
+        octoprint.timelapse._thumbnail_extensions = None
+
         # mock settings
         self.settings_patcher = mock.patch("octoprint.timelapse.settings")
         self.settings_getter = self.settings_patcher.start()
@@ -52,6 +55,8 @@ class TimelapseTest(unittest.TestCase):
         octoprint.timelapse.unregister_callback(self.callback)
         self.settings_patcher.stop()
         self.plugin_manager_patcher.stop()
+        octoprint.timelapse._extensions = None
+        octoprint.timelapse._thumbnail_extensions = None
 
     @ddt.data(("test.mpg", True), ("test.dat", False), ("test.gif", True))
     @ddt.unpack

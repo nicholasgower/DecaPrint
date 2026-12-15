@@ -11,6 +11,7 @@ from hypothesis import HealthCheck, given, settings
 from hypothesis import strategies as st
 
 from octoprint.util.gcodeInterpreter import (
+    MAX_EXTRUSION_DELTA,
     AnalysisAborted,
     GcodeInterpreter,
     MinMax3D,
@@ -497,6 +498,148 @@ def test_filament_diameter_from_cura_profile_string():
     g._load([comment, "M83", "G1 X1 E10"])
 
     assert g.extrusionVolume[0] == pytest.approx(10 * math.pi * (1.75 / 2) ** 2 / 1000)
+
+
+# -- volumetric extrusion ---------------------------------------------------
+
+
+def _cross_section(diameter):
+    return math.pi * (diameter / 2) ** 2
+
+
+def test_volumetric_extrusion_fixture():
+    interpreter = load_fixture("volumetric_extrusion.gcode")
+    result = interpreter.get_result()
+
+    # 2 + 3 + 3 mm³ at 1.75 mm and 2 mm³ at 3 mm, plus 2 mm of linear filament.
+    expected_length = 8.0 / _cross_section(1.75) + 2.0 / _cross_section(3.0) + 2.0
+    expected_volume = (10.0 + 2.0 * _cross_section(1.75)) / 1000
+
+    assert result["extrusion_length"][0] == pytest.approx(expected_length)
+    assert result["extrusion_volume"][0] == pytest.approx(expected_volume)
+    assert result["dimensions"] == {"width": 10.0, "depth": 10.0, "height": 0.2}
+    assert len(interpreter.layers) == 1
+
+
+def test_volumetric_e_is_a_volume_not_a_length():
+    g = GcodeInterpreter()
+    g._load(["G90", "M82", "M200 D1.75", "G1 X10 E2.0 F1800"])
+
+    assert g.extrusionAmount[0] == pytest.approx(2.0 / _cross_section(1.75))
+    # 2 mm³ is 0.002 cm³; the cross-section must not be applied a second time.
+    assert g.extrusionVolume[0] == pytest.approx(2.0 / 1000)
+
+
+def test_m200_d0_switches_back_to_linear_at_that_line():
+    volumetric = GcodeInterpreter()
+    volumetric._load(["G90", "M82", "M200 D1.75", "G1 X10 E2.0", "G1 X20 E4.0"])
+
+    linear = GcodeInterpreter()
+    linear._load(["G90", "M82", "M200 D1.75", "G1 X10 E2.0", "M200 D0", "G1 X20 E4.0"])
+
+    assert volumetric.extrusionAmount[0] == pytest.approx(4.0 / _cross_section(1.75))
+    # The first move stays volumetric, the second is 2 mm of filament.
+    assert linear.extrusionAmount[0] == pytest.approx(2.0 / _cross_section(1.75) + 2.0)
+
+
+def test_m200_d0_without_volumetric_mode_keeps_linear():
+    g = GcodeInterpreter()
+    g._load(["; filament_diameter = 1.75", "G90", "M82", "M200 D0", "G1 X10 E5.0"])
+
+    assert g.extrusionAmount == [5.0]
+    assert g.extrusionVolume[0] == pytest.approx(5.0 * _cross_section(1.75) / 1000)
+
+
+def test_m200_without_d_keeps_the_previous_diameter():
+    g = GcodeInterpreter()
+    g._load(["G90", "M82", "M200 D2.85", "M200", "G1 X10 E3.0"])
+
+    assert g.extrusionAmount[0] == pytest.approx(3.0 / _cross_section(2.85))
+
+
+def test_m200_diameter_applies_to_all_tools():
+    g = GcodeInterpreter()
+    g._load(
+        ["G90", "M82", "M200 D1.75", "T1", "G1 E2.0", "T0", "G1 E2.0"],
+        max_extruders=2,
+    )
+
+    expected_length = 2.0 / _cross_section(1.75)
+    assert g.extrusionAmount == [pytest.approx(expected_length)] * 2
+    assert g.extrusionVolume == [pytest.approx(2.0 / 1000)] * 2
+
+
+def test_m200_diameter_change_applies_to_the_following_moves():
+    g = GcodeInterpreter()
+    g._load(["G90", "M82", "M200 D1.75", "G1 X10 E2.0", "M200 D3.0", "G1 X20 E4.0"])
+
+    assert g.extrusionAmount[0] == pytest.approx(
+        2.0 / _cross_section(1.75) + 2.0 / _cross_section(3.0)
+    )
+    assert g.extrusionVolume[0] == pytest.approx(4.0 / 1000)
+
+
+@pytest.mark.parametrize("diameter", ["0.0000001", "1000", "-1.75"])
+def test_absurd_volumetric_diameter_is_ignored(diameter, caplog):
+    with caplog.at_level(logging.WARNING, logger="octoprint.util.gcodeInterpreter"):
+        g = GcodeInterpreter()
+        g._load(["G90", "M82", f"M200 D{diameter}", "G1 X10 E5.0"])
+
+    assert "volumetric extrusion diameter" in caplog.text
+    # The command is ignored, so the extrusion stays linear.
+    assert g.extrusionAmount == [5.0]
+    assert math.isfinite(g.extrusionVolume[0])
+
+
+def test_absurd_volumetric_e_deltas_stay_finite():
+    g = GcodeInterpreter()
+    g._load(["G90", "M82", "M200 D0.1", "G1 X10 E1e300", "G1 X20 E2e300"])
+
+    # Each delta is bounded before it is converted to a length.
+    assert g.extrusionAmount[0] == pytest.approx(
+        2 * MAX_EXTRUSION_DELTA / _cross_section(0.1)
+    )
+    assert math.isfinite(g.extrusionAmount[0])
+    assert g.extrusionVolume == [pytest.approx(2 * MAX_EXTRUSION_DELTA / 1000)]
+
+
+def test_absolute_volumetric_e_clamp_does_not_drift_the_coordinate():
+    g = GcodeInterpreter()
+    g._load(
+        [
+            "G90",
+            "M82",
+            "M200 D1.75",
+            "G1 E2000000",
+            "G1 E2000000",
+            "G1 E2000005",
+        ]
+    )
+
+    # The repeated coordinate is one bounded delta, then a normal 5 mm³ move.
+    expected_volume = MAX_EXTRUSION_DELTA + 5.0
+    assert g.extrusionAmount[0] == pytest.approx(expected_volume / _cross_section(1.75))
+    assert g.extrusionVolume[0] == pytest.approx(expected_volume / 1000)
+
+
+def test_extreme_linear_e_delta_is_clamped():
+    g = GcodeInterpreter()
+    g._load(
+        [
+            "; filament_diameter = 1.75",
+            "G90",
+            "M82",
+            "G1 E2000000",
+            "G1 E2000000",
+            "G1 E2000005",
+        ]
+    )
+
+    expected_length = MAX_EXTRUSION_DELTA + 5.0
+    assert g.extrusionAmount[0] == pytest.approx(expected_length)
+    assert g.extrusionVolume[0] == pytest.approx(
+        expected_length * _cross_section(1.75) / 1000
+    )
 
 
 # -- arcs -------------------------------------------------------------------

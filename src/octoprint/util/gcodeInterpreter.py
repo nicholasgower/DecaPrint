@@ -224,6 +224,23 @@ regex_command = re.compile(
 )
 """Regex for a GCODE command."""
 
+#: Smallest and largest filament diameter a ``M200 D`` command may select, in
+#: mm. A value outside the range is ignored: an absurd diameter must not be able
+#: to shrink the cross-section used to turn a volume back into a length.
+MIN_VOLUMETRIC_DIAMETER = 0.1
+MAX_VOLUMETRIC_DIAMETER = 25.4
+
+#: Largest absolute ``E`` delta that contributes to the extrusion totals, in the
+#: unit the file uses: millimetres of filament, or cubic millimetres once
+#: volumetric extrusion is active. Retractions are bounded like extrusions.
+MAX_EXTRUSION_DELTA = 1_000_000.0
+
+
+def _filament_cross_section(diameter):
+    """The filament cross-section in mm² for a diameter in mm."""
+    radius = diameter / 2
+    return math.pi * radius * radius
+
 
 def _peak_abs_sin(start, sweep):
     """
@@ -257,6 +274,10 @@ class GcodeInterpreter:
         self._abort = False
         self._reenqueue = True
         self._filamentDiameter = 0
+        #: Filament diameter selected by ``M200 D``, in mm; 0 means that ``E``
+        #: is a length rather than a volume. One diameter applies to all tools;
+        #: per-tool ``M200`` variants are not modeled.
+        self._volumetricDiameter = 0.0
         self._print_minMax = MinMax3D()
         self._travel_minMax = MinMax3D()
         self._peakFeedrate = None
@@ -443,10 +464,10 @@ class GcodeInterpreter:
         self.extrusionAmount = list(result["extrusion_length"])
         self._peakFeedrate = dict(result["peak_feedrate"])
 
-        radius = self._filamentDiameter / 2
-        self.extrusionVolume = [
-            amount * (math.pi * radius * radius) / 1000 for amount in self.extrusionAmount
-        ]
+        # The volume the native backend tracked per delta: with volumetric
+        # extrusion a file's E is not a length, so the volume cannot be derived
+        # from the extrusion length and the filament diameter here.
+        self.extrusionVolume = list(result["extrusion_volume"])
         self.totalMoveTimeMinute = result["total_time"]
 
         self._layers = [
@@ -501,6 +522,9 @@ class GcodeInterpreter:
         currentE = [0.0]
         totalExtrusion = [0.0]
         maxExtrusion = [0.0]
+        totalVolume = [0.0]
+        maxVolume = [0.0]
+        volumetricSeen = False
         currentExtruder = 0
         totalMoveTimeMinute = 0.0
         relativeE = False
@@ -580,6 +604,48 @@ class GcodeInterpreter:
             totalMoveTimeMinute += minutes
             if self._current_layer is not None:
                 self._current_layer["time"] += minutes
+
+        def extrude(delta: float) -> float:
+            """
+            Accounts a raw ``E`` coordinate delta and returns a filament length.
+
+            Without ``M200``, ``E`` is a length in mm and the volume follows from
+            the filament diameter. With ``M200 D<d>``, ``E`` is already a volume
+            in mm³: it is added to the totals as such and the length is derived
+            from the selected diameter, so the cross-section is not applied a
+            second time.
+
+            The coordinate itself is updated by the unbounded ``delta`` so that
+            absolute extrusion (``M82``) keeps tracking the commanded coordinate.
+            Only the contribution to the extrusion totals is clamped.
+            """
+            nonlocal volumetricSeen
+
+            bounded = max(-MAX_EXTRUSION_DELTA, min(MAX_EXTRUSION_DELTA, delta))
+
+            if self._volumetricDiameter > 0:
+                length = bounded / _filament_cross_section(self._volumetricDiameter)
+                volume = bounded
+                volumetricSeen = True
+            else:
+                length = bounded
+                volume = bounded * _filament_cross_section(self._filamentDiameter)
+
+            if currentExtruder == 0 and len(currentE) > 1 and duplicationMode:
+                # Firmware duplication copies the first extruder's moves to all
+                # the others, so the same delta applies to every one of them.
+                targets = range(len(currentE))
+            else:
+                targets = (currentExtruder,)
+
+            for index in targets:
+                currentE[index] += delta
+                totalExtrusion[index] += length
+                maxExtrusion[index] = max(maxExtrusion[index], totalExtrusion[index])
+                totalVolume[index] += volume
+                maxVolume[index] = max(maxVolume[index], totalVolume[index])
+
+            return length
 
         for line in gcodeFile:
             if self._abort:
@@ -704,24 +770,10 @@ class GcodeInterpreter:
                     feedrate = f
 
                 if e is not None:
-                    if relativeMode or relativeE:
-                        # e is already relative, nothing to do
-                        pass
-                    else:
+                    if not relativeMode and not relativeE:
+                        # e is an absolute coordinate, turn it into a delta
                         e -= currentE[currentExtruder]
-
-                    totalExtrusion[currentExtruder] += e
-                    currentE[currentExtruder] += e
-                    maxExtrusion[currentExtruder] = max(
-                        maxExtrusion[currentExtruder], totalExtrusion[currentExtruder]
-                    )
-
-                    if currentExtruder == 0 and len(currentE) > 1 and duplicationMode:
-                        # Copy first extruder length to other extruders
-                        for i in range(1, len(currentE)):
-                            totalExtrusion[i] += e
-                            currentE[i] += e
-                            maxExtrusion[i] = max(maxExtrusion[i], totalExtrusion[i])
+                    e = extrude(e)
                 else:
                     e = 0
 
@@ -822,24 +874,10 @@ class GcodeInterpreter:
                 # from now on we only think in counter-clockwise direction
 
                 if e is not None:
-                    if relativeMode or relativeE:
-                        # e is already relative, nothing to do
-                        pass
-                    else:
+                    if not relativeMode and not relativeE:
+                        # e is an absolute coordinate, turn it into a delta
                         e -= currentE[currentExtruder]
-
-                    totalExtrusion[currentExtruder] += e
-                    currentE[currentExtruder] += e
-                    maxExtrusion[currentExtruder] = max(
-                        maxExtrusion[currentExtruder], totalExtrusion[currentExtruder]
-                    )
-
-                    if currentExtruder == 0 and len(currentE) > 1 and duplicationMode:
-                        # Copy first extruder length to other extruders
-                        for i in range(1, len(currentE)):
-                            totalExtrusion[i] += e
-                            currentE[i] += e
-                            maxExtrusion[i] = max(maxExtrusion[i], totalExtrusion[i])
+                    e = extrude(e)
                 else:
                     e = 0
 
@@ -962,6 +1000,26 @@ class GcodeInterpreter:
                 relativeE = False
             elif gcode == "M83":  # Relative E
                 relativeE = True
+            elif gcode == "M200":  # Volumetric extrusion
+                # D0 returns to linear extrusion, a positive D selects the
+                # filament diameter E refers to as a volume. Without D the
+                # current mode and diameter are kept. One diameter applies to
+                # all tools; per-tool M200 variants are not modeled.
+                d = getCodeFloat(line, "D")
+                in_range = (
+                    d is not None
+                    and MIN_VOLUMETRIC_DIAMETER <= d <= MAX_VOLUMETRIC_DIAMETER
+                )
+                if d == 0:
+                    self._volumetricDiameter = 0.0
+                elif in_range:
+                    self._volumetricDiameter = d
+                elif d is not None:
+                    self._logger.warning(
+                        "GCODE tried to select a volumetric extrusion diameter of %r mm, "
+                        "that's outside of the accepted range, ignoring for GCODE analysis",
+                        d,
+                    )
             elif gcode in ("M207", "M208"):  # Firmware retract settings
                 s = getCodeFloat(line, "S")
                 f = getCodeFloat(line, "F")
@@ -1041,6 +1099,12 @@ class GcodeInterpreter:
                     if len(totalExtrusion) <= currentExtruder:
                         for _ in range(len(totalExtrusion), currentExtruder + 1):
                             totalExtrusion.append(0.0)
+                    if len(maxVolume) <= currentExtruder:
+                        for _ in range(len(maxVolume), currentExtruder + 1):
+                            maxVolume.append(0.0)
+                    if len(totalVolume) <= currentExtruder:
+                        for _ in range(len(totalVolume), currentExtruder + 1):
+                            totalVolume.append(0.0)
 
             if gcode or tool:
                 self._track_command()
@@ -1056,12 +1120,19 @@ class GcodeInterpreter:
             )
 
         self.extrusionAmount = maxExtrusion
-        self.extrusionVolume = [0] * len(maxExtrusion)
-        for i in range(len(maxExtrusion)):
-            radius = self._filamentDiameter / 2
-            self.extrusionVolume[i] = (
-                self.extrusionAmount[i] * (math.pi * radius * radius)
-            ) / 1000
+        if volumetricSeen:
+            # Every delta was converted at the diameter in effect, so the volume
+            # total is the result of the file's own M200 commands.
+            self.extrusionVolume = [volume / 1000 for volume in maxVolume]
+        else:
+            # A purely linear file keeps the historical result: the volume of
+            # the maximum extrusion length at the file's filament diameter.
+            self.extrusionVolume = [0] * len(maxExtrusion)
+            for i in range(len(maxExtrusion)):
+                radius = self._filamentDiameter / 2
+                self.extrusionVolume[i] = (
+                    self.extrusionAmount[i] * (math.pi * radius * radius)
+                ) / 1000
         self.totalMoveTimeMinute = totalMoveTimeMinute
         self._peakFeedrate = {
             "x": peakFeedrate["x"],

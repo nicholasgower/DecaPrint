@@ -15,6 +15,12 @@ import octoprint.plugin
 import octoprint.plugins.errortracking as errortracking
 
 
+@pytest.fixture(autouse=True)
+def upstream_octoprint(monkeypatch):
+    # The inherited behaviour tests describe OctoPrint, not DecaPrint.
+    monkeypatch.setattr(octoprint, "__decaprint__", False, raising=False)
+
+
 class FakeSentryScope:
     def __init__(self):
         self.user = None
@@ -466,3 +472,40 @@ def test_plugin_enable_hook_calls_initialiser(monkeypatch):
     errortracking.__plugin_enable__()
 
     assert calls == [1]
+
+
+# ~~ DecaPrint gate
+
+
+def test_decaprint_rejects_plugin(monkeypatch):
+    monkeypatch.setattr(octoprint, "__decaprint__", True, raising=False)
+
+    assert errortracking.__plugin_check__() is False
+
+
+def test_decaprint_never_initialises_sentry(monkeypatch, sentry, enabled_core_settings):
+    monkeypatch.setattr(octoprint, "__decaprint__", True, raising=False)
+    monkeypatch.setattr("octoprint.settings.settings", lambda: enabled_core_settings)
+
+    errortracking._enable_errortracking()
+
+    assert sentry.init_calls == []
+    assert errortracking._enabled is False
+    assert enabled_core_settings.set_calls == []
+    assert enabled_core_settings.saved == 0
+
+
+def test_decaprint_ignores_enable_flags(monkeypatch):
+    monkeypatch.setattr(octoprint, "__decaprint__", True, raising=False)
+
+    assert errortracking._is_enabled(True, True) is False
+
+
+def test_decaprint_enable_hook_is_inert(monkeypatch):
+    monkeypatch.setattr(octoprint, "__decaprint__", True, raising=False)
+    calls = []
+    monkeypatch.setattr(errortracking, "_enable_errortracking", lambda: calls.append(1))
+
+    errortracking.__plugin_enable__()
+
+    assert calls == []
