@@ -17,6 +17,10 @@ Developing OctoPrint
    testing-roadmap.md
    testing-roadmap-2.md
    testing-roadmap-3.md
+   hardware-testing-roadmap.md
+   hardware-testing-human-roadmap.md
+   hardware-bench.md
+   hardware-test-results.md
    performance.rst
    performance-audit.md
    settings-search-coverage.md

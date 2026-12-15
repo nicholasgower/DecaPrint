@@ -249,6 +249,11 @@ executed. Compare outputs with `octoprint.util.pp`; warnings are errors
   branches). Do not reintroduce the full matrix on ordinary pull requests.
 - `http_api` tests are skipped by default; run `pytest -m http_api` against a running server (see
   `tests/http_api/conftest.py` and `.github/ci/e2econfig`).
+- Hardware tests live in `tests/hardware/` and are excluded by default (`hardware` marker). Run
+  `pytest -m hardware` only on the configured bench; setup, environment variables and safety rules
+  are in `docs/development/hardware-bench.md`. Recorded serial traces and their sanitization rules
+  are in `tests/_fixtures/serial/README.md`; the bench schedule and release gate are described in
+  `docs/development/hardware-testing-roadmap.md`.
 - E2E: Playwright in `tests/playwright` (`NO_SERVER` reuses a server); print lifecycle and terminal
   specs run against the virtual printer. `PLAYWRIGHT_CHANNEL=chrome` uses system Chrome;
   `PLAYWRIGHT_PROJECT=firefox` limits a run to one browser. `PLAYWRIGHT_SHARD=1/2` runs one half of

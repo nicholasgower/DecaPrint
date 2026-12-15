@@ -1,0 +1,10 @@
+{"type":"header","format":"decaprint-serial-trace","version":1,"captured":"2026-12-15","firmware_family":"Klipper","firmware_version":"v0.14.0-17-g9ef7a5b0","printer":"Ender 3 V2 Neo","transport":"serial","host_os":"linux","source":"serial.log","captured_with":"OctoPrint 2.1.0.dev911+gaad11b620","sanitized":true,"notes":"Idle M115, M105 and M114 queries sent from the terminal API."}
+{"type":"tx","t":0,"data":"M115\n"}
+{"type":"rx","t":12,"data":"ok FIRMWARE_NAME:Klipper FIRMWARE_VERSION:v0.14.0-17-g9ef7a5b0\n"}
+{"type":"tx","t":22,"data":"M105\n"}
+{"type":"rx","t":25,"data":"ok B:18.5 /0.0 T0:19.0 /0.0\n"}
+{"type":"tx","t":28,"data":"M114\n"}
+{"type":"rx","t":32,"data":"X:0.000 Y:0.000 Z:0.000 E:0.000\n"}
+{"type":"rx","t":33,"data":"ok\n"}
+{"type":"tx","t":864,"data":"M105\n"}
+{"type":"rx","t":865,"data":"ok B:18.5 /0.0 T0:19.0 /0.0\n"}

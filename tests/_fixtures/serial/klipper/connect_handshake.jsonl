@@ -1,0 +1,16 @@
+{"type":"header","format":"decaprint-serial-trace","version":1,"captured":"2026-12-15","firmware_family":"Klipper","firmware_version":"v0.14.0-17-g9ef7a5b0","printer":"Ender 3 V2 Neo","transport":"serial","host_os":"linux","source":"serial.log","captured_with":"OctoPrint 2.1.0.dev911+gaad11b620","sanitized":true,"notes":"Idle reconnect handshake; the LAN IP in M117 was replaced with 192.0.2.10."}
+{"type":"event","t":0,"name":"connect"}
+{"type":"tx","t":29,"data":"N0 M110 N0*125\n"}
+{"type":"rx","t":37,"data":"ok\n"}
+{"type":"tx","t":39,"data":"N0 M110 N0*125\n"}
+{"type":"rx","t":51,"data":"ok\n"}
+{"type":"tx","t":56,"data":"N0 M110 N0*125\n"}
+{"type":"rx","t":62,"data":"ok\n"}
+{"type":"tx","t":63,"data":"N1 M115*39\n"}
+{"type":"rx","t":68,"data":"ok FIRMWARE_NAME:Klipper FIRMWARE_VERSION:v0.14.0-17-g9ef7a5b0\n"}
+{"type":"tx","t":85,"data":"M21\n"}
+{"type":"rx","t":89,"data":"SD card ok\n"}
+{"type":"rx","t":106,"data":"ok\n"}
+{"type":"tx","t":111,"data":"M117 IP 192.0.2.10\n"}
+{"type":"rx","t":115,"data":"// Unknown command:\"M117\"\n"}
+{"type":"rx","t":117,"data":"ok\n"}

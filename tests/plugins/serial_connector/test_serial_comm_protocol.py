@@ -453,8 +453,9 @@ class MachineComHarness:
         capabilities=None,
         sd_files=None,
         position=None,
+        serial=None,
     ):
-        self.serial = FakeSerial()
+        self.serial = serial if serial is not None else FakeSerial()
         self.callback = RecordingCallback()
         self.settings = FakeSerialSettings(config=config, globals_=globals_)
         self.plugin_manager = RecordingPluginManager()
@@ -470,14 +471,18 @@ class MachineComHarness:
         self.comm._baudrate = 115200
         self.comm._open_serial = self._open_serial
 
-        self.responder = FirmwareResponder(
-            self.serial,
-            firmware=firmware,
-            capabilities=capabilities
-            if capabilities is not None
-            else DEFAULT_CAPABILITIES,
-            sd_files=sd_files,
-            position=DEFAULT_POSITION if position is None else position,
+        self.responder = (
+            None
+            if serial is not None
+            else FirmwareResponder(
+                self.serial,
+                firmware=firmware,
+                capabilities=capabilities
+                if capabilities is not None
+                else DEFAULT_CAPABILITIES,
+                sd_files=sd_files,
+                position=DEFAULT_POSITION if position is None else position,
+            )
         )
 
     def _open_serial(self, port, baudrate, *args, **kwargs):
