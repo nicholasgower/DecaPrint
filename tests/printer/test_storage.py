@@ -6,6 +6,7 @@ implements :class:`~octoprint.printer.PrinterFilesMixin`.
 """
 
 import datetime
+import uuid
 
 import pytest
 from _fakes.printer import FakeConnection, FakeFilesConnection
@@ -13,6 +14,13 @@ from _fakes.printer import FakeConnection, FakeFilesConnection
 from octoprint.events import Events
 from octoprint.filemanager import FileDestinations
 from octoprint.printer import PrinterFile
+from octoprint.printer.job import PrintJob
+
+
+def assert_uuid4(value):
+    parsed = uuid.UUID(value)
+    assert parsed.version == 4
+    assert str(parsed) == value
 
 
 def files_printer(build_printer, printer_settings, **kwargs):
@@ -103,6 +111,27 @@ def test_get_sd_files_returns_nothing_without_a_mounted_storage(
 
     with pytest.warns(DeprecationWarning):
         assert printer.get_sd_files() == []
+
+
+def test_create_job_for_printer_storage_gets_a_uuid4_id(build_printer, printer_settings):
+    printer = files_printer(build_printer, printer_settings)
+    connection = printer.current_connection
+    connection.printer_files = [
+        PrinterFile(path="benchy.gcode", display="Benchy", size=42, date=None)
+    ]
+
+    first = connection.create_job("benchy.gcode", owner="alice")
+    second = connection.create_job("benchy.gcode", owner="alice")
+
+    assert isinstance(first, PrintJob)
+    assert first.storage == FileDestinations.PRINTER
+    assert first.path == "benchy.gcode"
+    assert first.display == "Benchy"
+    assert first.owner == "alice"
+    assert_uuid4(first.id)
+    assert_uuid4(second.id)
+    assert first.id != second.id
+    assert connection.create_job("ghost.gcode") is None
 
 
 def test_get_sd_files_maps_printer_files(build_printer, printer_settings):

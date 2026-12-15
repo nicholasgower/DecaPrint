@@ -23,6 +23,7 @@ def test_current_data_has_the_expected_shape(printer):
         "progress",
         "offsets",
         "health",
+        "sensors",
         "currentZ",
         "currentTool",
     ]
@@ -46,6 +47,7 @@ def test_current_job_without_a_selection(printer):
     printer.set_job(None)
 
     assert printer.get_current_job() == {
+        "id": None,
         "file": {
             "name": None,
             "path": None,
@@ -80,6 +82,7 @@ def test_job_data_for_a_selected_job(printer):
     printer.set_job(job)
 
     assert printer.get_current_job() == {
+        "id": job.id,
         "file": {
             "name": "benchy.gcode",
             "path": "folder/benchy.gcode",

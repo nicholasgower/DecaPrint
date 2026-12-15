@@ -1217,6 +1217,17 @@ class BackupPlugin(
                 configfile = settings._configfile
                 basedir = settings._basedir
 
+                # A secret is deliberately not part of a backup: the archive is
+                # downloaded, copied around and restored, and it must carry the
+                # references of config.yaml, never the values they resolve to. Use the
+                # resolver's absolute path so a relative --config path cannot point the
+                # exclusion somewhere else and leak the file into the archive.
+                secretsfile = getattr(getattr(settings, "_secrets", None), "path", None)
+                if not secretsfile:
+                    secretsfile = os.path.join(
+                        os.path.dirname(os.path.abspath(configfile)), "secrets.yaml"
+                    )
+
                 temporary_path = os.path.join(datafolder, f".{name}")
                 final_path = os.path.join(datafolder, name)
 
@@ -1229,6 +1240,7 @@ class BackupPlugin(
                 ignored_paths = own_folders + []
                 defaults = [
                     os.path.join(basedir, "config.yaml"),
+                    secretsfile,
                 ] + [
                     os.path.join(basedir, folder)
                     for folder in default_settings["folder"].keys()

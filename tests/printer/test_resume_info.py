@@ -1,12 +1,20 @@
 import os
 import tempfile
 import unittest
+import uuid
 from unittest import mock
 
 import octoprint.filemanager  # noqa: F401  (import order workaround)
 from octoprint.printer.job import PrintJob
 from octoprint.printer.resume import ResumeUnsafeError
 from octoprint.printer.standard import Printer
+
+
+def assert_uuid4(value):
+    parsed = uuid.UUID(value)
+    assert parsed.version == 4
+    assert str(parsed) == value
+
 
 SIMPLE_GCODE = [
     "G90",
@@ -214,3 +222,36 @@ class TestResumeInfo(unittest.TestCase):
         self.assertEqual(self.pos, kwargs["pos"])
         self.assertEqual(9, kwargs["resume_line"])
         self.assertIn("G28", kwargs["preamble"])
+
+    def test_resume_info_job_carries_the_id(self):
+        info = self.printer.get_resume_info()
+
+        self.assertEqual(self.job.id, info["job"]["id"])
+        assert_uuid4(info["job"]["id"])
+
+    def test_resume_info_fallback_job_gets_an_id(self):
+        self.file_manager.create_job.side_effect = ValueError("gone")
+
+        info = self.printer.get_resume_info()
+
+        self.assertIsNotNone(info["job"])
+        self.assertEqual("resume-test.gcode", info["job"]["path"])
+        assert_uuid4(info["job"]["id"])
+
+    def test_resume_reselect_keeps_the_recovered_job_id(self):
+        self.connection.current_job = None
+        self.connection.is_ready.return_value = True
+        self.connection.supports_job.return_value = True
+        self.connection.set_job.side_effect = self._set_job
+        self.file_manager.path_in_storage.return_value = "resume-test.gcode"
+        self.file_manager.split_path.side_effect = lambda storage, path: ("", path)
+        self.printer._estimator_factory = lambda job_type: mock.MagicMock()
+
+        self.printer.resume_print_from_line(user="test")
+
+        self.assertIs(self.printer.current_job, self.job)
+        self.assertEqual(self.job.id, self.printer.get_current_job()["id"])
+
+    def _set_job(self, job, *args, **kwargs):
+        self.connection.current_job = job
+        self.printer.on_printer_job_changed(job, user=kwargs.get("user"))

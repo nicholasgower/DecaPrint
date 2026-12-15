@@ -1,5 +1,8 @@
 import datetime
+import uuid
 from typing import Literal
+
+from pydantic import Field, field_validator
 
 from octoprint.schema import BaseModel
 
@@ -34,6 +37,20 @@ class PrintJob(BaseModel):
     validation: JobValidation | None = None
 
     params: dict | None = None
+
+    id: str = Field(default_factory=lambda: str(uuid.uuid4()), frozen=True)
+    """Unique id of this job, a random UUID4 created with the job object"""
+
+    @field_validator("id")
+    @classmethod
+    def _validate_id(cls, value: str) -> str:
+        try:
+            parsed = uuid.UUID(value)
+        except (AttributeError, TypeError, ValueError) as exc:
+            raise ValueError("id must be a canonical UUID4") from exc
+        if parsed.version != 4 or parsed.variant != uuid.RFC_4122 or str(parsed) != value:
+            raise ValueError("id must be a canonical UUID4")
+        return value
 
     def __str__(self):
         return f"{self.storage}:{self.path}"

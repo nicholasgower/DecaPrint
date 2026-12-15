@@ -24,6 +24,12 @@ As long as plugins adhere to the standard of storing their data and settings in 
 data will be part of the backup. Note that the backups made by the Backup Plugin will *not* be part of any backups -
 you'll need to persist the resulting zip files yourself!
 
+A backup deliberately excludes ``secrets.yaml``: the archive contains the
+:ref:`secret references <sec-configuration-config_yaml-secrets>` in ``config.yaml``, never
+their resolved values. Restoring a configuration that contains secret references therefore
+requires supplying ``secrets.yaml`` (or setting the referenced environment variables) on
+the new installation; otherwise startup stops with an unresolved reference error.
+
 .. _sec-bundledplugins-backup-configuration:
 
 Configuring the plugin

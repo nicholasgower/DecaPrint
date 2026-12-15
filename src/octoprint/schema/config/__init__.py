@@ -19,6 +19,7 @@ from .printer_connection import PrinterConnectionConfig
 from .printer_parameters import PrinterParametersConfig
 from .printer_profiles import PrinterProfilesConfig
 from .scripts import ScriptsConfig
+from .secrets import SecretsConfig
 from .server import ServerConfig
 from .slicing import SlicingConfig
 from .system import SystemConfig
@@ -29,6 +30,20 @@ from .webcam import WebcamConfig
 
 
 class Config(BaseModel):
+    """The core configuration, read from ``config.yaml``.
+
+    Any string value may be a secret reference instead of a literal:
+    ``${secret:NAME}`` is always recognised, while a bare ``${NAME}`` is only
+    resolved when ``secrets.implicitReferences`` is enabled. The name is looked up
+    in the environment first and in ``secrets.yaml`` next to ``config.yaml`` second.
+    A reference is resolved whenever the value is read, so the file keeps the
+    reference and the resolved value never reaches the settings API. A reference
+    that does not resolve is a startup error.
+
+    See :ref:`sec-configuration-config_yaml-secrets`. Plugin settings may use the
+    same syntax; the resolution happens in the settings chain, not per section.
+    """
+
     accessControl: AccessControlConfig = AccessControlConfig()
     api: ApiConfig = ApiConfig()
     appearance: AppearanceConfig = AppearanceConfig()
@@ -45,6 +60,7 @@ class Config(BaseModel):
     printerParameters: PrinterParametersConfig = PrinterParametersConfig()
     printerProfiles: PrinterProfilesConfig = PrinterProfilesConfig()
     scripts: ScriptsConfig = ScriptsConfig()
+    secrets: SecretsConfig = SecretsConfig()
     server: ServerConfig = ServerConfig()
     slicing: SlicingConfig = SlicingConfig()
     system: SystemConfig = SystemConfig()

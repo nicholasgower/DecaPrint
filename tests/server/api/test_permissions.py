@@ -102,6 +102,11 @@ ROUTES = [
     ),
     Route("POST", "/api/files/<string:target>", "FILES_UPLOAD"),
     Route("DELETE", "/api/files/<string:target>/<path:filename>", "FILES_DELETE"),
+    Route(
+        "DELETE",
+        "/api/files/statistics/<string:target>/<path:filename>",
+        "FILES_DELETE",
+    ),
     Route("GET", "/api/files/<string:target>/<path:filename>", "FILES_LIST"),
     Route("POST", "/api/files/test", "FILES_LIST"),
     Route("GET", "/api/job", "STATUS"),
