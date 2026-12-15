@@ -243,15 +243,16 @@ executed. Compare outputs with `octoprint.util.pp`; warnings are errors
   `tests/util/_files/` and `tests/_fixtures/`; reusable doubles are in `tests/_fakes/`.
 - Coverage locally: `pytest -n auto --cov=octoprint --cov-branch`. CI's `diff-cover` fails PRs
   whose changed lines are uncovered; remaining plan: `docs/development/testing-roadmap.md`.
-- The PR suite is deliberately asymmetric: unit tests run on 3.11, 3.13, 3.14 and 3.15, with E2E,
-  HTTP/API and coverage on 3.11 and a sdist install on the newest interpreter; the full matrix runs
-  on mainline merges and compilation PRs (`compilation/...` branches). Do not reintroduce the full
-  matrix on ordinary pull requests.
+- The PR suite is deliberately asymmetric: unit tests run on 3.11, 3.13, 3.14 and 3.15, with two
+  E2E shards per browser, HTTP/API and coverage on 3.11 and a sdist install on the newest
+  interpreter; the full matrix runs on mainline merges and compilation PRs (`compilation/...`
+  branches). Do not reintroduce the full matrix on ordinary pull requests.
 - `http_api` tests are skipped by default; run `pytest -m http_api` against a running server (see
   `tests/http_api/conftest.py` and `.github/ci/e2econfig`).
 - E2E: Playwright in `tests/playwright` (`NO_SERVER` reuses a server); print lifecycle and terminal
   specs run against the virtual printer. `PLAYWRIGHT_CHANNEL=chrome` uses system Chrome;
-  `PLAYWRIGHT_PROJECT=firefox` limits a run to one browser.
+  `PLAYWRIGHT_PROJECT=firefox` limits a run to one browser. `PLAYWRIGHT_SHARD=1/2` runs one half of
+  the suite; Playwright shards whole spec files, so a spec never runs in both halves.
 - QUnit: `task test-qunit` runs `tests/static/js`; CI runs the same pages in the Playwright E2E job.
 - Anything touching `src/octoprint/plugin/`, hooks, events, permissions, plugin metadata or the JS
   client requires the compatibility suite under [Plugin API compatibility](#plugin-api-compatibility).

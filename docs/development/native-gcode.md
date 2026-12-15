@@ -53,6 +53,16 @@ the Python backend.
 
 The nightly build publishes the universal wheel and the eight platform wheels.
 
+On pull requests `build.yml` splits the wheels into `core` (Linux x86-64, Linux ARM64,
+Windows x86-64) — the one wheel per OS and architecture the installation tests wait for — and
+`extra` (the QEMU-built ARMv7 wheel, the two musl wheels and the two cross-compiled Windows
+wheels). `extra` runs on a pull request only when the diff touches `rust/`, the packaging
+(`setup.py`, `pyproject.toml`, `MANIFEST.in`, `src/octoprint_setuptools/`) or
+`.github/workflows/native-wheels.yml`; nothing else can change whether those wheels build.
+Mainline, release and nightly builds build both groups through the default `group: all`.
+Every call still expands the workflow's full eight-entry matrix; because `matrix` is unavailable
+in a job-level `if`, entries that are not selected run no step and finish green as no-op jobs.
+
 Every wheel is checked before it is uploaded. `tools/ci/check_native_wheels.py` reads the
 executable header of the bundled `_gcode_core` extension and compares its machine type
 with the wheel tag, which catches a cross-compiled wheel that carries the right tag and
