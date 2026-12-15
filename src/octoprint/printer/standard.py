@@ -9,6 +9,7 @@ __copyright__ = "Copyright (C) 2014 The OctoPrint Project - Released under terms
 import copy
 import inspect
 import logging
+import math
 import os
 import threading
 import time
@@ -184,6 +185,9 @@ class Printer(PrinterMixin, ConnectedPrinterListenerMixin):
         # progress plugins
         self._lastProgressReport = None
         self._progressPlugins = plugin_manager().get_implementations(ProgressPlugin)
+        # (plugin, failure kind) pairs already logged for the current job, to keep
+        # a broken octoprint.printer.progress hook from flooding the log
+        self._progress_hook_logged = set()
 
         self._additional_data_hooks = plugin_manager().get_hooks(
             "octoprint.printer.additional_state_data"
@@ -223,6 +227,7 @@ class Printer(PrinterMixin, ConnectedPrinterListenerMixin):
                 printTime=None,
                 printTimeLeft=None,
                 printTimeLeftOrigin=None,
+                source=None,
             ),
             offsets=self._dict(),
             health=self._dict(count=0, transmitted=0, ratio=0),
@@ -2024,11 +2029,14 @@ class Printer(PrinterMixin, ConnectedPrinterListenerMixin):
                 Events.CHART_MARKED,
                 {"type": "done", "label": "Done"},
             )
+            # completion is set by the core on job completion, not derived from the
+            # file position or reported by the connector or a plugin
             self._update_progress_data(
                 completion=1.0,
                 filepos=payload["size"],
                 printTime=payload["time"],
                 printTimeLeft=0,
+                source=None,
             )
             self._stateMonitor.set_state(
                 self._dict(
@@ -2386,6 +2394,7 @@ class Printer(PrinterMixin, ConnectedPrinterListenerMixin):
         printTime=None,
         printTimeLeft=None,
         printTimeLeftOrigin=None,
+        source=None,
     ):
         self._stateMonitor.set_progress(
             self._dict(
@@ -2394,8 +2403,79 @@ class Printer(PrinterMixin, ConnectedPrinterListenerMixin):
                 printTime=int(printTime) if printTime is not None else None,
                 printTimeLeft=int(printTimeLeft) if printTimeLeft is not None else None,
                 printTimeLeftOrigin=printTimeLeftOrigin,
+                source=source,
             )
         )
+
+    @staticmethod
+    def _connector_progress_source(job_progress):
+        # Only an explicit "printer" report (e.g. M73 progress in the serial
+        # connector) names printer-supplied progress. Connectors written before
+        # JobProgress.source existed, and unknown values, are treated as
+        # file-position based.
+        if getattr(job_progress, "source", None) == "printer":
+            return "printer"
+        return "file"
+
+    def _record_progress_hook_failure(self, name, kind):
+        key = (name, kind)
+        if key in self._progress_hook_logged:
+            return False
+        self._progress_hook_logged.add(key)
+        return True
+
+    @staticmethod
+    def _parse_plugin_progress(result):
+        if isinstance(result, bool) or not isinstance(result, (int, float)):
+            return None
+        try:
+            value = float(result)
+        except (OverflowError, ValueError, TypeError):
+            return None
+        if not math.isfinite(value):
+            return None
+        return max(0.0, min(100.0, value))
+
+    def _resolve_plugin_progress(self, job, filepos, progress, elapsed, left_estimate):
+        try:
+            hooks = plugin_manager().get_hooks("octoprint.printer.progress") or {}
+        except Exception:
+            if self._record_progress_hook_failure("", "lookup"):
+                self._logger.exception(
+                    "Error while retrieving octoprint.printer.progress hooks"
+                )
+            return None
+
+        for name, hook in hooks.items():
+            try:
+                result = hook(job, filepos, progress, elapsed, left_estimate)
+            except Exception:
+                if self._record_progress_hook_failure(name, "exception"):
+                    self._logger.exception(
+                        "Exception while calling octoprint.printer.progress hook of plugin %s",
+                        name,
+                        extra={"plugin": name},
+                    )
+                continue
+
+            if result is None:
+                continue
+
+            percentage = self._parse_plugin_progress(result)
+            if percentage is None:
+                if self._record_progress_hook_failure(name, "invalid"):
+                    self._logger.warning(
+                        "Plugin %s returned invalid progress %r via "
+                        "octoprint.printer.progress, ignoring it",
+                        name,
+                        result,
+                        extra={"plugin": name},
+                    )
+                continue
+
+            return percentage, f"plugin:{name}"
+
+        return None
 
     def _update_progress_data_callback(self):
         printTimeLeftOrigin = None
@@ -2405,6 +2485,7 @@ class Printer(PrinterMixin, ConnectedPrinterListenerMixin):
         printTime = None
         cleanedPrintTime = None
         printTimeLeft = None
+        progress_source = None
 
         if self._connection is not None:
             job_progress = self._connection.job_progress
@@ -2414,6 +2495,18 @@ class Printer(PrinterMixin, ConnectedPrinterListenerMixin):
                 printTime = job_progress.elapsed
                 cleanedPrintTime = job_progress.cleaned_elapsed
                 printTimeLeft = job_progress.left_estimate
+                progress_source = self._connector_progress_source(job_progress)
+
+                plugin_progress = self._resolve_plugin_progress(
+                    getattr(job_progress, "job", None),
+                    filepos,
+                    progress,
+                    printTime,
+                    printTimeLeft,
+                )
+                if plugin_progress is not None:
+                    percentage, progress_source = plugin_progress
+                    progress = percentage / 100.0
 
         if printTimeLeft is None:
             # no print time estimation from printer, let's do our own
@@ -2471,6 +2564,7 @@ class Printer(PrinterMixin, ConnectedPrinterListenerMixin):
             printTime=int(printTime) if printTime is not None else None,
             printTimeLeft=int(printTimeLeft) if printTimeLeft is not None else None,
             printTimeLeftOrigin=printTimeLeftOrigin,
+            source=progress_source,
         )
 
     def _update_health_data_callback(self):
@@ -2560,6 +2654,7 @@ class Printer(PrinterMixin, ConnectedPrinterListenerMixin):
         with self._selected_job_mutex:
             if job is None:
                 self._selected_job = None
+                self._progress_hook_logged.clear()
                 self._stateMonitor.set_job_data(
                     self._dict(
                         file=self._dict(
@@ -2620,6 +2715,8 @@ class Printer(PrinterMixin, ConnectedPrinterListenerMixin):
                     validation=validation,
                 )
             )
+            if self._selected_job is not job:
+                self._progress_hook_logged.clear()
             self._selected_job = job
 
     def _update_job_user(self, user):
