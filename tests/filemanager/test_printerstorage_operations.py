@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import datetime
 import io
+import uuid
 from unittest import mock
 
 import pytest
@@ -23,6 +24,14 @@ from octoprint.filemanager.storage import (
 )
 from octoprint.filemanager.storage.printer import PrinterFileStorage
 from octoprint.printer import PrinterFile, PrinterFilesError, PrinterFilesMixin
+from octoprint.printer.job import PrintJob
+
+
+def assert_uuid4(value):
+    parsed = uuid.UUID(value)
+    assert parsed.version == 4
+    assert str(parsed) == value
+
 
 FILES = [
     PrinterFile(path="foo.gcode", display="foo.gcode", size=10, date=None),
@@ -363,10 +372,29 @@ def test_create_job_falls_back_to_the_default_job():
     connection.create_job.return_value = None
     storage = PrinterFileStorage(connection)
 
+    first = storage.create_job("foo.gcode", owner="admin")
+    second = storage.create_job("foo.gcode", owner="admin")
+
+    assert isinstance(first, PrintJob)
+    assert first.storage == "printer"
+    assert first.path == "foo.gcode"
+    assert first.display == "foo.gcode"
+    assert first.owner == "admin"
+    assert_uuid4(first.id)
+    assert_uuid4(second.id)
+    assert first.id != second.id
+
+
+def test_create_job_keeps_the_connection_job_id():
+    connection = _connection()
+    supplied = PrintJob(storage="printer", path="foo.gcode", display="foo.gcode")
+    connection.create_job.return_value = supplied
+    storage = PrinterFileStorage(connection)
+
     job = storage.create_job("foo.gcode", owner="admin")
 
-    assert job is not None
-    assert job.job["path"] == "foo.gcode" if hasattr(job, "job") else True
+    assert job is supplied
+    assert_uuid4(job.id)
 
 
 def test_path_helpers():

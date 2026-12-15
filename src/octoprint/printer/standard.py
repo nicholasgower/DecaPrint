@@ -2683,6 +2683,7 @@ class Printer(PrinterMixin, ConnectedPrinterListenerMixin):
                 self._progress_hook_logged.clear()
                 self._stateMonitor.set_job_data(
                     self._dict(
+                        id=None,
                         file=self._dict(
                             name=None,
                             path=None,
@@ -2723,6 +2724,7 @@ class Printer(PrinterMixin, ConnectedPrinterListenerMixin):
 
             self._stateMonitor.set_job_data(
                 self._dict(
+                    id=job.id,
                     file=self._dict(
                         name=name,
                         path=job.path,
@@ -2753,6 +2755,7 @@ class Printer(PrinterMixin, ConnectedPrinterListenerMixin):
                 job_data = self.get_current_job()
                 self._stateMonitor.set_job_data(
                     self._dict(
+                        id=job_data["id"],
                         file=job_data["file"],
                         estimatedPrintTime=job_data["estimatedPrintTime"],
                         filament=job_data["filament"],
@@ -2824,6 +2827,7 @@ class Printer(PrinterMixin, ConnectedPrinterListenerMixin):
 
         result = {
             "connector": self._last_connected_connector,
+            "id": job.id,
             "name": name,
             "path": path,
             "origin": storage,

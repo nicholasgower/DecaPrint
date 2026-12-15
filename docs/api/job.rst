@@ -209,6 +209,15 @@ and is only suitable for file-relative work (such as positioning the G-code view
 may not agree with ``completion`` when the source is not ``file``. See also
 :ref:`Job progress <sec-api-datamodel-printer-progress>`.
 
+.. note::
+
+   **DecaPrint exclusive**. The ``job.id`` field is a random UUID4 that identifies the
+   selected job within this server session. It is created when the job is selected,
+   kept for the lifetime of that job (across pause, resume, reconnect and ``restart``)
+   and replaced when the next job is selected, so two prints of the same file have
+   different ids. It is session-scoped and not persisted across a server restart; a
+   job selected or recovered after a restart gets a fresh id.
+
 .. md-tab-set::
 
    .. md-tab-item:: API version 2.0.0+
@@ -236,6 +245,7 @@ may not agree with ``completion`` when the source is not ``file``. See also
  
              {
                "job": {
+                 "id": "6f1c3a1e-6a2e-4f7f-9d1e-2b8f9c0a4d61",
                  "file": {
                    "name": "whistle_v2.gcode",
                    "origin": "local",
@@ -290,6 +300,7 @@ may not agree with ``completion`` when the source is not ``file``. See also
  
              {
                "job": {
+                 "id": "6f1c3a1e-6a2e-4f7f-9d1e-2b8f9c0a4d61",
                  "file": {
                    "name": "whistle_v2.gcode",
                    "origin": "local",

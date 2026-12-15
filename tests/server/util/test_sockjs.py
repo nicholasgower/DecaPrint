@@ -649,12 +649,16 @@ def test_send_current_data_enriches_and_flushes_backlogs():
     connection.on_printer_add_temperature({"tool0": {"actual": 20}})
 
     data = {
-        "job": {"file": {"path": "current.gcode", "origin": "local"}},
+        "job": {
+            "id": "4e1f4d7e-0c2b-4a6e-9a3f-1d2c3b4a5e6f",
+            "file": {"path": "current.gcode", "origin": "local"},
+        },
     }
     connection.on_printer_send_current_data(data)
 
     assert len(connection.session.messages) == 1
     payload = connection.session.messages[0]["current"]
+    assert payload["job"]["id"] == "4e1f4d7e-0c2b-4a6e-9a3f-1d2c3b4a5e6f"
     assert payload["temps"] == [{"tool0": {"actual": 20}}]
     assert payload["logs"] == ["log"]
     assert payload["messages"] == ["message"]

@@ -9,10 +9,12 @@ the guard and the forwarded call.
 import io
 import sys
 import types
+import uuid
 from unittest.mock import MagicMock
 
 import pytest
 from _fakes.printer import make_job
+from pydantic import ValidationError
 
 from octoprint.events import Events
 from octoprint.filemanager import FileDestinations
@@ -411,6 +413,7 @@ def test_select_file_creates_and_selects_a_job(
     assert call.args == (created,)
     assert call.kwargs["pos"] == {"x": 1}
     assert printer.current_job is created
+    assert printer.get_current_job()["id"] == created.id
 
 
 def test_selecting_a_file_records_a_complete_validation(printer, file_manager):
@@ -581,3 +584,184 @@ def test_a_resume_from_line_is_not_gated(printer, file_manager, connection):
     printer.start_print(resume_line=2, preamble=["G28"])
 
     assert len(connection.calls_named("start_print")) == 1
+
+
+# -- job identity ---------------------------------------------------------
+
+
+def assert_uuid4(value):
+    """Assert that ``value`` is the canonical text form of a UUID4."""
+
+    parsed = uuid.UUID(value)
+    assert parsed.version == 4
+    assert str(parsed) == value
+
+
+def lifecycle_ids(events, names):
+    return [payload["id"] for name in names for payload in events.payloads(name)]
+
+
+def test_every_job_object_gets_its_own_uuid4():
+    first = make_job()
+    second = make_job(path="folder/other.gcode")
+
+    assert_uuid4(first.id)
+    assert_uuid4(second.id)
+    assert first.id != second.id
+
+
+def test_two_job_objects_for_the_same_file_get_different_ids():
+    first = make_job()
+    second = make_job()
+
+    assert_uuid4(first.id)
+    assert_uuid4(second.id)
+    assert first.id != second.id
+
+
+def test_job_id_cannot_be_reassigned():
+    job = make_job()
+    original = job.id
+
+    with pytest.raises(ValidationError):
+        job.id = str(uuid.uuid4())
+
+    assert job.id == original
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        pytest.param("", id="empty"),
+        pytest.param("not-a-uuid", id="arbitrary-string"),
+        pytest.param("6F1C3A1E-6A2E-4F7F-9D1E-2B8F9C0A4D61", id="uppercase"),
+        pytest.param(
+            "6f1c3a1e6a2e4f7f9d1e2b8f9c0a4d61",
+            id="missing-hyphens",
+        ),
+        pytest.param(
+            "urn:uuid:6f1c3a1e-6a2e-4f7f-9d1e-2b8f9c0a4d61",
+            id="urn-prefix",
+        ),
+        pytest.param("00000000-0000-0000-0000-000000000000", id="nil"),
+        pytest.param("6f1c3a1e-6a2e-1f7f-9d1e-2b8f9c0a4d61", id="version-1"),
+        pytest.param("6f1c3a1e-6a2e-4f7f-0d1e-2b8f9c0a4d61", id="non-rfc-variant"),
+        pytest.param("6f1c3a1e-6a2e-4f7f-9d1e-2b8f9c0a4d61\n", id="trailing-newline"),
+    ],
+)
+def test_constructed_job_rejects_invalid_ids(value):
+    with pytest.raises(ValidationError):
+        make_job(id=value)
+
+
+def test_constructed_job_accepts_a_canonical_uuid4_id():
+    supplied = str(uuid.uuid4())
+
+    job = make_job(id=supplied)
+
+    assert job.id == supplied
+
+
+def test_set_job_exposes_the_id_in_the_state_and_the_selection_event(printer, events):
+    job = select_job(printer)
+
+    assert_uuid4(job.id)
+    assert printer.get_current_job()["id"] == job.id
+    assert events.payloads(Events.FILE_SELECTED)[0]["id"] == job.id
+
+
+def test_starting_the_job_keeps_the_id_when_the_owner_is_recorded(printer, events):
+    job = select_job(printer)
+    events.clear()
+
+    printer.on_printer_job_started(user="alice")
+
+    assert printer.current_job.owner == "alice"
+    assert printer.get_current_job()["id"] == job.id
+    assert events.payloads(Events.PRINT_STARTED)[0]["id"] == job.id
+
+
+def test_update_job_user_keeps_the_id(printer):
+    job = select_job(printer, owner="alice")
+
+    printer._update_job_user("bob")
+
+    assert printer.current_job.owner == "bob"
+    assert printer.get_current_job()["id"] == job.id
+    assert printer.get_current_data()["job"]["id"] == job.id
+
+
+def test_pause_resume_and_restart_keep_the_id(printer, events):
+    job = select_job(printer)
+    events.clear()
+
+    printer.on_printer_job_started()
+    printer.on_printer_job_paused()
+    printer.on_printer_job_resumed()
+    printer.on_printer_job_started()  # a restart starts the same job again
+
+    ids = lifecycle_ids(
+        events,
+        [Events.PRINT_STARTED, Events.PRINT_PAUSED, Events.PRINT_RESUMED],
+    )
+    assert ids == [job.id] * 4
+    assert printer.get_current_job()["id"] == job.id
+
+
+def test_a_reconnecting_client_sees_the_same_id(printer, printer_callback):
+    job = select_job(printer)
+    printer.on_printer_job_started()
+    printer.on_printer_job_paused()
+    printer.on_printer_job_resumed()
+
+    printer.register_callback(printer_callback)
+    printer.send_initial_callback(printer_callback)
+
+    assert printer.get_current_data()["job"]["id"] == job.id
+    assert printer_callback.initial_data[-1]["job"]["id"] == job.id
+
+
+def test_the_connector_re_reporting_the_job_keeps_the_id(printer, events):
+    job = select_job(printer)
+    printer.on_printer_job_started()
+    events.clear()
+
+    # the connector reports the file it still has selected after a reconnect
+    printer.on_printer_job_changed(job, user="alice")
+
+    assert printer.get_current_job()["id"] == job.id
+    assert events.payloads(Events.FILE_SELECTED)[0]["id"] == job.id
+
+
+def test_cancelling_and_failing_report_the_same_id(printer, events, fake_threads):
+    job = select_job(printer)
+    printer.on_printer_job_started()
+    events.clear()
+
+    printer.on_printer_job_cancelled()
+    fake_threads[-1].run()
+
+    cancelled = events.payloads(Events.PRINT_CANCELLED)[0]
+    failed = events.payloads(Events.PRINT_FAILED)[0]
+    assert cancelled["id"] == job.id
+    assert failed["id"] == job.id
+
+
+def test_two_jobs_printing_the_same_file_get_different_ids(printer, events):
+    first = select_job(printer, owner="alice")
+    printer.on_printer_job_done()
+    events.clear()
+
+    second = select_job(printer, owner="alice")
+
+    assert second.id != first.id
+    assert printer.get_current_job()["id"] == second.id
+    assert events.payloads(Events.FILE_SELECTED)[0]["id"] == second.id
+
+
+def test_a_printer_storage_job_gets_an_id(printer, events):
+    job = select_job(printer, storage=FileDestinations.PRINTER, path="benchy.gcode")
+
+    assert_uuid4(job.id)
+    assert printer.get_current_job()["id"] == job.id
+    assert events.payloads(Events.FILE_SELECTED)[0]["id"] == job.id
