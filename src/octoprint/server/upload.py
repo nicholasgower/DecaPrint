@@ -30,6 +30,7 @@ import zlib
 from dataclasses import dataclass
 from pathlib import PurePosixPath
 
+from octoprint import diskspace
 from octoprint.util import atomic_write, silent_remove
 
 COMPRESSED_SUFFIXES = (".gz", ".xz", ".zip")
@@ -291,6 +292,10 @@ def decompress_upload(source_path, filename, destination_dir, max_size):
         zlib.error,
     ) as exc:
         silent_remove(destination_path)
+        if diskspace.is_no_space_error(exc):
+            raise UploadProcessingError(
+                507, diskspace.low_space_message("upload files")
+            ) from exc
         raise UploadProcessingError(400, "upload could not be decompressed") from exc
     except Exception as exc:
         silent_remove(destination_path)

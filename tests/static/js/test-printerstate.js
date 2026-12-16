@@ -87,6 +87,62 @@ QUnit.test(
     }
 );
 
+QUnit.test(
+    "disk space events show, replace and clear persistent notifications",
+    function (assert) {
+        const added = [];
+        const removed = [];
+        const original = window.PNotify;
+        window.PNotify = function (options) {
+            this.remove = function () {
+                removed.push(options);
+            };
+            added.push(options);
+        };
+
+        try {
+            const vm = this.vm;
+            vm.onEventDiskSpaceLow({
+                level: "warning",
+                areas: ["uploads"],
+                free: 1500
+            });
+            assert.strictEqual(added.length, 1);
+            assert.strictEqual(added[0].title, "Low disk space");
+            assert.strictEqual(added[0].type, "warning");
+            assert.notOk(added[0].hide);
+            assert.ok(added[0].text.includes("upload storage"));
+            assert.ok(added[0].text.includes("1.5KB"));
+
+            vm.onEventDiskSpaceLow({
+                level: "warning",
+                areas: ["configuration"],
+                free: 1500
+            });
+            assert.strictEqual(added.length, 2);
+            assert.ok(added[1].text.includes("configuration storage"));
+
+            vm.onEventDiskSpaceLow({
+                level: "critical",
+                areas: ["uploads"],
+                free: 1
+            });
+            assert.strictEqual(added.length, 3);
+            assert.strictEqual(added[2].title, "Critically low disk space");
+            assert.strictEqual(added[2].type, "error");
+            assert.strictEqual(removed.length, 1, "the old upload warning was removed");
+
+            vm.onEventDiskSpaceRecovered({areas: ["uploads"]});
+            assert.strictEqual(removed.length, 2);
+            vm.onEventDiskSpaceRecovered({areas: ["configuration"]});
+            assert.strictEqual(removed.length, 3);
+            assert.strictEqual(Object.keys(vm._diskspaceNotifications).length, 0);
+        } finally {
+            window.PNotify = original;
+        }
+    }
+);
+
 QUnit.test("isBusy covers all active states", function (assert) {
     const vm = this.vm;
 
