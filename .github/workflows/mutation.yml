@@ -51,7 +51,29 @@ jobs:
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
-          cache: pip
+      - name: 🧰 Cache pip downloads
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: "~/.cache/pip"
+          key: "mutation-${{ runner.os }}-python-3.12-${{ hashFiles('pyproject.toml') }}"
+          restore-keys: |
+            mutation-${{ runner.os }}-python-3.12-
+      - name: 🧰 Cache Cargo downloads
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+          key: "cargo-${{ runner.os }}-${{ hashFiles('rust/Cargo.lock') }}"
+          restore-keys: |
+            cargo-${{ runner.os }}-
+      - name: 🧰 Cache Rust toolchain
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: "~/.rustup"
+          key: "rustup-${{ runner.os }}-${{ hashFiles('rust/rust-toolchain.toml') }}"
+          restore-keys: |
+            rustup-${{ runner.os }}-
       - name: 🏗 Install OctoPrint and cosmic-ray
         run: |
           pip install -e .[develop] cosmic-ray

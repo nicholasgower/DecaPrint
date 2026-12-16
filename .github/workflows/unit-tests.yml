@@ -26,15 +26,24 @@ jobs:
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: ${{ inputs.python }}
-      - name: 🧰 Determine cache key
-        run: |
-          echo "CACHE_KEY=unit-${{ runner.os }}-python-${PYTHON_VERSION}-pyproject-${{ hashFiles('pyproject.toml') }}" >> $GITHUB_ENV
-      - name: 🧰 Cache pip cache
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - name: 🧰 Cache Cargo downloads
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        id: pip-cache
         with:
-          path: "~/.cache/pip"
-          key: "${{ env.CACHE_KEY }}"
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+          key: "cargo-${{ runner.os }}-${{ hashFiles('rust/Cargo.lock') }}"
+          restore-keys: |
+            cargo-${{ runner.os }}-
+      - name: 🧰 Cache Rust toolchain
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: "~/.rustup"
+          key: "rustup-${{ runner.os }}-${{ hashFiles('rust/rust-toolchain.toml') }}"
+          restore-keys: |
+            rustup-${{ runner.os }}-
       - name: 🏗 Set up PR environment
         if: github.event_name == 'pull_request'
         run: |

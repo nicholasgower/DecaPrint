@@ -86,18 +86,45 @@ def test_there_is_no_macos_job():
 
 
 def test_linux_before_all_exports_rustup_and_installs_curl_only_when_missing():
-    # The rustup installer drops its binaries in ~/.cargo/bin without touching
-    # the shell that ran it, so the PATH export has to come first, and the
-    # download is checked through curl because an empty `curl | sh` exits 0.
+    # The rustup installer drops its binaries in $CARGO_HOME/bin without
+    # touching the shell that ran it, so the export has to come first. The
+    # download is skipped when the mounted cache already has cargo, and is
+    # checked through curl because an empty `curl | sh` exits 0.
     build = next(
         step
         for step in _workflow()["jobs"]["wheels"]["steps"]
         if step.get("uses", "").startswith("pypa/cibuildwheel")
     )
     before_all = build["env"]["CIBW_BEFORE_ALL_LINUX"]
-    assert before_all.startswith('export PATH="$HOME/.cargo/bin:$PATH"')
+    assert before_all.startswith(
+        'export CARGO_HOME="/host${{ runner.temp }}/cibuildwheel-cache/cargo"'
+    )
+    assert 'export PATH="$CARGO_HOME/bin:$PATH"' in before_all
+    assert 'if [ ! -x "$CARGO_HOME/bin/cargo" ]' in before_all
     assert "if ! command -v curl" in before_all
     assert "for attempt in 1 2 3" in before_all
+
+
+def test_every_wheel_job_caches_its_downloads_before_building():
+    steps = _workflow()["jobs"]["wheels"]["steps"]
+    cache_steps = [
+        (index, step)
+        for index, step in enumerate(steps)
+        if step.get("uses", "").startswith("actions/cache@")
+    ]
+    assert len(cache_steps) == 2
+    build_index = next(
+        index
+        for index, step in enumerate(steps)
+        if step.get("uses", "").startswith("pypa/cibuildwheel")
+    )
+    for index, step in cache_steps:
+        assert index < build_index
+        assert "env.WHEEL_BUILD == 'true'" in step["if"]
+        assert "matrix.pr" in step["if"]
+        paths = step["with"]["path"].lower()
+        for expected in ("pip", "cargo", "rustup"):
+            assert expected in paths, expected
 
 
 def test_a_pull_request_builds_the_core_wheels():

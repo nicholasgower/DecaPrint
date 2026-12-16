@@ -79,12 +79,50 @@ jobs:
           setup=$(tar -ztf "$sdist" | grep setup.py | grep -v testballoon)
           hash=$(tar -axzf "$sdist" "$setup" -O | sha256sum | cut -d" " -f1)
           echo "CACHE_KEY=install-${{ runner.os }}-python-${PYTHON_VERSION}-setuppy-$hash" >> $GITHUB_ENV
+
+          # Key the Rust download caches on the lockfile and toolchain inside
+          # the sdist so a dependency bump refreshes them.
+          cargo_lock=$(tar -ztf "$sdist" | grep -E '(^|/)rust/Cargo\.lock$' | head -n1)
+          if [ -n "$cargo_lock" ]; then
+            cargo_hash=$(tar -axzf "$sdist" "$cargo_lock" -O | sha256sum | cut -d" " -f1)
+          else
+            cargo_hash=none
+          fi
+          echo "CARGO_CACHE_KEY=cargo-${{ runner.os }}-$cargo_hash" >> "$GITHUB_ENV"
+
+          toolchain=$(tar -ztf "$sdist" | grep -E '(^|/)rust/rust-toolchain\.toml$' | head -n1)
+          if [ -n "$toolchain" ]; then
+            toolchain_hash=$(tar -axzf "$sdist" "$toolchain" -O | sha256sum | cut -d" " -f1)
+          else
+            toolchain_hash=none
+          fi
+          echo "RUSTUP_CACHE_KEY=rustup-${{ runner.os }}-$toolchain_hash" >> "$GITHUB_ENV"
       - name: 🧰 Cache pip cache
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         id: pip-cache
         with:
           path: "~/.cache/pip"
           key: "${{ env.CACHE_KEY }}"
+          restore-keys: |
+            install-${{ runner.os }}-python-${{ inputs.python }}-
+      - name: 🧰 Cache Cargo downloads
+        if: matrix.installable == 'sdist'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+          key: "${{ env.CARGO_CACHE_KEY || format('cargo-{0}-none', runner.os) }}"
+          restore-keys: |
+            cargo-${{ runner.os }}-
+      - name: 🧰 Cache Rust toolchain
+        if: matrix.installable == 'sdist'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: "~/.rustup"
+          key: "${{ env.RUSTUP_CACHE_KEY || format('rustup-{0}-none', runner.os) }}"
+          restore-keys: |
+            rustup-${{ runner.os }}-
       - name: 🚀 Install OctoPrint
         run: |
           pip install ${INSTALLABLE}

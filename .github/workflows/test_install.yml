@@ -36,7 +36,6 @@ jobs:
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: ${{ matrix.python }}
-
       # Checkout code and install
       - name: ⬇ Checkout code to test
         if: ${{ matrix.branch != 'release' }}
@@ -46,6 +45,31 @@ jobs:
           fetch-depth: 0
           path: checkout
           persist-credentials: false
+      - name: 🧰 Cache pip downloads
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: "~/.cache/pip"
+          key: "test-install-${{ runner.os }}-python-${{ matrix.python }}-${{ hashFiles('checkout/pyproject.toml', 'src/pyproject.toml') }}"
+          restore-keys: |
+            test-install-${{ runner.os }}-python-${{ matrix.python }}-
+      - name: 🧰 Cache Cargo downloads
+        if: ${{ matrix.branch != 'release' && hashFiles('checkout/rust/Cargo.lock') != '' }}
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+          key: "cargo-${{ runner.os }}-${{ hashFiles('checkout/rust/Cargo.lock') }}"
+          restore-keys: |
+            cargo-${{ runner.os }}-
+      - name: 🧰 Cache Rust toolchain
+        if: ${{ matrix.branch != 'release' && hashFiles('checkout/rust/rust-toolchain.toml') != '' }}
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: "~/.rustup"
+          key: "rustup-${{ runner.os }}-${{ hashFiles('checkout/rust/rust-toolchain.toml') }}"
+          restore-keys: |
+            rustup-${{ runner.os }}-
       - name: 👷 Build and install checkout
         if: ${{ matrix.branch != 'release' }}
         working-directory: checkout

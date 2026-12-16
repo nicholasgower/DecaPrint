@@ -35,6 +35,24 @@ jobs:
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: ${{ env.DEFAULT_PYTHON }}
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - name: 🧰 Cache Cargo downloads
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+          key: "cargo-${{ runner.os }}-${{ hashFiles('rust/Cargo.lock') }}"
+          restore-keys: |
+            cargo-${{ runner.os }}-
+      - name: 🧰 Cache Rust toolchain
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: "~/.rustup"
+          key: "rustup-${{ runner.os }}-${{ hashFiles('rust/rust-toolchain.toml') }}"
+          restore-keys: |
+            rustup-${{ runner.os }}-
       - name: 🏗 Install test dependencies
         run: |
           pip install -e .[develop]
@@ -79,6 +97,24 @@ jobs:
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: ${{ env.DEFAULT_PYTHON }}
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - name: 🧰 Cache Cargo downloads
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+          key: "cargo-${{ runner.os }}-${{ hashFiles('rust/Cargo.lock') }}"
+          restore-keys: |
+            cargo-${{ runner.os }}-
+      - name: 🧰 Cache Rust toolchain
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: "~/.rustup"
+          key: "rustup-${{ runner.os }}-${{ hashFiles('rust/rust-toolchain.toml') }}"
+          restore-keys: |
+            rustup-${{ runner.os }}-
       - name: 🏗 Install test dependencies
         run: |
           pip install -e .[develop]
