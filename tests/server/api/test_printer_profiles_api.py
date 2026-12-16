@@ -46,6 +46,50 @@ def test_get_profile(api_client):
     assert profile["id"] == "_default"
     assert profile["volume"]["width"] > 0
     assert profile["extruder"]["count"] == 1
+    assert profile["scripts"] == {"gcode": {"afterPrinterConnected": None}}
+
+
+def test_profile_script_override_roundtrips(api_client, temp_profile):
+    script = "M117 {{ printer_profile.name }}\nG28\n"
+    created = temp_profile(
+        "scripted-profile",
+        scripts={"gcode": {"afterPrinterConnected": script}},
+    )
+    assert created["scripts"]["gcode"]["afterPrinterConnected"] == script
+
+    response = api_client.get("/api/printerprofiles/scripted-profile")
+    assert response.status_code == 200
+    assert response.get_json()["scripts"]["gcode"]["afterPrinterConnected"] == script
+
+    updated_script = "M117 updated\n"
+    response = api_client.patch(
+        "/api/printerprofiles/scripted-profile",
+        json={
+            "profile": {"scripts": {"gcode": {"afterPrinterConnected": updated_script}}}
+        },
+    )
+    assert response.status_code == 200
+    assert (
+        response.get_json()["profile"]["scripts"]["gcode"]["afterPrinterConnected"]
+        == updated_script
+    )
+
+    response = api_client.patch(
+        "/api/printerprofiles/scripted-profile",
+        json={"profile": {"scripts": {"gcode": {"afterPrinterConnected": None}}}},
+    )
+    assert response.status_code == 200
+    assert response.get_json()["profile"]["scripts"] == {
+        "gcode": {"afterPrinterConnected": None}
+    }
+
+
+def test_profile_script_override_rejects_non_string(api_client, temp_profile):
+    created = temp_profile(
+        "bad-script-profile",
+        scripts={"gcode": {"afterPrinterConnected": ["M117 nope"]}},
+    )
+    assert created["scripts"] == {"gcode": {"afterPrinterConnected": None}}
 
 
 def test_get_unknown_profile(api_client):

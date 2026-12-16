@@ -21,6 +21,7 @@ DEFAULT_TEMPERATURE = {
     "profiles": [],
     "offsets": {"tool0": None, "bed": None, "chamber": None},
 }
+DEFAULT_SCRIPTS = {"gcode": {"afterPrinterConnected": None}}
 
 
 class FakeProfileSettings:
@@ -140,6 +141,7 @@ def test_load_migrates_historical_profile_shape(profile_folder, monkeypatch):
     assert loaded["extruder"]["offsets"] == [(0.0, 0.0)]
     assert loaded["connection"] == DEFAULT_CONNECTION
     assert loaded["temperature"] == DEFAULT_TEMPERATURE
+    assert loaded["scripts"] == DEFAULT_SCRIPTS
 
     raw = yaml.load_from_file(path=str(path))
     assert raw["volume"]["origin"] == BedOrigin.LOWERLEFT
@@ -150,6 +152,7 @@ def test_load_migrates_historical_profile_shape(profile_folder, monkeypatch):
     assert raw["extruder"]["offsets"] == [[0.0, 0.0]]
     assert raw["connection"] == DEFAULT_CONNECTION
     assert raw["temperature"] == DEFAULT_TEMPERATURE
+    assert raw["scripts"] == DEFAULT_SCRIPTS
 
     save_calls = []
     original_save = manager._save_to_path
@@ -288,6 +291,36 @@ def test_load_migrates_connection_and_temperature_blocks(
     assert raw["temperature"] == expected_temperature
 
 
+@pytest.mark.parametrize(
+    ("scripts", "expected"),
+    [
+        (None, DEFAULT_SCRIPTS),
+        ("garbage", DEFAULT_SCRIPTS),
+        ({"gcode": "bad"}, DEFAULT_SCRIPTS),
+        (
+            {"gcode": {"afterPrinterConnected": "M117 profile\n"}},
+            {"gcode": {"afterPrinterConnected": "M117 profile\n"}},
+        ),
+        (
+            {"afterPrinterConnected": "M117 flat\n"},
+            {"gcode": {"afterPrinterConnected": "M117 flat\n"}},
+        ),
+    ],
+)
+def test_load_migrates_scripts_block(profile_folder, scripts, expected):
+    manager = PrinterProfileManager()
+    profile = _profile("scripted", "Scripted")
+    profile["scripts"] = scripts
+    path = profile_folder.write_profile("scripted", profile)
+
+    loaded = manager.get("scripted")
+
+    assert loaded is not None
+    assert loaded["scripts"] == expected
+    raw = yaml.load_from_file(path=str(path))
+    assert raw["scripts"] == expected
+
+
 @pytest.mark.parametrize("field", ["volume", "extruder"])
 @pytest.mark.parametrize("value", [None, [], "garbage", 42])
 def test_load_skips_profile_with_non_dict_block(profile_folder, field, value, caplog):
@@ -349,6 +382,7 @@ def test_old_default_profile_from_settings_is_migrated(profile_folder):
     assert migrated["heatedChamber"] is False
     assert migrated["connection"] == DEFAULT_CONNECTION
     assert migrated["temperature"] == DEFAULT_TEMPERATURE
+    assert migrated["scripts"] == DEFAULT_SCRIPTS
 
     assert profile_folder.settings.get(["printerProfiles", "defaultProfile"]) is None
     assert (

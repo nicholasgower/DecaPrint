@@ -16,6 +16,11 @@ $(function () {
                 profiles: [],
                 offsets: {}
             },
+            scripts: {
+                gcode: {
+                    afterPrinterConnected: null
+                }
+            },
             volume: {
                 formFactor: "rectangular",
                 width: 200,
@@ -88,6 +93,8 @@ $(function () {
         self.temperatureOffsetTool0 = ko.observable();
         self.temperatureOffsetBed = ko.observable();
         self.temperatureOffsetChamber = ko.observable();
+
+        self.scriptsGcodeAfterPrinterConnected = ko.observable();
 
         self.addTemperatureProfile = function () {
             self.temperatureProfiles.push({
@@ -284,6 +291,15 @@ $(function () {
             );
         };
 
+        self._fromScriptsData = function (scripts) {
+            scripts = scripts || {};
+            var gcode = scripts.gcode || {};
+            var script = gcode.afterPrinterConnected;
+            self.scriptsGcodeAfterPrinterConnected(
+                script !== undefined && script !== null ? script : ""
+            );
+        };
+
         self.fromProfileData = function (data) {
             self.isNew(data === undefined);
 
@@ -319,6 +335,7 @@ $(function () {
 
             self._fromConnectionData(data.connection);
             self._fromTemperatureData(data.temperature);
+            self._fromScriptsData(data.scripts);
 
             self.nozzleDiameter(data.extruder.nozzleDiameter);
             self.sharedNozzle(data.extruder.sharedNozzle);
@@ -398,6 +415,12 @@ $(function () {
                 var v = validOptionalFloat(value);
                 return v === null ? null : parseInt(v);
             };
+            var validOptionalScript = function (value) {
+                if (value === undefined || value === null || !value.trim()) {
+                    return null;
+                }
+                return value;
+            };
 
             var profile = {
                 id: identifier,
@@ -426,6 +449,13 @@ $(function () {
                         })
                     ),
                     offsets: {}
+                },
+                scripts: {
+                    gcode: {
+                        afterPrinterConnected: validOptionalScript(
+                            self.scriptsGcodeAfterPrinterConnected()
+                        )
+                    }
                 },
                 volume: {
                     width: validFloat(self.volumeWidth(), defaultProfile.volume.width, {

@@ -12,6 +12,7 @@ from octoprint.printer.profile import (
     PrinterProfileManager,
     merge_connection_settings,
     profile_connection_settings,
+    profile_gcode_script,
     profile_temperature_settings,
 )
 from octoprint.util import yaml
@@ -105,6 +106,43 @@ class ProfileConnectionSettingsTest(unittest.TestCase):
             },
         )
 
+    def test_gcode_script_override(self):
+        self.assertIsNone(profile_gcode_script({}, "afterPrinterConnected"))
+        self.assertIsNone(profile_gcode_script(None, "afterPrinterConnected"))
+        self.assertIsNone(
+            profile_gcode_script(
+                {"scripts": {"gcode": {"afterPrinterConnected": "   \n"}}},
+                "afterPrinterConnected",
+            )
+        )
+        self.assertIsNone(
+            profile_gcode_script(
+                {"scripts": {"gcode": {"afterPrinterConnected": 42}}},
+                "afterPrinterConnected",
+            )
+        )
+        self.assertEqual(
+            profile_gcode_script(
+                {
+                    "scripts": {
+                        "gcode": {
+                            "afterPrinterConnected": "M117 profile\n",
+                            "anotherScript": "M117 ignored",
+                        }
+                    }
+                },
+                "afterPrinterConnected",
+            ),
+            "M117 profile\n",
+        )
+        self.assertEqual(
+            profile_gcode_script(
+                {"scripts": {"afterPrinterConnected": "M117 flat"}},
+                "afterPrinterConnected",
+            ),
+            "M117 flat",
+        )
+
 
 class PrinterProfileManagerTest(unittest.TestCase):
     def setUp(self):
@@ -139,6 +177,10 @@ class PrinterProfileManagerTest(unittest.TestCase):
                 "offsets": {"tool0": None, "bed": None, "chamber": None},
             },
         )
+        self.assertEqual(
+            profile["scripts"],
+            {"gcode": {"afterPrinterConnected": None}},
+        )
 
     def test_roundtrip(self):
         profile = self._profile("roundtrip", "Roundtrip")
@@ -152,6 +194,11 @@ class PrinterProfileManagerTest(unittest.TestCase):
                 {"name": "PLA", "extruder": 210, "bed": 60},
             ],
             "offsets": {"tool0": -2, "bed": 3, "chamber": None},
+        }
+        profile["scripts"] = {
+            "gcode": {
+                "afterPrinterConnected": "M117 {{ printer_profile.name }}\n",
+            }
         }
 
         self.manager.save(profile)
@@ -174,6 +221,10 @@ class PrinterProfileManagerTest(unittest.TestCase):
         self.assertEqual(
             loaded["temperature"]["offsets"],
             {"tool0": -2, "bed": 3, "chamber": None},
+        )
+        self.assertEqual(
+            loaded["scripts"],
+            {"gcode": {"afterPrinterConnected": "M117 {{ printer_profile.name }}\n"}},
         )
 
     def test_legacy_profile_is_migrated(self):
@@ -251,4 +302,51 @@ class PrinterProfileManagerTest(unittest.TestCase):
         self.assertEqual(
             saved["temperature"]["profiles"],
             [{"name": "PLA", "extruder": 210, "bed": 60, "chamber": 0}],
+        )
+
+    def test_legacy_profile_without_scripts_uses_global_fallback(self):
+        profile = self._profile("legacy-scripts", "Legacy Scripts")
+        del profile["scripts"]
+        path = os.path.join(self.folder, "legacy-scripts.profile")
+        with open(path, "w") as f:
+            yaml.save_to_file(profile, file=f, pretty=True)
+
+        loaded = self.manager.get("legacy-scripts")
+
+        self.assertEqual(loaded["scripts"], {"gcode": {"afterPrinterConnected": None}})
+        with open(path) as f:
+            migrated = yaml.load_from_file(file=f)
+        self.assertEqual(migrated["scripts"], {"gcode": {"afterPrinterConnected": None}})
+
+    def test_invalid_profile_script_is_dropped(self):
+        profile = self._profile("bad-script", "Bad Script")
+        profile["scripts"] = {
+            "gcode": {
+                "afterPrinterConnected": ["M117 not a string"],
+                "unknown": "M117 ignored",
+            },
+            "unexpected": True,
+        }
+
+        saved = self.manager.save(profile)
+
+        self.assertEqual(saved["scripts"], {"gcode": {"afterPrinterConnected": None}})
+
+    def test_whitespace_profile_script_falls_back_to_global(self):
+        profile = self._profile("empty-script", "Empty Script")
+        profile["scripts"] = {"gcode": {"afterPrinterConnected": "  \n\t "}}
+
+        saved = self.manager.save(profile)
+
+        self.assertEqual(saved["scripts"], {"gcode": {"afterPrinterConnected": None}})
+
+    def test_flat_profile_script_shorthand_is_migrated(self):
+        profile = self._profile("flat-script", "Flat Script")
+        profile["scripts"] = {"afterPrinterConnected": "M117 flat\n"}
+
+        saved = self.manager.save(profile)
+
+        self.assertEqual(
+            saved["scripts"],
+            {"gcode": {"afterPrinterConnected": "M117 flat\n"}},
         )

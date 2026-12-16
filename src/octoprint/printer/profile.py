@@ -46,6 +46,19 @@ A printer profile is a ``dict`` of the following structure:
      - ``dict``
      - Temperature offsets per heater (``tool0``, ``bed``, ``chamber``) applied on
        connection. Unset heaters (``None``) have no offset.
+   * - ``scripts``
+     - ``dict``
+     - Optional G-code script overrides for this printer profile. Unset scripts fall
+       back to the global scripts.
+   * - ``scripts.gcode``
+     - ``dict``
+     - Template overrides for G-code scripts, keyed by script name. Currently
+       ``afterPrinterConnected`` is supported.
+   * - ``scripts.gcode.afterPrinterConnected``
+     - ``string`` or ``None``
+     - Inline Jinja2 template run after a connection to the printer is established
+       instead of the global ``afterPrinterConnected`` script. Unset or empty falls
+       back to the global script.
    * - ``volume``
      - ``dict``
      - Information about the print volume
@@ -196,6 +209,9 @@ _TEMPERATURE_OFFSET_KEY_RE = re.compile(r"^(tool0|bed|chamber)$")
 _TEMPERATURE_PRESET_KEYS = ("extruder", "bed", "chamber")
 """Numeric fields of a per profile temperature preset."""
 
+_PROFILE_GCODE_SCRIPT_NAMES = ("afterPrinterConnected",)
+"""G-code scripts that can be overridden on a printer profile."""
+
 
 class SaveError(Exception):
     """Saving a profile failed"""
@@ -303,6 +319,35 @@ def profile_temperature_settings(profile) -> dict:
     }
 
 
+def profile_gcode_script(profile, name) -> str | None:
+    """
+    Returns the inline G-code script override for ``name`` stored on a printer
+    profile, or ``None`` when the profile does not override it.
+
+    An unset value (``None``), an empty or whitespace-only string, a malformed
+    value, or a profile without a ``scripts`` block all yield ``None`` so the
+    caller keeps using the global script. The returned string is the untouched
+    template source; it is rendered through the sandboxed script environment by
+    the caller.
+    """
+    if not isinstance(profile, dict):
+        return None
+
+    scripts = profile.get("scripts")
+    if not isinstance(scripts, dict):
+        return None
+
+    gcode = scripts.get("gcode")
+    if not isinstance(gcode, dict):
+        gcode = scripts
+
+    script = gcode.get(name)
+    if not isinstance(script, str) or not script.strip():
+        return None
+
+    return script
+
+
 class BedFormFactor:
     """Valid values for bed form factor"""
 
@@ -363,6 +408,11 @@ class PrinterProfileManager:
                 "tool0": None,
                 "bed": None,
                 "chamber": None,
+            },
+        },
+        "scripts": {
+            "gcode": {
+                "afterPrinterConnected": None,
             },
         },
         "volume": {
@@ -768,6 +818,9 @@ class PrinterProfileManager:
         if self._migrate_connection_and_temperature(profile):
             modified = True
 
+        if self._migrate_scripts(profile):
+            modified = True
+
         return modified
 
     @staticmethod
@@ -830,6 +883,43 @@ class PrinterProfileManager:
         for key in _TEMPERATURE_OFFSET_KEYS:
             if key not in offsets:
                 offsets[key] = None
+                modified = True
+
+        return modified
+
+    def _migrate_scripts(self, profile):
+        # make sure the optional scripts block exists and carries every
+        # supported G-code script key, so profiles written by older versions
+        # stay valid
+        modified = False
+        default_gcode = self.__class__.default["scripts"]["gcode"]
+
+        scripts = profile.get("scripts")
+        if not isinstance(scripts, dict):
+            scripts = {}
+            profile["scripts"] = scripts
+            modified = True
+
+        gcode = scripts.get("gcode")
+        if not isinstance(gcode, dict):
+            gcode = {}
+            scripts["gcode"] = gcode
+            modified = True
+
+        for key, value in default_gcode.items():
+            if key in scripts:
+                # accept the flat scripts.<name> shorthand and move it into the
+                # canonical scripts.gcode.<name> block
+                flat_value = scripts.pop(key)
+                modified = True
+                if (
+                    (key not in gcode or gcode[key] is None)
+                    and isinstance(flat_value, str)
+                    and flat_value.strip()
+                ):
+                    gcode[key] = flat_value
+            if key not in gcode:
+                gcode[key] = value
                 modified = True
 
         return modified
@@ -1044,14 +1134,15 @@ class PrinterProfileManager:
                 return False
         profile["extruder"]["offsets"] = offsets
 
-        # normalize the optional connection and temperature settings, dropping
-        # invalid values instead of rejecting the whole profile
+        # normalize the optional connection, temperature and script settings,
+        # dropping invalid values instead of rejecting the whole profile
         profile["connection"] = self._normalize_connection_settings(
             profile.get("connection")
         )
         profile["temperature"] = self._normalize_temperature_settings(
             profile.get("temperature")
         )
+        profile["scripts"] = self._normalize_scripts_settings(profile.get("scripts"))
 
         return profile
 
@@ -1168,6 +1259,31 @@ class PrinterProfileManager:
                 offsets[key] = int(value) if value.is_integer() else value
 
         return {"profiles": profiles, "offsets": offsets}
+
+    def _normalize_scripts_settings(self, settings):
+        if not isinstance(settings, dict):
+            settings = {}
+
+        raw_gcode = settings.get("gcode")
+        if not isinstance(raw_gcode, dict):
+            raw_gcode = {}
+
+        gcode = {}
+        for name in _PROFILE_GCODE_SCRIPT_NAMES:
+            value = raw_gcode.get(name)
+            if value is None:
+                value = settings.get(name)
+            if value is None:
+                gcode[name] = None
+            elif isinstance(value, str):
+                gcode[name] = value if value.strip() else None
+            else:
+                self._logger.warning(
+                    f"Profile has invalid value scripts.gcode.{name}: {value!r}"
+                )
+                gcode[name] = None
+
+        return {"gcode": gcode}
 
     @staticmethod
     def _default_box_for_volume(volume):

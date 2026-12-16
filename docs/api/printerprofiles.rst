@@ -704,3 +704,19 @@ Profile
      - Object
      - Temperature offsets to apply on connection, one entry per heater (``tool0``,
        ``bed``, ``chamber``). A value of ``null`` means no offset.
+   * - ``scripts``
+     - 0..1
+     - Object
+     - **DecaPrint exclusive**. Optional G-code script overrides for this printer
+       profile. Unset scripts fall back to the global scripts.
+   * - ``scripts.gcode``
+     - 0..1
+     - Object
+     - Per-profile G-code script overrides, keyed by script name. Currently
+       ``afterPrinterConnected`` is supported.
+   * - ``scripts.gcode.afterPrinterConnected``
+     - 0..1
+     - ``string`` or ``null``
+     - Inline Jinja2 template to run instead of the global ``afterPrinterConnected``
+       script after a connection to this printer is established. ``null`` or an empty
+       string uses the global script.
