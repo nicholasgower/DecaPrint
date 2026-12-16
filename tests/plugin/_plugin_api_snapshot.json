@@ -2158,6 +2158,7 @@
     "POWER_ON": "PowerOn",
     "PRINTER_CONTROLS_CHANGED": "PrinterControlsChanged",
     "PRINTER_PROFILE_ADDED": "PrinterProfileAdded",
+    "PRINTER_PROFILE_AUTO_SELECTION": "PrinterProfileAutoSelection",
     "PRINTER_PROFILE_DELETED": "PrinterProfileDeleted",
     "PRINTER_PROFILE_MODIFIED": "PrinterProfileModified",
     "PRINTER_RESET": "PrinterReset",

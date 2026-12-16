@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PROJECT VERSION\n"
 "Report-Msgid-Bugs-To: i18n@octoprint.org\n"
-"POT-Creation-Date: 2026-12-16 13:25-0800\n"
+"POT-Creation-Date: 2026-12-16 13:29-0800\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -655,7 +655,7 @@ msgstr ""
 #: src/octoprint/templates/snippets/settings/accesscontrol/groups.jinja2:5
 #: src/octoprint/templates/snippets/settings/accesscontrol/groups.jinja2:99
 #: src/octoprint/templates/snippets/settings/accesscontrol/users.jinja2:4
-#: src/octoprint/templates/snippets/settings/printerprofiles/profileEditorConnection.jinja2:99
+#: src/octoprint/templates/snippets/settings/printerprofiles/profileEditorConnection.jinja2:131
 #: src/octoprint/templates/snippets/settings/printerprofiles/profileEditorGeneral.jinja2:3
 #: src/octoprint/templates/snippets/settings/printerprofiles/profiles.jinja2:7
 #: src/octoprint/templates/tabs/timelapse.jinja2:364
@@ -4515,27 +4515,27 @@ msgid ""
 "based on serial communication."
 msgstr ""
 
-#: src/octoprint/plugins/serial_connector/connector.py:546
+#: src/octoprint/plugins/serial_connector/connector.py:569
 msgid "Detecting serial connection"
 msgstr ""
 
-#: src/octoprint/plugins/serial_connector/connector.py:549
+#: src/octoprint/plugins/serial_connector/connector.py:572
 msgid "Starting print from SD"
 msgstr ""
 
-#: src/octoprint/plugins/serial_connector/connector.py:551
+#: src/octoprint/plugins/serial_connector/connector.py:574
 msgid "Starting to send file to SD"
 msgstr ""
 
-#: src/octoprint/plugins/serial_connector/connector.py:554
+#: src/octoprint/plugins/serial_connector/connector.py:577
 msgid "Printing from SD"
 msgstr ""
 
-#: src/octoprint/plugins/serial_connector/connector.py:556
+#: src/octoprint/plugins/serial_connector/connector.py:579
 msgid "Sending file to SD"
 msgstr ""
 
-#: src/octoprint/plugins/serial_connector/connector.py:558
+#: src/octoprint/plugins/serial_connector/connector.py:581
 msgid "Transferring file to SD"
 msgstr ""
 
@@ -7334,9 +7334,56 @@ msgstr ""
 msgid "Stay Connected"
 msgstr ""
 
+#: src/octoprint/static/js/app/viewmodels/connection.js:487
+msgid "Printer profile selected"
+msgstr ""
+
+#: src/octoprint/static/js/app/viewmodels/connection.js:489
+#, python-format
+msgid ""
+"Selected printer profile <strong>%(profile)s</strong> for printer "
+"%(identifier)s."
+msgstr ""
+
+#: src/octoprint/static/js/app/viewmodels/connection.js:498
+msgid "Printer profile not changed"
+msgstr ""
+
+#: src/octoprint/static/js/app/viewmodels/connection.js:500
+#, python-format
+msgid ""
+"The connected printer %(identifier)s matches printer profile "
+"<strong>%(matched)s</strong>, but the profile was not changed because a "
+"print is active. Keeping profile <strong>%(profile)s</strong>."
+msgstr ""
+
+#: src/octoprint/static/js/app/viewmodels/connection.js:514
+msgid "Printer profile not switched"
+msgstr ""
+
+#: src/octoprint/static/js/app/viewmodels/connection.js:516
+#, python-format
+msgid ""
+"The connected printer %(identifier)s matches printer profile "
+"<strong>%(matched)s</strong>, but automatic selection is disabled for "
+"that profile. Keeping profile <strong>%(profile)s</strong>."
+msgstr ""
+
+#: src/octoprint/static/js/app/viewmodels/connection.js:530
+msgid "Unknown printer"
+msgstr ""
+
+#: src/octoprint/static/js/app/viewmodels/connection.js:532
+#, python-format
+msgid ""
+"The connected printer %(identifier)s does not match any printer profile "
+"configured for automatic selection. Keeping profile "
+"<strong>%(profile)s</strong>."
+msgstr ""
+
 #: src/octoprint/static/js/app/viewmodels/control.js:279
-#: src/octoprint/templates/snippets/settings/printerprofiles/profileEditorConnection.jinja2:53
-#: src/octoprint/templates/snippets/settings/printerprofiles/profileEditorConnection.jinja2:102
+#: src/octoprint/templates/snippets/settings/printerprofiles/profileEditorConnection.jinja2:85
+#: src/octoprint/templates/snippets/settings/printerprofiles/profileEditorConnection.jinja2:134
 msgid "Hotend"
 msgstr ""
 
@@ -7715,112 +7762,112 @@ msgid ""
 "access to the public internet will not work."
 msgstr ""
 
-#: src/octoprint/static/js/app/viewmodels/printerprofiles.js:194
+#: src/octoprint/static/js/app/viewmodels/printerprofiles.js:198
 msgid "Identifier must be set"
 msgstr ""
 
-#: src/octoprint/static/js/app/viewmodels/printerprofiles.js:196
+#: src/octoprint/static/js/app/viewmodels/printerprofiles.js:200
 msgid "Invalid characters, only a-z, A-Z, 0-9, -, ., _, ( and ) are allowed"
 msgstr ""
 
-#: src/octoprint/static/js/app/viewmodels/printerprofiles.js:200
+#: src/octoprint/static/js/app/viewmodels/printerprofiles.js:204
 msgid "A profile with such an identifier already exists"
 msgstr ""
 
-#: src/octoprint/static/js/app/viewmodels/printerprofiles.js:215
+#: src/octoprint/static/js/app/viewmodels/printerprofiles.js:219
 #: src/octoprint/static/js/app/viewmodels/settings.js:75
 #: src/octoprint/static/js/app/viewmodels/settings.js:105
 msgid "default"
 msgstr ""
 
-#: src/octoprint/static/js/app/viewmodels/printerprofiles.js:216
+#: src/octoprint/static/js/app/viewmodels/printerprofiles.js:220
 #: src/octoprint/static/js/app/viewmodels/settings.js:76
 #: src/octoprint/static/js/app/viewmodels/settings.js:89
 msgid "red"
 msgstr ""
 
-#: src/octoprint/static/js/app/viewmodels/printerprofiles.js:217
+#: src/octoprint/static/js/app/viewmodels/printerprofiles.js:221
 #: src/octoprint/static/js/app/viewmodels/settings.js:77
 #: src/octoprint/static/js/app/viewmodels/settings.js:91
 msgid "orange"
 msgstr ""
 
-#: src/octoprint/static/js/app/viewmodels/printerprofiles.js:218
+#: src/octoprint/static/js/app/viewmodels/printerprofiles.js:222
 #: src/octoprint/static/js/app/viewmodels/settings.js:78
 #: src/octoprint/static/js/app/viewmodels/settings.js:93
 msgid "yellow"
 msgstr ""
 
-#: src/octoprint/static/js/app/viewmodels/printerprofiles.js:219
+#: src/octoprint/static/js/app/viewmodels/printerprofiles.js:223
 #: src/octoprint/static/js/app/viewmodels/settings.js:79
 #: src/octoprint/static/js/app/viewmodels/settings.js:95
 msgid "green"
 msgstr ""
 
-#: src/octoprint/static/js/app/viewmodels/printerprofiles.js:220
+#: src/octoprint/static/js/app/viewmodels/printerprofiles.js:224
 #: src/octoprint/static/js/app/viewmodels/settings.js:80
 #: src/octoprint/static/js/app/viewmodels/settings.js:97
 msgid "blue"
 msgstr ""
 
-#: src/octoprint/static/js/app/viewmodels/printerprofiles.js:221
+#: src/octoprint/static/js/app/viewmodels/printerprofiles.js:225
 #: src/octoprint/static/js/app/viewmodels/settings.js:82
 #: src/octoprint/static/js/app/viewmodels/settings.js:101
 msgid "black"
 msgstr ""
 
-#: src/octoprint/static/js/app/viewmodels/printerprofiles.js:228
+#: src/octoprint/static/js/app/viewmodels/printerprofiles.js:232
 msgid "Lower Left"
 msgstr ""
 
-#: src/octoprint/static/js/app/viewmodels/printerprofiles.js:229
+#: src/octoprint/static/js/app/viewmodels/printerprofiles.js:233
 msgid "Center"
 msgstr ""
 
-#: src/octoprint/static/js/app/viewmodels/printerprofiles.js:743
+#: src/octoprint/static/js/app/viewmodels/printerprofiles.js:754
 msgid ""
 "There was unexpected error while saving the printer profile, please "
 "consult the logs."
 msgstr ""
 
-#: src/octoprint/static/js/app/viewmodels/printerprofiles.js:747
+#: src/octoprint/static/js/app/viewmodels/printerprofiles.js:758
 msgid "Could not add profile"
 msgstr ""
 
-#: src/octoprint/static/js/app/viewmodels/printerprofiles.js:771
+#: src/octoprint/static/js/app/viewmodels/printerprofiles.js:782
 msgid "Cannot delete the default profile or the currently active profile."
 msgstr ""
 
-#: src/octoprint/static/js/app/viewmodels/printerprofiles.js:775
+#: src/octoprint/static/js/app/viewmodels/printerprofiles.js:786
 msgid ""
 "There was unexpected error while removing the printer profile, please "
 "consult the logs."
 msgstr ""
 
-#: src/octoprint/static/js/app/viewmodels/printerprofiles.js:780
+#: src/octoprint/static/js/app/viewmodels/printerprofiles.js:791
 msgid "Could not delete profile"
 msgstr ""
 
-#: src/octoprint/static/js/app/viewmodels/printerprofiles.js:791
+#: src/octoprint/static/js/app/viewmodels/printerprofiles.js:802
 #, python-format
 msgid "You are about to delete the printer profile \"%(name)s\"."
 msgstr ""
 
-#: src/octoprint/static/js/app/viewmodels/printerprofiles.js:815
+#: src/octoprint/static/js/app/viewmodels/printerprofiles.js:826
 msgid ""
 "There was unexpected error while updating the printer profile, please "
 "consult the logs."
 msgstr ""
 
-#: src/octoprint/static/js/app/viewmodels/printerprofiles.js:819
+#: src/octoprint/static/js/app/viewmodels/printerprofiles.js:830
 msgid "Could not update profile"
 msgstr ""
 
-#: src/octoprint/static/js/app/viewmodels/printerprofiles.js:838
+#: src/octoprint/static/js/app/viewmodels/printerprofiles.js:849
 msgid "Add Printer Profile"
 msgstr ""
 
-#: src/octoprint/static/js/app/viewmodels/printerprofiles.js:839
+#: src/octoprint/static/js/app/viewmodels/printerprofiles.js:850
 #, python-format
 msgid "Edit Printer Profile \"%(name)s\""
 msgstr ""
@@ -8282,16 +8329,16 @@ msgstr ""
 #: src/octoprint/static/js/app/viewmodels/temperature.js:206
 #: src/octoprint/static/js/app/viewmodels/temperature.js:513
 #: src/octoprint/templates/dialogs/settings/temperatures.jinja2:48
-#: src/octoprint/templates/snippets/settings/printerprofiles/profileEditorConnection.jinja2:67
-#: src/octoprint/templates/snippets/settings/printerprofiles/profileEditorConnection.jinja2:105
+#: src/octoprint/templates/snippets/settings/printerprofiles/profileEditorConnection.jinja2:99
+#: src/octoprint/templates/snippets/settings/printerprofiles/profileEditorConnection.jinja2:137
 msgid "Bed"
 msgstr ""
 
 #: src/octoprint/static/js/app/viewmodels/temperature.js:106
 #: src/octoprint/static/js/app/viewmodels/temperature.js:214
 #: src/octoprint/static/js/app/viewmodels/temperature.js:516
-#: src/octoprint/templates/snippets/settings/printerprofiles/profileEditorConnection.jinja2:81
-#: src/octoprint/templates/snippets/settings/printerprofiles/profileEditorConnection.jinja2:108
+#: src/octoprint/templates/snippets/settings/printerprofiles/profileEditorConnection.jinja2:113
+#: src/octoprint/templates/snippets/settings/printerprofiles/profileEditorConnection.jinja2:140
 msgid "Chamber"
 msgstr ""
 
@@ -10522,30 +10569,66 @@ msgid ""
 msgstr ""
 
 #: src/octoprint/templates/snippets/settings/printerprofiles/profileEditorConnection.jinja2:45
-msgid "Temperature offsets"
+msgid "Automatic profile selection"
 msgstr ""
 
 #: src/octoprint/templates/snippets/settings/printerprofiles/profileEditorConnection.jinja2:48
+msgid ""
+"Associate this profile with a printer by the hardware identifier reported"
+" by its connector. When that printer connects, the profile is selected "
+"automatically before a print starts."
+msgstr ""
+
+#: src/octoprint/templates/snippets/settings/printerprofiles/profileEditorConnection.jinja2:53
+msgid "Printer identifier"
+msgstr ""
+
+#: src/octoprint/templates/snippets/settings/printerprofiles/profileEditorConnection.jinja2:58
+msgid "No automatic profile selection"
+msgstr ""
+
+#: src/octoprint/templates/snippets/settings/printerprofiles/profileEditorConnection.jinja2:60
+msgid ""
+"Printer UUID or stable hardware identifier reported by the connector, "
+"e.g. usb:1A86:7523[:SERIAL] or a Linux /dev/serial/by-id symlink. Leave "
+"empty to never select this profile automatically."
+msgstr ""
+
+#: src/octoprint/templates/snippets/settings/printerprofiles/profileEditorConnection.jinja2:71
+msgid "Select this profile automatically when the printer identifier matches"
+msgstr ""
+
+#: src/octoprint/templates/snippets/settings/printerprofiles/profileEditorConnection.jinja2:73
+msgid ""
+"Disable this to opt the profile out of automatic selection even though it"
+" has a matching identifier."
+msgstr ""
+
+#: src/octoprint/templates/snippets/settings/printerprofiles/profileEditorConnection.jinja2:77
+msgid "Temperature offsets"
+msgstr ""
+
+#: src/octoprint/templates/snippets/settings/printerprofiles/profileEditorConnection.jinja2:80
 msgid ""
 "Per machine temperature offsets, applied on connection. Leave a field "
 "empty to use no offset."
 msgstr ""
 
-#: src/octoprint/templates/snippets/settings/printerprofiles/profileEditorConnection.jinja2:93
+#: src/octoprint/templates/snippets/settings/printerprofiles/profileEditorConnection.jinja2:125
 msgid "Temperature presets"
 msgstr ""
 
-#: src/octoprint/templates/snippets/settings/printerprofiles/profileEditorConnection.jinja2:95
+#: src/octoprint/templates/snippets/settings/printerprofiles/profileEditorConnection.jinja2:127
 msgid ""
 "Presets to offer for this printer. Leave the list empty to use the global"
 " presets."
 msgstr ""
 
-#: src/octoprint/templates/snippets/settings/printerprofiles/profileEditorConnection.jinja2:141
+#: src/octoprint/templates/snippets/settings/printerprofiles/profileEditorConnection.jinja2:173
 msgid "Remove preset"
 msgstr ""
 
-#: src/octoprint/templates/snippets/settings/printerprofiles/profileEditorConnection.jinja2:149
+#: src/octoprint/templates/snippets/settings/printerprofiles/profileEditorConnection.jinja2:181
 msgid "Add preset"
 msgstr ""
 
