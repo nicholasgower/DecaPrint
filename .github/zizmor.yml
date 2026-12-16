@@ -1,4 +1,12 @@
 rules:
+  cache-poisoning:
+    ignore:
+      # build.yml also runs on release events, but its cache steps are in the
+      # read-only build, native-tests, pre-commit and performance-smoke jobs.
+      # The publish jobs download artifacts from the same run and restore no
+      # cache, and pull-request caches are scoped to the pull-request ref; see
+      # docs/security.md V95.
+      - build.yml
   dangerous-triggers:
     ignore:
       - add_to_backlog.yml

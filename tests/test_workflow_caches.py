@@ -8,8 +8,11 @@ from __future__ import annotations
 import importlib.util
 from pathlib import Path
 
+import yaml
+
 ROOT = Path(__file__).resolve().parents[1]
 TOOL = ROOT / "tools" / "ci" / "check_workflow_caches.py"
+ZIZMOR = ROOT / ".github" / "zizmor.yml"
 
 
 def _tool():
@@ -158,6 +161,12 @@ jobs:
     errors = _tool().check_workflow(workflow)
     assert any("downloads Cargo dependencies" in error for error in errors)
     assert any("downloads rustup dependencies" in error for error in errors)
+
+
+def test_the_release_workflow_cache_ignore_is_documented():
+    config = yaml.safe_load(ZIZMOR.read_text(encoding="utf-8"))
+    assert "build.yml" in config["rules"]["cache-poisoning"]["ignore"]
+    assert "V95" in ZIZMOR.read_text(encoding="utf-8")
 
 
 def test_docker_builds_need_layer_caches(tmp_path):
