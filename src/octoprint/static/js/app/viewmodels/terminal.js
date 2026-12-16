@@ -141,6 +141,7 @@ $(function () {
         self.autoscrollEnabled.subscribe(function (newValue) {
             if (newValue) {
                 self.log(self.log.slice(-self.buffer()));
+                self.updateOutput();
             }
         });
 
@@ -405,10 +406,6 @@ $(function () {
 
         self.toggleAutoscroll = function () {
             self.autoscrollEnabled(!self.autoscrollEnabled());
-
-            if (self.autoscrollEnabled()) {
-                self.updateOutput();
-            }
         };
 
         self.selectAll = function () {
