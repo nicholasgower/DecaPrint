@@ -13411,4 +13411,3 @@ msgstr "Zeitrafferaufnahme rendern"
 #~ "Bitte beachte, dass Änderungen am "
 #~ "API-Key sofort angewandt werden, ohne "
 #~ "dass \"Speichern\" geklickt werden muss."
-
