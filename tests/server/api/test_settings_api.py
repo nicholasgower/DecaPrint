@@ -30,11 +30,13 @@ from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 import yaml
 from _fakes.app import ApiClient
 
+import octoprint.diskspace as diskspace
 import octoprint.plugin
 from octoprint.access.permissions import Permissions
 from octoprint.events import Events
@@ -263,6 +265,8 @@ def _read_server(client):
     assert section["allowFraming"] is False
     assert section["diskspace"]["warning"] == 500 * 1024 * 1024
     assert section["diskspace"]["critical"] == 200 * 1024 * 1024
+    assert section["diskspace"]["hysteresis"] == 50 * 1024 * 1024
+    assert section["diskspace"]["checkInterval"] == 60
     assert section["onlineCheck"]["interval"] == 15
 
 
@@ -752,6 +756,8 @@ DEFAULTS = [
     (["serial", "port"], None),
     (["server", "diskspace", "warning"], 500 * 1024 * 1024),
     (["server", "diskspace", "critical"], 200 * 1024 * 1024),
+    (["server", "diskspace", "hysteresis"], 50 * 1024 * 1024),
+    (["server", "diskspace", "checkInterval"], 60),
     (["server", "onlineCheck", "enabled"], False),
     (["server", "onlineCheck", "interval"], 15),
     (["server", "onlineCheck", "port"], 53),
@@ -802,7 +808,12 @@ def test_write_server_section(api_client, config_file):
         api_client,
         {
             "server": {
-                "diskspace": {"warning": 600000000, "critical": 300000000},
+                "diskspace": {
+                    "warning": 600000000,
+                    "critical": 300000000,
+                    "hysteresis": 123456789,
+                    "checkInterval": 120,
+                },
                 "onlineCheck": {
                     "enabled": True,
                     "interval": 30,
@@ -820,6 +831,8 @@ def test_write_server_section(api_client, config_file):
     assert payload["server"]["diskspace"] == {
         "warning": 600000000,
         "critical": 300000000,
+        "hysteresis": 123456789,
+        "checkInterval": 120,
     }
     assert payload["server"]["onlineCheck"]["interval"] == 30
     assert payload["server"]["onlineCheck"]["port"] == 5353
@@ -1350,6 +1363,16 @@ SCHEMA_VIOLATIONS = [
         "terminalFilters",
         id="terminalFilters",
     ),
+    pytest.param(
+        {"server": {"diskspace": {"checkInterval": 0}}},
+        "checkInterval",
+        id="server.diskspace.checkInterval",
+    ),
+    pytest.param(
+        {"server": {"diskspace": {"hysteresis": -1}}},
+        "hysteresis",
+        id="server.diskspace.hysteresis",
+    ),
 ]
 
 
@@ -1524,6 +1547,29 @@ def test_rejected_multi_section_write_does_not_corrupt_a_later_save(
     stored = yaml.safe_load(config_file.read_text(encoding="utf-8"))
     assert stored["server"]["diskspace"]["warning"] == 111111111
     assert stored.get("api", {}).get("allowCrossOrigin", False) is False
+
+
+def test_save_refuses_with_actionable_message_when_disk_is_critical(
+    api_client, config_file, monkeypatch
+):
+    before = _config_bytes(config_file)
+    diskspace.reset_monitor()
+    monkeypatch.setattr(
+        diskspace.shutil,
+        "disk_usage",
+        lambda path: SimpleNamespace(total=10000, used=9999, free=1),
+    )
+    try:
+        response = _post(api_client, {"api": {"allowCrossOrigin": True}})
+    finally:
+        diskspace.reset_monitor()
+
+    assert response.status_code == 507
+    message = _error(response)
+    assert "Not enough free disk space to save the configuration" in message
+    assert "Free up disk space and try again" in message
+    assert _dig(_settings(api_client), ["api", "allowCrossOrigin"]) is False
+    assert _config_bytes(config_file) == before
 
 
 def test_save_fires_the_settings_updated_event(api_client, config_file):

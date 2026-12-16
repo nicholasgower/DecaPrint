@@ -14,6 +14,7 @@ from pydantic import TypeAdapter, ValidationError
 
 import octoprint.plugin
 import octoprint.util
+from octoprint import diskspace
 from octoprint.access.permissions import Permissions
 from octoprint.schema.config import Config
 from octoprint.schema.config.controls import CustomControl, CustomControlContainer
@@ -21,6 +22,7 @@ from octoprint.schema.config.events import EventsConfig
 from octoprint.server import pluginManager, userManager
 from octoprint.server.api import api
 from octoprint.server.util.flask import (
+    InsufficientStorage,
     api_version_matches,
     apply_path_restrictions,
     credentials_checked_recently,
@@ -451,6 +453,8 @@ def _build_settings_data(s, legacy_api, webcam_included):
             "diskspace": {
                 "warning": s.getInt(["server", "diskspace", "warning"]),
                 "critical": s.getInt(["server", "diskspace", "critical"]),
+                "hysteresis": s.getInt(["server", "diskspace", "hysteresis"]),
+                "checkInterval": s.getInt(["server", "diskspace", "checkInterval"]),
             },
             "onlineCheck": {
                 "enabled": s.getBoolean(["server", "onlineCheck", "enabled"]),
@@ -932,6 +936,9 @@ def _saveSettings(data):
     try:
         _apply_settings(s, data)
         s.save(trigger_event=True)
+    except diskspace.LowDiskSpaceError as exc:
+        s.load()
+        raise InsufficientStorage(description=str(exc)) from exc
     except Exception:
         # Validation passed, so this is an unexpected failure. Discard every
         # partial write so a later save cannot persist a rejected body.
@@ -1335,6 +1342,16 @@ def _apply_settings(s, data):
                 s.setInt(
                     ["server", "diskspace", "critical"],
                     data["server"]["diskspace"]["critical"],
+                )
+            if "hysteresis" in data["server"]["diskspace"]:
+                s.setInt(
+                    ["server", "diskspace", "hysteresis"],
+                    data["server"]["diskspace"]["hysteresis"],
+                )
+            if "checkInterval" in data["server"]["diskspace"]:
+                s.setInt(
+                    ["server", "diskspace", "checkInterval"],
+                    data["server"]["diskspace"]["checkInterval"],
                 )
         if "onlineCheck" in data["server"]:
             if "enabled" in data["server"]["onlineCheck"]:
