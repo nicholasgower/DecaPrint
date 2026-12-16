@@ -11289,4 +11289,3 @@ msgstr ""
 #: src/octoprint/templates/tabs/timelapse.jinja2:385
 msgid "Render timelapse"
 msgstr ""
-
