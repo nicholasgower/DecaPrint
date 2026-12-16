@@ -68,19 +68,44 @@ async function stubPluginManager(page) {
     );
 }
 
-async function readRepositoryRestricted(request, headers) {
+async function readPluginManagerSettings(request, headers) {
     const response = await request.get("/api/settings", {headers: headers});
     expect(response.ok()).toBeTruthy();
     const settings = await response.json();
-    return settings.plugins.pluginmanager.repository_restricted;
+    return settings.plugins.pluginmanager;
+}
+
+async function writePluginManagerSettings(request, headers, values) {
+    const response = await request.post("/api/settings", {
+        headers: headers,
+        data: {plugins: {pluginmanager: values}}
+    });
+    expect(response.ok()).toBeTruthy();
+}
+
+async function readRepositoryRestricted(request, headers) {
+    return (await readPluginManagerSettings(request, headers)).repository_restricted;
 }
 
 async function writeRepositoryRestricted(request, headers, value) {
-    const response = await request.post("/api/settings", {
-        headers: headers,
-        data: {plugins: {pluginmanager: {repository_restricted: value}}}
-    });
-    expect(response.ok()).toBeTruthy();
+    await writePluginManagerSettings(request, headers, {repository_restricted: value});
+}
+
+async function openPluginManager(page) {
+    await page.getByTestId("settings-open").click();
+    await expect(page.getByTestId("settings-dialog")).toBeVisible();
+    const pluginManagerLink = page.locator("#settings_plugin_pluginmanager_link a");
+    if (!(await pluginManagerLink.isVisible())) {
+        // a full settings menu hides some links behind dropdowns
+        const toggle = page
+            .locator("#settings_plugin_pluginmanager_link")
+            .locator('xpath=ancestor::li[contains(@class,"dropdown")][1]/a[1]');
+        if (await toggle.count()) {
+            await toggle.click();
+        }
+    }
+    await pluginManagerLink.click();
+    await expect(page.locator("#settings_plugin_pluginmanager_pluginlist")).toBeVisible();
 }
 
 async function dropWheel(page, name) {
@@ -137,23 +162,7 @@ test.describe("Plugin manager", {tag: "@isolated"}, () => {
 
         await loginApi.loginDefault();
         await ui.gotoLoggedInCore();
-
-        await page.getByTestId("settings-open").click();
-        await expect(page.getByTestId("settings-dialog")).toBeVisible();
-        const pluginManagerLink = page.locator("#settings_plugin_pluginmanager_link a");
-        if (!(await pluginManagerLink.isVisible())) {
-            // a full settings menu hides some links behind dropdowns
-            const toggle = page
-                .locator("#settings_plugin_pluginmanager_link")
-                .locator('xpath=ancestor::li[contains(@class,"dropdown")][1]/a[1]');
-            if (await toggle.count()) {
-                await toggle.click();
-            }
-        }
-        await pluginManagerLink.click();
-        await expect(
-            page.locator("#settings_plugin_pluginmanager_pluginlist")
-        ).toBeVisible();
+        await openPluginManager(page);
 
         const row = page
             .locator("#settings_plugin_pluginmanager_pluginlist tbody tr")
@@ -237,6 +246,199 @@ test.describe("Plugin manager", {tag: "@isolated"}, () => {
             expect(uploads).toBe(0);
         } finally {
             await writeRepositoryRestricted(request, headers, original);
+        }
+    });
+
+    test("first URL install warns once, cancels safely and remembers acknowledgement", async ({
+        page,
+        ui,
+        loginApi,
+        request,
+        credentials
+    }) => {
+        const headers = {"X-Api-Key": credentials.apikey};
+        const original = await readPluginManagerSettings(request, headers);
+        const originalFlags = {
+            repository_restricted: original.repository_restricted,
+            plugin_install_warning_acknowledged:
+                original.plugin_install_warning_acknowledged
+        };
+        const installs = [];
+
+        await stubPluginManager(page);
+        await page.route("**/api/plugin/pluginmanager", async (route) => {
+            const payload = route.request().postDataJSON();
+            installs.push(payload);
+            await route.fulfill({json: {queued_installs: []}});
+        });
+
+        try {
+            await writePluginManagerSettings(request, headers, {
+                repository_restricted: false,
+                plugin_install_warning_acknowledged: false
+            });
+            await loginApi.loginDefault();
+            await ui.gotoLoggedInCore();
+            await openPluginManager(page);
+
+            await page.getByRole("button", {name: "Get More"}).click();
+            const repository = page.locator(
+                "#settings_plugin_pluginmanager_repositorydialog"
+            );
+            await expect(repository).toBeVisible();
+            const urlInput = repository.locator('input[placeholder="Enter URL..."]');
+            const installButton = urlInput
+                .locator("xpath=ancestor::form[1]")
+                .getByRole("button", {name: "Install", exact: true});
+
+            await urlInput.fill("https://example.com/plugin.zip");
+            await installButton.click();
+
+            const warning = page.getByTestId("plugin-install-warning");
+            await expect(warning).toBeVisible();
+            await expect(warning).toHaveAttribute("role", "dialog");
+            await expect(warning).toHaveAttribute("aria-modal", "true");
+            await expect(warning).toHaveAttribute(
+                "aria-labelledby",
+                "settings_plugin_pluginmanager_install_warning_title"
+            );
+            await expect(
+                warning.getByRole("heading", {name: "Before installing a plugin"})
+            ).toBeVisible();
+            await expect(warning).toContainText("third-party code");
+            await expect(warning).toContainText(
+                "Only install plugins from sources you trust"
+            );
+            const cancel = warning.getByTestId("plugin-install-warning-cancel");
+            const acknowledge = warning.getByTestId("plugin-install-warning-acknowledge");
+            await expect(cancel).toBeFocused();
+
+            // Tab stays inside the dialog and wraps around
+            await page.keyboard.press("Tab");
+            await expect(acknowledge).toBeFocused();
+            await page.keyboard.press("Tab");
+            await expect(warning.locator(".close")).toBeFocused();
+            await page.keyboard.press("Shift+Tab");
+            await expect(acknowledge).toBeFocused();
+            await page.keyboard.press("Shift+Tab");
+            await expect(cancel).toBeFocused();
+
+            // cancelling with Escape leaves the plugin uninstalled
+            await page.keyboard.press("Escape");
+            await expect(warning).toBeHidden();
+            expect(installs).toHaveLength(0);
+
+            // the warning is not remembered until it is acknowledged
+            await installButton.click();
+            await expect(warning).toBeVisible();
+            expect(installs).toHaveLength(0);
+
+            await warning.getByTestId("plugin-install-warning-acknowledge").click();
+            await expect(warning).toBeHidden();
+            await expect.poll(() => installs.length, {timeout: 10_000}).toBe(1);
+            expect(installs[0].command).toBe("install");
+            expect(installs[0].url).toBe("https://example.com/plugin.zip");
+
+            await expect
+                .poll(
+                    async () =>
+                        (await readPluginManagerSettings(request, headers))
+                            .plugin_install_warning_acknowledged
+                )
+                .toBe(true);
+
+            // later installs are not interrupted
+            await urlInput.fill("https://example.com/other.zip");
+            await installButton.click();
+            await expect.poll(() => installs.length, {timeout: 10_000}).toBe(2);
+            await expect(warning).toBeHidden();
+
+            // the acknowledgement survives a full reload
+            await ui.gotoLoggedInCore();
+            await openPluginManager(page);
+            await page.getByRole("button", {name: "Get More"}).click();
+            await expect(repository).toBeVisible();
+            await urlInput.fill("https://example.com/third.zip");
+            await installButton.click();
+            await expect.poll(() => installs.length, {timeout: 10_000}).toBe(3);
+            await expect(warning).toBeHidden();
+        } finally {
+            await writePluginManagerSettings(request, headers, originalFlags);
+        }
+    });
+
+    test("first plugin upload warns before uploading and cancel sends nothing", async ({
+        page,
+        ui,
+        loginApi,
+        request,
+        credentials
+    }) => {
+        const headers = {"X-Api-Key": credentials.apikey};
+        const original = await readPluginManagerSettings(request, headers);
+        const originalFlags = {
+            repository_restricted: original.repository_restricted,
+            plugin_install_warning_acknowledged:
+                original.plugin_install_warning_acknowledged
+        };
+        let uploads = 0;
+
+        await stubPluginManager(page);
+        await page.route("**/plugin/pluginmanager/upload_file", async (route) => {
+            uploads++;
+            await route.fulfill({json: {in_progress: false, result: true}});
+        });
+
+        try {
+            await writePluginManagerSettings(request, headers, {
+                repository_restricted: false,
+                plugin_install_warning_acknowledged: false
+            });
+            await loginApi.loginDefault();
+            await ui.gotoLoggedInCore();
+            await openPluginManager(page);
+
+            await page.getByRole("button", {name: "Get More"}).click();
+            const repository = page.locator(
+                "#settings_plugin_pluginmanager_repositorydialog"
+            );
+            await expect(repository).toBeVisible();
+            await page
+                .locator("#settings_plugin_pluginmanager_repositorydialog_upload")
+                .setInputFiles({
+                    name: wheelName,
+                    mimeType: "application/octet-stream",
+                    buffer: Buffer.from("PK")
+                });
+            await expect(repository.locator(".add-on-limited")).toHaveText(wheelName);
+
+            const uploadStart = page.locator(
+                "#settings_plugin_pluginmanager_repositorydialog_upload_start"
+            );
+            await uploadStart.click();
+
+            const warning = page.getByTestId("plugin-install-warning");
+            await expect(warning).toBeVisible();
+            expect(uploads).toBe(0);
+
+            await warning.getByTestId("plugin-install-warning-cancel").click();
+            await expect(warning).toBeHidden();
+            expect(uploads).toBe(0);
+
+            await uploadStart.click();
+            await expect(warning).toBeVisible();
+            await warning.getByTestId("plugin-install-warning-acknowledge").click();
+            await expect(warning).toBeHidden();
+            await expect.poll(() => uploads, {timeout: 10_000}).toBe(1);
+            await expect
+                .poll(
+                    async () =>
+                        (await readPluginManagerSettings(request, headers))
+                            .plugin_install_warning_acknowledged
+                )
+                .toBe(true);
+        } finally {
+            await writePluginManagerSettings(request, headers, originalFlags);
         }
     });
 });

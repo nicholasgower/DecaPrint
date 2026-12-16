@@ -346,6 +346,7 @@ class PluginManagerPlugin(
             "repository": DEFAULT_PLUGIN_REPOSITORY,
             "repository_ttl": 24 * 60,
             "repository_restricted": True,
+            "plugin_install_warning_acknowledged": False,
             "notices": DEFAULT_PLUGIN_NOTICES,
             "notices_ttl": 6 * 60,
             "pip_args": None,
