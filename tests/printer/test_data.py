@@ -267,6 +267,22 @@ def test_log_timestamps_follow_setting_changes_and_stay_with_buffered_lines(
     assert callback.initial_data[-1]["logs"] == expected
 
 
+def test_log_timestamp_setting_unavailable_does_not_drop_log_line(
+    printer, printer_callback, monkeypatch
+):
+    import octoprint.printer.standard as standard
+
+    def unavailable_settings():
+        raise ValueError("Settings not initialized yet")
+
+    monkeypatch.setattr(standard, "settings", unavailable_settings)
+    printer.register_callback(printer_callback)
+
+    printer.log_lines("Recv: ok")
+
+    assert printer_callback.logs == ["Recv: ok"]
+
+
 def test_log_timestamps_stay_while_lines_are_buffered(build_printer, printer_settings):
     printer_settings.set(("terminal", "showTimestamps"), True)
     printer = build_printer()

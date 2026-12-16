@@ -2387,7 +2387,13 @@ class Printer(PrinterMixin, ConnectedPrinterListenerMixin):
         eventManager().fire(Events.PRINTER_STATE_CHANGED, payload)
 
     def _add_log(self, log):
-        if settings().getBoolean(["terminal", "showTimestamps"]):
+        try:
+            show_timestamps = settings().getBoolean(["terminal", "showTimestamps"])
+        except ValueError:
+            # settings may not be initialized any more when a background
+            # connector thread flushes its last log lines during shutdown
+            show_timestamps = False
+        if show_timestamps:
             timestamp = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
             log = f"{timestamp} {log}"
         self._log.append(log)
