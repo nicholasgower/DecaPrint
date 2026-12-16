@@ -1424,13 +1424,21 @@ def gcodeFileCommand(storage, path=""):
                 try:
                     printer.set_job(job, print_after_select=start_print, force=force)
                 except IncompleteGcodeFileError as exc:
+                    _logger.warning(
+                        "Failed to select file due to incomplete gcode content",
+                        exc_info=exc,
+                    )
                     validation = (
                         job.validation.model_dump()
                         if isinstance(job.validation, JobValidation)
                         else None
                     )
                     return make_response(
-                        jsonify(error=str(exc), validation=validation), 409
+                        jsonify(
+                            error="Selected file is incomplete and cannot be used.",
+                            validation=validation,
+                        ),
+                        409,
                     )
 
         elif command == "unselect":
