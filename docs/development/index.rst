@@ -14,6 +14,7 @@ Developing OctoPrint
    documentation.rst
    environment.md
    agent-workflows.md
+   upstream-request-tracker.md
    testing-roadmap.md
    testing-roadmap-2.md
    testing-roadmap-3.md
