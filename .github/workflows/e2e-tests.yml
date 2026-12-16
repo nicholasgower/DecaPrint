@@ -71,6 +71,16 @@ jobs:
         with:
           path: "~/.cache/pip"
           key: "${{ env.CACHE_KEY }}"
+          restore-keys: |
+            e2e-${{ runner.os }}-python-${{ inputs.python }}-
+
+      - name: 🧰 Cache npm downloads
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: "~/.npm"
+          key: "npm-e2e-${{ runner.os }}-${{ hashFiles('tests/playwright/package-lock.json') }}"
+          restore-keys: |
+            npm-e2e-${{ runner.os }}-
 
       - name: 🎭 Run E2E
         uses: OctoPrint/actions/e2e@main

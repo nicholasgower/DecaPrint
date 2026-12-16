@@ -88,6 +88,36 @@ After opening a PR, wait for CI and fix every failure in a follow-up commit on t
 gh pr checks <number> --repo nicholasgower/DecaPrint --watch
 ```
 
+## Workflow dependency caching
+
+Every GitHub Actions job that downloads dependencies restores a cache for them before the
+download step, so a transient registry, crates.io, npm or Docker Hub failure does not fail the
+job. `tests/test_workflow_caches.py` enforces this for every file under `.github/workflows`,
+including workflows added later; run the same check locally with
+`python tools/ci/check_workflow_caches.py`.
+
+The conventions it checks:
+
+- Python jobs use `actions/setup-python` with `cache: pip` when they share a dependency set
+  (`unit-tests`, `http-tests`, `hardware`, `pre-commit`), or a pinned `actions/cache` step for
+  `~/.cache/pip` with a job-specific key and `restore-keys` prefix when they install extra tools or
+  run an action that installs packages (build-dist, E2E, install, performance, security, mutation,
+  upstream-sync, test-install).
+- npm downloads cache `~/.npm`, keyed on the lock file (or the pinned tool version for the `npx`
+  package in the HTTP tests).
+- Cargo downloads cache `~/.cargo/registry` and `~/.cargo/git`, keyed on `rust/Cargo.lock`, and
+  the pinned toolchain caches `~/.rustup`, keyed on `rust/rust-toolchain.toml`. Both are needed
+  whenever a job installs the project from source on Linux and builds the native backend.
+- `prek` caches `~/.cache/prek` (`PREK_HOME`) keyed on `.pre-commit-config.yaml`.
+- cibuildwheel caches pip, Cargo and rustup under `${{ runner.temp }}/cibuildwheel-cache`; on Linux
+  the container sees the same directory through cibuildwheel's `/host` mount.
+- Docker builds use `cache-from` and `cache-to` with `type=gha`.
+
+Keep the restore step before the command that downloads, and include `restore-keys` so changing a
+lock file still restores the previous download cache. The Security workflow caches the pinned
+`cargo-deny` binary and its RustSec advisory database instead of rebuilding a Docker action image
+on every run.
+
 ## Compilation pull requests
 
 A compilation pull request combines several smaller pull requests into one integration pull

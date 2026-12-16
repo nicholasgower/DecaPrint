@@ -167,6 +167,22 @@ jobs:
         run: |
           docker run -d --network=host --platform=linux/${{ matrix.arch.docker }} -v ./e2econfig:/octoprint/config octoprint_test
 
+      - name: 🧰 Cache pip downloads
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: "~/.cache/pip"
+          key: "pip-nightly-canary-${{ runner.os }}-${{ hashFiles('OctoPrint/pyproject.toml') }}"
+          restore-keys: |
+            pip-nightly-canary-${{ runner.os }}-
+
+      - name: 🧰 Cache npm downloads
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: "~/.npm"
+          key: "npm-nightly-canary-${{ runner.os }}-${{ hashFiles('OctoPrint/tests/playwright/package-lock.json') }}"
+          restore-keys: |
+            npm-nightly-canary-${{ runner.os }}-
+
       - name: "🎭 Run E2E tests"
         uses: OctoPrint/actions/e2e@main
         with:

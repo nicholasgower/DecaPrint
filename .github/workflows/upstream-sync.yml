@@ -150,6 +150,13 @@ jobs:
             exit 1
           fi
 
+      - name: 🧰 Cache npm downloads
+        if: steps.check.outputs.up_to_date == 'false'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: "~/.npm"
+          key: "npm-upstream-sync-${{ runner.os }}-opencode-2.4.5"
+
       - name: Install OpenCode
         if: steps.check.outputs.up_to_date == 'false'
         run: |
@@ -225,12 +232,34 @@ jobs:
         with:
           python-version: ${{ env.PYTHON_VERSION }}
 
-      - name: Cache pip cache
+      - name: 🧰 Cache pip downloads
         if: steps.check.outputs.up_to_date == 'false'
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: "~/.cache/pip"
           key: "upstream-sync-${{ runner.os }}-python-${{ env.PYTHON_VERSION }}-${{ hashFiles('pyproject.toml') }}"
+          restore-keys: |
+            upstream-sync-${{ runner.os }}-python-${{ env.PYTHON_VERSION }}-
+
+      - name: 🧰 Cache Cargo downloads
+        if: steps.check.outputs.up_to_date == 'false'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+          key: "cargo-${{ runner.os }}-${{ hashFiles('rust/Cargo.lock') }}"
+          restore-keys: |
+            cargo-${{ runner.os }}-
+
+      - name: 🧰 Cache Rust toolchain
+        if: steps.check.outputs.up_to_date == 'false'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: "~/.rustup"
+          key: "rustup-${{ runner.os }}-${{ hashFiles('rust/rust-toolchain.toml') }}"
+          restore-keys: |
+            rustup-${{ runner.os }}-
 
       - name: Install the runtime, scanners, test and benchmark dependencies
         if: steps.check.outputs.up_to_date == 'false'
