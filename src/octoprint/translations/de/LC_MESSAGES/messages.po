@@ -8783,6 +8783,16 @@ msgstr ""
 "sicher, dass sie nicht bereits gedruckt wird und dass du Überschreiben "
 "erlaubt hast."
 
+#: src/octoprint/static/js/app/viewmodels/files.js:2639
+#, python-format
+msgid ""
+"Could not upload the file. The file might be too large for the server or "
+"a reverse proxy. Check the upload size limit configured for the server "
+"(server.uploads.maxSize) and for any reverse proxy in front of it (for "
+"example client_max_body_size in Nginx), and make sure it is a readable, "
+"valid file with one of these extensions: %(extensions)s"
+msgstr ""
+
 #: src/octoprint/static/js/app/viewmodels/files.js:2438
 #, python-format
 msgid ""

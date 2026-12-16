@@ -2560,6 +2560,53 @@ $(function () {
             }
         };
 
+        self._sanitizeUploadErrorDetail = function (detail) {
+            if (typeof detail !== "string") return undefined;
+
+            var sanitized = detail
+                .slice(0, 2000)
+                .replace(/<[^>]*>/g, " ")
+                .replace(/[\u0000-\u001f\u007f]+/g, " ")
+                .replace(/\s+/g, " ")
+                .trim();
+            if (!sanitized) return undefined;
+
+            sanitized = sanitized
+                .replace(/Bearer\s+[A-Za-z0-9._~+/-]+=*/gi, "Bearer [redacted]")
+                .replace(
+                    /\b(api[_-]?key|apikey|access[_-]?token|token|password|passwd|secret|authorization)\b(\s*[=:]\s*)(?:"[^"]*"|'[^']*'|[^\s&,;]+)/gi,
+                    "$1$2[redacted]"
+                )
+                .replace(/(https?:\/\/)[^/\s:@]+(?::[^/\s@]*)?@/gi, "$1[redacted]@")
+                .replace(/\bfile:\/\/[^\s"'<>|]+/gi, "[redacted]")
+                .replace(/\b[A-Za-z]:[\\/][^\s"'<>|]*/g, "[redacted]")
+                .replace(/\\\\[^\s"'<>|]+/g, "[redacted]")
+                .replace(/(^|[\s("'=,;])\/(?!\/)[^\s"'<>|]+/g, "$1[redacted]")
+                .replace(/(^|[\s("'=,;])~\/[^\s"'<>|]*/g, "$1[redacted]");
+
+            if (!sanitized) return undefined;
+            if (sanitized.length > 300) {
+                sanitized = sanitized.slice(0, 299).trimEnd() + "…";
+            }
+            return sanitized;
+        };
+
+        self._uploadErrorDetail = function (jqXHR) {
+            if (!jqXHR) return undefined;
+
+            var detail;
+            if (jqXHR.responseJSON && typeof jqXHR.responseJSON.error === "string") {
+                detail = jqXHR.responseJSON.error;
+            } else if (
+                typeof jqXHR.responseText === "string" &&
+                !/<[a-z][\s\S]*>/i.test(jqXHR.responseText)
+            ) {
+                detail = jqXHR.responseText;
+            }
+
+            return self._sanitizeUploadErrorDetail(detail);
+        };
+
         self._handleUploadFail = function (e, data) {
             var extensions = _.map(SUPPORTED_EXTENSIONS, function (extension) {
                 return extension.toLowerCase();
@@ -2581,6 +2628,16 @@ $(function () {
                     }
                     break;
 
+                case 413:
+                    // request too large, rejected by the server or a reverse proxy
+                    error += _.sprintf(
+                        gettext(
+                            "Could not upload the file. The file might be too large for the server or a reverse proxy. Check the upload size limit configured for the server (server.uploads.maxSize) and for any reverse proxy in front of it (for example client_max_body_size in Nginx), and make sure it is a readable, valid file with one of these extensions: %(extensions)s"
+                        ),
+                        {extensions: _.escape(extensions)}
+                    );
+                    break;
+
                 case 415:
                     // unknown file type
                     error += _.sprintf(
@@ -2600,10 +2657,9 @@ $(function () {
             }
             error += "</p>";
 
-            if (data.jqXHR.responseJSON && data.jqXHR.responseJSON.error) {
-                error += pnotifyAdditionalInfo(
-                    "<pre>" + _.escape(data.jqXHR.responseJSON.error) + "</pre>"
-                );
+            var detail = self._uploadErrorDetail(data.jqXHR);
+            if (detail) {
+                error += pnotifyAdditionalInfo("<pre>" + _.escape(detail) + "</pre>");
             }
             new PNotify({
                 title: "Upload failed",
