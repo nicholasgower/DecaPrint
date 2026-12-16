@@ -19,6 +19,11 @@ def test_settings_defaults(plugin):
     assert defaults["zeroConf"] == []
 
 
+def test_ssdp_timing_defaults(plugin):
+    assert plugin.ssdp_max_age >= 1800
+    assert plugin._ssdp_notify_timeout >= 180
+
+
 def test_restricted_paths(plugin):
     paths = plugin.get_settings_restricted_paths()
 
@@ -426,8 +431,91 @@ def test_ssdp_notify_sends_all_notify_targets(plugin, fake_sockets, monkeypatch)
 
     messages = [data for data, _ in fake_sockets[0].sent]
     assert len(messages) == 6
-    assert any(b"NT: uuid:uuid-1234" in message for message in messages)
-    assert any(b"device:basic:1" in message for message in messages)
+    assert all(b"Cache-Control: max-age=1800\r\n" in message for message in messages)
+    assert all(b"Server: " in message for message in messages)
+
+    targets = set()
+    for message in messages:
+        text = message.decode("utf-8")
+        nt = text.split("NT: ", 1)[1].split("\r\n", 1)[0]
+        usn = text.split("USN: ", 1)[1].split("\r\n", 1)[0]
+        targets.add((nt, usn))
+
+    assert targets == {
+        ("upnp:rootdevice", "uuid:uuid-1234::upnp:rootdevice"),
+        ("uuid:uuid-1234", "uuid:uuid-1234"),
+        (
+            "urn:schemas-upnp-org:device:Basic:1",
+            "uuid:uuid-1234::urn:schemas-upnp-org:device:Basic:1",
+        ),
+    }
+
+
+def test_ssdp_monitor_replies_to_m_search(plugin, monkeypatch):
+    plugin.host = "192.0.2.1"
+    plugin.port = 5000
+    plugin._ssdp_monitor_active = True
+    plugin.get_interface_addresses = lambda: ["192.0.2.1"]
+    plugin.get_uuid = lambda: "uuid-1234"
+    monkeypatch.setattr(
+        discovery.octoprint.util,
+        "address_for_client",
+        lambda host, port, addresses=None, interfaces=None: "192.0.2.1",
+    )
+
+    m_search = (
+        b"M-SEARCH * HTTP/1.1\r\n"
+        b"HOST: 239.255.255.250:1900\r\n"
+        b'MAN: "ssdp:discover"\r\n'
+        b"MX: 3\r\n"
+        b"ST: ssdp:all\r\n\r\n"
+    )
+    client = ("192.0.2.50", 50000)
+    created = []
+    replies = []
+
+    class MonitorSocket(FakeSocket):
+        def __init__(self):
+            super().__init__()
+            self.requests = 0
+
+        def recvfrom(self, size):
+            if self.requests == 0:
+                self.requests += 1
+                return m_search, client
+            plugin._ssdp_monitor_active = False
+            raise TimeoutError()
+
+        def sendto(self, data, address):
+            if address == client:
+                replies.append(data)
+            else:
+                super().sendto(data, address)
+
+    def factory(*args, **kwargs):
+        if not created:
+            sock = MonitorSocket()
+        else:
+            sock = FakeSocket()
+        created.append(sock)
+        return sock
+
+    monkeypatch.setattr(discovery.socket, "socket", factory)
+    monkeypatch.setattr(discovery.socket, "setdefaulttimeout", lambda timeout: None)
+
+    plugin._ssdp_monitor(timeout=0.01)
+
+    assert len(replies) == 1
+    reply = replies[0].decode("utf-8")
+    assert reply.startswith("HTTP/1.1 200 OK\r\n")
+    assert "ST: upnp:rootdevice\r\n" in reply
+    assert "USN: uuid:uuid-1234::upnp:rootdevice\r\n" in reply
+    assert "Location: http://192.0.2.1:5000/plugin/discovery/discovery.xml\r\n" in reply
+    assert "Cache-Control: max-age=1800\r\n" in reply
+    assert "EXT:\r\n" in reply
+    assert f"Server: {plugin.ssdp_server}\r\n" in reply
+    assert reply.endswith("\r\n\r\n")
+    assert created[0].closed
 
 
 def test_ssdp_notify_skips_alive_when_monitor_inactive(plugin, fake_sockets, monkeypatch):

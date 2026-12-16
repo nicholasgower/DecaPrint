@@ -46,6 +46,8 @@ class DiscoveryPlugin(
 
     ssdp_multicast_port = 1900
 
+    ssdp_max_age = 1800
+
     ssdp_server = "{}/{} UPnP/1.0 OctoPrint/{}".format(
         platform.system(), platform.version(), octoprint.__version__
     )
@@ -63,7 +65,7 @@ class DiscoveryPlugin(
         # upnp/ssdp
         self._ssdp_monitor_active = False
         self._ssdp_monitor_thread = None
-        self._ssdp_notify_timeout = 30
+        self._ssdp_notify_timeout = 180
         self._ssdp_last_notify = 0
 
     def initialize(self):
@@ -673,7 +675,7 @@ class DiscoveryPlugin(
                     [
                         "NOTIFY * HTTP/1.1\r\n",
                         "Server: {server}\r\n",
-                        "Cache-Control: max-age=900\r\n",
+                        "Cache-Control: max-age={max_age}\r\n",
                         "Location: {location}\r\n",
                         "NTS: {nts}\r\n",
                         "NT: {nt}\r\n",
@@ -686,8 +688,8 @@ class DiscoveryPlugin(
                     ("upnp:rootdevice", "uuid:{uuid}::upnp:rootdevice"),
                     ("uuid:{uuid}", "uuid:{uuid}"),
                     (
-                        "urn:schemas-upnp-org:device:basic:1",
-                        "uuid:{uuid}::url:schemas-upnp-org:device:basic:1",
+                        "urn:schemas-upnp-org:device:Basic:1",
+                        "uuid:{uuid}::urn:schemas-upnp-org:device:Basic:1",
                     ),
                 ):
                     message = notify_message.format(
@@ -697,6 +699,7 @@ class DiscoveryPlugin(
                         nt=nt.format(uuid=uuid),
                         usn=usn.format(uuid=uuid),
                         server=self.ssdp_server,
+                        max_age=self.ssdp_max_age,
                         mcast_addr=self.ssdp_multicast_addr,
                         mcast_port=self.ssdp_multicast_port,
                     )
@@ -730,7 +733,9 @@ class DiscoveryPlugin(
                 "ST: upnp:rootdevice\r\n",
                 "USN: uuid:{uuid}::upnp:rootdevice\r\n",
                 "Location: {location}\r\n",
-                "Cache-Control: max-age=60\r\n\r\n",
+                "Cache-Control: max-age={max_age}\r\n",
+                "EXT:\r\n",
+                "Server: {server}\r\n\r\n",
             ]
         )
 
@@ -791,6 +796,8 @@ class DiscoveryPlugin(
                             location="http://{host}:{port}/plugin/discovery/discovery.xml".format(
                                 host=interface_address, port=self.port
                             ),
+                            max_age=self.ssdp_max_age,
+                            server=self.ssdp_server,
                         )
                         sock.sendto(message.encode("utf-8"), address)
                         self._logger.debug(
