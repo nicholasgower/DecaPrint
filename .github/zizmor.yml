@@ -5,7 +5,7 @@ rules:
       # read-only build, native-tests, pre-commit and performance-smoke jobs.
       # The publish jobs download artifacts from the same run and restore no
       # cache, and pull-request caches are scoped to the pull-request ref; see
-      # docs/security.md V95.
+      # docs/security.md V96.
       - build.yml
   dangerous-triggers:
     ignore:

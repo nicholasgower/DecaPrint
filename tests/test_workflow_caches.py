@@ -166,7 +166,7 @@ jobs:
 def test_the_release_workflow_cache_ignore_is_documented():
     config = yaml.safe_load(ZIZMOR.read_text(encoding="utf-8"))
     assert "build.yml" in config["rules"]["cache-poisoning"]["ignore"]
-    assert "V95" in ZIZMOR.read_text(encoding="utf-8")
+    assert "V96" in ZIZMOR.read_text(encoding="utf-8")
 
 
 def test_docker_builds_need_layer_caches(tmp_path):
