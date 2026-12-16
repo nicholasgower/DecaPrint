@@ -2270,6 +2270,16 @@ class Settings:
             if not self._dirty and not force:
                 return False
 
+            from octoprint import diskspace
+
+            config_dir = os.path.dirname(os.path.abspath(self._configfile))
+            diskspace.ensure_free_space(
+                diskspace.PURPOSE_CONFIGURATION,
+                config_dir,
+                settings_obj=self,
+                action="save the configuration",
+            )
+
             try:
                 with atomic_write(
                     self._configfile,
@@ -2281,7 +2291,12 @@ class Settings:
                 ) as configFile:
                     yaml.save_to_file(self._map.top_map, file=configFile)
                     self._dirty = False
-            except Exception:
+            except Exception as exc:
+                if diskspace.is_no_space_error(exc):
+                    raise diskspace.LowDiskSpaceError(
+                        diskspace.low_space_message("save the configuration"),
+                        purpose=diskspace.PURPOSE_CONFIGURATION,
+                    ) from exc
                 self._logger.exception("Error while saving config.yaml!")
                 raise
             else:

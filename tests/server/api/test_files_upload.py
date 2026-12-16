@@ -1,3 +1,4 @@
+import errno
 import gzip
 import inspect
 import lzma
@@ -6,11 +7,15 @@ from types import SimpleNamespace
 from unittest import mock
 
 import pytest
+from _fakes.events import RecordingEventManager
 from flask import Flask
 from werkzeug.exceptions import HTTPException
 
+import octoprint.diskspace as diskspace
+import octoprint.events
 import octoprint.filemanager
 import octoprint.server.api.files as files
+from octoprint.events import Events
 
 
 @pytest.fixture
@@ -78,6 +83,9 @@ def env(tmp_path, monkeypatch):
         max_upload=10 * 1024 * 1024,
         chunked_enabled=True,
         chunked_ttl=24 * 60 * 60,
+        diskspace_warning=1000,
+        diskspace_critical=100,
+        diskspace_hysteresis=10,
     )
 
     def get_int(path):
@@ -88,6 +96,12 @@ def env(tmp_path, monkeypatch):
             return environment.max_upload
         if path == ("server", "uploads", "chunkedUploads", "ttl"):
             return environment.chunked_ttl
+        if path == ("server", "diskspace", "warning"):
+            return environment.diskspace_warning
+        if path == ("server", "diskspace", "critical"):
+            return environment.diskspace_critical
+        if path == ("server", "diskspace", "hysteresis"):
+            return environment.diskspace_hysteresis
         raise AssertionError(f"unexpected settings path {path}")
 
     settings.getInt.side_effect = get_int
@@ -103,7 +117,9 @@ def env(tmp_path, monkeypatch):
         files, "url_for", lambda *args, **kwargs: "http://example.com/resource"
     )
 
-    return environment
+    diskspace.reset_monitor()
+    yield environment
+    diskspace.reset_monitor()
 
 
 def _post(env, form, target="local", api_version=None):
@@ -640,4 +656,111 @@ class TestChunkedUpload:
                 files.uploadGcodeFile("local")
 
         assert exc.value.code == 403
+        assert env.added == []
+
+
+class TestUploadLowDiskSpace:
+    def _set_free(self, env, monkeypatch, free):
+        diskspace.reset_monitor()
+        monkeypatch.setattr(
+            diskspace.shutil,
+            "disk_usage",
+            lambda path: SimpleNamespace(total=10000, used=10000 - free, free=free),
+        )
+
+    def _set_critical(self, env, free=1):
+        env.diskspace_warning = free + 1
+        env.diskspace_critical = free
+        env.diskspace_hysteresis = 0
+
+    def test_upload_refused_when_disk_is_critically_low(self, env, monkeypatch):
+        manager = RecordingEventManager()
+        monkeypatch.setattr(octoprint.events, "_instance", manager)
+        self._set_critical(env)
+        self._set_free(env, monkeypatch, 1)
+        path = _upload_file(env.tmp_path, "model.gcode", b"G1 X0 Y0\n")
+
+        error = _post_error(env, {"file.name": "model.gcode", "file.path": path})
+
+        assert error.code == 507
+        assert "Not enough free disk space to upload files" in error.description
+        assert "Free up disk space and try again" in error.description
+        assert str(env.tmp_path) not in error.description
+        env.file_manager.add_file.assert_not_called()
+        payloads = manager.payloads(Events.DISK_SPACE_LOW)
+        assert len(payloads) == 1
+        assert payloads[0]["level"] == "critical"
+        assert payloads[0]["areas"] == ["configuration", "uploads"]
+
+    def test_upload_add_file_no_space_error_returns_507(self, env, monkeypatch):
+        self._set_free(env, monkeypatch, 5000)
+        env.file_manager.add_file.side_effect = OSError(
+            errno.ENOSPC, "No space left on device"
+        )
+        path = _upload_file(env.tmp_path, "model.gcode", b"G1 X0 Y0\n")
+
+        error = _post_error(env, {"file.name": "model.gcode", "file.path": path})
+
+        assert error.code == 507
+        assert "Not enough free disk space to upload files" in error.description
+        assert "Free up disk space" in error.description
+        assert env.added == []
+
+    def test_chunk_add_no_space_error_returns_507(self, env, monkeypatch):
+        self._set_free(env, monkeypatch, 5000)
+
+        def fail(self, *args, **kwargs):
+            raise OSError(errno.ENOSPC, "No space left on device")
+
+        monkeypatch.setattr(files.ChunkedUploadStore, "add_chunk", fail)
+        path = _upload_file(env.tmp_path, "chunk1", b"G1 X0 Y0\n")
+        form = {
+            "file.name": "model.gcode",
+            "file.path": path,
+            "upload_id": "0123456789abcdef",
+            "chunk_offset": "0",
+            "chunk_size": "9",
+        }
+
+        error = _post_error(env, form)
+
+        assert error.code == 507
+        assert "Not enough free disk space to upload files" in error.description
+
+    def test_folder_creation_no_space_error_returns_507(self, env, monkeypatch):
+        self._set_free(env, monkeypatch, 5000)
+        env.file_manager.registered_storages = ["local"]
+        env.file_manager.capabilities.return_value.add_folder = True
+        env.file_manager.sanitize_path.side_effect = lambda target, path: path or "folder"
+        env.file_manager.add_folder.side_effect = OSError(
+            errno.ENOSPC, "No space left on device"
+        )
+        monkeypatch.setattr(
+            octoprint.filemanager, "valid_file_type", lambda *a, **kw: False
+        )
+
+        error = _post_error(env, {"foldername": "folder"})
+
+        assert error.code == 507
+        assert "Not enough free disk space to upload files" in error.description
+        env.file_manager.add_folder.assert_called_once()
+
+    def test_decompression_no_space_error_returns_507(self, env, monkeypatch):
+        self._set_free(env, monkeypatch, 5000)
+        source = env.tmp_path / "model.gcode.gz"
+        with gzip.open(source, "wb") as f:
+            f.write(b"G1 X0 Y0\n")
+
+        def fail(*args, **kwargs):
+            raise OSError(errno.ENOSPC, "No space left on device")
+
+        monkeypatch.setattr("octoprint.server.upload._copy_capped", fail)
+
+        error = _post_error(
+            env, {"file.name": "model.gcode.gz", "file.path": str(source)}
+        )
+
+        assert error.code == 507
+        assert "Not enough free disk space to upload files" in error.description
+        assert "Free up disk space" in error.description
         assert env.added == []
