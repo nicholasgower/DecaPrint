@@ -131,6 +131,7 @@ class PrinterFileStorage(StorageInterface):
 
         hash_update(",".join(files))
         hash_update(str(self.get_lastmodified(path, recursive=recursive)))
+        hash_update(str(self._last_activity))
         return hash.hexdigest()
 
     def file_in_path(self, path, filepath):
@@ -544,6 +545,21 @@ class PrinterFileStorage(StorageInterface):
             )
 
         return self._connection.validate_printer_file_additional_metadata(data)
+
+    def set_favourite(self, path, favourite: bool):
+        if not self.capabilities.metadata:
+            raise StorageError(
+                "Printer does not support storing favourite metadata",
+                code=StorageError.UNSUPPORTED,
+            )
+
+        metadata = self._connection.get_printer_file_metadata(path)
+        if metadata is None:
+            metadata = MetadataEntry()
+
+        metadata.favourite = bool(favourite)
+        self._connection.set_printer_file_metadata(path, metadata)
+        self._update_last_activity()
 
     def remove_additional_metadata(self, path, key):
         if not self.capabilities.metadata:

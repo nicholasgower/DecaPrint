@@ -563,6 +563,7 @@ def _analyse_and_convert_recursively(
         if isinstance(entry, StorageFolder):
             children = []
             prints = None
+            last_printed = None
 
             if entry.children:
                 children = _analyse_and_convert_recursively(
@@ -575,6 +576,11 @@ def _analyse_and_convert_recursively(
                 success = 0
                 failure = 0
                 for child in children:
+                    if child.lastPrinted is not None and (
+                        last_printed is None or child.lastPrinted > last_printed
+                    ):
+                        last_printed = child.lastPrinted
+
                     if not child.prints or not child.prints.last:
                         continue
                     success += child.prints.success
@@ -598,6 +604,7 @@ def _analyse_and_convert_recursively(
                     size=entry.size,
                     children=children,
                     prints=prints,
+                    lastPrinted=last_printed,
                     refs={
                         "resource": url_for(
                             ".readGcodeFile",
@@ -613,6 +620,18 @@ def _analyse_and_convert_recursively(
             analysis: apischema.ApiEntryAnalysis = None
             prints: apischema.ApiEntryPrints = None
             metadata: apischema.ApiEntryStatistics = None
+            last_printed = None
+            favourite = bool(entry.metadata and entry.metadata.favourite)
+
+            if entry.metadata and entry.metadata.history:
+                for h in entry.metadata.history:
+                    if not h.success:
+                        continue
+                    timestamp = _to_api_timestamp(h.timestamp)
+                    if timestamp is not None and (
+                        last_printed is None or timestamp > last_printed
+                    ):
+                        last_printed = timestamp
 
             additional = {}
 
@@ -758,6 +777,8 @@ def _analyse_and_convert_recursively(
                     type_=entry.entry_type,
                     typePath=entry.type_path,
                     prints=prints,
+                    lastPrinted=last_printed,
+                    favourite=favourite,
                     refs=refs,
                     gcodeAnalysis=analysis,
                     statistics=metadata,
@@ -1371,6 +1392,7 @@ def gcodeFileCommand(storage, path=""):
             "slice": [],
             "analyse": [],
             "refresh_thumbnails": [],
+            "set_favourite": ["favourite"],
             "copy": ["destination"],
             "move": ["destination"],
             "uploadSd": [],
@@ -1452,6 +1474,26 @@ def gcodeFileCommand(storage, path=""):
                     )
 
                 printer.set_job(None)
+
+        elif command == "set_favourite":
+            with Permissions.FILES_UPLOAD.require(403):
+                if not _verifyFileExists(storage, path):
+                    abort(404)
+
+                favourite = data["favourite"]
+                if not isinstance(favourite, bool):
+                    abort(400, description="favourite must be a boolean")
+
+                if not fileManager.capabilities(storage).metadata:
+                    abort(
+                        400,
+                        description=f"Favourites are not supported on storage {storage}",
+                    )
+
+                try:
+                    fileManager.set_favourite(storage, path, favourite)
+                except (OSError, StorageError) as e:
+                    _abortWithException(e)
 
         elif command == "slice":
             with Permissions.SLICE.require(403):

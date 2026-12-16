@@ -889,6 +889,21 @@ class LocalFileStorage(StorageInterface):
         path, name = self.sanitize(path)
         self._clear_history(name, path)
 
+    def set_favourite(self, path, favourite: bool):
+        path, name = self.sanitize(path)
+        with self._get_metadata_lock(path):
+            if not os.path.exists(os.path.join(path, name)):
+                raise StorageError(
+                    f"{name} in {path} does not exist",
+                    code=StorageError.DOES_NOT_EXIST,
+                )
+            metadata = self._copied_metadata(self._get_metadata(path), name)
+            if favourite:
+                metadata[name]["favourite"] = True
+            else:
+                metadata[name].pop("favourite", None)
+            self._save_metadata(path, metadata)
+
     def has_thumbnail(self, path) -> bool:
         path, name = self.sanitize(path)
         thumbnails = self._get_thumbnails(path, name)
@@ -1681,6 +1696,19 @@ class LocalFileStorage(StorageInterface):
                             del entry_metadata["statistics"]
                             metadata_dirty = True
 
+                        try:
+                            if "favourite" in entry_metadata:
+                                favourite = entry_metadata["favourite"]
+                                if not isinstance(favourite, bool):
+                                    raise ValueError("favourite must be a boolean")
+                                storage_entry.metadata.favourite = favourite
+                        except Exception:
+                            self._logger.exception(
+                                f"Invalid favourite metadata found for entry {path}, cleaning up..."
+                            )
+                            entry_metadata.pop("favourite", None)
+                            metadata_dirty = True
+
                         additional_metadata_keys = [
                             x
                             for x in entry_metadata
@@ -1691,6 +1719,7 @@ class LocalFileStorage(StorageInterface):
                                 "analysis",
                                 "history",
                                 "statistics",
+                                "favourite",
                             )
                         ]
                         if additional_metadata_keys:

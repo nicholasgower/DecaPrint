@@ -66,6 +66,7 @@ $(function () {
 
         self.addingFolder = ko.observable(false);
         self.activeRemovals = ko.observableArray([]);
+        self.activeFavourites = ko.observableArray([]);
 
         self.movingFileOrFolder = ko.observable(false);
         self.moveEntry = ko.observable({name: "", display: "", path: "", origin: ""}); // is there a better way to do this?
@@ -243,6 +244,10 @@ $(function () {
         self.storageHasThumbnails = (storage) => {
             const capabilities = self.storageCapabilities(storage);
             return !!capabilities.thumbnails;
+        };
+        self.storageCanFavourite = (storage) => {
+            const capabilities = self.storageCapabilities(storage);
+            return !!capabilities.metadata;
         };
 
         self.currentStorage = ko.observable("local");
@@ -534,7 +539,11 @@ $(function () {
                     data.prints &&
                     typeof data.prints.success === "number" &&
                     data.prints.success > 0
-                )
+                ),
+            favourite: (data) =>
+                data.type === "folder" ||
+                isCurrentlySelected(data) ||
+                data.favourite === true
         };
 
         let listHelperExclusiveFilters = [];
@@ -571,23 +580,30 @@ $(function () {
                     return 0;
                 },
                 last_printed: (a, b) => {
-                    // sorts descending
-                    var valA =
-                        a.prints && a.prints.last && a.prints.last.date
-                            ? a.prints.last.date
-                            : "";
-                    var valB =
-                        b.prints && b.prints.last && b.prints.last.date
-                            ? b.prints.last.date
-                            : "";
+                    // sorts descending, newest successful print first, never
+                    // printed entries last
+                    const valA = a.lastPrinted;
+                    const valB = b.lastPrinted;
 
-                    if (valA > valB) {
-                        return -1;
-                    } else if (valA < valB) {
-                        return 1;
-                    } else {
-                        return 0;
-                    }
+                    if (valA == null && valB == null) return 0;
+                    if (valA == null) return 1;
+                    if (valB == null) return -1;
+                    if (valA > valB) return -1;
+                    if (valA < valB) return 1;
+                    return 0;
+                },
+                last_printed_oldest: (a, b) => {
+                    // sorts ascending, oldest successful print first, never
+                    // printed entries last
+                    const valA = a.lastPrinted;
+                    const valB = b.lastPrinted;
+
+                    if (valA == null && valB == null) return 0;
+                    if (valA == null) return 1;
+                    if (valB == null) return -1;
+                    if (valA < valB) return -1;
+                    if (valA > valB) return 1;
+                    return 0;
                 },
                 size: (a, b) => {
                     // sorts descending
@@ -1167,6 +1183,75 @@ $(function () {
             }
         };
 
+        self.isFavourite = function (data) {
+            return !!(data && data.favourite === true);
+        };
+
+        self.canToggleFavourite = function (data) {
+            return (
+                !!data &&
+                data.type !== "folder" &&
+                self.loginState.hasPermission(self.access.permissions.FILES_UPLOAD) &&
+                self.storageCanFavourite(data.origin)
+            );
+        };
+
+        self.enableFavourite = function (data) {
+            if (!self.canToggleFavourite(data)) return false;
+            return !_.contains(self.activeFavourites(), data.origin + ":" + data.path);
+        };
+
+        self.favouriteTitle = function (data) {
+            return self.isFavourite(data)
+                ? gettext("Remove from favourites")
+                : gettext("Mark as favourite");
+        };
+
+        self.favouriteIcon = function (data) {
+            if (_.contains(self.activeFavourites(), data.origin + ":" + data.path)) {
+                return "fas fa-spinner fa-spin";
+            }
+            return self.isFavourite(data) ? "fas fa-star" : "far fa-star";
+        };
+
+        self.toggleFavourite = function (file) {
+            if (!file || file.type === "folder") return;
+            if (!self.enableFavourite(file)) return;
+
+            const desired = !self.isFavourite(file);
+            const key = file.origin + ":" + file.path;
+            self.activeFavourites.push(key);
+
+            return OctoPrint.files
+                .setFavourite(file.origin, file.path, desired)
+                .done(function () {
+                    file.favourite = desired;
+                    self.requestData();
+                })
+                .fail(function (data) {
+                    var error =
+                        "<p>" +
+                        gettext(
+                            "Could not update the favourite flag. Please check octoprint.log for possible reasons."
+                        ) +
+                        "</p>";
+                    if (data && data.responseJSON && data.responseJSON.error) {
+                        error += pnotifyAdditionalInfo(
+                            "<pre>" + _.escape(data.responseJSON.error) + "</pre>"
+                        );
+                    }
+                    new PNotify({
+                        title: gettext("Failed to update favourite"),
+                        text: error,
+                        type: "error",
+                        hide: false
+                    });
+                })
+                .always(function () {
+                    self.activeFavourites(_.without(self.activeFavourites(), key));
+                });
+        };
+
         self.clearStatisticsMessage = function (file) {
             return _.sprintf(
                 gettext(
@@ -1513,12 +1598,8 @@ $(function () {
         });
 
         self.lastTimePrinted = function (data) {
-            if (
-                data["prints"] &&
-                data["prints"]["last"] &&
-                data["prints"]["last"]["date"]
-            ) {
-                return data["prints"]["last"]["date"];
+            if (data["lastPrinted"]) {
+                return data["lastPrinted"];
             } else {
                 return "-";
             }
@@ -1784,12 +1865,21 @@ $(function () {
                     }
                 }
             }
-            if (data["prints"] && data["prints"]["last"]) {
+            if (data["lastPrinted"]) {
                 output +=
                     gettext("Last printed") +
                     ": " +
-                    formatTimeAgo(data["prints"]["last"]["date"]) +
+                    formatTimeAgo(data["lastPrinted"]) +
                     "<br>";
+            }
+            if (data["prints"] && data["prints"]["last"]) {
+                if (data["prints"]["last"]["success"] === false) {
+                    output +=
+                        gettext("Last print failed") +
+                        ": " +
+                        formatTimeAgo(data["prints"]["last"]["date"]) +
+                        "<br>";
+                }
                 if (data["prints"]["last"]["printTime"]) {
                     output +=
                         gettext("Last print time") +

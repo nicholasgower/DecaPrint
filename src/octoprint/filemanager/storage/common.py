@@ -97,6 +97,7 @@ class MetadataEntry(BaseModel):
     analysis: AnalysisResult | None = None
     history: list[HistoryEntry] = []
     statistics: Statistics | None = None
+    favourite: bool = False
     additional: dict[str, Any] = {}
 
 
@@ -539,6 +540,21 @@ class StorageInterface:
         """
         raise StorageError(
             f"Clearing print history is not supported by storage {self.storage}",
+            code=StorageError.UNSUPPORTED,
+        )
+
+    def set_favourite(self, path, favourite: bool):
+        """
+        Marks or unmarks the file at ``path`` as a favourite. Storages without
+        persistent metadata support raise a :class:`StorageError` with code
+        ``unsupported`` so the caller reports the operation as unavailable
+        instead of pretending it succeeded.
+
+        :param string path: virtual path to the file to mark or unmark
+        :param bool favourite: whether the file is a favourite
+        """
+        raise StorageError(
+            f"Favourites are not supported by storage {self.storage}",
             code=StorageError.UNSUPPORTED,
         )
 

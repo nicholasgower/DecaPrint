@@ -78,6 +78,10 @@
                         fileCalls.push(["clearStatistics", [origin, path]]);
                         return $.Deferred().resolve().promise();
                     },
+                    setFavourite: function (origin, path, favourite) {
+                        fileCalls.push(["setFavourite", [origin, path, favourite]]);
+                        return $.Deferred().resolve().promise();
+                    },
                     list: function () {
                         return $.Deferred().resolve({}).promise();
                     },

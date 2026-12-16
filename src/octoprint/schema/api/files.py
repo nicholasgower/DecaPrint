@@ -132,6 +132,16 @@ class ApiStorageEntry(BaseModelExtra):
     prints: ApiEntryPrints | None = None
     """Print stats"""
 
+    lastPrinted: int | None = None
+    """**DecaPrint exclusive**. Unix timestamp of the most recent successful print
+    completion of this file or, for a folder, of its newest successfully printed
+    descendant, or ``null`` if nothing has completed successfully yet. Failed and
+    cancelled prints update ``prints`` but never this field."""
+
+    favourite: bool = False
+    """**DecaPrint exclusive**. Whether the file is marked as a favourite. Always
+    ``false`` for folders."""
+
     refs: dict[str, str] = {}
     """
     Other URLs related to this item.
