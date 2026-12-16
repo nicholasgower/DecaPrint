@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PROJECT VERSION\n"
 "Report-Msgid-Bugs-To: i18n@octoprint.org\n"
-"POT-Creation-Date: 2026-12-16 13:30-0800\n"
+"POT-Creation-Date: 2026-12-16 13:33-0800\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -1178,6 +1178,8 @@ msgstr ""
 #: src/octoprint/plugins/logging/templates/logging_settings.jinja2:59
 #: src/octoprint/templates/dialogs/files.jinja2:96
 #: src/octoprint/templates/dialogs/files.jinja2:108
+#: src/octoprint/templates/dialogs/files.jinja2:159
+#: src/octoprint/templates/dialogs/files.jinja2:170
 #: src/octoprint/templates/recovery.jinja2:169
 msgid "Date"
 msgstr ""
@@ -1187,6 +1189,8 @@ msgstr ""
 #: src/octoprint/plugins/uploadmanager/templates/uploadmanager.jinja2:204
 #: src/octoprint/templates/dialogs/files.jinja2:93
 #: src/octoprint/templates/dialogs/files.jinja2:105
+#: src/octoprint/templates/dialogs/files.jinja2:156
+#: src/octoprint/templates/dialogs/files.jinja2:167
 #: src/octoprint/templates/recovery.jinja2:168
 #: src/octoprint/templates/sidebar/files/files.jinja2:55
 #: src/octoprint/templates/sidebar/files/files.jinja2:86
@@ -2506,7 +2510,7 @@ msgid "Could not retrieve the file statistics from the server."
 msgstr ""
 
 #: src/octoprint/plugins/gcodeviewer/static/js/gcodeviewer.js:977
-#: src/octoprint/static/js/app/viewmodels/files.js:1773
+#: src/octoprint/static/js/app/viewmodels/files.js:1883
 msgid "Model size"
 msgstr ""
 
@@ -2542,14 +2546,14 @@ msgstr ""
 
 #: src/octoprint/plugins/gcodeviewer/static/js/gcodeviewer.js:1037
 #: src/octoprint/plugins/gcodeviewer/static/js/gcodeviewer.js:1046
-#: src/octoprint/static/js/app/viewmodels/files.js:1789
-#: src/octoprint/static/js/app/viewmodels/files.js:1803
+#: src/octoprint/static/js/app/viewmodels/files.js:1899
+#: src/octoprint/static/js/app/viewmodels/files.js:1913
 msgid "Filament"
 msgstr ""
 
 #: src/octoprint/plugins/gcodeviewer/static/js/gcodeviewer.js:1048
 #: src/octoprint/static/js/app/viewmodels/control.js:273
-#: src/octoprint/static/js/app/viewmodels/files.js:1805
+#: src/octoprint/static/js/app/viewmodels/files.js:1915
 #: src/octoprint/static/js/app/viewmodels/printerstate.js:536
 #: src/octoprint/static/js/app/viewmodels/temperature.js:188
 #: src/octoprint/static/js/app/viewmodels/temperature.js:199
@@ -2558,7 +2562,7 @@ msgid "Tool"
 msgstr ""
 
 #: src/octoprint/plugins/gcodeviewer/static/js/gcodeviewer.js:1060
-#: src/octoprint/static/js/app/viewmodels/files.js:1816
+#: src/octoprint/static/js/app/viewmodels/files.js:1926
 msgid "Estimated print time"
 msgstr ""
 
@@ -6498,7 +6502,7 @@ msgid "You are about to delete %(count)d items forever."
 msgstr ""
 
 #: src/octoprint/plugins/uploadmanager/static/js/uploadmanager.js:1080
-#: src/octoprint/static/js/app/viewmodels/files.js:1043
+#: src/octoprint/static/js/app/viewmodels/files.js:1153
 #, python-format
 msgid ""
 "You are about to delete the folder \"%(folder)s\" forever which still "
@@ -6506,7 +6510,7 @@ msgid ""
 msgstr ""
 
 #: src/octoprint/plugins/uploadmanager/static/js/uploadmanager.js:1088
-#: src/octoprint/static/js/app/viewmodels/files.js:1177
+#: src/octoprint/static/js/app/viewmodels/files.js:1287
 #, python-format
 msgid "You are about to delete \"%(file)s\" forever."
 msgstr ""
@@ -6691,7 +6695,7 @@ msgid "Internal name:"
 msgstr ""
 
 #: src/octoprint/plugins/uploadmanager/templates/uploadmanager.jinja2:300
-#: src/octoprint/static/js/app/viewmodels/files.js:129
+#: src/octoprint/static/js/app/viewmodels/files.js:237
 msgid "Destination already exists!"
 msgstr ""
 
@@ -7005,8 +7009,8 @@ msgid ""
 msgstr ""
 
 #: src/octoprint/static/js/app/dataupdater.js:358
-#: src/octoprint/static/js/app/viewmodels/files.js:2285
-#: src/octoprint/static/js/app/viewmodels/files.js:2294
+#: src/octoprint/static/js/app/viewmodels/files.js:2398
+#: src/octoprint/static/js/app/viewmodels/files.js:2407
 #, python-format
 msgid "Slicing ... (%(percentage)d%%)"
 msgstr ""
@@ -7388,97 +7392,97 @@ msgstr ""
 msgid "Hotend"
 msgstr ""
 
-#: src/octoprint/static/js/app/viewmodels/files.js:136
+#: src/octoprint/static/js/app/viewmodels/files.js:244
 msgid "Rename"
 msgstr ""
 
-#: src/octoprint/static/js/app/viewmodels/files.js:140
+#: src/octoprint/static/js/app/viewmodels/files.js:248
 msgid "Move & Rename"
 msgstr ""
 
-#: src/octoprint/static/js/app/viewmodels/files.js:141
+#: src/octoprint/static/js/app/viewmodels/files.js:249
 #: src/octoprint/templates/sidebar/files/files.jinja2:94
 #: src/octoprint/templates/sidebar/files/files.jinja2:116
 msgid "Move"
 msgstr ""
 
-#: src/octoprint/static/js/app/viewmodels/files.js:326
+#: src/octoprint/static/js/app/viewmodels/files.js:436
 msgid "Your available free disk space is critically low."
 msgstr ""
 
-#: src/octoprint/static/js/app/viewmodels/files.js:328
+#: src/octoprint/static/js/app/viewmodels/files.js:438
 msgid "Your available free disk space is starting to run low."
 msgstr ""
 
-#: src/octoprint/static/js/app/viewmodels/files.js:330
+#: src/octoprint/static/js/app/viewmodels/files.js:440
 msgid "Your current disk usage."
 msgstr ""
 
-#: src/octoprint/static/js/app/viewmodels/files.js:625
+#: src/octoprint/static/js/app/viewmodels/files.js:735
 msgid "Only show model files"
 msgstr ""
 
-#: src/octoprint/static/js/app/viewmodels/files.js:626
+#: src/octoprint/static/js/app/viewmodels/files.js:736
 msgid "Only show machine code files"
 msgstr ""
 
-#: src/octoprint/static/js/app/viewmodels/files.js:636
+#: src/octoprint/static/js/app/viewmodels/files.js:746
 #, python-format
 msgid "Only show %(type)s files"
 msgstr ""
 
-#: src/octoprint/static/js/app/viewmodels/files.js:1206
+#: src/octoprint/static/js/app/viewmodels/files.js:1316
 msgid "Remove from favourites"
 msgstr ""
 
-#: src/octoprint/static/js/app/viewmodels/files.js:1207
+#: src/octoprint/static/js/app/viewmodels/files.js:1317
 msgid "Mark as favourite"
 msgstr ""
 
-#: src/octoprint/static/js/app/viewmodels/files.js:1234
+#: src/octoprint/static/js/app/viewmodels/files.js:1344
 msgid ""
 "Could not update the favourite flag. Please check octoprint.log for "
 "possible reasons."
 msgstr ""
 
-#: src/octoprint/static/js/app/viewmodels/files.js:1244
+#: src/octoprint/static/js/app/viewmodels/files.js:1354
 msgid "Failed to update favourite"
 msgstr ""
 
-#: src/octoprint/static/js/app/viewmodels/files.js:1257
+#: src/octoprint/static/js/app/viewmodels/files.js:1367
 #, python-format
 msgid ""
 "You are about to clear the print history of \"%(file)s\" and the "
 "statistics derived from it. The file itself and its analysis are kept."
 msgstr ""
 
-#: src/octoprint/static/js/app/viewmodels/files.js:1312
+#: src/octoprint/static/js/app/viewmodels/files.js:1422
 msgid ""
 "Could not clear the print statistics. Please check octoprint.log for "
 "possible reasons."
 msgstr ""
 
-#: src/octoprint/static/js/app/viewmodels/files.js:1322
+#: src/octoprint/static/js/app/viewmodels/files.js:1432
 msgid "Failed to clear print statistics"
 msgstr ""
 
-#: src/octoprint/static/js/app/viewmodels/files.js:1397
+#: src/octoprint/static/js/app/viewmodels/files.js:1507
 msgid "Unable to move file or folder"
 msgstr ""
 
-#: src/octoprint/static/js/app/viewmodels/files.js:1401
+#: src/octoprint/static/js/app/viewmodels/files.js:1511
 msgid "to"
 msgstr ""
 
-#: src/octoprint/static/js/app/viewmodels/files.js:1461
+#: src/octoprint/static/js/app/viewmodels/files.js:1571
 msgid "Could not remove entry. Please check octoprint.log for possible reasons."
 msgstr ""
 
-#: src/octoprint/static/js/app/viewmodels/files.js:1471
+#: src/octoprint/static/js/app/viewmodels/files.js:1581
 msgid "Failed to remove entry"
 msgstr ""
 
-#: src/octoprint/static/js/app/viewmodels/files.js:1558
+#: src/octoprint/static/js/app/viewmodels/files.js:1668
 #: src/octoprint/templates/sidebar/files/files.jinja2:49
 #: src/octoprint/templates/sidebar/files/files.jinja2:80
 #: src/octoprint/templates/sidebar/files/files.jinja2:93
@@ -7486,176 +7490,176 @@ msgstr ""
 msgid "Preview"
 msgstr ""
 
-#: src/octoprint/static/js/app/viewmodels/files.js:1565
+#: src/octoprint/static/js/app/viewmodels/files.js:1675
 msgid "No thumbnail!"
 msgstr ""
 
-#: src/octoprint/static/js/app/viewmodels/files.js:1759
+#: src/octoprint/static/js/app/viewmodels/files.js:1869
 msgid "Uploaded by"
 msgstr ""
 
-#: src/octoprint/static/js/app/viewmodels/files.js:1769
+#: src/octoprint/static/js/app/viewmodels/files.js:1879
 msgid "Model contains no extrusion.<br>"
 msgstr ""
 
-#: src/octoprint/static/js/app/viewmodels/files.js:1833
+#: src/octoprint/static/js/app/viewmodels/files.js:1943
 msgid "Peak speed"
 msgstr ""
 
-#: src/octoprint/static/js/app/viewmodels/files.js:1848
+#: src/octoprint/static/js/app/viewmodels/files.js:1958
 #, python-format
 msgid "%(axis)s at %(peak).1f mm/s"
 msgstr ""
 
-#: src/octoprint/static/js/app/viewmodels/files.js:1859
+#: src/octoprint/static/js/app/viewmodels/files.js:1969
 #, python-format
 msgid ""
 "Above the printer profile speed on %(axes)s. The printer may not be able "
 "to keep up."
 msgstr ""
 
-#: src/octoprint/static/js/app/viewmodels/files.js:1870
+#: src/octoprint/static/js/app/viewmodels/files.js:1980
 #: src/octoprint/templates/sidebar/files/files.jinja2:54
 #: src/octoprint/templates/sidebar/files/files.jinja2:85
 msgid "Last printed"
 msgstr ""
 
-#: src/octoprint/static/js/app/viewmodels/files.js:1878
+#: src/octoprint/static/js/app/viewmodels/files.js:1988
 msgid "Last print failed"
 msgstr ""
 
-#: src/octoprint/static/js/app/viewmodels/files.js:1885
+#: src/octoprint/static/js/app/viewmodels/files.js:1995
 msgid "Last print time"
 msgstr ""
 
-#: src/octoprint/static/js/app/viewmodels/files.js:1964
+#: src/octoprint/static/js/app/viewmodels/files.js:2074
 #, python-format
 msgid "%(culprit)s exceeds print volume in %(dimension)s.<br>"
 msgstr ""
 
-#: src/octoprint/static/js/app/viewmodels/files.js:1971
-#: src/octoprint/static/js/app/viewmodels/files.js:1975
-#: src/octoprint/static/js/app/viewmodels/files.js:1979
+#: src/octoprint/static/js/app/viewmodels/files.js:2081
+#: src/octoprint/static/js/app/viewmodels/files.js:2085
+#: src/octoprint/static/js/app/viewmodels/files.js:2089
 msgid "Object"
 msgstr ""
 
-#: src/octoprint/static/js/app/viewmodels/files.js:1971
-#: src/octoprint/static/js/app/viewmodels/files.js:1985
+#: src/octoprint/static/js/app/viewmodels/files.js:2081
+#: src/octoprint/static/js/app/viewmodels/files.js:2095
 msgid "width"
 msgstr ""
 
-#: src/octoprint/static/js/app/viewmodels/files.js:1975
-#: src/octoprint/static/js/app/viewmodels/files.js:1989
+#: src/octoprint/static/js/app/viewmodels/files.js:2085
+#: src/octoprint/static/js/app/viewmodels/files.js:2099
 msgid "depth"
 msgstr ""
 
-#: src/octoprint/static/js/app/viewmodels/files.js:1979
-#: src/octoprint/static/js/app/viewmodels/files.js:1993
+#: src/octoprint/static/js/app/viewmodels/files.js:2089
+#: src/octoprint/static/js/app/viewmodels/files.js:2103
 msgid "height"
 msgstr ""
 
-#: src/octoprint/static/js/app/viewmodels/files.js:1985
-#: src/octoprint/static/js/app/viewmodels/files.js:1989
-#: src/octoprint/static/js/app/viewmodels/files.js:1993
+#: src/octoprint/static/js/app/viewmodels/files.js:2095
+#: src/octoprint/static/js/app/viewmodels/files.js:2099
+#: src/octoprint/static/js/app/viewmodels/files.js:2103
 msgid "Travel"
 msgstr ""
 
-#: src/octoprint/static/js/app/viewmodels/files.js:2011
+#: src/octoprint/static/js/app/viewmodels/files.js:2121
 msgid ""
 "Travel area: (%(travel.minX).2f, %(travel.minY).2f, %(travel.minZ).2f) "
 "&times; (%(travel.maxX).2f, %(travel.maxY).2f, %(travel.maxZ).2f)"
 msgstr ""
 
-#: src/octoprint/static/js/app/viewmodels/files.js:2018
+#: src/octoprint/static/js/app/viewmodels/files.js:2128
 msgid ""
 "Object's bounding box: (%(object.minX).2f, %(object.minY).2f, "
 "%(object.minZ).2f) &times; (%(object.maxX).2f, %(object.maxY).2f, "
 "%(object.maxZ).2f)"
 msgstr ""
 
-#: src/octoprint/static/js/app/viewmodels/files.js:2025
+#: src/octoprint/static/js/app/viewmodels/files.js:2135
 msgid ""
 "Print volume: (%(profile.minX).2f, %(profile.minY).2f, "
 "%(profile.minZ).2f) &times; (%(profile.maxX).2f, %(profile.maxY).2f, "
 "%(profile.maxZ).2f)"
 msgstr ""
 
-#: src/octoprint/static/js/app/viewmodels/files.js:2035
+#: src/octoprint/static/js/app/viewmodels/files.js:2145
 #, python-format
 msgid ""
 "%(culprit)s in %(name)s exceeds the print volume of the currently "
 "selected printer profile, be careful when printing this."
 msgstr ""
 
-#: src/octoprint/static/js/app/viewmodels/files.js:2050
+#: src/octoprint/static/js/app/viewmodels/files.js:2160
 #, python-format
 msgid "%(culprit)s exceeds print volume"
 msgstr ""
 
-#: src/octoprint/static/js/app/viewmodels/files.js:2288
+#: src/octoprint/static/js/app/viewmodels/files.js:2401
 msgid "Slicing ..."
 msgstr ""
 
-#: src/octoprint/static/js/app/viewmodels/files.js:2313
+#: src/octoprint/static/js/app/viewmodels/files.js:2426
 msgid "Slicing done"
 msgstr ""
 
-#: src/octoprint/static/js/app/viewmodels/files.js:2315
+#: src/octoprint/static/js/app/viewmodels/files.js:2428
 #, python-format
 msgid "Sliced %(stl)s to %(gcode)s, took %(time).2f seconds"
 msgstr ""
 
-#: src/octoprint/static/js/app/viewmodels/files.js:2334
+#: src/octoprint/static/js/app/viewmodels/files.js:2447
 #, python-format
 msgid "Could not slice %(stl)s to %(gcode)s: %(reason)s"
 msgstr ""
 
-#: src/octoprint/static/js/app/viewmodels/files.js:2342
+#: src/octoprint/static/js/app/viewmodels/files.js:2455
 msgid "Slicing failed"
 msgstr ""
 
-#: src/octoprint/static/js/app/viewmodels/files.js:2360
+#: src/octoprint/static/js/app/viewmodels/files.js:2473
 msgid "Streaming ..."
 msgstr ""
 
-#: src/octoprint/static/js/app/viewmodels/files.js:2369
+#: src/octoprint/static/js/app/viewmodels/files.js:2482
 msgid "Streaming done"
 msgstr ""
 
-#: src/octoprint/static/js/app/viewmodels/files.js:2371
+#: src/octoprint/static/js/app/viewmodels/files.js:2484
 #, python-format
 msgid "Streamed %(remote)s to printer storage, took %(time).2f seconds"
 msgstr ""
 
-#: src/octoprint/static/js/app/viewmodels/files.js:2391
+#: src/octoprint/static/js/app/viewmodels/files.js:2504
 msgid "Streaming failed"
 msgstr ""
 
-#: src/octoprint/static/js/app/viewmodels/files.js:2393
+#: src/octoprint/static/js/app/viewmodels/files.js:2506
 #, python-format
 msgid "Did not finish streaming %(remote)s to printer storage"
 msgstr ""
 
-#: src/octoprint/static/js/app/viewmodels/files.js:2486
+#: src/octoprint/static/js/app/viewmodels/files.js:2598
 #, python-format
 msgid "File already exists: %(name)s"
 msgstr ""
 
-#: src/octoprint/static/js/app/viewmodels/files.js:2587
+#: src/octoprint/static/js/app/viewmodels/files.js:2699
 msgid "Could not upload the file. There is not enough disk space remaining."
 msgstr ""
 
-#: src/octoprint/static/js/app/viewmodels/files.js:2594
+#: src/octoprint/static/js/app/viewmodels/files.js:2706
 #, python-format
 msgid "Free Space: %(freespace)s"
 msgstr ""
 
-#: src/octoprint/static/js/app/viewmodels/files.js:2598
+#: src/octoprint/static/js/app/viewmodels/files.js:2710
 #, python-format
 msgid "File Size: %(filesize)s"
 msgstr ""
 
-#: src/octoprint/static/js/app/viewmodels/files.js:2644
+#: src/octoprint/static/js/app/viewmodels/files.js:2756
 msgid "Refreshing list ..."
 msgstr ""
 
@@ -8837,6 +8841,8 @@ msgstr ""
 
 #: src/octoprint/templates/dialogs/files.jinja2:73
 #: src/octoprint/templates/dialogs/files.jinja2:84
+#: src/octoprint/templates/dialogs/files.jinja2:132
+#: src/octoprint/templates/dialogs/files.jinja2:147
 msgid "File already exists"
 msgstr ""
 
@@ -8847,14 +8853,17 @@ msgid ""
 msgstr ""
 
 #: src/octoprint/templates/dialogs/files.jinja2:81
+#: src/octoprint/templates/dialogs/files.jinja2:141
 msgid "Rename to"
 msgstr ""
 
 #: src/octoprint/templates/dialogs/files.jinja2:90
+#: src/octoprint/templates/dialogs/files.jinja2:153
 msgid "Existing file"
 msgstr ""
 
 #: src/octoprint/templates/dialogs/files.jinja2:102
+#: src/octoprint/templates/dialogs/files.jinja2:164
 msgid "New file"
 msgstr ""
 
@@ -8865,11 +8874,23 @@ msgid ""
 msgstr ""
 
 #: src/octoprint/templates/dialogs/files.jinja2:119
+#: src/octoprint/templates/dialogs/files.jinja2:182
 msgid "Upload (rename)"
 msgstr ""
 
 #: src/octoprint/templates/dialogs/files.jinja2:120
+#: src/octoprint/templates/dialogs/files.jinja2:185
 msgid "Upload (overwrite)"
+msgstr ""
+
+#: src/octoprint/templates/dialogs/files.jinja2:136
+msgid ""
+"A file with this name already exists in the destination folder. Choose "
+"how to continue with this file."
+msgstr ""
+
+#: src/octoprint/templates/dialogs/files.jinja2:179
+msgid "Skip"
 msgstr ""
 
 #: src/octoprint/templates/dialogs/firmwareerror.jinja2:7
@@ -10290,8 +10311,9 @@ msgstr ""
 
 #: src/octoprint/templates/sidebar/files/files.jinja2:157
 msgid ""
-"Hint: You can also drag and drop files on this page to upload them to the"
-" currently selected storage (if upload is supported)."
+"Hint: You can also drag and drop files or folders on this page to upload "
+"them to the currently selected storage (if upload is supported). Folders "
+"keep their structure."
 msgstr ""
 
 #: src/octoprint/templates/sidebar/files/files_header.jinja2:6

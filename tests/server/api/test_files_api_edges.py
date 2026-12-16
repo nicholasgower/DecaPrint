@@ -380,14 +380,80 @@ def test_upload_rejects_provided_path_with_backslash(api_client):
     assert not (_uploads(api_client).parent / "outside").exists()
 
 
-def test_upload_provided_path_traversal_stays_inside_uploads(api_client):
+def test_upload_provided_path_traversal_is_rejected(api_client):
     response = _upload_form(api_client, "cube.gcode", GCODE, path="../../outside")
 
-    assert response.status_code == 201
-    entry = response.get_json()["files"]["local"]
-    assert entry["path"] == "outside/cube.gcode"
-    assert (_uploads(api_client) / "outside" / "cube.gcode").read_bytes() == GCODE
+    assert response.status_code == 400
+    assert "invalid provided path" in response.get_json()["error"]
     assert not (api_client.application.basedir.parent / "outside" / "cube.gcode").exists()
+    assert not (_uploads(api_client) / "outside" / "cube.gcode").exists()
+
+
+@pytest.mark.parametrize(
+    "provided_path",
+    [
+        "../outside",
+        "custom/../../outside",
+        "/absolute/path",
+        "C:/absolute",
+        "custom\\sub",
+        "custom//sub",
+        ".",
+        "custom/./sub",
+        "custom\x00sub",
+    ],
+)
+def test_upload_rejects_traversing_or_absolute_provided_paths(api_client, provided_path):
+    response = _upload_form(api_client, "cube.gcode", GCODE, path=provided_path)
+
+    assert response.status_code == 400
+    assert "invalid provided path" in response.get_json()["error"]
+    assert not (_uploads(api_client) / "cube.gcode").exists()
+
+
+def test_upload_provided_path_trailing_slash_is_normalized(api_client):
+    _create_folder(api_client, "prints")
+
+    response = _upload_form(api_client, "cube.gcode", GCODE, path="prints/")
+
+    assert response.status_code == 201
+    assert response.get_json()["files"]["local"]["path"] == "prints/cube.gcode"
+    assert (_uploads(api_client) / "prints" / "cube.gcode").read_bytes() == GCODE
+
+
+@pytest.mark.parametrize(
+    "foldername",
+    ["..", ".", "../evil", "sub/evil", "evil\\sub", "evil\x00name"],
+)
+def test_create_folder_rejects_invalid_or_traversing_names(api_client, foldername):
+    response = api_client.post("/api/files/local", data={"foldername": foldername})
+
+    assert response.status_code == 400
+    assert "invalid folder name" in response.get_json()["error"]
+
+
+@pytest.mark.parametrize(
+    "parent_path", ["../outside", "custom/../../outside", "/absolute", "a\\b"]
+)
+def test_create_folder_rejects_invalid_parent_paths(api_client, parent_path):
+    response = api_client.post(
+        "/api/files/local",
+        data={"foldername": "prints", "path": parent_path},
+    )
+
+    assert response.status_code == 400
+    assert "invalid provided path" in response.get_json()["error"]
+    assert not (api_client.application.basedir.parent / "outside" / "prints").exists()
+    assert not (_uploads(api_client) / "prints").exists()
+
+
+def test_upload_no_overwrite_keeps_existing_content(api_client):
+    assert api_client.upload("cube.gcode", GCODE).status_code == 201
+
+    response = api_client.upload("cube.gcode", GCODE_2, noOverwrite="true")
+
+    assert response.status_code == 409
+    assert (_uploads(api_client) / "cube.gcode").read_bytes() == GCODE
 
 
 def test_upload_backslash_traversal_name_rejected(api_client):

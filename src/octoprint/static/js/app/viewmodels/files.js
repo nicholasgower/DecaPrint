@@ -24,6 +24,112 @@ $(function () {
         return name;
     }
 
+    function normalizeDropPath(path) {
+        if (typeof path !== "string" || path === "" || path.indexOf("\u0000") >= 0) {
+            return null;
+        }
+        if (path.indexOf("\\") >= 0 || path.charAt(0) === "/") {
+            return null;
+        }
+        if (/^[A-Za-z]:/.test(path)) {
+            return null;
+        }
+
+        const segments = path.split("/");
+        const normalized = [];
+        for (let i = 0; i < segments.length; i++) {
+            const segment = segments[i];
+            if (!segment || segment === "." || segment === "..") {
+                return null;
+            }
+            normalized.push(segment);
+        }
+        return normalized.join("/");
+    }
+
+    function joinDropPath(base, relative) {
+        const left = (base || "").replace(/\/+$/, "");
+        const right = (relative || "").replace(/^\/+/, "");
+        if (!left) return right;
+        if (!right) return left;
+        return left + "/" + right;
+    }
+
+    function isValidUploadFilename(name) {
+        return (
+            typeof name === "string" &&
+            name !== "" &&
+            name.indexOf("/") < 0 &&
+            name.indexOf("\\") < 0 &&
+            name.indexOf("\u0000") < 0 &&
+            name !== "." &&
+            name !== ".."
+        );
+    }
+
+    function isSupportedUploadFilename(filename) {
+        if (!isValidUploadFilename(filename)) return false;
+        const extensions =
+            typeof SUPPORTED_EXTENSIONS !== "undefined" ? SUPPORTED_EXTENSIONS : [];
+        const lower = filename.toLowerCase();
+        return extensions.some((extension) => {
+            const candidate = String(extension).toLowerCase();
+            return candidate.charAt(0) === "."
+                ? lower.endsWith(candidate)
+                : lower === candidate || lower.endsWith("." + candidate);
+        });
+    }
+
+    function whenAll(promises) {
+        const deferred = $.Deferred();
+        if (!promises.length) {
+            deferred.resolve([]);
+            return deferred.promise();
+        }
+
+        const results = new Array(promises.length);
+        let remaining = promises.length;
+        promises.forEach((promise, index) => {
+            promise
+                .done((value) => {
+                    results[index] = value;
+                    remaining--;
+                    if (remaining === 0) {
+                        deferred.resolve(results);
+                    }
+                })
+                .fail((xhr, status, error) => {
+                    deferred.reject(xhr, status, error);
+                });
+        });
+        return deferred.promise();
+    }
+
+    function readAllDirectoryEntries(reader) {
+        const deferred = $.Deferred();
+        const entries = [];
+
+        const readBatch = () => {
+            reader.readEntries(
+                (batch) => {
+                    if (!batch || batch.length === 0) {
+                        deferred.resolve(entries);
+                        return;
+                    }
+                    for (let i = 0; i < batch.length; i++) {
+                        entries.push(batch[i]);
+                    }
+                    readBatch();
+                },
+                (error) => {
+                    deferred.reject(error);
+                }
+            );
+        };
+        readBatch();
+        return deferred.promise();
+    }
+
     function FilesViewModel(parameters) {
         var self = this;
 
@@ -35,6 +141,8 @@ $(function () {
         self.access = parameters[5];
 
         self._decompressedUploadName = decompressedUploadName;
+        self._normalizeDropPath = normalizeDropPath;
+        self._isSupportedUploadFilename = isSupportedUploadFilename;
 
         self.allViewModels = undefined;
 
@@ -190,6 +298,8 @@ $(function () {
 
         self.uploadExistsDialog = undefined;
         self.uploadFilename = ko.observable(undefined);
+        self.folderUploadConflictDialog = undefined;
+        self._folderUploadActive = false;
 
         self.refreshing = ko.observable(false);
 
@@ -2244,6 +2354,8 @@ $(function () {
                 self._uploadExistsOpen = false;
             });
 
+            self.folderUploadConflictDialog = $("#folder_upload_conflict_dialog");
+
             //~~ Gcode upload
 
             // Must re-query the DOM element on each call because jQuery File Upload
@@ -2256,7 +2368,8 @@ $(function () {
             self.dropZone = $("#drop");
             self.dropZoneBackground = $("#drop_background");
 
-            self.dropOverlay.on("drop", self._forceEndDragNDrop);
+            self.dropOverlay.on("dragover", self._handleDropDragOver);
+            self.dropOverlay.on("drop", self._handleDrop);
 
             self.loginState.currentUser.subscribe(self.evaluateDropzone);
             self.printerState.isSdReady.subscribe(self.evaluateDropzone);
@@ -2414,9 +2527,8 @@ $(function () {
             button.fileupload({
                 url: API_BASEURL + "files/" + storage,
                 dataType: "json",
-                dropZone: enable ? self.dropZone : null,
+                dropZone: null,
                 sequentialUploads: true,
-                drop: (e, data) => {},
                 add: (e, data) => {
                     self._handleUploadAdd(self.currentStorage(), data);
                 },
@@ -2770,6 +2882,903 @@ $(function () {
             );
         };
 
+        self._canDropUpload = () => {
+            return (
+                self.settingsViewModel.feature_enableDragDropUpload() &&
+                self.loginState.hasPermission(self.access.permissions.FILES_UPLOAD) &&
+                self.currentStorageCanUpload()
+            );
+        };
+
+        self._handleDropDragOver = function (e) {
+            if (!self._canDropUpload()) return;
+            const event = e.originalEvent || e;
+            if (event.dataTransfer) {
+                event.dataTransfer.dropEffect = "copy";
+            }
+            e.preventDefault();
+        };
+
+        self._handleDrop = function (e) {
+            self._forceEndDragNDrop();
+            if (!self._canDropUpload()) return;
+
+            const event = e.originalEvent || e;
+            e.preventDefault();
+            if (event.dataTransfer) {
+                self._handleFolderDrop(
+                    event.dataTransfer,
+                    self.currentStorage(),
+                    self.currentPath()
+                );
+            }
+        };
+
+        self._readDroppedEntry = (entry, parentPath) => {
+            const deferred = $.Deferred();
+            const name = entry && typeof entry.name === "string" ? entry.name : "";
+            const relativePath = normalizeDropPath(joinDropPath(parentPath, name));
+
+            if (!relativePath) {
+                deferred.resolve({
+                    folders: [],
+                    files: [],
+                    invalid: [name || String(name)]
+                });
+                return deferred.promise();
+            }
+
+            if (entry.isFile) {
+                const finish = (file) => {
+                    if (!file) {
+                        deferred.resolve({
+                            folders: [],
+                            files: [],
+                            invalid: [relativePath]
+                        });
+                        return;
+                    }
+                    deferred.resolve({
+                        folders: [],
+                        files: [{file: file, relativePath: relativePath}],
+                        invalid: []
+                    });
+                };
+
+                if (entry._file) {
+                    finish(entry._file);
+                } else if (typeof entry.file === "function") {
+                    entry.file(finish, () => {
+                        deferred.resolve({
+                            folders: [],
+                            files: [],
+                            invalid: [relativePath]
+                        });
+                    });
+                } else {
+                    finish(null);
+                }
+                return deferred.promise();
+            }
+
+            if (entry.isDirectory) {
+                if (typeof entry.createReader !== "function") {
+                    deferred.resolve({
+                        folders: [],
+                        files: [],
+                        invalid: [relativePath]
+                    });
+                    return deferred.promise();
+                }
+
+                readAllDirectoryEntries(entry.createReader())
+                    .done((children) => {
+                        const childPromises = children.map((child) =>
+                            self._readDroppedEntry(child, relativePath)
+                        );
+                        whenAll(childPromises)
+                            .done((results) => {
+                                const combined = {
+                                    folders: [relativePath],
+                                    files: [],
+                                    invalid: []
+                                };
+                                _.each(results, (result) => {
+                                    combined.folders.push.apply(
+                                        combined.folders,
+                                        result.folders
+                                    );
+                                    combined.files.push.apply(
+                                        combined.files,
+                                        result.files
+                                    );
+                                    combined.invalid.push.apply(
+                                        combined.invalid,
+                                        result.invalid
+                                    );
+                                });
+                                deferred.resolve(combined);
+                            })
+                            .fail(() => {
+                                deferred.resolve({
+                                    folders: [relativePath],
+                                    files: [],
+                                    invalid: []
+                                });
+                            });
+                    })
+                    .fail(() => {
+                        deferred.resolve({
+                            folders: [relativePath],
+                            files: [],
+                            invalid: [relativePath]
+                        });
+                    });
+                return deferred.promise();
+            }
+
+            deferred.resolve({folders: [], files: [], invalid: []});
+            return deferred.promise();
+        };
+
+        self._collectDroppedEntries = (entries) => {
+            const promises = entries.map((entry) => self._readDroppedEntry(entry, ""));
+            return whenAll(promises).then((results) => {
+                const folderSet = {};
+                const folders = [];
+                const files = [];
+                const invalid = [];
+
+                _.each(results, (result) => {
+                    _.each(result.folders, (folder) => {
+                        if (!folderSet[folder]) {
+                            folderSet[folder] = true;
+                            folders.push(folder);
+                        }
+                    });
+                    files.push.apply(files, result.files);
+                    invalid.push.apply(invalid, result.invalid);
+                });
+
+                folders.sort((a, b) => {
+                    const depthDifference = a.split("/").length - b.split("/").length;
+                    if (depthDifference !== 0) return depthDifference;
+                    return a.localeCompare(b);
+                });
+
+                return {folders: folders, files: files, invalid: invalid};
+            });
+        };
+
+        self._prepareFolderUploadBatch = (basePath, collected) => {
+            const normalizedBase = normalizeDropPath(basePath || "");
+            const base = normalizedBase === null ? "" : normalizedBase;
+            const folders = [];
+            const folderMap = {};
+            const skippedInvalid = (collected.invalid || []).slice();
+
+            const addFolderPath = (raw) => {
+                const relative = normalizeDropPath(raw);
+                if (!relative) {
+                    skippedInvalid.push(raw);
+                    return null;
+                }
+
+                const segments = relative.split("/");
+                let current = "";
+                let last = null;
+                for (let i = 0; i < segments.length; i++) {
+                    current = current ? current + "/" + segments[i] : segments[i];
+                    const fullPath = joinDropPath(base, current);
+                    if (!folderMap[fullPath]) {
+                        const fullSegments = fullPath.split("/");
+                        const name = fullSegments.pop();
+                        folderMap[fullPath] = {
+                            relativePath: current,
+                            fullPath: fullPath,
+                            parentPath: fullSegments.join("/"),
+                            name: name
+                        };
+                        folders.push(folderMap[fullPath]);
+                    }
+                    last = folderMap[fullPath];
+                }
+                return last;
+            };
+
+            _.each(collected.folders || [], (folder) => {
+                addFolderPath(folder);
+            });
+
+            const files = [];
+            const skippedUnsupported = [];
+            _.each(collected.files || [], (item) => {
+                const rawPath = item.relativePath || (item.file && item.file.name) || "";
+                const relativePath = normalizeDropPath(rawPath);
+                if (!relativePath) {
+                    skippedInvalid.push(rawPath || "?");
+                    return;
+                }
+
+                const segments = relativePath.split("/");
+                const filename = segments.pop();
+                if (!isSupportedUploadFilename(filename)) {
+                    skippedUnsupported.push(relativePath);
+                    return;
+                }
+
+                const relativeFolder = segments.join("/");
+                if (relativeFolder) {
+                    addFolderPath(relativeFolder);
+                }
+
+                files.push({
+                    file: item.file,
+                    relativePath: relativePath,
+                    folderPath: joinDropPath(base, relativeFolder),
+                    filename: filename,
+                    storedName: decompressedUploadName(filename),
+                    size:
+                        item.file && typeof item.file.size === "number"
+                            ? item.file.size
+                            : 0
+                });
+            });
+
+            folders.sort((a, b) => {
+                const depthDifference =
+                    a.fullPath.split("/").length - b.fullPath.split("/").length;
+                if (depthDifference !== 0) return depthDifference;
+                return a.fullPath.localeCompare(b.fullPath);
+            });
+
+            return {
+                folders: folders,
+                files: files,
+                skippedInvalid: _.uniq(skippedInvalid.filter((entry) => entry)),
+                skippedUnsupported: skippedUnsupported
+            };
+        };
+
+        self._handleFolderDrop = (dataTransfer, storage, basePath) => {
+            if (self._folderUploadActive) {
+                new PNotify({
+                    title: gettext("Upload already in progress"),
+                    text: gettext(
+                        "Please wait until the current folder upload has finished."
+                    ),
+                    type: "info"
+                });
+                return $.Deferred().resolve().promise();
+            }
+
+            const entries = [];
+            if (dataTransfer.items && dataTransfer.items.length) {
+                for (let i = 0; i < dataTransfer.items.length; i++) {
+                    const item = dataTransfer.items[i];
+                    if (item.kind !== "file") continue;
+                    let entry = null;
+                    try {
+                        if (typeof item.webkitGetAsEntry === "function") {
+                            entry = item.webkitGetAsEntry();
+                        } else if (typeof item.getAsEntry === "function") {
+                            entry = item.getAsEntry();
+                        }
+                    } catch (e) {
+                        entry = null;
+                    }
+                    if (entry) {
+                        entries.push(entry);
+                    }
+                }
+            }
+
+            self._folderUploadActive = true;
+
+            if (entries.length) {
+                return self._collectDroppedEntries(entries).then(
+                    (collected) => {
+                        const batch = self._prepareFolderUploadBatch(basePath, collected);
+                        return self._runFolderUploadBatch(storage, batch);
+                    },
+                    () => {
+                        self._folderUploadActive = false;
+                        new PNotify({
+                            title: gettext("Folder upload failed"),
+                            text: gettext(
+                                "Could not read the dropped folder. Please try again."
+                            ),
+                            type: "error"
+                        });
+                    }
+                );
+            }
+
+            const droppedFiles = Array.from(dataTransfer.files || []);
+            if (!droppedFiles.length) {
+                self._folderUploadActive = false;
+                return $.Deferred().resolve().promise();
+            }
+
+            const collected = {
+                folders: [],
+                files: droppedFiles.map((file) => ({
+                    file: file,
+                    relativePath: file.webkitRelativePath || file.name
+                })),
+                invalid: []
+            };
+            const batch = self._prepareFolderUploadBatch(basePath, collected);
+            return self._runFolderUploadBatch(storage, batch);
+        };
+
+        self._uploadDroppedFile = (storage, task, options) => {
+            const formData = {};
+            if (task.folderPath) {
+                formData.path = task.folderPath;
+            }
+            if (options.filename) {
+                formData.filename = options.filename;
+            }
+            if (!options.overwrite) {
+                formData.noOverwrite = "true";
+            }
+
+            const filesClient = OctoPrint.files;
+            if (filesClient.base && typeof filesClient.base.upload === "function") {
+                const url = "api/files/" + encodeURIComponent(storage);
+                return filesClient.base.upload(url, task.file, task.file.name, formData);
+            }
+            return filesClient.upload(storage, task.file, formData);
+        };
+
+        self._uploadErrorText = (xhr, fallback) => {
+            if (xhr && xhr.responseJSON && xhr.responseJSON.error) {
+                return String(xhr.responseJSON.error);
+            }
+            if (typeof fallback === "string" && fallback) {
+                return fallback;
+            }
+            if (xhr && xhr.status) {
+                return _.sprintf(gettext("Request failed with status %(status)s"), {
+                    status: xhr.status
+                });
+            }
+            return gettext("Unknown error");
+        };
+
+        self._askFolderUploadConflict = (storage, task, response) => {
+            const deferred = $.Deferred();
+            const dialog = self.folderUploadConflictDialog;
+            if (!dialog) {
+                deferred.resolve({action: "skip"});
+                return deferred.promise();
+            }
+
+            let resolved = false;
+            let pendingDecision = null;
+
+            dialog.find(".conflict-file").text(task.relativePath);
+            dialog
+                .find(".existing_size")
+                .text(
+                    response && response.size !== undefined && response.size !== null
+                        ? formatSize(response.size)
+                        : gettext("unknown")
+                );
+            dialog
+                .find(".existing_date")
+                .text(
+                    response && response.date
+                        ? new Date(response.date * 1000).toLocaleString()
+                        : gettext("unknown")
+                );
+            dialog
+                .find(".new_size")
+                .text(formatSize(task.file && task.file.size ? task.file.size : 0));
+            dialog
+                .find(".new_date")
+                .text(
+                    task.file && task.file.lastModified
+                        ? new Date(task.file.lastModified).toLocaleString()
+                        : gettext("unknown")
+                );
+
+            const input = dialog.find("input.rename");
+            const controlGroup = input.closest(".control-group");
+            const helpBlock = controlGroup.find(".help-block");
+            controlGroup.removeClass("error");
+            helpBlock.hide();
+            input.val("").prop("placeholder", (response && response.suggestion) || "");
+
+            const overwriteButton = dialog.find(".upload-overwrite");
+            if (self.loginState.hasPermission(self.access.permissions.FILES_DELETE)) {
+                overwriteButton.show();
+            } else {
+                overwriteButton.hide();
+            }
+
+            const showRenameError = () => {
+                controlGroup.addClass("error");
+                helpBlock.show();
+            };
+
+            const requestClose = (decision) => {
+                if (resolved || pendingDecision) return;
+                pendingDecision = decision;
+                dialog.modal("hide");
+            };
+
+            dialog
+                .find(".upload-skip")
+                .off("click.folderConflict")
+                .on("click.folderConflict", () => requestClose({action: "skip"}));
+
+            overwriteButton
+                .off("click.folderConflict")
+                .on("click.folderConflict", () => requestClose({action: "overwrite"}));
+
+            const submitRename = () => {
+                let newName = input.val().trim();
+                if (!newName) {
+                    newName = (response && response.suggestion) || "";
+                }
+                if (!newName || !isValidUploadFilename(newName)) {
+                    showRenameError();
+                    return;
+                }
+
+                OctoPrint.files
+                    .exists(storage, task.folderPath, newName)
+                    .done((result) => {
+                        if (result && result.exists) {
+                            showRenameError();
+                            return;
+                        }
+                        requestClose({action: "rename", filename: newName});
+                    })
+                    .fail(() => {
+                        showRenameError();
+                    });
+            };
+
+            dialog
+                .find(".upload-rename")
+                .off("click.folderConflict")
+                .on("click.folderConflict", submitRename);
+            input.off("keydown.folderConflict").on("keydown.folderConflict", (event) => {
+                if (event.which === 13) {
+                    event.preventDefault();
+                    submitRename();
+                }
+            });
+
+            dialog.off(".folderConflict");
+            dialog.on("shown.folderConflict", () => input.trigger("focus"));
+            dialog.on("hidden.folderConflict", () => {
+                if (resolved) return;
+                resolved = true;
+                const decision = pendingDecision || {action: "skip"};
+                pendingDecision = null;
+                deferred.resolve(decision);
+            });
+
+            dialog.modal("show");
+            return deferred.promise();
+        };
+
+        self._formatUploadSummaryList = (items, limit) => {
+            if (!items || !items.length) return "";
+            limit = limit || 10;
+            let html = "<ul>";
+            _.each(items.slice(0, limit), (item) => {
+                html += "<li><code>" + _.escape(String(item)) + "</code></li>";
+            });
+            html += "</ul>";
+            if (items.length > limit) {
+                html +=
+                    "<p>" +
+                    _.sprintf(gettext("... and %(count)d more"), {
+                        count: items.length - limit
+                    }) +
+                    "</p>";
+            }
+            return html;
+        };
+
+        self._showFolderUploadSummary = (summary) => {
+            const parts = [];
+            if (summary.uploaded > 0) {
+                parts.push(
+                    _.sprintf(gettext("Uploaded %(count)d file(s)."), {
+                        count: summary.uploaded
+                    })
+                );
+            }
+            if (summary.createdFolders > 0) {
+                parts.push(
+                    _.sprintf(gettext("Created %(count)d folder(s)."), {
+                        count: summary.createdFolders
+                    })
+                );
+            }
+            if (summary.skippedUnsupported.length > 0) {
+                parts.push(
+                    "<strong>" +
+                        _.sprintf(gettext("Skipped %(count)d unsupported file(s):"), {
+                            count: summary.skippedUnsupported.length
+                        }) +
+                        "</strong>" +
+                        self._formatUploadSummaryList(summary.skippedUnsupported)
+                );
+            }
+            if (summary.skippedInvalid.length > 0) {
+                parts.push(
+                    "<strong>" +
+                        _.sprintf(
+                            gettext("Skipped %(count)d file(s) with invalid paths:"),
+                            {count: summary.skippedInvalid.length}
+                        ) +
+                        "</strong>" +
+                        self._formatUploadSummaryList(summary.skippedInvalid)
+                );
+            }
+            if (summary.skippedConflicts.length > 0) {
+                parts.push(
+                    "<strong>" +
+                        _.sprintf(gettext("Skipped %(count)d conflicting file(s):"), {
+                            count: summary.skippedConflicts.length
+                        }) +
+                        "</strong>" +
+                        self._formatUploadSummaryList(summary.skippedConflicts)
+                );
+            }
+            if (summary.failed.length > 0) {
+                let failedHtml = "<ul>";
+                _.each(summary.failed.slice(0, 10), (item) => {
+                    failedHtml +=
+                        "<li><code>" +
+                        _.escape(String(item.path)) +
+                        "</code>: " +
+                        _.escape(String(item.reason)) +
+                        "</li>";
+                });
+                failedHtml += "</ul>";
+                if (summary.failed.length > 10) {
+                    failedHtml +=
+                        "<p>" +
+                        _.sprintf(gettext("... and %(count)d more"), {
+                            count: summary.failed.length - 10
+                        }) +
+                        "</p>";
+                }
+                parts.push(
+                    "<strong>" +
+                        _.sprintf(gettext("Failed to upload %(count)d item(s):"), {
+                            count: summary.failed.length
+                        }) +
+                        "</strong>" +
+                        failedHtml
+                );
+            }
+
+            if (!parts.length) return;
+
+            let type = "success";
+            let title = gettext("Folder upload finished");
+            if (summary.failed.length > 0) {
+                type = "error";
+                title = gettext("Folder upload finished with errors");
+            } else if (
+                summary.skippedUnsupported.length > 0 ||
+                summary.skippedInvalid.length > 0 ||
+                summary.skippedConflicts.length > 0
+            ) {
+                type = "warning";
+            }
+
+            new PNotify({
+                title: title,
+                text: parts.join(" "),
+                type: type,
+                hide: type === "success"
+            });
+        };
+
+        self._runFolderUploadBatch = (storage, batch) => {
+            const deferred = $.Deferred();
+            const folders = batch.folders.slice();
+            const files = batch.files.slice();
+            const skipped = {
+                unsupported: batch.skippedUnsupported.slice(),
+                invalid: batch.skippedInvalid.slice(),
+                conflicts: [],
+                failed: []
+            };
+            const uploaded = [];
+            const createdFolders = [];
+            const failedFolders = [];
+
+            const totalBytes = files.reduce((sum, task) => sum + (task.size || 0), 0);
+            const fileUnits = totalBytes > 0 ? totalBytes : files.length;
+            const totalUnits = fileUnits + folders.length;
+            let doneUnits = 0;
+            let currentFileLoaded = 0;
+            let currentFileIndex = -1;
+
+            const isUnderFailedFolder = (folderPath) => {
+                return _.some(failedFolders, (failed) => {
+                    return (
+                        folderPath === failed || _.startsWith(folderPath, failed + "/")
+                    );
+                });
+            };
+
+            const updateProgress = (text, active) => {
+                let units = doneUnits;
+                if (currentFileIndex >= 0 && totalBytes > 0 && files[currentFileIndex]) {
+                    units += Math.min(
+                        currentFileLoaded,
+                        files[currentFileIndex].size || 0
+                    );
+                }
+                const percentage =
+                    totalUnits > 0
+                        ? Math.floor(Math.min(units / totalUnits, 1) * 100)
+                        : 100;
+                self._setProgressBar(percentage, text, active);
+            };
+
+            const finishTask = (task, uploadedPath) => {
+                doneUnits += totalBytes > 0 ? task.size || 0 : 1;
+                currentFileIndex = -1;
+                currentFileLoaded = 0;
+                if (uploadedPath) {
+                    uploaded.push(uploadedPath);
+                }
+            };
+
+            self.ignoreUpdatedFilesEvent = true;
+            self._setProgressBar(0, gettext("Preparing folder upload ..."), true);
+
+            let chain = $.Deferred().resolve().promise();
+
+            _.each(folders, (folder, index) => {
+                chain = chain.then(() => {
+                    if (isUnderFailedFolder(folder.parentPath)) {
+                        failedFolders.push(folder.fullPath);
+                        skipped.failed.push({
+                            path: folder.fullPath,
+                            reason: gettext("Parent folder could not be created")
+                        });
+                        doneUnits += 1;
+                        return;
+                    }
+
+                    self._setProgressBar(
+                        totalUnits > 0
+                            ? Math.floor(Math.min(doneUnits / totalUnits, 1) * 100)
+                            : 0,
+                        _.sprintf(
+                            gettext("Creating folders ... (%(current)d of %(total)d)"),
+                            {current: index + 1, total: folders.length}
+                        ),
+                        true
+                    );
+
+                    const folderRequest = $.Deferred();
+                    OctoPrint.files
+                        .createFolder(storage, folder.name, folder.parentPath || "")
+                        .done(() => {
+                            createdFolders.push(folder.fullPath);
+                        })
+                        .fail((xhr) => {
+                            failedFolders.push(folder.fullPath);
+                            skipped.failed.push({
+                                path: folder.fullPath,
+                                reason: self._uploadErrorText(
+                                    xhr,
+                                    gettext("Could not create folder")
+                                )
+                            });
+                        })
+                        .always(() => {
+                            doneUnits += 1;
+                            folderRequest.resolve();
+                        });
+                    return folderRequest.promise();
+                });
+            });
+
+            _.each(files, (task, index) => {
+                chain = chain.then(() => {
+                    if (isUnderFailedFolder(task.folderPath)) {
+                        skipped.failed.push({
+                            path: task.relativePath,
+                            reason: gettext("Parent folder could not be created")
+                        });
+                        finishTask(task, null);
+                        return;
+                    }
+
+                    const progressText = _.sprintf(
+                        gettext("Uploading %(current)d of %(total)d: %(file)s"),
+                        {
+                            current: index + 1,
+                            total: files.length,
+                            file: task.relativePath
+                        }
+                    );
+
+                    const performUpload = (decision) => {
+                        if (decision.action === "skip") {
+                            skipped.conflicts.push(task.relativePath);
+                            finishTask(task, null);
+                            updateProgress(progressText, true);
+                            return $.Deferred().resolve().promise();
+                        }
+
+                        const request = $.Deferred();
+                        currentFileIndex = index;
+                        currentFileLoaded = 0;
+                        updateProgress(progressText, true);
+
+                        const uploadClient = self._uploadDroppedFile(storage, task, {
+                            overwrite: decision.action === "overwrite",
+                            filename:
+                                decision.action === "rename"
+                                    ? decision.filename
+                                    : undefined
+                        });
+
+                        uploadClient
+                            .progress((event) => {
+                                if (event && typeof event.loaded === "number") {
+                                    currentFileLoaded = Math.max(
+                                        0,
+                                        Math.min(event.loaded, task.size || event.loaded)
+                                    );
+                                    updateProgress(progressText, true);
+                                }
+                            })
+                            .done((result) => {
+                                if (_.isArray(result)) {
+                                    result = result[0];
+                                }
+                                let uploadedPath = joinDropPath(
+                                    task.folderPath,
+                                    task.storedName
+                                );
+                                if (result && result.file && result.file.path) {
+                                    uploadedPath = result.file.path;
+                                } else if (
+                                    result &&
+                                    result.files &&
+                                    result.files[storage] &&
+                                    result.files[storage].path
+                                ) {
+                                    uploadedPath = result.files[storage].path;
+                                }
+                                finishTask(task, uploadedPath);
+                                updateProgress(
+                                    _.sprintf(
+                                        gettext("Uploaded %(current)d of %(total)d"),
+                                        {current: index + 1, total: files.length}
+                                    ),
+                                    true
+                                );
+                                request.resolve();
+                            })
+                            .fail((xhr, textStatus, errorThrown) => {
+                                if (_.isArray(xhr)) {
+                                    const failure = xhr;
+                                    xhr = failure[0];
+                                    textStatus = failure[1];
+                                    errorThrown = failure[2];
+                                }
+                                skipped.failed.push({
+                                    path: task.relativePath,
+                                    reason: self._uploadErrorText(
+                                        xhr,
+                                        textStatus || errorThrown
+                                    )
+                                });
+                                finishTask(task, null);
+                                updateProgress(
+                                    _.sprintf(
+                                        gettext("Uploaded %(current)d of %(total)d"),
+                                        {current: index + 1, total: files.length}
+                                    ),
+                                    true
+                                );
+                                request.resolve();
+                            });
+
+                        return request.promise();
+                    };
+
+                    return OctoPrint.files
+                        .exists(storage, task.folderPath, task.storedName)
+                        .then(
+                            (response) => {
+                                if (!response || !response.exists) {
+                                    return performUpload({action: "upload"});
+                                }
+                                return self
+                                    ._askFolderUploadConflict(storage, task, response)
+                                    .then((decision) => {
+                                        if (
+                                            decision.action === "rename" &&
+                                            !isValidUploadFilename(decision.filename)
+                                        ) {
+                                            skipped.failed.push({
+                                                path: task.relativePath,
+                                                reason: gettext("Invalid file name")
+                                            });
+                                            finishTask(task, null);
+                                            updateProgress(progressText, true);
+                                            return;
+                                        }
+                                        return performUpload(decision);
+                                    });
+                            },
+                            (xhr, textStatus, errorThrown) => {
+                                skipped.failed.push({
+                                    path: task.relativePath,
+                                    reason: self._uploadErrorText(
+                                        xhr,
+                                        textStatus || errorThrown
+                                    )
+                                });
+                                finishTask(task, null);
+                                updateProgress(progressText, true);
+                            }
+                        );
+                });
+            });
+
+            chain.always(() => {
+                const hasChanges = uploaded.length > 0 || createdFolders.length > 0;
+                const showSummary = () => {
+                    self._folderUploadActive = false;
+                    self.ignoreUpdatedFilesEvent = false;
+                    self._setProgressBar(0, "", false);
+                    self._showFolderUploadSummary({
+                        uploaded: uploaded.length,
+                        createdFolders: createdFolders.length,
+                        skippedUnsupported: skipped.unsupported,
+                        skippedInvalid: skipped.invalid,
+                        skippedConflicts: skipped.conflicts,
+                        failed: skipped.failed
+                    });
+                    deferred.resolve({
+                        uploaded: uploaded,
+                        createdFolders: createdFolders,
+                        skipped: skipped
+                    });
+                };
+
+                if (hasChanges) {
+                    self._setProgressBar(100, gettext("Refreshing list ..."), true);
+                    const refresh = self.requestData({
+                        focus: _.map(uploaded, (path) => ({
+                            location: storage,
+                            path: path
+                        }))
+                    });
+                    if (refresh && typeof refresh.always === "function") {
+                        refresh.always(showSummary);
+                    } else {
+                        showSummary();
+                    }
+                } else {
+                    showSummary();
+                }
+            });
+
+            return deferred.promise();
+        };
+
         self._dragNDropTarget = null;
         self._dragNDropFFTimeout = undefined;
         self._dragNDropFFTimeoutDelay = 100;
@@ -2785,7 +3794,7 @@ $(function () {
         };
 
         self._handleDragEnter = function (e) {
-            if (!self.settingsViewModel.feature_enableDragDropUpload()) {
+            if (!self._canDropUpload()) {
                 return;
             }
 
@@ -2893,7 +3902,8 @@ $(function () {
             "#files_wrapper",
             "#add_folder_dialog",
             "#move_file_or_folder_dialog",
-            "#upload_exists_dialog"
+            "#upload_exists_dialog",
+            "#folder_upload_conflict_dialog"
         ]
     });
 });

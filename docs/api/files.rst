@@ -1202,6 +1202,21 @@ unchanged for small files. Slices are staged in OctoPrint's temporary upload fol
 an incomplete upload is removed after ``server.uploads.chunkedUploads.ttl`` seconds or on
 the next server start.
 
+.. _sec-api-fileops-uploadfile-paths:
+
+Safe upload paths
+-----------------
+
+**DecaPrint exclusive**
+
+The ``path``, ``filename`` and ``foldername`` form fields of uploads and folder
+creation are validated and normalized. Relative forward-slash-separated path segments
+are sanitized, a trailing slash on ``path`` is ignored, and traversal segments (``..``
+and ``.``), absolute or drive-prefixed paths, backslashes, NUL bytes and path separators
+in names are rejected with :http:statuscode:`400`. A folder cannot be created where a
+file of the same name already exists (:http:statuscode:`409`). This keeps every created
+folder and uploaded file inside the selected storage and destination path.
+
 .. _sec-api-fileops-retrievefileinfo:
 
 Retrieve a specific file's or folder's information

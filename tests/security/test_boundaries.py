@@ -7,8 +7,11 @@ fail if the guard it pins is removed.
 import logging
 from types import SimpleNamespace
 
+import pytest
+
 from octoprint.plugins.backup import _backup_upload_target
 from octoprint.plugins.pluginmanager import _archive_name
+from octoprint.server.api.files import _normalize_upload_path, _sanitize_upload_filename
 from octoprint.server.util import get_user_for_apikey
 
 
@@ -49,6 +52,32 @@ def test_api_key_validator_error_does_not_log_the_key(monkeypatch, caplog):
 
     assert "failing" in caplog.text
     assert "super-secret-api-key" not in caplog.text
+
+
+def test_upload_paths_and_names_reject_traversal_and_separators():
+    assert _normalize_upload_path("prints") == "prints"
+    assert _normalize_upload_path("prints/") == "prints"
+    assert _normalize_upload_path("my prints/sub") == "my prints/sub"
+    assert _normalize_upload_path("") == ""
+
+    for invalid in (
+        "..",
+        "../outside",
+        "prints/../../outside",
+        "/absolute",
+        "C:/absolute",
+        "prints\\sub",
+        "prints//sub",
+        "prints/./sub",
+        "prints\x00sub",
+    ):
+        with pytest.raises(ValueError):
+            _normalize_upload_path(invalid)
+
+    assert _sanitize_upload_filename("model.gcode") == "model.gcode"
+    for invalid in ("", ".", "..", "../model.gcode", "sub/model.gcode", "sub\\model"):
+        with pytest.raises(ValueError):
+            _sanitize_upload_filename(invalid)
 
 
 def test_deprecated_settings_write_does_not_log_the_value(tmp_path, caplog):
