@@ -528,6 +528,22 @@ Profile
      - ``string``
      - Printer model of the profile. Will always be
        returned in responses but can be left out of save/update requests.
+   * - ``printerIdentifier``
+     - 0..1
+     - ``string`` or ``null``
+     - **DecaPrint exclusive**. Optional printer UUID or stable hardware identifier reported by the
+       connector, e.g. ``usb:VID:PID[:SERIAL]`` or a Linux ``/dev/serial/by-id`` symlink. When a
+       connected printer reports the same identifier (matched case-insensitively after trimming
+       whitespace), this profile is selected automatically before a print starts. Defaults to
+       ``null``, which never matches. Profiles written by older versions are migrated with this
+       default.
+   * - ``autoSelect``
+     - 0..1
+     - ``boolean``
+     - **DecaPrint exclusive**. Whether this profile may be selected automatically when its
+       ``printerIdentifier`` matches the connected printer. Set to ``false`` to opt out of automatic
+       selection; defaults to ``true``. Automatic selection never changes the active profile while a
+       print is active. Profiles written by older versions are migrated with ``true``.
    * - ``default``
      - 0..1
      - ``boolean``

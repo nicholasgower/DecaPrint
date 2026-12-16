@@ -35,6 +35,8 @@ def test_list_profiles(api_client):
     assert default["name"] == "Default"
     assert default["default"] is True
     assert default["current"] is True
+    assert default["printerIdentifier"] is None
+    assert default["autoSelect"] is True
     assert default["resource"].endswith("/api/printerprofiles/_default")
 
 
@@ -73,6 +75,43 @@ def test_add_patch_and_delete_profile(api_client, temp_profile):
     response = api_client.delete("/api/printerprofiles/test-profile")
     assert response.status_code == 204
     assert api_client.get("/api/printerprofiles/test-profile").status_code == 404
+
+
+def test_profile_identity_fields_persist_through_api(api_client, temp_profile):
+    created = temp_profile(
+        "identity-profile",
+        printerIdentifier="  usb:1A86:7523:1420  ",
+        autoSelect=False,
+    )
+    assert created["printerIdentifier"] == "usb:1A86:7523:1420"
+    assert created["autoSelect"] is False
+
+    response = api_client.get("/api/printerprofiles/identity-profile")
+    assert response.status_code == 200
+    profile = response.get_json()
+    assert profile["printerIdentifier"] == "usb:1A86:7523:1420"
+    assert profile["autoSelect"] is False
+
+    response = api_client.patch(
+        "/api/printerprofiles/identity-profile",
+        json={
+            "profile": {
+                "printerIdentifier": "printer-uuid-1234",
+                "autoSelect": True,
+            }
+        },
+    )
+    assert response.status_code == 200
+    patched = response.get_json()["profile"]
+    assert patched["printerIdentifier"] == "printer-uuid-1234"
+    assert patched["autoSelect"] is True
+
+    response = api_client.patch(
+        "/api/printerprofiles/identity-profile",
+        json={"profile": {"printerIdentifier": None}},
+    )
+    assert response.status_code == 200
+    assert response.get_json()["profile"]["printerIdentifier"] is None
 
 
 def test_add_profile_validation(api_client):

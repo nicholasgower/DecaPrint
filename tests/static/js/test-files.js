@@ -12,6 +12,10 @@ QUnit.module("FilesViewModel", {
         this.vm = makeVm(this);
         this.originalListForLocation = OctoPrint.files.listForLocation;
         this.originalClearStatistics = OctoPrint.files.clearStatistics;
+        this.originalExists = OctoPrint.files.exists;
+        this.originalCreateFolder = OctoPrint.files.createFolder;
+        this.originalBaseUpload = OctoPrint.files.base.upload;
+        this.originalSetFavourite = OctoPrint.files.setFavourite;
         fileCalls.length = 0;
         this.printCalls = [];
         confirmationDialogs.length = 0;
@@ -25,6 +29,10 @@ QUnit.module("FilesViewModel", {
     afterEach: function () {
         OctoPrint.files.listForLocation = this.originalListForLocation;
         OctoPrint.files.clearStatistics = this.originalClearStatistics;
+        OctoPrint.files.setFavourite = this.originalSetFavourite;
+        OctoPrint.files.exists = this.originalExists;
+        OctoPrint.files.createFolder = this.originalCreateFolder;
+        OctoPrint.files.base.upload = this.originalBaseUpload;
     }
 });
 
@@ -452,6 +460,168 @@ QUnit.test("getAdditionalData flags a move above the profile speed", function (a
         "the advisory never gates selecting"
     );
 });
+
+QUnit.test(
+    "last printed sorting uses successful completions in both directions",
+    function (assert) {
+        const vm = this.vm;
+        const older = file("older.gcode", {
+            lastPrinted: 100,
+            prints: {last: {success: false, date: 999}}
+        });
+        const newer = file("newer.gcode", {lastPrinted: 300});
+        const never = file("never.gcode");
+
+        vm.listHelper.updateItems([never, older, newer]);
+
+        vm.listHelper.changeSorting("last_printed");
+        assert.deepEqual(
+            vm.listHelper.items().map((item) => item.name),
+            ["newer.gcode", "older.gcode", "never.gcode"],
+            "newest successful print first, never printed entries last"
+        );
+
+        vm.listHelper.changeSorting("last_printed_oldest");
+        assert.deepEqual(
+            vm.listHelper.items().map((item) => item.name),
+            ["older.gcode", "newer.gcode", "never.gcode"],
+            "oldest successful print first, never printed entries still last"
+        );
+    }
+);
+
+QUnit.test("favourite filter keeps folders and only favourite files", function (assert) {
+    const vm = this.vm;
+    const favourite = file("favourite.gcode", {favourite: true});
+    const other = file("other.gcode", {favourite: false});
+    const folderEntry = folder("zz-folder");
+
+    vm.listHelper.currentFilters([]);
+    vm.listHelper.updateItems([favourite, other, folderEntry]);
+    vm.listHelper.addFilter("favourite");
+
+    assert.deepEqual(
+        vm.listHelper.items().map((item) => item.name),
+        ["zz-folder", "favourite.gcode"].sort()
+    );
+
+    vm.selectedFile = other;
+    vm.listHelper.refresh();
+    assert.ok(
+        vm.listHelper.items().indexOf(other) >= 0,
+        "the selected file stays visible"
+    );
+
+    vm.selectedFile = undefined;
+    vm.listHelper.currentFilters([]);
+});
+
+QUnit.test("toggleFavourite sends the new value and refreshes", function (assert) {
+    const vm = this.vm;
+    const gcode = file("a.gcode", {favourite: false});
+    setStorage(vm, [gcode], {capabilities: {metadata: true}});
+
+    let refreshed = 0;
+    vm.requestData = function () {
+        refreshed++;
+        return $.Deferred().resolve().promise();
+    };
+
+    vm.toggleFavourite(gcode);
+
+    assert.deepEqual(fileCalls, [["setFavourite", ["local", "a.gcode", true]]]);
+    assert.strictEqual(gcode.favourite, true);
+    assert.equal(refreshed, 1);
+    assert.ok(vm.isFavourite(gcode));
+    assert.strictEqual(vm.favouriteIcon(gcode), "fas fa-star");
+    assert.deepEqual(vm.activeFavourites(), []);
+
+    fileCalls.length = 0;
+    vm.toggleFavourite(gcode);
+
+    assert.deepEqual(fileCalls, [["setFavourite", ["local", "a.gcode", false]]]);
+    assert.strictEqual(gcode.favourite, false);
+    assert.strictEqual(vm.favouriteIcon(gcode), "far fa-star");
+    assert.equal(refreshed, 2);
+});
+
+QUnit.test(
+    "favourite toggle respects permissions and storage metadata capability",
+    function (assert) {
+        const vm = this.vm;
+        const gcode = file("a.gcode");
+        setStorage(vm, [gcode], {capabilities: {metadata: false}});
+
+        assert.notOk(vm.enableFavourite(gcode));
+        vm.toggleFavourite(gcode);
+        assert.deepEqual(fileCalls, [], "metadata-less storage is not called");
+
+        setStorage(vm, [gcode], {capabilities: {metadata: true}});
+        assert.ok(vm.enableFavourite(gcode));
+
+        this.permissions = ["FILES_LIST"];
+        assert.notOk(
+            vm.canToggleFavourite(gcode),
+            "changing a favourite needs the upload permission"
+        );
+    }
+);
+
+QUnit.test("a failed favourite update shows a notification", function (assert) {
+    const vm = this.vm;
+    const gcode = file("a.gcode");
+    setStorage(vm, [gcode], {capabilities: {metadata: true}});
+    vm.requestData = () => $.Deferred().resolve().promise();
+
+    OctoPrint.files.setFavourite = function () {
+        return $.Deferred()
+            .reject({responseJSON: {error: "nope"}})
+            .promise();
+    };
+
+    vm.toggleFavourite(gcode);
+
+    assert.equal(notifications.length, 1, "one notification");
+    assert.equal(notifications[0].title, "Failed to update favourite");
+    assert.ok(notifications[0].text.indexOf("nope") >= 0);
+    assert.equal(notifications[0].type, "error");
+    assert.deepEqual(vm.activeFavourites(), []);
+});
+
+QUnit.test(
+    "additional data uses the last successful print and shows failures",
+    function (assert) {
+        const vm = this.vm;
+        const gcode = file("a.gcode", {
+            lastPrinted: 100,
+            prints: {
+                success: 1,
+                failure: 1,
+                last: {success: false, date: 200}
+            }
+        });
+
+        assert.strictEqual(vm.lastTimePrinted(gcode), 100);
+        assert.strictEqual(vm.lastTimePrinted(file("b.gcode")), "-");
+
+        const originalFormatTimeAgo = window.formatTimeAgo;
+        window.formatTimeAgo = (timestamp) =>
+            gettext("at %(time)s").replace("%(time)s", timestamp);
+        try {
+            const output = vm.getAdditionalData(gcode);
+            assert.ok(
+                output.indexOf("Last printed: at 100") >= 0,
+                "last printed uses the successful completion timestamp"
+            );
+            assert.ok(
+                output.indexOf("Last print failed: at 200") >= 0,
+                "a failed last attempt is labelled separately"
+            );
+        } finally {
+            window.formatTimeAgo = originalFormatTimeAgo;
+        }
+    }
+);
 
 QUnit.test("folderDestinations lists only folders", function (assert) {
     const vm = this.vm;
@@ -955,3 +1125,592 @@ QUnit.test(
         );
     }
 );
+
+function uploadFailed(vm, jqXHR, name) {
+    notifications.length = 0;
+    vm._handleUploadFail(
+        {target: {id: "files_upload"}},
+        {files: [{name: name || "model.gcode"}], jqXHR: jqXHR}
+    );
+    return notifications[0];
+}
+
+QUnit.test("413 upload failures explain server and proxy size limits", function (assert) {
+    const notification = uploadFailed(this.vm, {status: 413});
+
+    assert.equal(notification.title, "Upload failed");
+    assert.equal(notification.type, "error");
+    assert.ok(
+        notification.text.indexOf("server.uploads.maxSize") >= 0,
+        "the OctoPrint upload limit setting is named"
+    );
+    assert.ok(
+        notification.text.indexOf("client_max_body_size") >= 0,
+        "the reverse-proxy limit is named"
+    );
+    assert.ok(
+        notification.text.indexOf(
+            "extensions: .g, .gco, .gcode, .gcode.gz, .stl, .zip"
+        ) >= 0,
+        "the supported extensions are still listed"
+    );
+});
+
+QUnit.test("415 upload failures keep the extension guidance", function (assert) {
+    const notification = uploadFailed(this.vm, {
+        status: 415,
+        responseJSON: {error: "Could not upload file, invalid type"}
+    });
+
+    assert.ok(
+        notification.text.indexOf(
+            "extensions: .g, .gco, .gcode, .gcode.gz, .stl, .zip"
+        ) >= 0,
+        "the supported extensions are listed"
+    );
+    assert.ok(
+        notification.text.indexOf("Could not upload file, invalid type") >= 0,
+        "the server's reason is preserved"
+    );
+    assert.notOk(
+        notification.text.indexOf("client_max_body_size") >= 0,
+        "a file type failure is not reported as a size failure"
+    );
+});
+
+QUnit.test(
+    "upload failure details are preserved but sanitized and limited",
+    function (assert) {
+        const notification = uploadFailed(this.vm, {
+            status: 413,
+            responseJSON: {
+                error:
+                    "decompressed upload exceeds the configured maximum size at " +
+                    "/home/octoprint/uploads/secret.gcode (token=supersecret, " +
+                    "Authorization: Bearer abc.def)"
+            }
+        });
+
+        assert.ok(
+            notification.text.indexOf(
+                "decompressed upload exceeds the configured maximum size"
+            ) >= 0,
+            "the useful server detail is shown"
+        );
+        assert.notOk(
+            notification.text.indexOf("/home/octoprint") >= 0,
+            "internal paths are removed"
+        );
+        assert.notOk(
+            notification.text.indexOf("supersecret") >= 0,
+            "query secrets are removed"
+        );
+        assert.notOk(
+            notification.text.indexOf("abc.def") >= 0,
+            "bearer tokens are removed"
+        );
+        assert.ok(notification.text.indexOf("[redacted]") >= 0, "redaction is visible");
+
+        const longNotification = uploadFailed(this.vm, {
+            status: 413,
+            responseJSON: {error: "x".repeat(600)}
+        });
+        assert.ok(
+            longNotification.text.indexOf("x".repeat(301)) < 0,
+            "overlong server details are truncated"
+        );
+        assert.ok(longNotification.text.indexOf("…") >= 0, "truncation is marked");
+    }
+);
+
+QUnit.test(
+    "HTML proxy error pages are not echoed into the notification",
+    function (assert) {
+        const notification = uploadFailed(this.vm, {
+            status: 413,
+            responseText:
+                "<html><head><title>413 Request Entity Too Large</title></head>" +
+                "<body><center><h1>413 Request Entity Too Large</h1></center>" +
+                "<hr><center>nginx</center></body></html>"
+        });
+
+        assert.ok(
+            notification.text.indexOf("server.uploads.maxSize") >= 0,
+            "the upload size hint is shown"
+        );
+        assert.notOk(
+            notification.text.indexOf("<html>") >= 0,
+            "the proxy's markup is not echoed"
+        );
+        assert.notOk(
+            notification.text.indexOf("nginx") >= 0,
+            "the proxy's error page is not echoed"
+        );
+    }
+);
+
+QUnit.test("plain text proxy error details are preserved", function (assert) {
+    const notification = uploadFailed(this.vm, {
+        status: 413,
+        responseText: "Request Entity Too Large"
+    });
+
+    assert.ok(
+        notification.text.indexOf("Request Entity Too Large") >= 0,
+        "a short text response is shown"
+    );
+});
+
+QUnit.test(
+    "drop path normalization rejects traversal and absolute paths",
+    function (assert) {
+        const vm = this.vm;
+
+        assert.strictEqual(
+            vm._normalizeDropPath("folder/sub/model.gcode"),
+            "folder/sub/model.gcode"
+        );
+        assert.strictEqual(vm._normalizeDropPath("../evil.gcode"), null);
+        assert.strictEqual(vm._normalizeDropPath("folder/../../evil.gcode"), null);
+        assert.strictEqual(vm._normalizeDropPath("folder/./model.gcode"), null);
+        assert.strictEqual(vm._normalizeDropPath("folder//model.gcode"), null);
+        assert.strictEqual(vm._normalizeDropPath("/absolute/model.gcode"), null);
+        assert.strictEqual(vm._normalizeDropPath("C:/absolute/model.gcode"), null);
+        assert.strictEqual(vm._normalizeDropPath("folder\\model.gcode"), null);
+        assert.strictEqual(vm._normalizeDropPath(""), null);
+    }
+);
+
+QUnit.test("drop file filtering honours the supported extensions", function (assert) {
+    const vm = this.vm;
+
+    assert.ok(vm._isSupportedUploadFilename("model.gcode"));
+    assert.ok(vm._isSupportedUploadFilename("MODEL.STL"));
+    assert.ok(vm._isSupportedUploadFilename("model.gcode.gz"));
+    assert.ok(vm._isSupportedUploadFilename("model.zip"));
+    assert.notOk(vm._isSupportedUploadFilename("readme.txt"));
+    assert.notOk(vm._isSupportedUploadFilename("model.stl.gz"));
+    assert.notOk(vm._isSupportedUploadFilename("../model.gcode"));
+});
+
+QUnit.test(
+    "dropped directories are traversed recursively including empty folders",
+    function (assert) {
+        const done = assert.async();
+        const vm = this.vm;
+
+        const fileEntry = function (name, size) {
+            return {
+                name: name,
+                isFile: true,
+                isDirectory: false,
+                file: function (callback) {
+                    callback({name: name, size: size || 12});
+                }
+            };
+        };
+        const dirEntry = function (name, children) {
+            return {
+                name: name,
+                isFile: false,
+                isDirectory: true,
+                createReader: function () {
+                    let read = false;
+                    return {
+                        readEntries: function (callback) {
+                            if (read) {
+                                callback([]);
+                            } else {
+                                read = true;
+                                callback(children);
+                            }
+                        }
+                    };
+                }
+            };
+        };
+
+        const root = dirEntry("Dropped", [
+            fileEntry("a.gcode"),
+            dirEntry("Sub", [fileEntry("b.gcode", 20)]),
+            dirEntry("Empty", [])
+        ]);
+
+        vm._collectDroppedEntries([root]).done(function (collected) {
+            assert.deepEqual(collected.folders, [
+                "Dropped",
+                "Dropped/Empty",
+                "Dropped/Sub"
+            ]);
+            assert.deepEqual(
+                collected.files.map((entry) => entry.relativePath),
+                ["Dropped/a.gcode", "Dropped/Sub/b.gcode"]
+            );
+            assert.deepEqual(collected.invalid, []);
+            done();
+        });
+    }
+);
+
+QUnit.test("dropped entries with traversing paths are rejected", function (assert) {
+    const done = assert.async();
+    const vm = this.vm;
+
+    const evilEntry = {
+        name: "../evil.gcode",
+        isFile: true,
+        isDirectory: false,
+        file: function (callback) {
+            callback({name: "evil.gcode", size: 1});
+        }
+    };
+
+    vm._collectDroppedEntries([evilEntry]).done(function (collected) {
+        assert.deepEqual(collected.files, []);
+        assert.deepEqual(collected.invalid, ["../evil.gcode"]);
+        done();
+    });
+});
+
+QUnit.test(
+    "folder upload preparation keeps structure and filters unsupported files",
+    function (assert) {
+        const vm = this.vm;
+        const collected = {
+            folders: ["Dropped", "Dropped/Sub"],
+            files: [
+                {
+                    file: {name: "a.gcode", size: 10},
+                    relativePath: "Dropped/a.gcode"
+                },
+                {
+                    file: {name: "skip.txt", size: 5},
+                    relativePath: "Dropped/skip.txt"
+                },
+                {
+                    file: {name: "model.gcode.gz", size: 20},
+                    relativePath: "Dropped/Sub/model.gcode.gz"
+                },
+                {
+                    file: {name: "evil.gcode", size: 1},
+                    relativePath: "../evil.gcode"
+                }
+            ],
+            invalid: []
+        };
+
+        const batch = vm._prepareFolderUploadBatch("prints", collected);
+
+        assert.deepEqual(
+            batch.folders.map((folder) => folder.fullPath),
+            ["prints/Dropped", "prints/Dropped/Sub"]
+        );
+        assert.deepEqual(
+            batch.folders.map((folder) => folder.parentPath),
+            ["prints", "prints/Dropped"]
+        );
+        assert.deepEqual(
+            batch.files.map((entry) => entry.folderPath),
+            ["prints/Dropped", "prints/Dropped/Sub"]
+        );
+        assert.strictEqual(batch.files[1].storedName, "model.gcode");
+        assert.deepEqual(batch.skippedUnsupported, ["Dropped/skip.txt"]);
+        assert.ok(batch.skippedInvalid.indexOf("../evil.gcode") >= 0);
+    }
+);
+
+QUnit.test(
+    "renaming a compressed drop keeps the original upload name",
+    function (assert) {
+        const vm = this.vm;
+        let call = null;
+
+        OctoPrint.files.base.upload = function (url, file, filename, additional) {
+            call = {url: url, file: file, filename: filename, additional: additional};
+            return $.Deferred().resolve({}).promise();
+        };
+
+        vm._uploadDroppedFile(
+            "local",
+            {
+                file: {name: "model.gcode.gz", size: 5},
+                folderPath: "Dropped",
+                filename: "model.gcode.gz",
+                storedName: "model.gcode"
+            },
+            {overwrite: false, filename: "model_1.gcode"}
+        );
+
+        assert.strictEqual(call.url, "api/files/local");
+        assert.strictEqual(call.filename, "model.gcode.gz");
+        assert.deepEqual(call.additional, {
+            path: "Dropped",
+            filename: "model_1.gcode",
+            noOverwrite: "true"
+        });
+    }
+);
+
+QUnit.test(
+    "folder batch conflicts offer overwrite, rename or skip without silent clobbering",
+    function (assert) {
+        const done = assert.async();
+        const vm = this.vm;
+        const uploads = [];
+        const asked = [];
+        const decisions = ["overwrite", "rename", "skip"];
+        const existing = {
+            "Dropped/a.gcode": true,
+            "Dropped/b.gcode": true,
+            "Dropped/c.gcode": true
+        };
+
+        OctoPrint.files.exists = function (storage, path, filename) {
+            const fullPath = path ? path + "/" + filename : filename;
+            return $.Deferred()
+                .resolve({
+                    exists: !!existing[fullPath],
+                    suggestion: filename.replace(".gcode", "_1.gcode")
+                })
+                .promise();
+        };
+
+        OctoPrint.files.base.upload = function (url, file, filename, additional) {
+            uploads.push({
+                url: url,
+                file: file,
+                filename: filename,
+                additional: Object.assign({}, additional)
+            });
+            const storedName = additional.filename || filename;
+            const storedPath = additional.path
+                ? additional.path + "/" + storedName
+                : storedName;
+            return $.Deferred()
+                .resolve({file: {path: storedPath}})
+                .promise();
+        };
+
+        vm._askFolderUploadConflict = function (storage, task, response) {
+            asked.push(task.relativePath);
+            const action = decisions.shift();
+            if (action === "rename") {
+                return $.Deferred()
+                    .resolve({action: "rename", filename: "b_1.gcode"})
+                    .promise();
+            }
+            return $.Deferred().resolve({action: action}).promise();
+        };
+        vm.requestData = () => $.Deferred().resolve().promise();
+
+        const batch = {
+            folders: [],
+            files: [
+                {
+                    file: {name: "a.gcode", size: 10},
+                    relativePath: "Dropped/a.gcode",
+                    folderPath: "Dropped",
+                    filename: "a.gcode",
+                    storedName: "a.gcode",
+                    size: 10
+                },
+                {
+                    file: {name: "b.gcode", size: 10},
+                    relativePath: "Dropped/b.gcode",
+                    folderPath: "Dropped",
+                    filename: "b.gcode",
+                    storedName: "b.gcode",
+                    size: 10
+                },
+                {
+                    file: {name: "c.gcode", size: 10},
+                    relativePath: "Dropped/c.gcode",
+                    folderPath: "Dropped",
+                    filename: "c.gcode",
+                    storedName: "c.gcode",
+                    size: 10
+                },
+                {
+                    file: {name: "new.gcode", size: 10},
+                    relativePath: "Dropped/new.gcode",
+                    folderPath: "Dropped",
+                    filename: "new.gcode",
+                    storedName: "new.gcode",
+                    size: 10
+                }
+            ],
+            skippedInvalid: [],
+            skippedUnsupported: []
+        };
+
+        vm._runFolderUploadBatch("local", batch).done(function (result) {
+            assert.deepEqual(asked, [
+                "Dropped/a.gcode",
+                "Dropped/b.gcode",
+                "Dropped/c.gcode"
+            ]);
+            assert.strictEqual(uploads.length, 3, "the skipped file is not uploaded");
+
+            assert.notOk(
+                uploads[0].additional.noOverwrite,
+                "an explicit overwrite allows replacing the asked file"
+            );
+            assert.notOk(uploads[0].additional.filename);
+
+            assert.strictEqual(uploads[1].additional.filename, "b_1.gcode");
+            assert.strictEqual(
+                uploads[1].additional.noOverwrite,
+                "true",
+                "rename refuses to overwrite a file created in the meantime"
+            );
+
+            assert.strictEqual(uploads[2].additional.noOverwrite, "true");
+            assert.notOk(uploads[2].additional.filename);
+
+            assert.deepEqual(result.skipped.conflicts, ["Dropped/c.gcode"]);
+            assert.strictEqual(notifications.length, 1);
+            assert.ok(notifications[0].text.indexOf("c.gcode") >= 0);
+            done();
+        });
+    }
+);
+
+QUnit.test(
+    "folder batch creation failure skips the folder contents and reports it",
+    function (assert) {
+        const done = assert.async();
+        const vm = this.vm;
+        let uploads = 0;
+
+        OctoPrint.files.createFolder = function () {
+            return $.Deferred()
+                .reject({responseJSON: {error: "Folder blocked"}})
+                .promise();
+        };
+        OctoPrint.files.base.upload = function () {
+            uploads++;
+            return $.Deferred().resolve({}).promise();
+        };
+        vm.requestData = () => $.Deferred().resolve().promise();
+
+        const batch = {
+            folders: [
+                {
+                    relativePath: "Dropped",
+                    fullPath: "Dropped",
+                    parentPath: "",
+                    name: "Dropped"
+                }
+            ],
+            files: [
+                {
+                    file: {name: "a.gcode", size: 10},
+                    relativePath: "Dropped/a.gcode",
+                    folderPath: "Dropped",
+                    filename: "a.gcode",
+                    storedName: "a.gcode",
+                    size: 10
+                }
+            ],
+            skippedInvalid: [],
+            skippedUnsupported: []
+        };
+
+        vm._runFolderUploadBatch("local", batch).done(function (result) {
+            assert.strictEqual(uploads, 0, "files under a failed folder are not sent");
+            assert.strictEqual(result.skipped.failed.length, 2);
+            assert.strictEqual(notifications.length, 1);
+            assert.strictEqual(notifications[0].type, "error");
+            assert.ok(notifications[0].text.indexOf("Folder blocked") >= 0);
+            done();
+        });
+    }
+);
+
+QUnit.test(
+    "folder batch reports unsupported and invalid files in an escaped summary",
+    function (assert) {
+        const done = assert.async();
+        const vm = this.vm;
+        vm.requestData = () => $.Deferred().resolve().promise();
+
+        const batch = {
+            folders: [],
+            files: [],
+            skippedInvalid: ["../evil.gcode"],
+            skippedUnsupported: ["Dropped/<b>.txt", "Dropped/readme.txt"]
+        };
+
+        vm._runFolderUploadBatch("local", batch).done(function () {
+            assert.strictEqual(notifications.length, 1);
+            assert.strictEqual(notifications[0].type, "warning");
+            assert.ok(notifications[0].text.indexOf("readme.txt") >= 0);
+            assert.ok(notifications[0].text.indexOf("unsupported") >= 0);
+            assert.ok(notifications[0].text.indexOf("&lt;b&gt;") >= 0);
+            assert.notOk(notifications[0].text.indexOf("<b>") >= 0);
+            assert.ok(notifications[0].text.indexOf("../evil.gcode") >= 0);
+            done();
+        });
+    }
+);
+
+QUnit.test("folder batch shows progress across its files", function (assert) {
+    const done = assert.async();
+    const vm = this.vm;
+    const bars = [];
+
+    vm._setProgressBar = function (percentage, text, active) {
+        bars.push({percentage: percentage, text: text, active: active});
+    };
+    OctoPrint.files.base.upload = function (url, file, filename, additional) {
+        return $.Deferred()
+            .resolve([{file: {path: "Dropped/" + filename}}, "success", {}])
+            .promise();
+    };
+    vm.requestData = () => $.Deferred().resolve().promise();
+
+    const batch = {
+        folders: [],
+        files: [
+            {
+                file: {name: "a.gcode", size: 10},
+                relativePath: "Dropped/a.gcode",
+                folderPath: "Dropped",
+                filename: "a.gcode",
+                storedName: "a.gcode",
+                size: 10
+            },
+            {
+                file: {name: "b.gcode", size: 10},
+                relativePath: "Dropped/b.gcode",
+                folderPath: "Dropped",
+                filename: "b.gcode",
+                storedName: "b.gcode",
+                size: 10
+            }
+        ],
+        skippedInvalid: [],
+        skippedUnsupported: []
+    };
+
+    vm._runFolderUploadBatch("local", batch).done(function () {
+        assert.ok(
+            bars.some(
+                (bar) =>
+                    bar.active && bar.text && bar.text.indexOf("Uploading 1 of 2") >= 0
+            ),
+            "the batch progress names the current file"
+        );
+        assert.ok(
+            bars.some((bar) => bar.percentage === 50),
+            "progress reaches halfway after the first file"
+        );
+        assert.ok(
+            bars.some(
+                (bar) => bar.percentage === 100 && bar.text === "Refreshing list ..."
+            ),
+            "the batch finishes at 100 percent"
+        );
+        done();
+    });
+});

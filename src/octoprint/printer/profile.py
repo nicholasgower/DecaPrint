@@ -34,6 +34,17 @@ A printer profile is a ``dict`` of the following structure:
      - Connector specific parameters, e.g. ``port`` and ``baudrate`` for the serial
        connector. ``port`` may be a stable USB identifier of the form
        ``usb:VID:PID[:SERIAL]``.
+   * - ``printerIdentifier``
+     - ``string`` or ``None``
+     - **DecaPrint exclusive**. Optional printer UUID or stable hardware identifier
+       reported by a connector (for example ``usb:VID:PID[:SERIAL]``). When a
+       connected printer reports the same identifier this profile is selected
+       automatically.
+   * - ``autoSelect``
+     - ``bool``
+     - **DecaPrint exclusive**. Whether this profile may be selected automatically
+       when its ``printerIdentifier`` matches the connected printer. Set to
+       ``False`` to opt out of automatic selection. Defaults to ``True``.
    * - ``temperature``
      - ``dict``
      - Optional temperature settings specific to this printer.
@@ -303,6 +314,30 @@ def profile_temperature_settings(profile) -> dict:
     }
 
 
+def normalize_printer_identifier(identifier) -> str | None:
+    """
+    Normalizes a printer identifier for comparison.
+
+    Identifiers are trimmed and compared case-insensitively, so USB identifiers
+    entered with lower-case hex digits or surrounding whitespace still match the
+    identifier reported by the connector. Empty or non-string values yield
+    ``None``.
+    """
+    if not isinstance(identifier, str):
+        return None
+    identifier = identifier.strip()
+    if not identifier:
+        return None
+    return identifier.casefold()
+
+
+def profile_printer_identifier(profile) -> str | None:
+    """Returns the normalized printer identifier configured on a profile."""
+    if not isinstance(profile, dict):
+        return None
+    return normalize_printer_identifier(profile.get("printerIdentifier"))
+
+
 class BedFormFactor:
     """Valid values for bed form factor"""
 
@@ -350,6 +385,8 @@ class PrinterProfileManager:
         "name": "Default",
         "model": "Generic RepRap Printer",
         "color": "default",
+        "printerIdentifier": None,
+        "autoSelect": True,
         "connection": {
             "connector": None,
             "parameters": {
@@ -602,6 +639,31 @@ class PrinterProfileManager:
         settings().set(["printerProfiles", "default"], identifier)
         settings().save()
 
+    def find_for_printer_identifier(self, identifier, include_disabled=False):
+        """
+        **DecaPrint exclusive**
+
+        Returns the profile associated with the given printer identifier.
+
+        Profile identifiers are matched case-insensitively after trimming
+        whitespace. Profiles with ``autoSelect`` disabled are skipped unless
+        ``include_disabled`` is ``True``. If multiple profiles carry the same
+        identifier, the first one in sorted identifier order is returned so the
+        result is deterministic.
+        """
+        wanted = normalize_printer_identifier(identifier)
+        if wanted is None:
+            return None
+
+        profiles = self._load_all()
+        for profile_id in sorted(profiles):
+            profile = profiles[profile_id]
+            if not include_disabled and not profile.get("autoSelect", True):
+                continue
+            if profile_printer_identifier(profile) == wanted:
+                return profile
+        return None
+
     def get_current_or_default(self):
         if self._current is not None:
             return self._current
@@ -765,6 +827,14 @@ class PrinterProfileManager:
             profile["heatedChamber"] = False
             modified = True
 
+        if "printerIdentifier" not in profile:
+            profile["printerIdentifier"] = None
+            modified = True
+
+        if "autoSelect" not in profile:
+            profile["autoSelect"] = True
+            modified = True
+
         if self._migrate_connection_and_temperature(profile):
             modified = True
 
@@ -913,6 +983,7 @@ class PrinterProfileManager:
             ("extruder", "sharedNozzle"),
             ("heatedBed",),
             ("heatedChamber",),
+            ("autoSelect",),
         ):
             try:
                 convert_value(profile, path, lambda v: v in valid_boolean_trues)
@@ -1052,8 +1123,19 @@ class PrinterProfileManager:
         profile["temperature"] = self._normalize_temperature_settings(
             profile.get("temperature")
         )
+        profile["printerIdentifier"] = self._normalize_printer_identifier(
+            profile.get("printerIdentifier")
+        )
 
         return profile
+
+    def _normalize_printer_identifier(self, value):
+        if value is None:
+            return None
+        if isinstance(value, str):
+            return value.strip() or None
+        self._logger.warning(f"Profile has invalid value printerIdentifier: {value!r}")
+        return None
 
     def _normalize_connection_settings(self, settings):
         if not isinstance(settings, dict):

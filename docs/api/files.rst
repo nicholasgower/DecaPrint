@@ -1202,6 +1202,21 @@ unchanged for small files. Slices are staged in OctoPrint's temporary upload fol
 an incomplete upload is removed after ``server.uploads.chunkedUploads.ttl`` seconds or on
 the next server start.
 
+.. _sec-api-fileops-uploadfile-paths:
+
+Safe upload paths
+-----------------
+
+**DecaPrint exclusive**
+
+The ``path``, ``filename`` and ``foldername`` form fields of uploads and folder
+creation are validated and normalized. Relative forward-slash-separated path segments
+are sanitized, a trailing slash on ``path`` is ignored, and traversal segments (``..``
+and ``.``), absolute or drive-prefixed paths, backslashes, NUL bytes and path separators
+in names are rejected with :http:statuscode:`400`. A folder cannot be created where a
+file of the same name already exists (:http:statuscode:`409`). This keeps every created
+folder and uploaded file inside the selected storage and destination path.
+
 .. _sec-api-fileops-retrievefileinfo:
 
 Retrieve a specific file's or folder's information
@@ -1373,6 +1388,24 @@ Issue a file command
      .. versionchanged:: 2.0.0
 
         cross-storage support
+
+   set_favourite
+     **DecaPrint exclusive**. Marks or unmarks the targeted file as a favourite. Additional parameters are:
+
+     * ``favourite``: Mandatory JSON boolean; ``true`` marks the file as a favourite and ``false`` unmarks it.
+
+     The flag is stored in the file's persistent metadata and is returned as the ``favourite`` field of
+     the file entry. It survives list refreshes and rescans, follows a copy or move and is kept when
+     print statistics are cleared. Storage backends without persistent metadata support reject the
+     command with :http:statuscode:`400`.
+
+     Upon success, a status code of :http:statuscode:`204` and an empty body is returned. If the file
+     does not exist, :http:statuscode:`404` is returned. A non-boolean ``favourite`` value or a storage
+     that cannot store metadata answers :http:statuscode:`400`.
+
+     Requires the ``FILES_UPLOAD`` permission.
+
+     .. versionadded:: 2.1.0
 
    refresh_thumbnails
      Forces a refresh of the thumbnail of the targeted file, or the files contained in the targeted folder.
@@ -1779,6 +1812,16 @@ Usage data
 
 File entry
 ----------
+
+**DecaPrint exclusive**. Two fields describe printing and favourites: ``lastPrinted`` is the Unix
+timestamp of the most recent successful print completion of the file (or, for a folder, of its
+newest successfully printed descendant) and ``favourite`` is the persistent favourite flag.
+
+Only a successful print completion updates ``lastPrinted``. Cancelled and failed prints are still
+recorded in ``prints.failure`` and ``prints.last`` (with ``success: false``) so the failure marker and
+history remain available, but they never update ``lastPrinted``; a file whose only prints failed or
+were cancelled keeps no ``lastPrinted`` value and sorts as never printed. Clearing the print statistics
+clears ``lastPrinted`` as well, while keeping ``favourite``.
 
 .. pydantic-table:: octoprint.schema.api.files.ApiStorageFile
 

@@ -141,6 +141,7 @@ $(function () {
         self.autoscrollEnabled.subscribe(function (newValue) {
             if (newValue) {
                 self.log(self.log.slice(-self.buffer()));
+                self.updateOutput();
             }
         });
 
@@ -254,6 +255,11 @@ $(function () {
             }
             var stamp = self._formatTimestamp(date || new Date());
             return _.map(lines, function (line) {
+                // the server timestamps lines itself when the setting is
+                // enabled, so keep its timestamps instead of doubling them
+                if (/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2} /.test(line)) {
+                    return line;
+                }
                 return stamp + " " + line;
             });
         };
@@ -374,24 +380,48 @@ $(function () {
             }
         };
 
-        self.terminalScrollEvent = _.throttle(function () {
-            var container = self.fancyFunctionality()
-                ? $("#terminal-output")
-                : $("#terminal-output-lowfi");
-            var pos = container.scrollTop();
+        self._applyTerminalScroll = function (pos, maxScroll) {
+            var atBottom = pos >= maxScroll - 1;
             var scrollingUp =
                 self.previousScroll !== undefined && pos < self.previousScroll;
 
-            if (self.autoscrollEnabled() && scrollingUp) {
-                var maxScroll = container[0].scrollHeight - container[0].offsetHeight;
-
-                if (pos <= maxScroll) {
+            if (self.autoscrollEnabled()) {
+                if (scrollingUp && !atBottom) {
                     self.autoscrollEnabled(false);
                 }
+            } else if (!scrollingUp && atBottom) {
+                self.autoscrollEnabled(true);
+                self.updateOutput();
             }
 
             self.previousScroll = pos;
+        };
+
+        self._handleTerminalScroll = function (container) {
+            var pos = container.scrollTop();
+            var maxScroll = container[0].scrollHeight - container[0].offsetHeight;
+            self._applyTerminalScroll(pos, maxScroll);
+        };
+
+        self._pendingTerminalScroll = undefined;
+        self._throttledTerminalScroll = _.throttle(function () {
+            var pending = self._pendingTerminalScroll;
+            self._pendingTerminalScroll = undefined;
+            if (pending) {
+                self._applyTerminalScroll(pending.pos, pending.maxScroll);
+            }
         }, 250);
+
+        self.terminalScrollEvent = function () {
+            var container = self.fancyFunctionality()
+                ? $("#terminal-output")
+                : $("#terminal-output-lowfi");
+            self._pendingTerminalScroll = {
+                pos: container.scrollTop(),
+                maxScroll: container[0].scrollHeight - container[0].offsetHeight
+            };
+            self._throttledTerminalScroll();
+        };
 
         self.gotoTerminalCommand = function () {
             // skip if user highlights text.
@@ -405,10 +435,6 @@ $(function () {
 
         self.toggleAutoscroll = function () {
             self.autoscrollEnabled(!self.autoscrollEnabled());
-
-            if (self.autoscrollEnabled()) {
-                self.updateOutput();
-            }
         };
 
         self.selectAll = function () {

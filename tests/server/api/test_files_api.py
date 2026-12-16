@@ -379,10 +379,170 @@ def test_delete_file_named_statistics_in_a_folder_is_not_shadowed(api_client):
     assert (uploads / "prints" / "cube.gcode").exists()
 
 
-def _log_print(api_client, path="cube.gcode"):
+def _log_print(
+    api_client,
+    path="cube.gcode",
+    timestamp=1765000000,
+    print_time=1234,
+    success=True,
+):
     api_client.application.file_manager.log_print(
-        "local", path, 1765000000, 1234, True, "_default"
+        "local", path, timestamp, print_time, success, "_default"
     )
+
+
+def test_last_printed_counts_only_successful_completions(api_client):
+    api_client.upload("cube.gcode", GCODE)
+    _log_print(api_client, timestamp=1765000000)
+    _log_print(api_client, timestamp=1765000100)
+    _log_print(api_client, timestamp=1765000200, success=False)
+    _log_print(api_client, timestamp=1765000300, print_time=0, success=False)
+
+    payload = api_client.get("/api/files/local/cube.gcode").get_json()
+
+    assert payload["lastPrinted"] == 1765000100
+    assert payload["prints"]["success"] == 2
+    assert payload["prints"]["failure"] == 2
+    assert payload["prints"]["last"]["success"] is False
+    assert payload["prints"]["last"]["date"] == 1765000300
+    assert payload["favourite"] is False
+
+
+def test_never_printed_file_has_no_last_printed(api_client):
+    api_client.upload("cube.gcode", GCODE)
+
+    payload = api_client.get("/api/files/local/cube.gcode").get_json()
+
+    assert "lastPrinted" not in payload
+    assert payload["favourite"] is False
+
+
+def test_folder_last_printed_aggregates_successful_children(api_client):
+    api_client.post("/api/files/local", data={"foldername": "prints"})
+    api_client.upload("a.gcode", GCODE, path="prints")
+    api_client.upload("b.gcode", GCODE, path="prints")
+    _log_print(api_client, "prints/a.gcode", timestamp=1765000000)
+    _log_print(api_client, "prints/b.gcode", timestamp=1765000100)
+    _log_print(api_client, "prints/b.gcode", timestamp=1765000200, success=False)
+
+    payload = _listing(api_client, "/api/files?recursive=true")
+    folder = next(entry for entry in payload["files"] if entry["name"] == "prints")
+
+    assert folder["lastPrinted"] == 1765000100
+    assert folder["favourite"] is False
+
+
+def test_favourite_toggle_persists_and_filters_listing(api_client):
+    api_client.upload("cube.gcode", GCODE)
+    api_client.upload("other.gcode", GCODE)
+
+    response = api_client.post_json(
+        "/api/files/local/cube.gcode",
+        {"command": "set_favourite", "favourite": True},
+    )
+    assert response.status_code == 204
+
+    payload = api_client.get("/api/files/local/cube.gcode").get_json()
+    assert payload["favourite"] is True
+
+    # survives a refresh with force=true and a recursive listing
+    listed = _listing(api_client, "/api/files?recursive=true&force=true")
+    by_name = {entry["name"]: entry for entry in listed["files"]}
+    assert by_name["cube.gcode"]["favourite"] is True
+    assert by_name["other.gcode"]["favourite"] is False
+
+    response = api_client.post_json(
+        "/api/files/local/cube.gcode",
+        {"command": "set_favourite", "favourite": False},
+    )
+    assert response.status_code == 204
+    assert api_client.get("/api/files/local/cube.gcode").get_json()["favourite"] is False
+
+
+def test_favourite_toggle_validates_input_and_permissions(api_client):
+    api_client.upload("cube.gcode", GCODE)
+
+    assert (
+        api_client.post_json(
+            "/api/files/local/cube.gcode",
+            {"command": "set_favourite", "favourite": "yes"},
+        ).status_code
+        == 400
+    )
+    assert (
+        api_client.post_json(
+            "/api/files/local/cube.gcode", {"command": "set_favourite"}
+        ).status_code
+        == 400
+    )
+    assert (
+        api_client.post_json(
+            "/api/files/local/missing.gcode",
+            {"command": "set_favourite", "favourite": True},
+        ).status_code
+        == 404
+    )
+    assert (
+        api_client.post_json(
+            "/api/files/local/cube.gcode",
+            {"command": "set_favourite", "favourite": True},
+            user="limited",
+        ).status_code
+        == 403
+    )
+    assert api_client.get("/api/files/local/cube.gcode").get_json()["favourite"] is False
+
+
+def test_favourite_survives_clear_statistics_and_last_printed_is_cleared(api_client):
+    api_client.upload("cube.gcode", GCODE)
+    api_client.post_json(
+        "/api/files/local/cube.gcode",
+        {"command": "set_favourite", "favourite": True},
+    )
+    _log_print(api_client)
+
+    response = api_client.delete("/api/files/statistics/local/cube.gcode")
+
+    assert response.status_code == 200
+    payload = response.get_json()
+    assert payload["favourite"] is True
+    assert "lastPrinted" not in payload
+    assert api_client.get("/api/files/local/cube.gcode").get_json()["favourite"] is True
+
+
+def test_favourite_on_printer_storage(api_client):
+    connection = mock.MagicMock(PrinterFilesMixin)
+    connection.current_storage_capabilities = StorageCapabilities(
+        read_file=True, write_file=True, metadata=True
+    )
+    connection.sanitize_file_name.side_effect = lambda name, *args, **kwargs: name
+    connection.get_printer_files.return_value = [
+        PrinterFile(path="cube.gcode", display="cube.gcode", size=len(GCODE), date=None)
+    ]
+    connection.get_printer_file_metadata.return_value = None
+
+    file_manager = api_client.application.file_manager
+    file_manager.add_storage("printer", PrinterFileStorage(connection))
+    try:
+        response = api_client.post_json(
+            "/api/files/printer/cube.gcode",
+            {"command": "set_favourite", "favourite": True},
+        )
+        assert response.status_code == 204
+        saved = connection.set_printer_file_metadata.call_args.args[1]
+        assert saved.favourite is True
+
+        connection.current_storage_capabilities = StorageCapabilities(
+            read_file=True, write_file=True, metadata=False
+        )
+        response = api_client.post_json(
+            "/api/files/printer/cube.gcode",
+            {"command": "set_favourite", "favourite": True},
+        )
+        assert response.status_code == 400
+        assert "not supported" in response.get_json()["error"]
+    finally:
+        file_manager.remove_storage("printer")
 
 
 def test_clear_print_statistics(api_client):

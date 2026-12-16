@@ -30,7 +30,8 @@ const PAGES = [
     "test-wizard.html",
     "test-appearance.html",
     "test-navigation.html",
-    "test-bindings-extra.html"
+    "test-bindings-extra.html",
+    "test-pluginmanager.html"
 ];
 
 for (const pageName of PAGES) {

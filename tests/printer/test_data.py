@@ -8,7 +8,7 @@ payloads rather than the internal containers.
 import datetime
 
 import time_machine
-from _fakes.printer import make_job
+from _fakes.printer import RecordingPrinterCallback, make_job
 
 from octoprint.printer import CommunicationHealth, ConnectedPrinterCapabilities
 from octoprint.printer.job import DurationEstimate, FilamentEstimate, JobProgress
@@ -218,6 +218,91 @@ def test_initial_callback_contains_history(printer, printer_callback):
     assert initial["messages"] == []
     assert initial["markings"] == []
     assert initial["state"]["text"] == "Operational"
+
+
+def test_log_timestamps_are_stored_on_the_server_when_enabled(
+    build_printer, printer_settings
+):
+    printer_settings.set(("terminal", "showTimestamps"), True)
+    printer = build_printer()
+    callback = RecordingPrinterCallback()
+    printer.register_callback(callback)
+
+    with time_machine.travel(
+        datetime.datetime(2026, 12, 7, 12, 34, 56, tzinfo=datetime.UTC),
+        tick=False,
+    ):
+        stamp = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        printer.log_lines("Recv: ok", "Send: M105")
+
+    expected = [f"{stamp} Recv: ok", f"{stamp} Send: M105"]
+    assert callback.logs == expected
+
+    printer.send_initial_callback(callback)
+    assert callback.initial_data[-1]["logs"] == expected
+
+
+def test_log_timestamps_follow_setting_changes_and_stay_with_buffered_lines(
+    build_printer, printer_settings
+):
+    printer = build_printer()
+    callback = RecordingPrinterCallback()
+    printer.register_callback(callback)
+
+    with time_machine.travel(
+        datetime.datetime(2026, 12, 7, 12, 0, 0, tzinfo=datetime.UTC),
+        tick=False,
+    ):
+        stamp = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        printer.log_lines("before")
+        printer_settings.set(("terminal", "showTimestamps"), True)
+        printer.log_lines("during")
+        printer_settings.set(("terminal", "showTimestamps"), False)
+        printer.log_lines("after")
+
+    expected = ["before", f"{stamp} during", "after"]
+    assert callback.logs == expected
+
+    printer.send_initial_callback(callback)
+    assert callback.initial_data[-1]["logs"] == expected
+
+
+def test_log_timestamp_setting_unavailable_does_not_drop_log_line(
+    printer, printer_callback, monkeypatch
+):
+    import octoprint.printer.standard as standard
+
+    def unavailable_settings():
+        raise ValueError("Settings not initialized yet")
+
+    monkeypatch.setattr(standard, "settings", unavailable_settings)
+    printer.register_callback(printer_callback)
+
+    printer.log_lines("Recv: ok")
+
+    assert printer_callback.logs == ["Recv: ok"]
+
+
+def test_log_timestamps_stay_while_lines_are_buffered(build_printer, printer_settings):
+    printer_settings.set(("terminal", "showTimestamps"), True)
+    printer = build_printer()
+
+    with time_machine.travel(
+        datetime.datetime(2026, 12, 7, 12, 0, 0, tzinfo=datetime.UTC),
+        tick=False,
+    ):
+        stamp = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        for index in range(305):
+            printer.log_lines(f"line {index}")
+
+    callback = RecordingPrinterCallback()
+    printer.register_callback(callback)
+    printer.send_initial_callback(callback)
+
+    logs = callback.initial_data[-1]["logs"]
+    assert len(logs) == 300
+    assert logs[0] == f"{stamp} line 5"
+    assert logs[-1] == f"{stamp} line 304"
 
 
 def test_health_is_reported_when_known(printer, connection):

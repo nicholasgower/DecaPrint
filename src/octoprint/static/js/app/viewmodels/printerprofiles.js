@@ -5,6 +5,8 @@ $(function () {
             name: "",
             model: "",
             color: "default",
+            printerIdentifier: null,
+            autoSelect: true,
             connection: {
                 connector: null,
                 parameters: {
@@ -54,6 +56,8 @@ $(function () {
         self.identifier = ko.observable();
         self.identifierPlaceholder = ko.observable();
         self.model = ko.observable();
+        self.printerIdentifier = ko.observable();
+        self.autoSelect = ko.observable(true);
 
         self.volumeWidth = ko.observable();
         self.volumeHeight = ko.observable();
@@ -295,6 +299,8 @@ $(function () {
             self.name(data.name);
             self.color(data.color);
             self.model(data.model);
+            self.printerIdentifier(data.printerIdentifier || "");
+            self.autoSelect(data.autoSelect !== false);
 
             self.volumeWidth(data.volume.width);
             self.volumeHeight(data.volume.height);
@@ -399,11 +405,16 @@ $(function () {
                 return v === null ? null : parseInt(v);
             };
 
+            var printerIdentifier = self.printerIdentifier();
+            printerIdentifier = printerIdentifier ? String(printerIdentifier).trim() : "";
+
             var profile = {
                 id: identifier,
                 name: self.name(),
                 color: self.color(),
                 model: self.model(),
+                printerIdentifier: printerIdentifier || null,
+                autoSelect: self.autoSelect(),
                 connection: {
                     connector: self.connectionConnector() || null,
                     parameters: {

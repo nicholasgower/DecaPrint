@@ -42,6 +42,38 @@
         </div>
     </div>
 
+    <h3>{{ _("Automatic profile selection") }}</h3>
+
+    <p class="help-block">
+        {{ _("Associate this profile with a printer by the hardware identifier reported by its connector. When that printer connects, the profile is selected automatically before a print starts.") }}
+    </p>
+
+    <div class="control-group">
+        <label class="control-label"
+               for="settings_printerProfiles_editDialog_printerIdentifier">{{ _("Printer identifier") }}</label>
+        <div class="controls">
+            <input type="text"
+                   id="settings_printerProfiles_editDialog_printerIdentifier"
+                   data-test-id="settings-printerprofiles-printer-identifier"
+                   placeholder="{{ _('No automatic profile selection') }}"
+                   data-bind="value: printerIdentifier">
+            <span class="help-block">{{ _("Printer UUID or stable hardware identifier reported by the connector, e.g. usb:1A86:7523[:SERIAL] or a Linux /dev/serial/by-id symlink. Leave empty to never select this profile automatically.") }}</span>
+        </div>
+    </div>
+
+    <div class="control-group">
+        <div class="controls">
+            <label class="checkbox" for="settings_printerProfiles_editDialog_autoSelect">
+                <input type="checkbox"
+                       id="settings_printerProfiles_editDialog_autoSelect"
+                       data-test-id="settings-printerprofiles-auto-select"
+                       data-bind="checked: autoSelect">
+                {{ _("Select this profile automatically when the printer identifier matches") }}
+            </label>
+            <span class="help-block">{{ _("Disable this to opt the profile out of automatic selection even though it has a matching identifier.") }}</span>
+        </div>
+    </div>
+
     <h3>{{ _("Temperature offsets") }}</h3>
 
     <p class="help-block">

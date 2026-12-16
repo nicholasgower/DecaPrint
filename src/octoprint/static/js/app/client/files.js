@@ -158,6 +158,21 @@
         );
     };
 
+    OctoPrintFilesClient.prototype.setFavourite = function (
+        location,
+        path,
+        favourite,
+        opts
+    ) {
+        return this.issueEntryCommand(
+            location,
+            path,
+            "set_favourite",
+            {favourite: !!favourite},
+            opts
+        );
+    };
+
     OctoPrintFilesClient.prototype.copy = function (
         location,
         path,

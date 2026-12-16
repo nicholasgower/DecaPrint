@@ -1,6 +1,7 @@
 """Repository parsing, notification filtering and external plugin representation."""
 
 import time
+from types import SimpleNamespace
 
 import pytest
 
@@ -10,6 +11,7 @@ from octoprint.plugins.pluginmanager import (
     _filter_relevant_notification,
     map_repository_entry,
 )
+from octoprint.util import yaml
 
 
 @pytest.mark.parametrize(
@@ -73,6 +75,19 @@ def test_settings_defaults(plugin):
     assert defaults["repository"] == DEFAULT_PLUGIN_REPOSITORY
     assert defaults["notices"] == DEFAULT_PLUGIN_NOTICES
     assert defaults["hidden"] == []
+    assert defaults["plugin_install_warning_acknowledged"] is False
+
+
+def test_plugin_install_warning_acknowledgement_persists(plugin, settings_manager):
+    plugin._pip_caller = SimpleNamespace(force_user=False)
+    plugin.on_settings_save({"plugin_install_warning_acknowledged": True})
+
+    assert plugin._settings.get_boolean(["plugin_install_warning_acknowledged"]) is True
+    settings_manager.save(force=True)
+    saved = yaml.load_from_file(path=settings_manager._configfile)
+    assert (
+        saved["plugins"]["pluginmanager"]["plugin_install_warning_acknowledged"] is True
+    )
 
 
 def test_map_repository_entry_defaults():

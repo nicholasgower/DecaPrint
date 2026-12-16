@@ -1592,6 +1592,10 @@ class CustomHTTP1ServerConnection(tornado.http1connection.HTTP1ServerConnection)
             delegate.on_close(self)
 
 
+class _RequestBodyTooLarge(Exception):
+    """Raised when a request's Content-Length exceeds the configured maximum size."""
+
+
 class CustomHTTP1Connection(tornado.http1connection.HTTP1Connection):
     """
     A custom implementation of ``tornado.http1connection.HTTP1Connection`` which upon checking the ``Content-Length`` of
@@ -1615,14 +1619,35 @@ class CustomHTTP1Connection(tornado.http1connection.HTTP1Connection):
             self.params.default_max_body_size or self.stream.max_buffer_size
         )
 
+    async def _read_message(self, delegate, *args, **kwargs):
+        """
+        Answer requests whose body exceeds the configured limit with a 413 instead of the generic 400 Tornado's
+        ``HTTPInputError`` handling produces, so clients can tell an oversized upload apart from a malformed request.
+        """
+        try:
+            return await super()._read_message(delegate, *args, **kwargs)
+        except _RequestBodyTooLarge:
+            tornado.web.gen_log.info("Request body too large from %s", self.context)
+            if self.stream is not None and not self.stream.closed():
+                try:
+                    await self.stream.write(
+                        b"HTTP/1.1 413 Payload Too Large\r\n"
+                        b"Connection: close\r\n"
+                        b"Content-Length: 0\r\n\r\n"
+                    )
+                except tornado.iostream.StreamClosedError:
+                    pass
+            self.close()
+            return False
+
     def _read_body(self, code, headers, delegate):
         """
         Basically the same as ``tornado.http1connection.HTTP1Connection._read_body``, but determines the maximum
         content length individually for the request (utilizing ``._get_max_content_length``).
 
         If the individual max content length is 0 or smaller no content length is checked. If the content length of the
-        current request exceeds the individual max content length, the request processing is aborted and an
-        ``HTTPInputError`` is raised.
+        current request exceeds the individual max content length, the request processing is aborted and a
+        ``_RequestBodyTooLarge`` is raised.
         """
         if "Content-Length" in headers:
             if "Transfer-Encoding" in headers:
@@ -1659,7 +1684,7 @@ class CustomHTTP1Connection(tornado.http1connection.HTTP1Connection):
                 max_content_length is not None
                 and 0 <= max_content_length < content_length
             ):
-                raise tornado.httputil.HTTPInputError("Content-Length too long")
+                raise _RequestBodyTooLarge()
         else:
             content_length = None
 
