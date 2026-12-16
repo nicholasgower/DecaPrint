@@ -193,6 +193,35 @@ QUnit.test("clearing and autoscroll reset the log", function (assert) {
     assert.notOk(vm.autoscrollEnabled());
 });
 
+QUnit.test(
+    "turning autoscroll back on trims the log and scrolls to the end",
+    function (assert) {
+        const vm = this.vm;
+
+        vm.buffer(2);
+        vm.autoscrollEnabled(false);
+        vm._processCurrentLogData(["1", "2", "3"]);
+        assert.strictEqual(vm.log().length, 3, "no trimming while scrolled up");
+
+        let updates = 0;
+        vm.updateOutput = function () {
+            updates++;
+        };
+        vm.toggleAutoscroll();
+
+        assert.ok(vm.autoscrollEnabled());
+        assert.deepEqual(
+            vm.log().map((entry) => entry.line),
+            ["2", "3"]
+        );
+        assert.strictEqual(updates, 1, "re-enabling autoscroll scrolls to the end");
+
+        vm.toggleAutoscroll();
+        assert.notOk(vm.autoscrollEnabled());
+        assert.strictEqual(updates, 1, "turning autoscroll off does not scroll");
+    }
+);
+
 const STAMP = /^(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}) (.*)$/;
 
 QUnit.test("timestamps are formatted like serial.log", function (assert) {

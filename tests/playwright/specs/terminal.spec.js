@@ -22,4 +22,40 @@ test.describe("Terminal", {tag: "@isolated"}, () => {
             timeout: 15_000
         });
     });
+
+    test("autoscroll is a labelled checkbox that toggles with scroll to end", async ({
+        page
+    }) => {
+        const autoscroll = page.getByRole("checkbox", {name: "Autoscroll"});
+        const scrollToEnd = page.getByRole("link", {name: "Scroll to end"});
+        const output = page.locator("#terminal-output");
+        const scrollTop = () => output.evaluate((element) => element.scrollTop);
+
+        await page.locator("#terminal-command").fill("M115");
+        await page.locator("#terminal-send").click();
+        await expect(output).toContainText("FIRMWARE_NAME", {timeout: 15_000});
+
+        await expect(autoscroll).toBeChecked();
+        await expect(scrollToEnd).toBeHidden();
+
+        await autoscroll.uncheck();
+        await expect(autoscroll).not.toBeChecked();
+        await expect(scrollToEnd).toBeVisible();
+
+        await output.evaluate((element) => {
+            element.scrollTop = 0;
+        });
+        await page.waitForTimeout(400);
+        await scrollToEnd.click();
+        await expect.poll(scrollTop).toBeGreaterThan(0);
+
+        await output.evaluate((element) => {
+            element.scrollTop = 0;
+        });
+        await page.waitForTimeout(400);
+        await autoscroll.check();
+        await expect(autoscroll).toBeChecked();
+        await expect(scrollToEnd).toBeHidden();
+        await expect.poll(scrollTop).toBeGreaterThan(0);
+    });
 });
