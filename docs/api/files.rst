@@ -859,6 +859,8 @@ Upload file or create folder
          :statuscode 415:  If the file is neither a ``gcode`` nor an ``stl`` file (or it is an ``stl`` file but slicing support
                            is disabled)
          :statuscode 500:  If the upload failed internally
+         :statuscode 507:  **DecaPrint exclusive**. If the upload folder's filesystem is at the
+                           ``server.diskspace.critical`` threshold or a write fails because the disk is full.
 
    .. md-tab-item:: API version pre 2.0.0
 
@@ -1045,6 +1047,8 @@ Upload file or create folder
          :statuscode 415:  If the file is neither a ``gcode`` nor an ``stl`` file (or it is an ``stl`` file but slicing support
                            is disabled)
          :statuscode 500:  If the upload failed internally
+         :statuscode 507:  **DecaPrint exclusive**. If the upload folder's filesystem is at the
+                           ``server.diskspace.critical`` threshold or a write fails because the disk is full.
 
 .. _sec-api-fileops-uploadfile-compressed:
 

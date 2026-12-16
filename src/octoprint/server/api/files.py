@@ -20,6 +20,7 @@ import octoprint.filemanager
 import octoprint.filemanager.storage
 import octoprint.filemanager.util
 import octoprint.slicing
+from octoprint import diskspace
 from octoprint.access.permissions import Permissions
 from octoprint.events import Events
 from octoprint.filemanager.storage import (
@@ -50,6 +51,7 @@ from octoprint.server.upload import (
     is_compressed_upload,
 )
 from octoprint.server.util.flask import (
+    InsufficientStorage,
     api_version_matches,
     api_versioned,
     get_json_command_from_request,
@@ -843,6 +845,25 @@ def _isBusy(target, path):
     )
 
 
+def _ensure_upload_disk_space():
+    """Refuses an upload with 507 when upload storage is critically full."""
+    s = settings()
+    try:
+        uploads = s.getBaseFolder("uploads", check_writable=False)
+    except Exception:
+        _logger.debug("Could not determine upload folder for disk space check")
+        return
+    try:
+        diskspace.ensure_free_space(
+            diskspace.PURPOSE_UPLOADS,
+            uploads,
+            settings_obj=s,
+            action="upload files",
+        )
+    except diskspace.LowDiskSpaceError as exc:
+        raise InsufficientStorage(description=str(exc)) from exc
+
+
 def _parse_upload_int(name, required=False):
     """Parse a non-negative integer upload form parameter, aborting on bad input."""
     value = request.values.get(name)
@@ -939,6 +960,8 @@ def uploadGcodeFile(target):
             if not fileManager.capabilities(target).write_file:
                 abort(400, description="storage does not support adding new files")
 
+            _ensure_upload_disk_space()
+
             # Chunked/resumable uploads (OctoPrint/OctoPrint#3145). Clients stage
             # individual chunks under an upload id and finalize the upload once
             # all chunks have been received. Without an upload_id this is a
@@ -1032,6 +1055,10 @@ def uploadGcodeFile(target):
                         settings().getInt(["server", "uploads", "decompressMaxSize"]),
                     )
                 except UploadProcessingError as e:
+                    if diskspace.is_no_space_error(e):
+                        raise InsufficientStorage(
+                            description=diskspace.low_space_message("upload files")
+                        ) from e
                     abort(e.status_code, description=str(e))
 
                 upload_name = prepared_upload.name
@@ -1177,6 +1204,10 @@ def uploadGcodeFile(target):
                     progress_callback=progress_callback,
                 )
             except (OSError, StorageError) as e:
+                if diskspace.is_no_space_error(e):
+                    raise InsufficientStorage(
+                        description=diskspace.low_space_message("upload files")
+                    ) from e
                 _abortWithException(e)
 
             if (
@@ -1300,6 +1331,8 @@ def uploadGcodeFile(target):
             ):
                 abort(400, description="target is invalid")
 
+            _ensure_upload_disk_space()
+
             try:
                 foldername = _sanitize_upload_filename(request.values["foldername"])
                 canonicalizedPath, canonicalizedName = fileManager.canonicalize(
@@ -1346,6 +1379,10 @@ def uploadGcodeFile(target):
                     user=user,
                 )
             except (OSError, StorageError) as e:
+                if diskspace.is_no_space_error(e):
+                    raise InsufficientStorage(
+                        description=diskspace.low_space_message("upload files")
+                    ) from e
                 _abortWithException(e)
 
             folder = apischema.ApiAddedEntry(
@@ -1377,6 +1414,12 @@ def uploadGcodeFile(target):
 
     except octoprint.filemanager.NoSuchStorage:
         abort(404)
+    except OSError as e:
+        if diskspace.is_no_space_error(e):
+            raise InsufficientStorage(
+                description=diskspace.low_space_message("upload files")
+            ) from e
+        raise
     finally:
         # add_file moves the prepared file or raises; any abort before that has
         # to leave neither the decompressed file nor staged chunks behind.

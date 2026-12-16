@@ -5,7 +5,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: OctoPrint 2.0.3\n"
 "Report-Msgid-Bugs-To: i18n@octoprint.org\n"
-"POT-Creation-Date: 2026-12-16 12:13-0800\n"
+"POT-Creation-Date: 2026-12-16 13:28-0800\n"
 "PO-Revision-Date: 2026-05-19 10:14+0200\n"
 "Last-Translator: Gina Häußge <gina@octoprint.org>\n"
 "Language: de\n"
@@ -290,14 +290,14 @@ msgid "Do you want to reset all time based achievements?"
 msgstr "Möchtest du alle Zeit-basierten Achievements zurücksetzen?"
 
 #: src/octoprint/plugins/achievements/static/js/achievements.js:412
-#: src/octoprint/static/js/app/viewmodels/printerstate.js:825
+#: src/octoprint/static/js/app/viewmodels/printerstate.js:826
 msgid "Yes"
 msgstr "Ja"
 
 #: src/octoprint/plugins/achievements/static/js/achievements.js:413
-#: src/octoprint/static/js/app/viewmodels/printerstate.js:809
-#: src/octoprint/static/js/app/viewmodels/printerstate.js:824
-#: src/octoprint/static/js/app/viewmodels/printerstate.js:1001
+#: src/octoprint/static/js/app/viewmodels/printerstate.js:810
+#: src/octoprint/static/js/app/viewmodels/printerstate.js:825
+#: src/octoprint/static/js/app/viewmodels/printerstate.js:1002
 msgid "No"
 msgstr "Nein"
 
@@ -2928,7 +2928,7 @@ msgstr "Filament"
 #: src/octoprint/plugins/gcodeviewer/static/js/gcodeviewer.js:1048
 #: src/octoprint/static/js/app/viewmodels/control.js:273
 #: src/octoprint/static/js/app/viewmodels/files.js:1834
-#: src/octoprint/static/js/app/viewmodels/printerstate.js:535
+#: src/octoprint/static/js/app/viewmodels/printerstate.js:536
 #: src/octoprint/static/js/app/viewmodels/temperature.js:188
 #: src/octoprint/static/js/app/viewmodels/temperature.js:199
 #: src/octoprint/static/js/app/viewmodels/temperature.js:511
@@ -6315,8 +6315,8 @@ msgstr "%(name)s: %(version)s"
 #: src/octoprint/static/js/app/viewmodels/files.js:3121
 #: src/octoprint/static/js/app/viewmodels/files.js:3128
 #: src/octoprint/static/js/app/viewmodels/files.js:3138
-#: src/octoprint/static/js/app/viewmodels/printerstate.js:401
-#: src/octoprint/static/js/app/viewmodels/printerstate.js:1122
+#: src/octoprint/static/js/app/viewmodels/printerstate.js:402
+#: src/octoprint/static/js/app/viewmodels/printerstate.js:1188
 #: src/octoprint/templates/sidebar/files/files.jinja2:53
 #: src/octoprint/templates/sidebar/files/files.jinja2:82
 #: src/octoprint/templates/sidebar/files/files.jinja2:105
@@ -7795,7 +7795,7 @@ msgstr "Ziel existiert bereits"
 
 #: src/octoprint/plugins/uploadmanager/templates/uploadmanager.jinja2:309
 #: src/octoprint/plugins/uploadmanager/templates/uploadmanager.jinja2:354
-#: src/octoprint/static/js/app/viewmodels/printerstate.js:362
+#: src/octoprint/static/js/app/viewmodels/printerstate.js:363
 msgid "Continue"
 msgstr "Fortsetzen"
 
@@ -9160,42 +9160,42 @@ msgstr "Druckerprofil hinzufügen"
 msgid "Edit Printer Profile \"%(name)s\""
 msgstr "Druckerprofile \"%(name)s\" bearbeiten"
 
-#: src/octoprint/static/js/app/viewmodels/printerstate.js:101
+#: src/octoprint/static/js/app/viewmodels/printerstate.js:102
 #, fuzzy
 msgid "Resume last print from a line"
 msgstr "Setzt den Druckjob fort"
 
-#: src/octoprint/static/js/app/viewmodels/printerstate.js:104
+#: src/octoprint/static/js/app/viewmodels/printerstate.js:105
 #, python-format
 msgid "Resume from line %(line)s (layer %(layer)s)"
 msgstr ""
 
-#: src/octoprint/static/js/app/viewmodels/printerstate.js:109
+#: src/octoprint/static/js/app/viewmodels/printerstate.js:110
 #, python-format
 msgid "Resume from line %(line)s"
 msgstr ""
 
-#: src/octoprint/static/js/app/viewmodels/printerstate.js:218
+#: src/octoprint/static/js/app/viewmodels/printerstate.js:219
 msgid "Restarts the print job from the beginning"
 msgstr "Startet den Druckjob von vorne"
 
-#: src/octoprint/static/js/app/viewmodels/printerstate.js:221
+#: src/octoprint/static/js/app/viewmodels/printerstate.js:222
 msgid "Starts the print job"
 msgstr "Startet den Druckjob"
 
-#: src/octoprint/static/js/app/viewmodels/printerstate.js:222
+#: src/octoprint/static/js/app/viewmodels/printerstate.js:223
 msgid "Resumes the print job"
 msgstr "Setzt den Druckjob fort"
 
-#: src/octoprint/static/js/app/viewmodels/printerstate.js:223
+#: src/octoprint/static/js/app/viewmodels/printerstate.js:224
 msgid "Pauses the print job"
 msgstr "Pausiert den Druckjob"
 
-#: src/octoprint/static/js/app/viewmodels/printerstate.js:260
+#: src/octoprint/static/js/app/viewmodels/printerstate.js:261
 msgid "Still stabilizing..."
 msgstr "Noch zu ungenau..."
 
-#: src/octoprint/static/js/app/viewmodels/printerstate.js:280
+#: src/octoprint/static/js/app/viewmodels/printerstate.js:281
 msgid ""
 "Based on a linear approximation (very low accuracy, especially at the "
 "beginning of the print)"
@@ -9203,17 +9203,17 @@ msgstr ""
 "Basiert auf einer linearen Approximation (sehr geringe Genauigkeit, "
 "insbesondere zu Beginn eines Drucks)"
 
-#: src/octoprint/static/js/app/viewmodels/printerstate.js:285
+#: src/octoprint/static/js/app/viewmodels/printerstate.js:286
 msgid "Based on the estimate from analysis of file (medium accuracy)"
 msgstr "Basiert auf der Schätzung der Analyse der Datei (mittlere Genauigkeit)"
 
-#: src/octoprint/static/js/app/viewmodels/printerstate.js:290
+#: src/octoprint/static/js/app/viewmodels/printerstate.js:291
 msgid "Based on a mix of estimate from analysis and calculation (medium accuracy)"
 msgstr ""
 "Basiert auf einem Mix der Schätzung aus der Analyse und der Berechnung "
 "(mittlere Genauigkeit)"
 
-#: src/octoprint/static/js/app/viewmodels/printerstate.js:295
+#: src/octoprint/static/js/app/viewmodels/printerstate.js:296
 msgid ""
 "Based on the average total of past prints of this model with the same "
 "printer profile (usually good accuracy)"
@@ -9221,7 +9221,7 @@ msgstr ""
 "Basiert auf der durchschnittlichen Dauer vergangener Druckjobs dieses "
 "Modells mit dem selben Druckerprofil (normalerweise gute Genauigkeit)"
 
-#: src/octoprint/static/js/app/viewmodels/printerstate.js:300
+#: src/octoprint/static/js/app/viewmodels/printerstate.js:301
 msgid ""
 "Based on a mix of average total from past prints and calculation (usually"
 " good accuracy)"
@@ -9229,47 +9229,47 @@ msgstr ""
 "Basiert auf einem Mix der durchschnittlichen Dauer vergangener Druckjobs "
 "und der Berechnung (normalerweise gute Genauigkeit)"
 
-#: src/octoprint/static/js/app/viewmodels/printerstate.js:305
+#: src/octoprint/static/js/app/viewmodels/printerstate.js:306
 msgid "Based on the calculated estimate (best accuracy)"
 msgstr "Basiert auf der berechneten Schätzung (beste Genauigkeit)"
 
-#: src/octoprint/static/js/app/viewmodels/printerstate.js:308
+#: src/octoprint/static/js/app/viewmodels/printerstate.js:309
 msgid "Based on information received from your printer (best accuracy)"
 msgstr "Basiert auf Informationen von deinem Drucker (beste Genauigkeit)"
 
-#: src/octoprint/static/js/app/viewmodels/printerstate.js:352
+#: src/octoprint/static/js/app/viewmodels/printerstate.js:353
 msgid "Progress provided by the printer"
 msgstr ""
 
-#: src/octoprint/static/js/app/viewmodels/printerstate.js:355
+#: src/octoprint/static/js/app/viewmodels/printerstate.js:356
 #, python-format
 msgid "Progress provided by plugin %(id)s"
 msgstr ""
 
-#: src/octoprint/static/js/app/viewmodels/printerstate.js:363
+#: src/octoprint/static/js/app/viewmodels/printerstate.js:364
 #: src/octoprint/static/js/app/viewmodels/temperature.js:645
 #: src/octoprint/templates/sidebar/state.jinja2:73
 msgid "Pause"
 msgstr "Pause"
 
-#: src/octoprint/static/js/app/viewmodels/printerstate.js:373
+#: src/octoprint/static/js/app/viewmodels/printerstate.js:374
 #: src/octoprint/templates/tabs/timelapse.jinja2:27
 msgid "On Z Change"
 msgstr "Bei Ebenenwechsel"
 
-#: src/octoprint/static/js/app/viewmodels/printerstate.js:376
+#: src/octoprint/static/js/app/viewmodels/printerstate.js:377
 #: src/octoprint/templates/tabs/timelapse.jinja2:26
 msgid "Timed"
 msgstr "Nach Zeit"
 
-#: src/octoprint/static/js/app/viewmodels/printerstate.js:380
+#: src/octoprint/static/js/app/viewmodels/printerstate.js:381
 #: src/octoprint/templates/tabs/timelapse.jinja2:44
 #: src/octoprint/templates/tabs/timelapse.jinja2:61
 #: src/octoprint/templates/tabs/timelapse.jinja2:89
 msgid "sec"
 msgstr "Sek"
 
-#: src/octoprint/static/js/app/viewmodels/printerstate.js:610
+#: src/octoprint/static/js/app/viewmodels/printerstate.js:611
 #, python-format
 msgid ""
 "<p>%(ratio)d%% of transmitted lines have triggered errors. The "
@@ -9283,46 +9283,46 @@ msgstr ""
 "konsultiere <a href='%(url)s' target='_blank'>diesen FAQ Eintrag</a> für "
 "Tipps, was man dagegen machen kann.</p>"
 
-#: src/octoprint/static/js/app/viewmodels/printerstate.js:622
+#: src/octoprint/static/js/app/viewmodels/printerstate.js:623
 msgid "Critical communication health!"
 msgstr "Kritische Verbindungsqualität!"
 
-#: src/octoprint/static/js/app/viewmodels/printerstate.js:687
+#: src/octoprint/static/js/app/viewmodels/printerstate.js:688
 msgid "Print started"
 msgstr ""
 
-#: src/octoprint/static/js/app/viewmodels/printerstate.js:688
+#: src/octoprint/static/js/app/viewmodels/printerstate.js:689
 msgid "Print done"
 msgstr ""
 
-#: src/octoprint/static/js/app/viewmodels/printerstate.js:689
+#: src/octoprint/static/js/app/viewmodels/printerstate.js:690
 msgid "Print failed"
 msgstr ""
 
-#: src/octoprint/static/js/app/viewmodels/printerstate.js:690
+#: src/octoprint/static/js/app/viewmodels/printerstate.js:691
 msgid "Print cancelled"
 msgstr ""
 
-#: src/octoprint/static/js/app/viewmodels/printerstate.js:691
+#: src/octoprint/static/js/app/viewmodels/printerstate.js:692
 msgid "Print paused"
 msgstr ""
 
-#: src/octoprint/static/js/app/viewmodels/printerstate.js:716
+#: src/octoprint/static/js/app/viewmodels/printerstate.js:717
 #, python-format
 msgid "File: %(name)s"
 msgstr ""
 
-#: src/octoprint/static/js/app/viewmodels/printerstate.js:728
+#: src/octoprint/static/js/app/viewmodels/printerstate.js:729
 #, python-format
 msgid "Elapsed: %(time)s"
 msgstr ""
 
-#: src/octoprint/static/js/app/viewmodels/printerstate.js:738
+#: src/octoprint/static/js/app/viewmodels/printerstate.js:739
 #, python-format
 msgid "Filament: %(filament)s"
 msgstr ""
 
-#: src/octoprint/static/js/app/viewmodels/printerstate.js:757
+#: src/octoprint/static/js/app/viewmodels/printerstate.js:758
 msgid ""
 "This will restart the print job from the beginning. Please ensure that "
 "the print bed is clear."
@@ -9330,34 +9330,34 @@ msgstr ""
 "Dies startet den Druckauftrag von vorne. Bitte stelle sicher, dass das "
 "Druckbett frei ist."
 
-#: src/octoprint/static/js/app/viewmodels/printerstate.js:764
+#: src/octoprint/static/js/app/viewmodels/printerstate.js:765
 #, fuzzy
 msgid "Could not restart print job"
 msgstr "Setzt den Druckjob fort"
 
-#: src/octoprint/static/js/app/viewmodels/printerstate.js:779
+#: src/octoprint/static/js/app/viewmodels/printerstate.js:780
 #, fuzzy
 msgid "Could not start print job"
 msgstr "Setzt den Druckjob fort"
 
-#: src/octoprint/static/js/app/viewmodels/printerstate.js:804
+#: src/octoprint/static/js/app/viewmodels/printerstate.js:805
 msgid ""
 "The selected file appears to be incomplete and may stop mid-print. It was"
 " most likely truncated during upload. Please check the file before "
 "printing."
 msgstr ""
 
-#: src/octoprint/static/js/app/viewmodels/printerstate.js:808
+#: src/octoprint/static/js/app/viewmodels/printerstate.js:809
 #, fuzzy
 msgid "Do you want to start the print job anyway?"
 msgstr "Möchtest du den Druckauftrag jetzt starten?"
 
-#: src/octoprint/static/js/app/viewmodels/printerstate.js:810
+#: src/octoprint/static/js/app/viewmodels/printerstate.js:811
 #, fuzzy
 msgid "Yes, start anyway"
 msgstr "Jetzt neu starten"
 
-#: src/octoprint/static/js/app/viewmodels/printerstate.js:820
+#: src/octoprint/static/js/app/viewmodels/printerstate.js:821
 msgid ""
 "This will start a new print job. Please ensure that the print bed is "
 "clear."
@@ -9365,49 +9365,49 @@ msgstr ""
 "Dies started einen neuen Druckauftrag. Bitte stelle sicher, dass das "
 "Druckbett frei ist."
 
-#: src/octoprint/static/js/app/viewmodels/printerstate.js:823
+#: src/octoprint/static/js/app/viewmodels/printerstate.js:824
 msgid "Do you want to start the print job now?"
 msgstr "Möchtest du den Druckauftrag jetzt starten?"
 
-#: src/octoprint/static/js/app/viewmodels/printerstate.js:857
+#: src/octoprint/static/js/app/viewmodels/printerstate.js:858
 msgid "This will cancel your print."
 msgstr "Das wird deinen Druck abbrechen."
 
-#: src/octoprint/static/js/app/viewmodels/printerstate.js:875
+#: src/octoprint/static/js/app/viewmodels/printerstate.js:876
 #, python-format
 msgid "been running for %(duration)s"
 msgstr ""
 
-#: src/octoprint/static/js/app/viewmodels/printerstate.js:887
+#: src/octoprint/static/js/app/viewmodels/printerstate.js:888
 #, python-format
 msgid "printed %(layers)d layers"
 msgstr ""
 
-#: src/octoprint/static/js/app/viewmodels/printerstate.js:895
+#: src/octoprint/static/js/app/viewmodels/printerstate.js:896
 #, python-format
 msgid "The print has %(reasons)s."
 msgstr ""
 
-#: src/octoprint/static/js/app/viewmodels/printerstate.js:896
+#: src/octoprint/static/js/app/viewmodels/printerstate.js:897
 #, fuzzy
 msgid " and "
 msgstr "und"
 
-#: src/octoprint/static/js/app/viewmodels/printerstate.js:902
+#: src/octoprint/static/js/app/viewmodels/printerstate.js:903
 msgid ""
 "The progress of the print is unknown, so it cannot be cancelled without "
 "confirmation."
 msgstr ""
 
-#: src/octoprint/static/js/app/viewmodels/printerstate.js:935
+#: src/octoprint/static/js/app/viewmodels/printerstate.js:936
 msgid "No, continue the print"
 msgstr "Nein, mit dem Druck fortfahren"
 
-#: src/octoprint/static/js/app/viewmodels/printerstate.js:936
+#: src/octoprint/static/js/app/viewmodels/printerstate.js:937
 msgid "Yes, cancel the print"
 msgstr "Ja, den Druck abbrechen"
 
-#: src/octoprint/static/js/app/viewmodels/printerstate.js:997
+#: src/octoprint/static/js/app/viewmodels/printerstate.js:998
 msgid ""
 "This will home the printer, move to the recorded position and then "
 "continue the print from the selected g-code line. The model may already "
@@ -9415,17 +9415,17 @@ msgid ""
 " have reviewed the preamble and the machine is safe to move."
 msgstr ""
 
-#: src/octoprint/static/js/app/viewmodels/printerstate.js:1000
+#: src/octoprint/static/js/app/viewmodels/printerstate.js:1001
 #, fuzzy
 msgid "Do you want to resume the print job now?"
 msgstr "Möchtest du den Druckauftrag jetzt starten?"
 
-#: src/octoprint/static/js/app/viewmodels/printerstate.js:1002
+#: src/octoprint/static/js/app/viewmodels/printerstate.js:1003
 #, fuzzy
 msgid "Yes, resume the print"
 msgstr "Ja, den Druck abbrechen"
 
-#: src/octoprint/static/js/app/viewmodels/printerstate.js:1017
+#: src/octoprint/static/js/app/viewmodels/printerstate.js:1018
 #, fuzzy
 msgid ""
 "The print job could not be resumed. Please check octoprint.log for "
@@ -9434,26 +9434,69 @@ msgstr ""
 "Die Aktualisierung konnte nicht gestartet werden. Läuft bereits eine? "
 "Bitte konsultiere octoprint.log für Details."
 
-#: src/octoprint/static/js/app/viewmodels/printerstate.js:1021
+#: src/octoprint/static/js/app/viewmodels/printerstate.js:1022
 #, fuzzy
 msgid "Could not resume print job"
 msgstr "Setzt den Druckjob fort"
 
-#: src/octoprint/static/js/app/viewmodels/printerstate.js:1113
+#: src/octoprint/static/js/app/viewmodels/printerstate.js:1114
 #, fuzzy
 msgid "Please check octoprint.log for details."
 msgstr "Bitte konsultiere octoprint.log für Details"
 
+#: src/octoprint/static/js/app/viewmodels/printerstate.js:1123
+#, fuzzy
+msgid "upload storage"
+msgstr "Hochladen & wiederherstellen"
+
 #: src/octoprint/static/js/app/viewmodels/printerstate.js:1124
+#, fuzzy
+msgid "configuration storage"
+msgstr "Bestätigungsnachricht"
+
+#: src/octoprint/static/js/app/viewmodels/printerstate.js:1129
+#, fuzzy
+msgid "storage"
+msgstr "Orange"
+
+#: src/octoprint/static/js/app/viewmodels/printerstate.js:1131
+#, python-format
+msgid "%(first)s and %(second)s"
+msgstr ""
+
+#: src/octoprint/static/js/app/viewmodels/printerstate.js:1150
+#, python-format
+msgid ""
+"Free disk space on %(area)s is critically low: only %(free)s left. "
+"Uploads and configuration saves will fail until disk space is freed."
+msgstr ""
+
+#: src/octoprint/static/js/app/viewmodels/printerstate.js:1156
+#, python-format
+msgid ""
+"Free disk space on %(area)s is running low: only %(free)s left. Free up "
+"disk space to avoid failed uploads or configuration saves."
+msgstr ""
+
+#: src/octoprint/static/js/app/viewmodels/printerstate.js:1168
+msgid "Critically low disk space"
+msgstr ""
+
+#: src/octoprint/static/js/app/viewmodels/printerstate.js:1169
+msgid "Low disk space"
+msgstr ""
+
+#: src/octoprint/static/js/app/viewmodels/printerstate.js:1190
 #, python-format
 msgid "The G-code script '%(name)s' could not be rendered and was not sent."
 msgstr ""
 
-#: src/octoprint/static/js/app/viewmodels/printerstate.js:1130
+#: src/octoprint/static/js/app/viewmodels/printerstate.js:1196
+#, python-format
 msgid "Line %(line)s."
 msgstr ""
 
-#: src/octoprint/static/js/app/viewmodels/printerstate.js:1137
+#: src/octoprint/static/js/app/viewmodels/printerstate.js:1203
 #, fuzzy
 msgid "G-code script error"
 msgstr "GCODE Scripts"
@@ -13462,3 +13505,4 @@ msgstr "Zeitrafferaufnahme rendern"
 #~ "Bitte beachte, dass Änderungen am "
 #~ "API-Key sofort angewandt werden, ohne "
 #~ "dass \"Speichern\" geklickt werden muss."
+

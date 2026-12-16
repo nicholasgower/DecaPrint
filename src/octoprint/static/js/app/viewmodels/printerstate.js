@@ -19,6 +19,7 @@ $(function () {
         self.healthRatio = ko.observable(0);
         self.healthRatioCritical = ko.observable(false);
         self.healthRatioNotification = undefined;
+        self._diskspaceNotifications = {};
 
         self.isErrorOrClosed = ko.observable(undefined);
         self.isOperational = ko.observable(undefined);
@@ -1115,6 +1116,71 @@ $(function () {
                 title: title,
                 message: $("<p>").text(message).addClass("text-error")
             });
+        };
+
+        self._diskspaceAreaLabel = (payload) => {
+            const labels = {
+                uploads: gettext("upload storage"),
+                configuration: gettext("configuration storage")
+            };
+            const areas = (payload && Array.isArray(payload.areas) ? payload.areas : [])
+                .map((area) => labels[area])
+                .filter((label) => label);
+            if (areas.length === 0) return gettext("storage");
+            if (areas.length === 1) return areas[0];
+            return _.sprintf(gettext("%(first)s and %(second)s"), {
+                first: areas.slice(0, -1).join(", "),
+                second: areas[areas.length - 1]
+            });
+        };
+
+        self._diskspaceNotificationKey = (payload) => {
+            const areas = payload && Array.isArray(payload.areas) ? payload.areas : [];
+            return areas.slice().sort().join(",") || "storage";
+        };
+
+        self.onEventDiskSpaceLow = (payload) => {
+            payload = payload || {};
+            const key = self._diskspaceNotificationKey(payload);
+            const critical = payload.level === "critical";
+            const area = self._diskspaceAreaLabel(payload);
+            const free = formatSize(payload.free);
+            const text = critical
+                ? _.sprintf(
+                      gettext(
+                          "Free disk space on %(area)s is critically low: only %(free)s left. Uploads and configuration saves will fail until disk space is freed."
+                      ),
+                      {area: area, free: free}
+                  )
+                : _.sprintf(
+                      gettext(
+                          "Free disk space on %(area)s is running low: only %(free)s left. Free up disk space to avoid failed uploads or configuration saves."
+                      ),
+                      {area: area, free: free}
+                  );
+
+            const existing = self._diskspaceNotifications[key];
+            if (existing !== undefined) {
+                existing.remove();
+            }
+            self._diskspaceNotifications[key] = new PNotify({
+                title: critical
+                    ? gettext("Critically low disk space")
+                    : gettext("Low disk space"),
+                text: _.escape(text),
+                type: critical ? "error" : "warning",
+                hide: false
+            });
+        };
+
+        self.onEventDiskSpaceRecovered = (payload) => {
+            payload = payload || {};
+            const key = self._diskspaceNotificationKey(payload);
+            const existing = self._diskspaceNotifications[key];
+            if (existing !== undefined) {
+                existing.remove();
+                delete self._diskspaceNotifications[key];
+            }
         };
 
         self.onEventGcodeScriptError = (payload) => {
