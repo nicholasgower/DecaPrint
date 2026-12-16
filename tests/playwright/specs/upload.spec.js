@@ -49,7 +49,7 @@ test("Oversized upload shows size limit guidance and hides sensitive details", a
         buffer: Buffer.from(gcodeContent)
     });
 
-    const notification = page.locator(".ui-pnotify", {hasText: "Upload failed"}).last;
+    const notification = page.locator(".ui-pnotify", {hasText: "Upload failed"}).last();
     await expect(notification).toBeVisible();
     await expect(notification).toContainText("server.uploads.maxSize");
     await expect(notification).toContainText("client_max_body_size");
