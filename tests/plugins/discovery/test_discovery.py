@@ -22,6 +22,7 @@ def test_settings_defaults(plugin):
 def test_ssdp_timing_defaults(plugin):
     assert plugin.ssdp_max_age >= 1800
     assert plugin._ssdp_notify_timeout >= 180
+    assert plugin._ssdp_last_notify is None
 
 
 def test_restricted_paths(plugin):
@@ -516,6 +517,22 @@ def test_ssdp_monitor_replies_to_m_search(plugin, monkeypatch):
     assert f"Server: {plugin.ssdp_server}\r\n" in reply
     assert reply.endswith("\r\n\r\n")
     assert created[0].closed
+
+
+def test_ssdp_notify_sends_initial_alive_with_short_uptime(
+    plugin, fake_sockets, monkeypatch
+):
+    plugin.host = "192.0.2.1"
+    plugin.port = 5000
+    plugin.get_interface_addresses = lambda: ["192.0.2.1"]
+    monkeypatch.setattr(plugin, "get_uuid", lambda: "uuid-1234")
+    monkeypatch.setattr(discovery.time, "monotonic", lambda: 1.0)
+    plugin._ssdp_monitor_active = True
+
+    plugin._ssdp_notify(alive=True)
+
+    assert len(fake_sockets) == 1
+    assert len(fake_sockets[0].sent) == 6
 
 
 def test_ssdp_notify_skips_alive_when_monitor_inactive(plugin, fake_sockets, monkeypatch):

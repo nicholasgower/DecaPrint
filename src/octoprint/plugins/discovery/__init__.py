@@ -66,7 +66,7 @@ class DiscoveryPlugin(
         self._ssdp_monitor_active = False
         self._ssdp_monitor_thread = None
         self._ssdp_notify_timeout = 180
-        self._ssdp_last_notify = 0
+        self._ssdp_last_notify = None
 
     def initialize(self):
         self._zeroconf = zeroconf.Zeroconf(interfaces=self.get_interface_addresses())
@@ -644,6 +644,7 @@ class DiscoveryPlugin(
 
         if (
             alive
+            and self._ssdp_last_notify is not None
             and self._ssdp_last_notify + self._ssdp_notify_timeout > time.monotonic()
         ):
             # we just sent an alive, no need to send another one now
