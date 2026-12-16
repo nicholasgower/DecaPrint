@@ -109,7 +109,7 @@ def body(response):
 def test_plugin_metadata_permission_assets_and_templates(plugin):
     impl = pluginbisect_module.__plugin_implementation__
     assert isinstance(impl, PluginBisectPlugin)
-    assert pluginbisect_module.__plugin_version__
+    assert pluginbisect_module.__plugin_version__ == "1.0.0"
     assert ">=3.11" in pluginbisect_module.__plugin_pythoncompat__
     assert (
         pluginbisect_module.__plugin_hooks__["octoprint.access.permissions"]
