@@ -34,6 +34,10 @@ class Events:
     SHUTDOWN = "Shutdown"
     CONNECTIVITY_CHANGED = "ConnectivityChanged"
 
+    # disk space
+    DISK_SPACE_LOW = "DiskSpaceLow"
+    DISK_SPACE_RECOVERED = "DiskSpaceRecovered"
+
     # connect/disconnect to printer
     CONNECTING = "Connecting"
     CONNECTED = "Connected"
