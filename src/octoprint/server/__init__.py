@@ -345,6 +345,15 @@ class Server:
             logging.getLogger("PLUGIN_TIMINGS").setLevel(logging.DEBUG)
 
     def run(self):
+        from octoprint.plugin_bisect import acquire_server_lock, release_server_lock
+
+        self._plugin_bisect_lock = acquire_server_lock(self._settings)
+        if self._plugin_bisect_lock is None:
+            raise CannotStartServerException(
+                "Another OctoPrint instance is already running for this basedir"
+            )
+        self._release_server_lock = lambda: release_server_lock(self._plugin_bisect_lock)
+
         incomplete_startup_flag = self._get_incomplete_startup_flag()
         if not self._settings.getBoolean(["server", "ignoreIncompleteStartup"]):
             try:
@@ -2617,6 +2626,14 @@ class Server:
                     self._logger.exception(
                         "Could not clear startup triggered safe mode flag"
                     )
+                try:
+                    from octoprint.plugin_bisect import mark_server_startup_complete
+
+                    mark_server_startup_complete(self._settings)
+                except Exception:
+                    self._logger.exception(
+                        "Could not mark the plugin bisect startup as complete"
+                    )
 
                 # make a backup of the current config
                 self._settings.backup(ext="backup")
@@ -2706,6 +2723,15 @@ class Server:
         if self._octoprint_daemon is not None:
             self._logger.info("Cleaning up daemon pidfile")
             self._octoprint_daemon.terminated()
+
+        release_lock = getattr(self, "_release_server_lock", None)
+        if release_lock is not None:
+            try:
+                release_lock()
+            except Exception:
+                self._logger.exception("Error while releasing the server runtime lock")
+            self._release_server_lock = None
+            self._plugin_bisect_lock = None
 
         self._logger.info("Goodbye!")
 

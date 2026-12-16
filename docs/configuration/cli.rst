@@ -111,6 +111,17 @@ OctoPrint provides a basic command line interface for manipulation of :ref:`conf
    Options:
      --help  Show this message and exit.
 
+Plugin bisect commands
+----------------------
+
+**DecaPrint exclusive**
+
+``octoprint plugin-bisect`` provides offline diagnostic commands that work without
+importing third-party plugin code: ``start``, ``status``, ``result good|bad`` and
+``abort``. They refuse to operate while OctoPrint is running. See
+:ref:`sec-features-plugin-bisect-cli` for the round semantics, exit codes and recovery
+procedure.
+
 The ``get`` command prints a value that resolves from a
 :ref:`secret reference <sec-configuration-config_yaml-secrets>` as ``<secret>``, never
 as the resolved value. ``effective`` shows the layered configuration as stored, with

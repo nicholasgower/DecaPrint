@@ -37,6 +37,7 @@ SCENARIOS = {
     "settings-serial": "Settings -> Serial Connection -> Behaviour",
     "settings-softwareupdate": "Settings -> Software Update",
     "settings-printerprofiles": "Settings -> Printer Profiles",
+    "settings-pluginbisect": "Settings -> Plugin Bisect",
     "gcode-viewer": "the GCode Viewer tab",
     "file-details": "the first G-code file with its additional data expanded",
 }
@@ -48,6 +49,7 @@ SELECTORS = {
     "settings-serial": "#settings_serial_behaviour",
     "settings-softwareupdate": "#settings_dialog",
     "settings-printerprofiles": "#settings_dialog",
+    "settings-pluginbisect": "#settings_plugin_pluginbisect",
     "gcode-viewer": "#gcode",
     "file-details": ".entry.machinecode",
 }
@@ -155,6 +157,13 @@ def main() -> int:
                 page.wait_for_timeout(800)
             elif args.scenario == "settings-printerprofiles":
                 page.click("#settings_printerProfiles_link")
+                page.wait_for_timeout(1_500)
+            elif args.scenario == "settings-pluginbisect":
+                # UI Customizer moves the settings tabs into a dropdown, so the
+                # link can exist but stay hidden until the menu is opened.
+                page.eval_on_selector(
+                    "a[href='#settings_plugin_pluginbisect']", "e => e.click()"
+                )
                 page.wait_for_timeout(1_500)
         elif args.scenario == "gcode-viewer":
             page.click("a[href='#gcode']")

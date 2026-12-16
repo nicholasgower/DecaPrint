@@ -158,6 +158,9 @@ def run_server(
         try:
             octoprint_server.run()
         except CannotStartServerException as e:
+            from octoprint.plugin_bisect import release_server_lock
+
+            release_server_lock()
             logger = logging.getLogger("octoprint.startup").fatal
             echo = lambda x: click.echo(x, err=True)
 

@@ -25,5 +25,6 @@ REST API
    util.rst
    wizard.rst
    plugins.rst
+   plugin_bisect.rst
    push.rst
    datamodel.rst

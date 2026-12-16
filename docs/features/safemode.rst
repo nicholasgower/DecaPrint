@@ -23,6 +23,11 @@ render or function correctly anymore.
 Whenever reporting an issue with OctoPrint, please always attempt to reproduce it in safe mode as well to
 ensure it really is an issue in OctoPrint itself and not caused by one of your installed third party additions.
 
+To narrow down *which* third party plugin causes an issue, see :ref:`sec-features-plugin-bisect`.
+Plugin bisect refuses to start in safe mode and treats a round booted in safe mode (including
+safe mode triggered by an incomplete startup) as invalid, because all third party plugins are off
+in safe mode.
+
 .. _sec-features-safemode-how:
 
 How to start OctoPrint in safe mode
