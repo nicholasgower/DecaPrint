@@ -8575,9 +8575,10 @@ msgid "Failed to remove entry"
 msgstr "Löschen fehlgeschlagen"
 
 #: src/octoprint/static/js/app/viewmodels/files.js:1188
+#, python-format
 msgid ""
-"You are about to clear the print history of \"%(file)s\" and the statistics "
-"derived from it. The file itself and its analysis are kept."
+"You are about to clear the print history of \"%(file)s\" and the "
+"statistics derived from it. The file itself and its analysis are kept."
 msgstr ""
 
 #: src/octoprint/static/js/app/viewmodels/files.js:1243
@@ -9155,7 +9156,6 @@ msgstr ""
 #, python-format
 msgid "Progress provided by plugin %(id)s"
 msgstr ""
-
 
 #: src/octoprint/static/js/app/viewmodels/printerstate.js:346
 #: src/octoprint/static/js/app/viewmodels/temperature.js:598
@@ -10574,8 +10574,8 @@ msgstr ""
 #: src/octoprint/templates/dialogs/settings/appearance.jinja2:104
 msgid ""
 "Enabling this asks your browser for notification permission. Desktop "
-"notifications only show toast titles - never file names or other details - "
-"and they require a secure context (HTTPS or localhost), so they are "
+"notifications only show toast titles - never file names or other details "
+"- and they require a secure context (HTTPS or localhost), so they are "
 "unavailable over plain HTTP on a LAN address."
 msgstr ""
 
@@ -10734,8 +10734,9 @@ msgid ""
 "Report the fan speed set by M106/M107 in the printer state and add an "
 "optional fan series to the temperature graph."
 msgstr ""
-"Meldet die durch M106/M107 gesetzte L?ftergeschwindigkeit im Druckerstatus "
-"und f?gt dem Temperaturgraphen eine optionale L?fterreihe hinzu."
+"Meldet die durch M106/M107 gesetzte L?ftergeschwindigkeit im "
+"Druckerstatus und f?gt dem Temperaturgraphen eine optionale L?fterreihe "
+"hinzu."
 
 #: src/octoprint/templates/dialogs/settings/features.jinja2:19
 msgid "Enable model size detection and warn if model exceeds print bed"
@@ -12936,6 +12937,96 @@ msgstr "Ungerenderte Zeitrafferaufnahme löschen"
 #: src/octoprint/templates/tabs/timelapse.jinja2:385
 msgid "Render timelapse"
 msgstr "Zeitrafferaufnahme rendern"
+
+#: src/octoprint/static/js/app/viewmodels/connection.js:487
+#, fuzzy
+msgid "Printer profile selected"
+msgstr "Druckerprofile"
+
+#: src/octoprint/static/js/app/viewmodels/connection.js:489
+#, python-format
+msgid ""
+"Selected printer profile <strong>%(profile)s</strong> for printer "
+"%(identifier)s."
+msgstr ""
+
+#: src/octoprint/static/js/app/viewmodels/connection.js:498
+#, fuzzy
+msgid "Printer profile not changed"
+msgstr "Druckerprofil"
+
+#: src/octoprint/static/js/app/viewmodels/connection.js:500
+#, python-format
+msgid ""
+"The connected printer %(identifier)s matches printer profile "
+"<strong>%(matched)s</strong>, but the profile was not changed because a "
+"print is active. Keeping profile <strong>%(profile)s</strong>."
+msgstr ""
+
+#: src/octoprint/static/js/app/viewmodels/connection.js:514
+#, fuzzy
+msgid "Printer profile not switched"
+msgstr "Druckerprofile"
+
+#: src/octoprint/static/js/app/viewmodels/connection.js:516
+#, python-format
+msgid ""
+"The connected printer %(identifier)s matches printer profile "
+"<strong>%(matched)s</strong>, but automatic selection is disabled for "
+"that profile. Keeping profile <strong>%(profile)s</strong>."
+msgstr ""
+
+#: src/octoprint/static/js/app/viewmodels/connection.js:530
+#, fuzzy
+msgid "Unknown printer"
+msgstr "Unbekannter Fehler"
+
+#: src/octoprint/static/js/app/viewmodels/connection.js:532
+#, python-format
+msgid ""
+"The connected printer %(identifier)s does not match any printer profile "
+"configured for automatic selection. Keeping profile "
+"<strong>%(profile)s</strong>."
+msgstr ""
+
+#: src/octoprint/templates/snippets/settings/printerprofiles/profileEditorConnection.jinja2:45
+#, fuzzy
+msgid "Automatic profile selection"
+msgstr "Automatische Firmwareerkennung einschalten"
+
+#: src/octoprint/templates/snippets/settings/printerprofiles/profileEditorConnection.jinja2:48
+msgid ""
+"Associate this profile with a printer by the hardware identifier reported"
+" by its connector. When that printer connects, the profile is selected "
+"automatically before a print starts."
+msgstr ""
+
+#: src/octoprint/templates/snippets/settings/printerprofiles/profileEditorConnection.jinja2:53
+#, fuzzy
+msgid "Printer identifier"
+msgstr "ID"
+
+#: src/octoprint/templates/snippets/settings/printerprofiles/profileEditorConnection.jinja2:58
+#, fuzzy
+msgid "No automatic profile selection"
+msgstr "Automatische Firmwareerkennung einschalten"
+
+#: src/octoprint/templates/snippets/settings/printerprofiles/profileEditorConnection.jinja2:60
+msgid ""
+"Printer UUID or stable hardware identifier reported by the connector, "
+"e.g. usb:1A86:7523[:SERIAL] or a Linux /dev/serial/by-id symlink. Leave "
+"empty to never select this profile automatically."
+msgstr ""
+
+#: src/octoprint/templates/snippets/settings/printerprofiles/profileEditorConnection.jinja2:71
+msgid "Select this profile automatically when the printer identifier matches"
+msgstr ""
+
+#: src/octoprint/templates/snippets/settings/printerprofiles/profileEditorConnection.jinja2:73
+msgid ""
+"Disable this to opt the profile out of automatic selection even though it"
+" has a matching identifier."
+msgstr ""
 
 #~ msgid ""
 #~ "\n"

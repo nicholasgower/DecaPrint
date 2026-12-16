@@ -1029,3 +1029,26 @@ PrinterProfileModified
    * ``identifier``: the identifier of the modified printer profile
 
    .. versionadded:: 1.3.12
+
+PrinterProfileAutoSelection
+   **DecaPrint exclusive**
+
+   Automatic printer profile selection evaluated the stable hardware identifier
+   reported by the connector for the connected printer. Fired when a matching
+   profile was selected, when no eligible profile matched and the current or
+   default profile was kept, and when a matching profile was not selected because
+   a print is active. No event is fired when the connector does not report an
+   identifier.
+
+   Payload:
+
+   * ``status``: ``selected`` if the matching profile was selected, ``fallback`` if
+     the selected profile was kept, or ``blocked`` if the matching profile was not
+     selected because a print is active
+   * ``reason``: ``matched``, ``unknown_identifier``,
+     ``automatic_selection_disabled`` or ``active_print``
+   * ``identifier``: the hardware identifier reported by the connector
+   * ``profile``: the id of the profile selected after the evaluation
+   * ``matchedProfile``: the id of the matching profile, or ``null`` if the
+     identifier did not match any profile
+   * ``connector``: the id of the connector that reported the identifier

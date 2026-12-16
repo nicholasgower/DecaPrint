@@ -267,6 +267,49 @@ class ConnectedPrinter(ConnectedPrinterMixin, metaclass=ConnectedPrinterRegistra
         """
         return True
 
+    @classmethod
+    def printer_identifier_from_parameters(cls, params: dict[str, Any]) -> str | None:
+        """
+        **DecaPrint exclusive**
+
+        Returns a stable hardware identifier for the printer the given connection
+        parameters will connect to, if the connector can determine it before the
+        connection is established.
+
+        This is used for automatic printer profile selection. Connectors that
+        only learn the identifier after connecting can leave this unset and
+        override :attr:`printer_identifier` instead. The default implementation
+        returns ``None``.
+        """
+        return None
+
+    @property
+    def printer_identifier(self) -> str | None:
+        """
+        **DecaPrint exclusive**
+
+        Stable hardware identifier (for example a printer UUID or a stable USB
+        identifier) reported by this connector for the connected printer, or
+        ``None`` if the connector cannot report one.
+
+        This is used for automatic printer profile selection. The default
+        implementation returns ``None``.
+        """
+        return None
+
+    def set_printer_profile(self, profile) -> None:
+        """
+        **DecaPrint exclusive**
+
+        Updates the printer profile used by this connection.
+
+        Called after the printer profile is changed automatically once a
+        connection has been established. Connectors that keep their own profile
+        reference (for example to configure a communication layer) should call
+        the base implementation and update that reference as well.
+        """
+        self._profile = profile
+
     def __init__(
         self,
         owner: PrinterMixin,

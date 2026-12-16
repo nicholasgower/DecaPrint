@@ -472,6 +472,74 @@ $(function () {
                     self.requestData();
                 };
 
+        self.onEventPrinterProfileAutoSelection = function (payload) {
+            self.requestData();
+            if (self.settings && self.settings.printerProfiles) {
+                self.settings.printerProfiles.requestData();
+            }
+
+            const identifier = _.escape(payload.identifier || "");
+            const profile = _.escape(payload.profile || "");
+            const matched = _.escape(payload.matchedProfile || "");
+
+            if (payload.status === "selected") {
+                new PNotify({
+                    title: gettext("Printer profile selected"),
+                    text: _.sprintf(
+                        gettext(
+                            "Selected printer profile <strong>%(profile)s</strong> for printer %(identifier)s."
+                        ),
+                        {profile: profile, identifier: identifier}
+                    ),
+                    type: "info"
+                });
+            } else if (payload.status === "blocked") {
+                new PNotify({
+                    title: gettext("Printer profile not changed"),
+                    text: _.sprintf(
+                        gettext(
+                            "The connected printer %(identifier)s matches printer profile <strong>%(matched)s</strong>, but the profile was not changed because a print is active. Keeping profile <strong>%(profile)s</strong>."
+                        ),
+                        {
+                            identifier: identifier,
+                            matched: matched,
+                            profile: profile
+                        }
+                    ),
+                    type: "warning",
+                    hide: false
+                });
+            } else if (payload.reason === "automatic_selection_disabled") {
+                new PNotify({
+                    title: gettext("Printer profile not switched"),
+                    text: _.sprintf(
+                        gettext(
+                            "The connected printer %(identifier)s matches printer profile <strong>%(matched)s</strong>, but automatic selection is disabled for that profile. Keeping profile <strong>%(profile)s</strong>."
+                        ),
+                        {
+                            identifier: identifier,
+                            matched: matched,
+                            profile: profile
+                        }
+                    ),
+                    type: "warning",
+                    hide: false
+                });
+            } else {
+                new PNotify({
+                    title: gettext("Unknown printer"),
+                    text: _.sprintf(
+                        gettext(
+                            "The connected printer %(identifier)s does not match any printer profile configured for automatic selection. Keeping profile <strong>%(profile)s</strong>."
+                        ),
+                        {identifier: identifier, profile: profile}
+                    ),
+                    type: "warning",
+                    hide: false
+                });
+            }
+        };
+
         self.onAllBound = function (allViewModels) {
             self.allViewModels = allViewModels;
         };

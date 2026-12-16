@@ -11176,3 +11176,86 @@ msgstr ""
 #: src/octoprint/templates/tabs/timelapse.jinja2:385
 msgid "Render timelapse"
 msgstr ""
+
+#: src/octoprint/static/js/app/viewmodels/connection.js:487
+msgid "Printer profile selected"
+msgstr ""
+
+#: src/octoprint/static/js/app/viewmodels/connection.js:489
+#, python-format
+msgid ""
+"Selected printer profile <strong>%(profile)s</strong> for printer "
+"%(identifier)s."
+msgstr ""
+
+#: src/octoprint/static/js/app/viewmodels/connection.js:498
+msgid "Printer profile not changed"
+msgstr ""
+
+#: src/octoprint/static/js/app/viewmodels/connection.js:500
+#, python-format
+msgid ""
+"The connected printer %(identifier)s matches printer profile "
+"<strong>%(matched)s</strong>, but the profile was not changed because a "
+"print is active. Keeping profile <strong>%(profile)s</strong>."
+msgstr ""
+
+#: src/octoprint/static/js/app/viewmodels/connection.js:514
+msgid "Printer profile not switched"
+msgstr ""
+
+#: src/octoprint/static/js/app/viewmodels/connection.js:516
+#, python-format
+msgid ""
+"The connected printer %(identifier)s matches printer profile "
+"<strong>%(matched)s</strong>, but automatic selection is disabled for "
+"that profile. Keeping profile <strong>%(profile)s</strong>."
+msgstr ""
+
+#: src/octoprint/static/js/app/viewmodels/connection.js:530
+msgid "Unknown printer"
+msgstr ""
+
+#: src/octoprint/static/js/app/viewmodels/connection.js:532
+#, python-format
+msgid ""
+"The connected printer %(identifier)s does not match any printer profile "
+"configured for automatic selection. Keeping profile "
+"<strong>%(profile)s</strong>."
+msgstr ""
+
+#: src/octoprint/templates/snippets/settings/printerprofiles/profileEditorConnection.jinja2:45
+msgid "Automatic profile selection"
+msgstr ""
+
+#: src/octoprint/templates/snippets/settings/printerprofiles/profileEditorConnection.jinja2:48
+msgid ""
+"Associate this profile with a printer by the hardware identifier reported"
+" by its connector. When that printer connects, the profile is selected "
+"automatically before a print starts."
+msgstr ""
+
+#: src/octoprint/templates/snippets/settings/printerprofiles/profileEditorConnection.jinja2:53
+msgid "Printer identifier"
+msgstr ""
+
+#: src/octoprint/templates/snippets/settings/printerprofiles/profileEditorConnection.jinja2:58
+msgid "No automatic profile selection"
+msgstr ""
+
+#: src/octoprint/templates/snippets/settings/printerprofiles/profileEditorConnection.jinja2:60
+msgid ""
+"Printer UUID or stable hardware identifier reported by the connector, "
+"e.g. usb:1A86:7523[:SERIAL] or a Linux /dev/serial/by-id symlink. Leave "
+"empty to never select this profile automatically."
+msgstr ""
+
+#: src/octoprint/templates/snippets/settings/printerprofiles/profileEditorConnection.jinja2:71
+msgid "Select this profile automatically when the printer identifier matches"
+msgstr ""
+
+#: src/octoprint/templates/snippets/settings/printerprofiles/profileEditorConnection.jinja2:73
+msgid ""
+"Disable this to opt the profile out of automatic selection even though it"
+" has a matching identifier."
+msgstr ""

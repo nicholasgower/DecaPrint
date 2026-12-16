@@ -183,6 +183,7 @@ class Printer(PrinterMixin, ConnectedPrinterListenerMixin):
         self._connection: ConnectedPrinter = None
         self._last_connected_connector: str = "unknown"
         self._last_error: str = ""
+        self._auto_profile_evaluated = False
 
         # callbacks
         self._callbacks = []
@@ -529,6 +530,23 @@ class Printer(PrinterMixin, ConnectedPrinterListenerMixin):
         printer_profile = self._printer_profile_manager.get_current_or_default()
 
         connector_class = ConnectedPrinter.find(connector)
+        identifier = None
+        if connector_class is not None:
+            try:
+                identifier = self._normalize_connector_identifier(
+                    connector_class.printer_identifier_from_parameters(parameters)
+                )
+            except Exception:
+                self._logger.exception(
+                    "Error while determining the printer identifier for automatic profile selection"
+                )
+                identifier = None
+
+        if identifier is not None:
+            self._select_profile_for_printer_identifier(identifier, connector=connector)
+        self._auto_profile_evaluated = identifier is not None
+        printer_profile = self._printer_profile_manager.get_current_or_default()
+
         try:
             self._connection = connector_class(
                 self,
@@ -1859,7 +1877,142 @@ class Printer(PrinterMixin, ConnectedPrinterListenerMixin):
         self._set_state(state, state_string=state_str, error_string=error_str)
 
         if state == ConnectedPrinterState.OPERATIONAL and state != old_state:
+            if not self._auto_profile_evaluated:
+                self._auto_profile_evaluated = True
+                identifier = None
+                if self._connection is not None:
+                    try:
+                        identifier = self._normalize_connector_identifier(
+                            self._connection.printer_identifier
+                        )
+                    except Exception:
+                        self._logger.exception(
+                            "Error while reading the printer identifier from the connector"
+                        )
+                if identifier is not None:
+                    connector = (
+                        self._connection.connector
+                        if self._connection is not None and self._connection.connector
+                        else self._last_connected_connector
+                    )
+                    self._select_profile_for_printer_identifier(
+                        identifier, connector=connector
+                    )
             self._apply_profile_temperature_offsets()
+
+    def _is_print_active_for_profile_switch(self):
+        state = self._state
+        if state in PRINTING_STATES or state == ConnectedPrinterState.PAUSED:
+            return True
+        if self._connection is not None:
+            connection_state = getattr(self._connection, "state", None)
+            if (
+                connection_state in PRINTING_STATES
+                or connection_state == ConnectedPrinterState.PAUSED
+            ):
+                return True
+        return False
+
+    def _normalize_connector_identifier(self, identifier):
+        if identifier is None:
+            return None
+        if not isinstance(identifier, str):
+            self._logger.warning(
+                "Ignoring invalid printer identifier reported by connector: %r",
+                identifier,
+            )
+            return None
+        identifier = identifier.strip()
+        return identifier or None
+
+    def _select_profile_for_printer_identifier(self, identifier, connector=None):
+        """
+        Selects the printer profile configured for a connected printer identifier.
+
+        Leaves the selected profile untouched when the identifier is unknown or
+        the matching profile opted out of automatic selection, and never changes
+        the profile while a print is active. Every evaluated outcome is logged and
+        published as ``PrinterProfileAutoSelection`` for the UI and plugins.
+        """
+        identifier = self._normalize_connector_identifier(identifier)
+        if identifier is None:
+            return None
+
+        manager = self._printer_profile_manager
+        current = manager.get_current_or_default()
+        current_id = current.get("id") if isinstance(current, dict) else None
+
+        match = manager.find_for_printer_identifier(identifier)
+        if match is None:
+            disabled = manager.find_for_printer_identifier(
+                identifier, include_disabled=True
+            )
+            reason = (
+                "automatic_selection_disabled"
+                if disabled is not None
+                else "unknown_identifier"
+            )
+            payload = {
+                "status": "fallback",
+                "reason": reason,
+                "identifier": identifier,
+                "profile": current_id,
+                "matchedProfile": disabled.get("id") if disabled else None,
+                "connector": connector,
+            }
+            self._logger.info(
+                "No profile eligible for automatic selection for printer identifier %s, keeping profile %s (%s)",
+                identifier,
+                current_id,
+                reason,
+            )
+            eventManager().fire(Events.PRINTER_PROFILE_AUTO_SELECTION, payload)
+            return None
+
+        if self._is_print_active_for_profile_switch():
+            payload = {
+                "status": "blocked",
+                "reason": "active_print",
+                "identifier": identifier,
+                "profile": current_id,
+                "matchedProfile": match.get("id"),
+                "connector": connector,
+            }
+            self._logger.warning(
+                "Not switching to printer profile %s for printer identifier %s because a print is active; keeping profile %s",
+                match.get("id"),
+                identifier,
+                current_id,
+            )
+            eventManager().fire(Events.PRINTER_PROFILE_AUTO_SELECTION, payload)
+            return None
+
+        manager.select(match["id"])
+        selected = manager.get_current_or_default()
+        selected_id = selected.get("id") if isinstance(selected, dict) else None
+        if self._connection is not None:
+            try:
+                self._connection.set_printer_profile(selected)
+            except Exception:
+                self._logger.exception(
+                    "Error while updating the connector with the automatically selected printer profile"
+                )
+
+        payload = {
+            "status": "selected",
+            "reason": "matched",
+            "identifier": identifier,
+            "profile": selected_id,
+            "matchedProfile": match.get("id"),
+            "connector": connector,
+        }
+        self._logger.info(
+            "Selected printer profile %s automatically for printer identifier %s",
+            selected_id,
+            identifier,
+        )
+        eventManager().fire(Events.PRINTER_PROFILE_AUTO_SELECTION, payload)
+        return match["id"]
 
     def _apply_profile_temperature_offsets(self):
         """
