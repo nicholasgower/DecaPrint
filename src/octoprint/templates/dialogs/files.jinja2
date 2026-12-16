@@ -120,3 +120,68 @@
         <a href="javascript:void(0)" class="btn btn-danger upload-overwrite">{{ _("Upload (overwrite)") }}</a>
     </div>
 </div>
+
+<div id="folder_upload_conflict_dialog"
+     class="modal hide fade-in"
+     role="dialog"
+     aria-modal="true"
+     aria-labelledby="folder_upload_conflict_title"
+     data-test-id="folder-upload-conflict-dialog">
+    <div class="modal-header">
+        <a href="#" class="close" data-dismiss="modal" aria-hidden="true">&times;</a>
+        <h3 id="folder_upload_conflict_title">{{ _("File already exists") }}</h3>
+    </div>
+    <div class="modal-body">
+        <p>
+            {{ _("A file with this name already exists in the destination folder. Choose how to continue with this file.") }}
+            <strong class="conflict-file"></strong>
+        </p>
+        <form class="form-horizontal" action="javascript:void(0)">
+            <div class="control-group">
+                <label class="control-label" for="folder_upload_conflict_rename">{{ _("Rename to") }}</label>
+                <div class="controls">
+                    <input type="text"
+                           id="folder_upload_conflict_rename"
+                           class="input-block-level rename"
+                           data-test-id="folder-conflict-rename-input">
+                    <span class="help-block" style="display: none">{{ _("File already exists") }}</span>
+                </div>
+            </div>
+        </form>
+        <div class="row-fluid file_data">
+            <div class="span6">
+                <strong>{{ _("Existing file") }}</strong>
+                <ul>
+                    <li>
+                        {{ _("Size") }}: <span class="existing_size"></span>
+                    </li>
+                    <li>
+                        {{ _("Date") }}: <span class="existing_date"></span>
+                    </li>
+                </ul>
+            </div>
+            <div class="span6">
+                <strong>{{ _("New file") }}</strong>
+                <ul>
+                    <li>
+                        {{ _("Size") }}: <span class="new_size"></span>
+                    </li>
+                    <li>
+                        {{ _("Date") }}: <span class="new_date"></span>
+                    </li>
+                </ul>
+            </div>
+        </div>
+    </div>
+    <div class="modal-footer">
+        <a href="javascript:void(0)"
+           class="btn upload-skip"
+           data-test-id="folder-conflict-skip">{{ _("Skip") }}</a>
+        <a href="javascript:void(0)"
+           class="btn btn-primary upload-rename"
+           data-test-id="folder-conflict-rename">{{ _("Upload (rename)") }}</a>
+        <a href="javascript:void(0)"
+           class="btn btn-danger upload-overwrite"
+           data-test-id="folder-conflict-overwrite">{{ _("Upload (overwrite)") }}</a>
+    </div>
+</div>

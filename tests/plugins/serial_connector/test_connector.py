@@ -963,6 +963,55 @@ def test_connection_preconditions_and_options(monkeypatch):
     )
 
 
+def test_serial_printer_identifier_from_parameters_and_instance(
+    serial_factory, monkeypatch
+):
+    infos = [
+        SerialPortInfo(
+            port="FAKE",
+            vid=0x1A86,
+            pid=0x7523,
+            serial_number="1420",
+        )
+    ]
+    monkeypatch.setattr(connector_module, "serialPortInfos", lambda: infos)
+
+    assert (
+        ConnectedSerialPrinter.printer_identifier_from_parameters(
+            {"port": "usb:1a86:7523:1420"}
+        )
+        == "usb:1A86:7523:1420"
+    )
+    assert (
+        ConnectedSerialPrinter.printer_identifier_from_parameters(
+            {"port": "/dev/ttyUSB0"}
+        )
+        is None
+    )
+    assert (
+        ConnectedSerialPrinter.printer_identifier_from_parameters({"port": "AUTO"})
+        is None
+    )
+    assert ConnectedSerialPrinter.printer_identifier_from_parameters({}) is None
+
+    machine = serial_factory(port="FAKE")
+    assert machine.printer.printer_identifier == "usb:1A86:7523:1420"
+
+    autodetect = serial_factory(port="AUTO")
+    assert autodetect.printer.printer_identifier is None
+
+
+def test_serial_set_printer_profile_updates_comm_profile(serial_factory):
+    machine = serial_factory().connect()
+    original = machine.printer._profile
+    updated = dict(original, id="updated")
+
+    machine.printer.set_printer_profile(updated)
+
+    assert machine.printer._profile is updated
+    assert machine.printer._comm._printer_profile is updated
+
+
 def test_fan_speed_commands_are_not_forwarded_by_default(serial_factory):
     machine = serial_factory().connect()
 

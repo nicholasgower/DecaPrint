@@ -388,6 +388,23 @@ def test_clear_history(manager):
     assert not events.called
 
 
+def test_set_favourite(manager):
+    _add(manager)
+    events = octoprint.filemanager.eventManager.return_value.fire
+    events.reset_mock()
+
+    manager.set_favourite("local", "cube.gcode", True)
+
+    assert manager.get_metadata("local", "cube.gcode")["favourite"] is True
+    events.assert_called_once_with(
+        octoprint.filemanager.Events.UPDATED_FILES,
+        {"type": "printables", "storage": "local"},
+    )
+
+    manager.set_favourite("local", "cube.gcode", False)
+    assert "favourite" not in (manager.get_metadata("local", "cube.gcode") or {})
+
+
 def test_slicing_progress_callbacks(manager):
     callback = mock.Mock()
 

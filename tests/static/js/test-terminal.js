@@ -193,6 +193,83 @@ QUnit.test("clearing and autoscroll reset the log", function (assert) {
     assert.notOk(vm.autoscrollEnabled());
 });
 
+QUnit.test(
+    "turning autoscroll back on trims the log and scrolls to the end",
+    function (assert) {
+        const vm = this.vm;
+
+        vm.buffer(2);
+        vm.autoscrollEnabled(false);
+        vm._processCurrentLogData(["1", "2", "3"]);
+        assert.strictEqual(vm.log().length, 3, "no trimming while scrolled up");
+
+        let updates = 0;
+        vm.updateOutput = function () {
+            updates++;
+        };
+        vm.toggleAutoscroll();
+
+        assert.ok(vm.autoscrollEnabled());
+        assert.deepEqual(
+            vm.log().map((entry) => entry.line),
+            ["2", "3"]
+        );
+        assert.strictEqual(updates, 1, "re-enabling autoscroll scrolls to the end");
+
+        vm.toggleAutoscroll();
+        assert.notOk(vm.autoscrollEnabled());
+        assert.strictEqual(updates, 1, "turning autoscroll off does not scroll");
+    }
+);
+
+QUnit.test(
+    "scrolling to the bottom of the terminal enables autoscroll",
+    function (assert) {
+        const vm = this.vm;
+        const container = {
+            0: {scrollHeight: 1000, offsetHeight: 400},
+            _top: 600,
+            scrollTop: function (value) {
+                if (value === undefined) {
+                    return this._top;
+                }
+                this._top = value;
+                return this;
+            }
+        };
+
+        assert.ok(vm.autoscrollEnabled(), "autoscroll is enabled by default");
+        vm._handleTerminalScroll(container);
+        assert.ok(vm.autoscrollEnabled(), "staying at the bottom keeps it enabled");
+
+        container._top = 500;
+        vm._handleTerminalScroll(container);
+        assert.notOk(vm.autoscrollEnabled(), "scrolling up disables autoscroll");
+
+        container._top = 550;
+        vm._handleTerminalScroll(container);
+        assert.notOk(
+            vm.autoscrollEnabled(),
+            "scrolling down without reaching the bottom keeps it disabled"
+        );
+
+        container._top = 599;
+        vm._handleTerminalScroll(container);
+        assert.ok(
+            vm.autoscrollEnabled(),
+            "scrolling to the bottom re-enables autoscroll"
+        );
+
+        vm.autoscrollEnabled(false);
+        vm.previousScroll = undefined;
+        vm._handleTerminalScroll(container);
+        assert.ok(
+            vm.autoscrollEnabled(),
+            "scrolling to the bottom re-enables autoscroll without prior scroll state"
+        );
+    }
+);
+
 const STAMP = /^(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}) (.*)$/;
 
 QUnit.test("timestamps are formatted like serial.log", function (assert) {
@@ -270,6 +347,25 @@ QUnit.test(
         vm.upperLimit(3);
         vm._processCurrentLogData(["1", "2", "3", "4"]);
         assert.strictEqual(vm.log()[3].line, "--- too many lines to buffer, cut off ---");
+    }
+);
+
+QUnit.test(
+    "server timestamps are kept without doubling in current and history data",
+    function (assert) {
+        const vm = this.vm;
+        this.settings.terminal_showTimestamps(true);
+
+        const current = "2026-01-02 03:04:05 Recv: ok";
+        vm._processCurrentLogData([current]);
+        assert.strictEqual(vm.log()[0].line, current);
+        assert.strictEqual(vm.log()[0].type, "recv");
+
+        const history = "2026-01-02 03:05:00 Send: M115";
+        vm._processHistoryLogData([history]);
+        assert.strictEqual(vm.log()[0].line, history);
+        assert.strictEqual(vm.log()[0].type, "send");
+        assert.deepEqual(vm.plainLogLines(), [history]);
     }
 );
 

@@ -27,7 +27,12 @@
         <li>
             <a href="#"
                data-bind="click: function() { $root.listHelper.changeSorting('last_printed'); }"><i class="fas fa-check"
-   data-bind="style: {visibility: listHelper.currentSorting() == 'last_printed' ? 'visible' : 'hidden'}"></i> {{ _("Sort by date of last print") }} ({{ _("descending") }})</a>
+   data-bind="style: {visibility: listHelper.currentSorting() == 'last_printed' ? 'visible' : 'hidden'}"></i> {{ _("Sort by date of last print") }} ({{ _("newest first") }})</a>
+        </li>
+        <li>
+            <a href="#"
+               data-bind="click: function() { $root.listHelper.changeSorting('last_printed_oldest'); }"><i class="fas fa-check"
+   data-bind="style: {visibility: listHelper.currentSorting() == 'last_printed_oldest' ? 'visible' : 'hidden'}"></i> {{ _("Sort by date of last print") }} ({{ _("oldest first") }})</a>
         </li>
         <li>
             <a href="#"
@@ -68,6 +73,11 @@
             <a href="#"
                data-bind="click: function() { $root.listHelper.toggleFilter('printed'); }"><i class="fas fa-check"
    data-bind="style: {visibility: _.contains(listHelper.currentFilters(), 'printed') ? 'visible' : 'hidden'}"></i> {{ _("Hide successfully printed files") }}</a>
+        </li>
+        <li>
+            <a href="#"
+               data-bind="click: function() { $root.listHelper.toggleFilter('favourite'); }"><i class="fas fa-check"
+   data-bind="style: {visibility: _.contains(listHelper.currentFilters(), 'favourite') ? 'visible' : 'hidden'}"></i> {{ _("Only show favourites") }}</a>
         </li>
         <!-- ko if: $root.currentStorageHasThumbnails -->
         <li class="divider"></li>

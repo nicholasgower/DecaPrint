@@ -348,6 +348,38 @@ def test_metadata_operations():
     assert entry.additional == {}
 
 
+def test_favourite_operations():
+    connection = _connection(metadata=True)
+    metadata = MetadataEntry()
+    connection.get_printer_file_metadata.return_value = metadata
+    storage = PrinterFileStorage(connection)
+
+    storage.set_favourite("foo.gcode", True)
+
+    assert metadata.favourite is True
+    connection.set_printer_file_metadata.assert_called_with("foo.gcode", metadata)
+
+    connection.get_printer_files.return_value = [
+        PrinterFile(
+            path="foo.gcode",
+            display="foo.gcode",
+            size=10,
+            date=None,
+            metadata=metadata,
+        )
+    ]
+    entries = storage.list_storage_entries()
+    assert entries["foo.gcode"].metadata.favourite is True
+
+    storage.set_favourite("foo.gcode", False)
+    assert metadata.favourite is False
+
+    unsupported = PrinterFileStorage(_connection())
+    with pytest.raises(StorageError) as exc:
+        unsupported.set_favourite("foo.gcode", True)
+    assert exc.value.code == StorageError.UNSUPPORTED
+
+
 def test_thumbnails_and_links():
     connection = _connection()
     storage = PrinterFileStorage(connection)

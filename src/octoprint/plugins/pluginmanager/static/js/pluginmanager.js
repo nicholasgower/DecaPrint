@@ -340,6 +340,9 @@ $(function () {
         self.toggling = ko.observable(false);
 
         self.unlockingRepository = ko.observable(false);
+        self.acknowledgingPluginInstallWarning = ko.observable(false);
+        self.pluginInstallWarningDialog = undefined;
+        self._pendingPluginInstallAction = undefined;
 
         self.restartCommandSpec = undefined;
         self.systemViewModel.systemActions.subscribe(function () {
@@ -552,7 +555,7 @@ $(function () {
 
                 self.uploadButton.unbind("click");
                 self.uploadButton.bind("click", function () {
-                    const proceed = () => {
+                    const install = () => {
                         self.loginState.reauthenticateIfNecessary(() => {
                             self._markWorking(
                                 isJsonFile
@@ -567,6 +570,9 @@ $(function () {
                             };
                             data.submit();
                         });
+                    };
+                    const proceed = () => {
+                        self._confirmPluginInstallWarning(install);
                     };
 
                     if (isJsonFile) {
@@ -705,7 +711,7 @@ $(function () {
             return self.multiInstallJob;
         };
 
-        self.startMultiInstall = function () {
+        self._startMultiInstall = function () {
             if (self.multiInstallRunning() || !self.multiInstallValid()) return;
 
             self._prepareMultiInstallJob(self.multiInstallQueue());
@@ -718,6 +724,11 @@ $(function () {
                 })
             );
             self.performMultiInstallJob();
+        };
+
+        self.startMultiInstall = function () {
+            if (self.multiInstallRunning() || !self.multiInstallValid()) return;
+            self._confirmPluginInstallWarning(self._startMultiInstall);
         };
 
         self.performMultiInstallJob = function () {
@@ -1464,6 +1475,111 @@ $(function () {
             });
         };
 
+        self._pluginManagerSettings = function () {
+            if (
+                self.settingsViewModel === undefined ||
+                self.settingsViewModel.settings === undefined ||
+                self.settingsViewModel.settings.plugins === undefined
+            ) {
+                return undefined;
+            }
+            return self.settingsViewModel.settings.plugins.pluginmanager;
+        };
+
+        self._isPluginInstallWarningAcknowledged = function () {
+            var pluginmanager = self._pluginManagerSettings();
+            if (
+                !pluginmanager ||
+                pluginmanager.plugin_install_warning_acknowledged === undefined
+            ) {
+                return false;
+            }
+
+            var value = pluginmanager.plugin_install_warning_acknowledged;
+            if (_.isFunction(value)) {
+                value = value();
+            }
+            return value === true;
+        };
+
+        self._confirmPluginInstallWarning = function (action) {
+            if (self._isPluginInstallWarningAcknowledged()) {
+                action();
+                return;
+            }
+
+            self._pendingPluginInstallAction = action;
+            if (!self.pluginInstallWarningDialog) {
+                self.pluginInstallWarningDialog = $(
+                    "#settings_plugin_pluginmanager_install_warning"
+                );
+            }
+            if (
+                !self.pluginInstallWarningDialog ||
+                !self.pluginInstallWarningDialog.length
+            ) {
+                self._pendingPluginInstallAction = undefined;
+                if (typeof log !== "undefined" && log.error) {
+                    log.error(
+                        "Plugin install warning dialog is missing, refusing to install"
+                    );
+                }
+                return;
+            }
+
+            self.pluginInstallWarningDialog.modal({
+                keyboard: true,
+                backdrop: true,
+                focusOn: ".plugin-install-warning-cancel"
+            });
+        };
+
+        self.acknowledgePluginInstallWarning = function () {
+            if (self.acknowledgingPluginInstallWarning()) {
+                return;
+            }
+            self.acknowledgingPluginInstallWarning(true);
+
+            self.settingsViewModel.saveData(
+                {
+                    plugins: {
+                        pluginmanager: {
+                            plugin_install_warning_acknowledged: true
+                        }
+                    }
+                },
+                {
+                    success: function () {
+                        var pluginmanager = self._pluginManagerSettings();
+                        if (
+                            pluginmanager &&
+                            _.isFunction(
+                                pluginmanager.plugin_install_warning_acknowledged
+                            )
+                        ) {
+                            pluginmanager.plugin_install_warning_acknowledged(true);
+                        }
+
+                        var action = self._pendingPluginInstallAction;
+                        self._pendingPluginInstallAction = undefined;
+                        if (self.pluginInstallWarningDialog) {
+                            self.pluginInstallWarningDialog.modal("hide");
+                        }
+                        if (action) {
+                            action();
+                        }
+                    },
+                    complete: function () {
+                        self.acknowledgingPluginInstallWarning(false);
+                    }
+                }
+            );
+        };
+
+        self._clearPendingPluginInstallAction = function () {
+            self._pendingPluginInstallAction = undefined;
+        };
+
         // A wheel file dropped anywhere on the UI takes the user to the plugin
         // manager's install dialog and asks for confirmation before installing
         // it, as installing a wheel runs third-party code.
@@ -1596,6 +1712,24 @@ $(function () {
                 followDependencyLinks = self.followDependencyLinks();
             }
 
+            self._confirmPluginInstallWarning(function () {
+                self._installPlugin(
+                    url,
+                    name,
+                    reinstall,
+                    followDependencyLinks,
+                    fromRepo
+                );
+            });
+        };
+
+        self._installPlugin = function (
+            url,
+            name,
+            reinstall,
+            followDependencyLinks,
+            fromRepo
+        ) {
             self.loginState.reauthenticateIfNecessary(() => {
                 var workTitle, workText;
                 if (!reinstall) {
@@ -2698,6 +2832,13 @@ $(function () {
             self.workingOutput = $("#settings_plugin_pluginmanager_workingdialog_output");
             self.repositoryDialog = $("#settings_plugin_pluginmanager_repositorydialog");
             self.restrictedDialog = $("#settings_plugin_pluginmanager_restricted");
+            self.pluginInstallWarningDialog = $(
+                "#settings_plugin_pluginmanager_install_warning"
+            );
+            self.pluginInstallWarningDialog.on(
+                "hidden",
+                self._clearPendingPluginInstallAction
+            );
 
             // Capture phase, so the file manager's drop handler bound on the
             // document does not also pick a dropped wheel up as a regular file.

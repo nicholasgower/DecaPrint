@@ -22,8 +22,13 @@
     <small id="terminal-autoscroll-panel"
            class="pull-left"
            data-bind="visible: fancyFunctionality()">
-        <button class="btn btn-mini terminal-autoscroll"
-                data-bind="click: toggleAutoscroll, css: {active: autoscrollEnabled}">{{ _("Autoscroll") }}</button>
+        <label class="checkbox inline terminal-autoscroll" for="terminal-autoscroll">
+            <input type="checkbox"
+                   id="terminal-autoscroll"
+                   data-test-id="terminal-autoscroll"
+                   data-bind="checked: autoscrollEnabled">
+            {{ _("Autoscroll") }}
+        </label>
         <span data-bind="text: lineCount, visible: enableFancyFunctionality"></span>
         <span data-bind="visible: !autoscrollEnabled() && enableFancyFunctionality()"
               style="display: none">(<a href="javascript:void(0)" data-bind="click: scrollToEnd">{{ _("Scroll to end") }}</a>)</span>

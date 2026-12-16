@@ -11,6 +11,7 @@ from octoprint.plugins.serial_connector.ports import (
     is_serial_link,
     is_stable_id,
     parse_stable_id,
+    port_identifier,
     resolve_port,
 )
 
@@ -264,6 +265,43 @@ def test_find_port_info():
     assert find_port_info("/dev/ttyUSB0", infos) == infos[0]
     assert find_port_info("usb:0403:6001", infos) is None
     assert find_port_info(None, infos) is None
+
+
+def test_port_identifier():
+    infos = [
+        SerialPortInfo(
+            port="/dev/ttyUSB0",
+            vid=0x1A86,
+            pid=0x7523,
+            serial_number="1420",
+        ),
+        SerialPortInfo(port="/dev/ttyS0"),
+        SerialPortInfo(
+            port="/dev/serial/by-id/usb-Prusa_XL-if00",
+            vid=0x2C99,
+            pid=0x0002,
+        ),
+    ]
+    # stable identifiers are canonicalized and do not need port descriptors
+    assert port_identifier("usb:1a86:7523:1420") == "usb:1A86:7523:1420"
+    assert port_identifier("usb:1a86:7523") == "usb:1A86:7523"
+    # malformed, empty and non-string values are ignored
+    assert port_identifier("usb:zzzz:7523") is None
+    assert port_identifier("  ") is None
+    assert port_identifier(None) is None
+    assert port_identifier(42) is None
+    # plain device paths need a USB descriptor to report an identifier
+    assert port_identifier("/dev/ttyUSB0", infos) == "usb:1A86:7523:1420"
+    assert port_identifier("/dev/ttyS0", infos) is None
+    assert port_identifier("/dev/ttyUSB0") is None
+    # stable symlinks are identifiers themselves unless a descriptor reports one
+    assert port_identifier("/dev/serial/by-id/usb-Prusa_XL-if00") == (
+        "/dev/serial/by-id/usb-Prusa_XL-if00"
+    )
+    assert port_identifier("/dev/serial/by-id/usb-Prusa_XL-if00", infos) == (
+        "usb:2C99:0002"
+    )
+    assert port_identifier("/dev/serial/by-id/missing") == ("/dev/serial/by-id/missing")
 
 
 def test_serial_list_prefers_resolved_stable_id():
