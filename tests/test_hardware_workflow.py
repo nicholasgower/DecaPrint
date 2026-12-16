@@ -7,6 +7,7 @@ fails on that change.
 
 from __future__ import annotations
 
+import json
 import re
 from pathlib import Path
 
@@ -81,3 +82,16 @@ def test_artifacts_are_uploaded_even_after_failure():
     )
     assert upload["if"] == "always()"
     assert upload["with"]["if-no-files-found"] == "warn"
+
+
+def test_job_env_does_not_use_the_step_only_runner_context():
+    for job in _workflow()["jobs"].values():
+        assert "runner." not in json.dumps(job.get("env", {}))
+    run_step = next(
+        step
+        for step in _steps("hardware")
+        if step.get("name") == "🧪 Run hardware smoke suite"
+    )
+    assert run_step["env"]["HARDWARE_ARTIFACT_DIR"] == (
+        "${{ runner.temp }}/hardware-artifacts"
+    )
