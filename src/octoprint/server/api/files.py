@@ -6,6 +6,7 @@ import datetime
 import hashlib
 import logging
 import os
+import re
 import shutil
 import threading
 import time
@@ -860,6 +861,57 @@ def _parse_upload_int(name, required=False):
     return result
 
 
+_PATH_DOT_SEGMENTS = (".", "..")
+
+
+def _normalize_upload_path(value):
+    """Validate and normalize a client supplied relative folder path.
+
+    Returns the slash separated sanitized path, or an empty string for the
+    storage root. Absolute paths, drive prefixes, backslashes, NUL bytes and
+    dot segments are rejected instead of being silently collapsed so a crafted
+    upload cannot climb out of the selected destination.
+    """
+    if not isinstance(value, str):
+        raise ValueError("path must be a string")
+    if "\x00" in value:
+        raise ValueError("path contains a NUL byte")
+    if "\\" in value:
+        raise ValueError("path contains a backslash")
+    if value.startswith("/") or re.match(r"^[A-Za-z]:", value):
+        raise ValueError("path must be relative")
+
+    stripped = value.rstrip("/")
+    if not stripped:
+        return ""
+
+    result = []
+    for segment in stripped.split("/"):
+        if not segment or segment in _PATH_DOT_SEGMENTS:
+            raise ValueError("path contains an invalid segment")
+        sanitized = sanitize_filename(segment)
+        if not sanitized or sanitized in _PATH_DOT_SEGMENTS:
+            raise ValueError("path contains an invalid segment")
+        result.append(sanitized)
+    return "/".join(result)
+
+
+def _sanitize_upload_filename(value):
+    """Validate and sanitize a client supplied file or folder name."""
+    if not isinstance(value, str) or not value:
+        raise ValueError("name is empty")
+    if "\x00" in value:
+        raise ValueError("name contains a NUL byte")
+    if "/" in value or "\\" in value:
+        raise ValueError("name must not contain a path separator")
+    if value in _PATH_DOT_SEGMENTS:
+        raise ValueError("name must not be . or ..")
+    sanitized = sanitize_filename(value)
+    if not sanitized or sanitized in _PATH_DOT_SEGMENTS:
+        raise ValueError("name is invalid")
+    return sanitized
+
+
 @api.route("/files/<string:target>", methods=["POST"])
 @no_firstrun_access
 @Permissions.FILES_UPLOAD.require(403)
@@ -1037,25 +1089,27 @@ def uploadGcodeFile(target):
                 abort(400, description="Can not upload file, invalid file name")
 
             recanonicalize = False
-            try:
-                provided_path = request.values.get("path")
-                if provided_path:
-                    canonicalizedPath = sanitize_pathnames(provided_path)
+            provided_path = request.values.get("path")
+            if provided_path:
+                try:
+                    canonicalizedPath = _normalize_upload_path(provided_path)
                     recanonicalize = True
-            except Exception:
-                _logger.exception(f"Error sanitizing provided path {provided_path}")
-                abort(400, description="Can not upload file, invalid provided path")
+                except ValueError:
+                    _logger.warning("Rejecting invalid provided path %r", provided_path)
+                    abort(400, description="Can not upload file, invalid provided path")
 
-            try:
-                provided_filename = request.values.get("filename")
-                if provided_filename:
-                    canonicalizedFilename = sanitize_filename(provided_filename)
+            provided_filename = request.values.get("filename")
+            if provided_filename:
+                try:
+                    canonicalizedFilename = _sanitize_upload_filename(provided_filename)
                     recanonicalize = True
-            except Exception:
-                _logger.exception(
-                    f"Error sanitizing provided filename {provided_filename}"
-                )
-                abort(400, description="Can not upload file, invalid provided file name")
+                except ValueError:
+                    _logger.warning(
+                        "Rejecting invalid provided filename %r", provided_filename
+                    )
+                    abort(
+                        400, description="Can not upload file, invalid provided file name"
+                    )
 
             try:
                 if recanonicalize:
@@ -1240,28 +1294,49 @@ def uploadGcodeFile(target):
             return r
 
         elif "foldername" in request.values:
-            foldername = request.values["foldername"]
-
             if (
                 target not in fileManager.registered_storages
                 or not fileManager.capabilities(target).add_folder
             ):
                 abort(400, description="target is invalid")
 
-            canonicalizedPath, canonicalizedName = fileManager.canonicalize(
-                target, foldername
-            )
-            futurePath = fileManager.sanitize_path(target, canonicalizedPath)
-            futureName = fileManager.sanitize_name(target, canonicalizedName)
+            try:
+                foldername = _sanitize_upload_filename(request.values["foldername"])
+                canonicalizedPath, canonicalizedName = fileManager.canonicalize(
+                    target, foldername
+                )
+                futurePath = fileManager.sanitize_path(target, canonicalizedPath)
+                futureName = fileManager.sanitize_name(target, canonicalizedName)
+            except ValueError:
+                _logger.warning(
+                    "Rejecting invalid folder name %r", request.values.get("foldername")
+                )
+                abort(400, description="Can not create folder, invalid folder name")
+
             if not futureName or not futurePath:
                 abort(400, description="folder name is empty")
 
-            if "path" in request.values and request.values["path"]:
-                futurePath = fileManager.sanitize_path(target, request.values["path"])
+            provided_path = request.values.get("path")
+            if provided_path:
+                try:
+                    futurePath = fileManager.sanitize_path(
+                        target, _normalize_upload_path(provided_path)
+                    )
+                except ValueError:
+                    _logger.warning(
+                        "Rejecting invalid folder parent path %r", provided_path
+                    )
+                    abort(400, description="Can not create folder, invalid provided path")
 
             futureFullPath = fileManager.join_path(target, futurePath, futureName)
+            futureFullPathInStorage = fileManager.path_in_storage(target, futureFullPath)
             if octoprint.filemanager.valid_file_type(futureName):
                 abort(409, description="Can't create folder, please try another name")
+            if fileManager.file_exists(target, futureFullPathInStorage):
+                abort(
+                    409,
+                    description="Can't create folder, a file with that name already exists",
+                )
 
             try:
                 added_folder = fileManager.add_folder(

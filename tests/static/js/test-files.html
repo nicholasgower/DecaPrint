@@ -52,11 +52,30 @@
             };
 
             window.SUPPORTED_FILETYPES = ["machinecode", "model"];
+            window.SUPPORTED_EXTENSIONS = [
+                ".gcode",
+                ".gco",
+                ".g",
+                ".stl",
+                ".gcode.gz",
+                ".zip"
+            ];
 
             // record the mutating file operations, so tests can assert payloads
             window.fileCalls = [];
             window.OctoPrint = {
                 files: {
+                    base: {
+                        upload: function (url, file, filename, additional) {
+                            fileCalls.push([
+                                "upload",
+                                [url, file, filename, additional]
+                            ]);
+                            return $.Deferred()
+                                .resolve({file: {path: additional.path + "/" + file.name}})
+                                .promise();
+                        }
+                    },
                     exists: function () {
                         return $.Deferred().resolve({exists: false}).promise();
                     },
