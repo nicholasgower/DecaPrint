@@ -12,6 +12,7 @@ QUnit.module("FilesViewModel", {
         this.vm = makeVm(this);
         this.originalListForLocation = OctoPrint.files.listForLocation;
         this.originalClearStatistics = OctoPrint.files.clearStatistics;
+        this.originalSetFavourite = OctoPrint.files.setFavourite;
         fileCalls.length = 0;
         this.printCalls = [];
         confirmationDialogs.length = 0;
@@ -25,6 +26,7 @@ QUnit.module("FilesViewModel", {
     afterEach: function () {
         OctoPrint.files.listForLocation = this.originalListForLocation;
         OctoPrint.files.clearStatistics = this.originalClearStatistics;
+        OctoPrint.files.setFavourite = this.originalSetFavourite;
     }
 });
 
@@ -452,6 +454,168 @@ QUnit.test("getAdditionalData flags a move above the profile speed", function (a
         "the advisory never gates selecting"
     );
 });
+
+QUnit.test(
+    "last printed sorting uses successful completions in both directions",
+    function (assert) {
+        const vm = this.vm;
+        const older = file("older.gcode", {
+            lastPrinted: 100,
+            prints: {last: {success: false, date: 999}}
+        });
+        const newer = file("newer.gcode", {lastPrinted: 300});
+        const never = file("never.gcode");
+
+        vm.listHelper.updateItems([never, older, newer]);
+
+        vm.listHelper.changeSorting("last_printed");
+        assert.deepEqual(
+            vm.listHelper.items().map((item) => item.name),
+            ["newer.gcode", "older.gcode", "never.gcode"],
+            "newest successful print first, never printed entries last"
+        );
+
+        vm.listHelper.changeSorting("last_printed_oldest");
+        assert.deepEqual(
+            vm.listHelper.items().map((item) => item.name),
+            ["older.gcode", "newer.gcode", "never.gcode"],
+            "oldest successful print first, never printed entries still last"
+        );
+    }
+);
+
+QUnit.test("favourite filter keeps folders and only favourite files", function (assert) {
+    const vm = this.vm;
+    const favourite = file("favourite.gcode", {favourite: true});
+    const other = file("other.gcode", {favourite: false});
+    const folderEntry = folder("zz-folder");
+
+    vm.listHelper.currentFilters([]);
+    vm.listHelper.updateItems([favourite, other, folderEntry]);
+    vm.listHelper.addFilter("favourite");
+
+    assert.deepEqual(
+        vm.listHelper.items().map((item) => item.name),
+        ["zz-folder", "favourite.gcode"].sort()
+    );
+
+    vm.selectedFile = other;
+    vm.listHelper.refresh();
+    assert.ok(
+        vm.listHelper.items().indexOf(other) >= 0,
+        "the selected file stays visible"
+    );
+
+    vm.selectedFile = undefined;
+    vm.listHelper.currentFilters([]);
+});
+
+QUnit.test("toggleFavourite sends the new value and refreshes", function (assert) {
+    const vm = this.vm;
+    const gcode = file("a.gcode", {favourite: false});
+    setStorage(vm, [gcode], {capabilities: {metadata: true}});
+
+    let refreshed = 0;
+    vm.requestData = function () {
+        refreshed++;
+        return $.Deferred().resolve().promise();
+    };
+
+    vm.toggleFavourite(gcode);
+
+    assert.deepEqual(fileCalls, [["setFavourite", ["local", "a.gcode", true]]]);
+    assert.strictEqual(gcode.favourite, true);
+    assert.equal(refreshed, 1);
+    assert.ok(vm.isFavourite(gcode));
+    assert.strictEqual(vm.favouriteIcon(gcode), "fas fa-star");
+    assert.deepEqual(vm.activeFavourites(), []);
+
+    fileCalls.length = 0;
+    vm.toggleFavourite(gcode);
+
+    assert.deepEqual(fileCalls, [["setFavourite", ["local", "a.gcode", false]]]);
+    assert.strictEqual(gcode.favourite, false);
+    assert.strictEqual(vm.favouriteIcon(gcode), "far fa-star");
+    assert.equal(refreshed, 2);
+});
+
+QUnit.test(
+    "favourite toggle respects permissions and storage metadata capability",
+    function (assert) {
+        const vm = this.vm;
+        const gcode = file("a.gcode");
+        setStorage(vm, [gcode], {capabilities: {metadata: false}});
+
+        assert.notOk(vm.enableFavourite(gcode));
+        vm.toggleFavourite(gcode);
+        assert.deepEqual(fileCalls, [], "metadata-less storage is not called");
+
+        setStorage(vm, [gcode], {capabilities: {metadata: true}});
+        assert.ok(vm.enableFavourite(gcode));
+
+        this.permissions = ["FILES_LIST"];
+        assert.notOk(
+            vm.canToggleFavourite(gcode),
+            "changing a favourite needs the upload permission"
+        );
+    }
+);
+
+QUnit.test("a failed favourite update shows a notification", function (assert) {
+    const vm = this.vm;
+    const gcode = file("a.gcode");
+    setStorage(vm, [gcode], {capabilities: {metadata: true}});
+    vm.requestData = () => $.Deferred().resolve().promise();
+
+    OctoPrint.files.setFavourite = function () {
+        return $.Deferred()
+            .reject({responseJSON: {error: "nope"}})
+            .promise();
+    };
+
+    vm.toggleFavourite(gcode);
+
+    assert.equal(notifications.length, 1, "one notification");
+    assert.equal(notifications[0].title, "Failed to update favourite");
+    assert.ok(notifications[0].text.indexOf("nope") >= 0);
+    assert.equal(notifications[0].type, "error");
+    assert.deepEqual(vm.activeFavourites(), []);
+});
+
+QUnit.test(
+    "additional data uses the last successful print and shows failures",
+    function (assert) {
+        const vm = this.vm;
+        const gcode = file("a.gcode", {
+            lastPrinted: 100,
+            prints: {
+                success: 1,
+                failure: 1,
+                last: {success: false, date: 200}
+            }
+        });
+
+        assert.strictEqual(vm.lastTimePrinted(gcode), 100);
+        assert.strictEqual(vm.lastTimePrinted(file("b.gcode")), "-");
+
+        const originalFormatTimeAgo = window.formatTimeAgo;
+        window.formatTimeAgo = (timestamp) =>
+            gettext("at %(time)s").replace("%(time)s", timestamp);
+        try {
+            const output = vm.getAdditionalData(gcode);
+            assert.ok(
+                output.indexOf("Last printed: at 100") >= 0,
+                "last printed uses the successful completion timestamp"
+            );
+            assert.ok(
+                output.indexOf("Last print failed: at 200") >= 0,
+                "a failed last attempt is labelled separately"
+            );
+        } finally {
+            window.formatTimeAgo = originalFormatTimeAgo;
+        }
+    }
+);
 
 QUnit.test("folderDestinations lists only folders", function (assert) {
     const vm = this.vm;

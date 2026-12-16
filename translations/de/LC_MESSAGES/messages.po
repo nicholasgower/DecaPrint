@@ -5,7 +5,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: OctoPrint 2.0.3\n"
 "Report-Msgid-Bugs-To: i18n@octoprint.org\n"
-"POT-Creation-Date: 2026-12-12 15:00-0800\n"
+"POT-Creation-Date: 2026-12-16 12:23-0800\n"
 "PO-Revision-Date: 2026-05-19 10:14+0200\n"
 "Last-Translator: Gina Häußge <gina@octoprint.org>\n"
 "Language: de\n"
@@ -273,11 +273,11 @@ msgstr "Zeige alle Achievements an..."
 msgid "Achievement unlocked!"
 msgstr "Achievement freigeschaltet!"
 
-#: src/octoprint/plugins/achievements/static/js/achievements.js:406
+#: src/octoprint/plugins/achievements/static/js/achievements.js:405
 msgid "Reset time based achievements?"
 msgstr "Zeit-basierte Achievements zurück setzen?"
 
-#: src/octoprint/plugins/achievements/static/js/achievements.js:407
+#: src/octoprint/plugins/achievements/static/js/achievements.js:406
 msgid ""
 "You have changed the timezone setting. Do you want to reset all time "
 "based achievements?"
@@ -285,20 +285,19 @@ msgstr ""
 "Du hast die Zeitzone geändert. Möchtest du alle Zeit-basierten "
 "Achievements zurücksetzen?"
 
-#: src/octoprint/plugins/achievements/static/js/achievements.js:410
+#: src/octoprint/plugins/achievements/static/js/achievements.js:409
 msgid "Do you want to reset all time based achievements?"
 msgstr "Möchtest du alle Zeit-basierten Achievements zurücksetzen?"
 
-#: src/octoprint/plugins/achievements/static/js/achievements.js:413
-#: src/octoprint/static/js/app/viewmodels/files.js:1087
-#: src/octoprint/static/js/app/viewmodels/printerstate.js:651
+#: src/octoprint/plugins/achievements/static/js/achievements.js:412
+#: src/octoprint/static/js/app/viewmodels/printerstate.js:825
 msgid "Yes"
 msgstr "Ja"
 
-#: src/octoprint/plugins/achievements/static/js/achievements.js:414
-#: src/octoprint/static/js/app/viewmodels/files.js:1086
-#: src/octoprint/static/js/app/viewmodels/printerstate.js:650
-#: src/octoprint/static/js/app/viewmodels/printerstate.js:825
+#: src/octoprint/plugins/achievements/static/js/achievements.js:413
+#: src/octoprint/static/js/app/viewmodels/printerstate.js:809
+#: src/octoprint/static/js/app/viewmodels/printerstate.js:824
+#: src/octoprint/static/js/app/viewmodels/printerstate.js:1001
 msgid "No"
 msgstr "Nein"
 
@@ -328,7 +327,7 @@ msgid "Instance stats"
 msgstr "Instanz-Statistiken"
 
 #: src/octoprint/plugins/achievements/templates/achievements_about_stats.jinja2:4
-#: src/octoprint/templates/sidebar/files/files.jinja2:119
+#: src/octoprint/templates/sidebar/files/files.jinja2:124
 msgid "Total"
 msgstr "Gesamt"
 
@@ -462,7 +461,7 @@ msgid "Action Command Notification Settings"
 msgstr "Action Command Notification Einstellungen"
 
 #: src/octoprint/plugins/action_command_notification/templates/action_command_notification_settings.jinja2:9
-#: src/octoprint/plugins/errortracking/static/js/errortracking.js:75
+#: src/octoprint/plugins/errortracking/static/js/errortracking.js:71
 msgid "Enable"
 msgstr "Aktivieren"
 
@@ -557,7 +556,7 @@ msgstr ""
 #: src/octoprint/plugins/serial_connector/templates/serial_connector_settings.jinja2:102
 #: src/octoprint/plugins/serial_connector/templates/serial_connector_settings.jinja2:524
 #: src/octoprint/plugins/serial_connector/templates/serial_connector_settings.jinja2:688
-#: src/octoprint/templates/dialogs/settings/features.jinja2:60
+#: src/octoprint/templates/dialogs/settings/features.jinja2:71
 #: src/octoprint/templates/tabs/timelapse.jinja2:117
 msgid "Always"
 msgstr "Immer"
@@ -566,8 +565,8 @@ msgstr "Immer"
 #: src/octoprint/plugins/serial_connector/templates/serial_connector_settings.jinja2:121
 #: src/octoprint/plugins/serial_connector/templates/serial_connector_settings.jinja2:532
 #: src/octoprint/plugins/serial_connector/templates/serial_connector_settings.jinja2:696
-#: src/octoprint/templates/dialogs/settings/features.jinja2:52
-#: src/octoprint/templates/dialogs/settings/features.jinja2:228
+#: src/octoprint/templates/dialogs/settings/features.jinja2:63
+#: src/octoprint/templates/dialogs/settings/features.jinja2:239
 #: src/octoprint/templates/tabs/timelapse.jinja2:120
 msgid "Never"
 msgstr "Nie"
@@ -638,7 +637,7 @@ msgstr ""
 msgid "Announcements"
 msgstr "Ankündigungen"
 
-#: src/octoprint/plugins/announcements/__init__.py:691
+#: src/octoprint/plugins/announcements/__init__.py:694
 msgid ""
 "Without this plugin you might miss important announcements regarding "
 "security or other critical issues concerning OctoPrint."
@@ -646,19 +645,19 @@ msgstr ""
 "Ohne dieses Plugin könntest du wichtige Benachrichtigung hinsichtlich "
 "Security oder kritischer Fehler in OctoPrint verpassen."
 
-#: src/octoprint/plugins/announcements/static/js/announcements.js:68
+#: src/octoprint/plugins/announcements/static/js/announcements.js:76
 msgid "Cannot be toggled"
 msgstr "Kann nicht umgeschaltet werden"
 
-#: src/octoprint/plugins/announcements/static/js/announcements.js:70
+#: src/octoprint/plugins/announcements/static/js/announcements.js:78
 msgid "Disable Channel"
 msgstr "Kanal deaktivieren"
 
-#: src/octoprint/plugins/announcements/static/js/announcements.js:71
+#: src/octoprint/plugins/announcements/static/js/announcements.js:79
 msgid "Enable Channel"
 msgstr "Kanal aktivieren"
 
-#: src/octoprint/plugins/announcements/static/js/announcements.js:404
+#: src/octoprint/plugins/announcements/static/js/announcements.js:456
 msgid ""
 "You can edit your announcement subscriptions under Settings > "
 "Announcements."
@@ -666,18 +665,18 @@ msgstr ""
 "Du kannst deine Benachrichtigungsabonnements unter Einstellungen > "
 "Benachrichtigungen konfigurieren."
 
-#: src/octoprint/plugins/announcements/static/js/announcements.js:417
-#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:2574
-#: src/octoprint/static/js/app/viewmodels/loginstate.js:306
+#: src/octoprint/plugins/announcements/static/js/announcements.js:469
+#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:2534
+#: src/octoprint/static/js/app/viewmodels/loginstate.js:301
 msgid "Later"
 msgstr "Später"
 
-#: src/octoprint/plugins/announcements/static/js/announcements.js:424
-#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:2585
+#: src/octoprint/plugins/announcements/static/js/announcements.js:476
+#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:2545
 msgid "Mark read"
 msgstr "Gelesen"
 
-#: src/octoprint/plugins/announcements/static/js/announcements.js:431
+#: src/octoprint/plugins/announcements/static/js/announcements.js:483
 msgid "Read..."
 msgstr "Lesen..."
 
@@ -711,8 +710,8 @@ msgstr "Alle als gelesen markieren"
 #: src/octoprint/static/js/app/helpers.js:1292
 #: src/octoprint/templates/dialogs/about.jinja2:71
 #: src/octoprint/templates/dialogs/firmwareerror.jinja2:62
-#: src/octoprint/templates/dialogs/settings.jinja2:134
-#: src/octoprint/templates/dialogs/settings/appearance.jinja2:178
+#: src/octoprint/templates/dialogs/settings.jinja2:133
+#: src/octoprint/templates/dialogs/settings/appearance.jinja2:189
 #: src/octoprint/templates/dialogs/timelapse.jinja2:16
 #: src/octoprint/templates/recovery.jinja2:221
 msgid "Close"
@@ -734,7 +733,7 @@ msgstr "Konfigurierte Kanäle"
 #: src/octoprint/plugins/logging/templates/logging_settings.jinja2:106
 #: src/octoprint/plugins/pluginmanager/templates/pluginmanager_settings.jinja2:212
 #: src/octoprint/plugins/uploadmanager/templates/uploadmanager.jinja2:195
-#: src/octoprint/templates/dialogs/settings/terminalfilters.jinja2:5
+#: src/octoprint/templates/dialogs/settings/terminalfilters.jinja2:18
 #: src/octoprint/templates/recovery.jinja2:167
 #: src/octoprint/templates/snippets/settings/accesscontrol/groups.jinja2:5
 #: src/octoprint/templates/snippets/settings/accesscontrol/groups.jinja2:99
@@ -771,7 +770,7 @@ msgid "Application Keys"
 msgstr "Application Keys"
 
 #: src/octoprint/plugins/appkeys/__init__.py:280
-#: src/octoprint/plugins/appkeys/static/js/appkeys.js:150
+#: src/octoprint/plugins/appkeys/static/js/appkeys.js:149
 #, python-format
 msgid ""
 "A client identifying itself as \"<strong>%(app)s</strong>\" has requested"
@@ -790,13 +789,13 @@ msgstr ""
 "Ohne dieses Plugin können Third Party Clients keine API Keys mehr "
 "erlangen, ohne dass du sie manuell übertragen musst."
 
-#: src/octoprint/plugins/appkeys/static/js/appkeys.js:119
+#: src/octoprint/plugins/appkeys/static/js/appkeys.js:118
 #, python-format
 msgid "You are about to revoke the application key for %(app)s."
 msgstr "Du bist im Begriff, den Application Key für %(app)s zu löschen."
 
-#: src/octoprint/plugins/appkeys/static/js/appkeys.js:136
-#: src/octoprint/plugins/appkeys/static/js/appkeys.js:326
+#: src/octoprint/plugins/appkeys/static/js/appkeys.js:135
+#: src/octoprint/plugins/appkeys/static/js/appkeys.js:323
 #: src/octoprint/plugins/appkeys/templates/appkeys_settings.jinja2:76
 #: src/octoprint/plugins/appkeys/templates/appkeys_usersettings.jinja2:25
 #: src/octoprint/plugins/pluginmanager/templates/pluginmanager_settings.jinja2:652
@@ -806,11 +805,11 @@ msgstr "Du bist im Begriff, den Application Key für %(app)s zu löschen."
 msgid "Details"
 msgstr "Details"
 
-#: src/octoprint/plugins/appkeys/static/js/appkeys.js:161
+#: src/octoprint/plugins/appkeys/static/js/appkeys.js:160
 msgid "Do you want to give this client access with your user account?"
 msgstr "Möchtest du diesem Client Zugriff mit deinem Nutzerkonto gewähren?"
 
-#: src/octoprint/plugins/appkeys/static/js/appkeys.js:165
+#: src/octoprint/plugins/appkeys/static/js/appkeys.js:164
 msgid ""
 "This will allow this client to fully act on your behalf! Make absolutely "
 "sure you trust this client and understand why it requested access!"
@@ -819,57 +818,57 @@ msgstr ""
 "Stelle absolut sicher, dass du diesem Client vertraust und auch "
 "verstehst, warum er um Zugriff gebeten hat!"
 
-#: src/octoprint/plugins/appkeys/static/js/appkeys.js:170
+#: src/octoprint/plugins/appkeys/static/js/appkeys.js:169
 #: src/octoprint/plugins/appkeys/templates/appkeys_authdialog.jinja2:57
 msgid "Access Request"
 msgstr "Zugriffsanfrage"
 
-#: src/octoprint/plugins/appkeys/static/js/appkeys.js:178
+#: src/octoprint/plugins/appkeys/static/js/appkeys.js:177
 #: src/octoprint/plugins/appkeys/templates/appkeys_authdialog.jinja2:75
 msgid "Allow"
 msgstr "Erlauben"
 
-#: src/octoprint/plugins/appkeys/static/js/appkeys.js:187
+#: src/octoprint/plugins/appkeys/static/js/appkeys.js:186
 #: src/octoprint/plugins/appkeys/templates/appkeys_authdialog.jinja2:79
 msgid "Deny"
 msgstr "Ablehnen"
 
-#: src/octoprint/plugins/appkeys/static/js/appkeys.js:341
+#: src/octoprint/plugins/appkeys/static/js/appkeys.js:338
 msgid "New key generated!"
 msgstr "Neuer Key erstellt!"
 
-#: src/octoprint/plugins/appkeys/static/js/appkeys.js:352
+#: src/octoprint/plugins/appkeys/static/js/appkeys.js:349
 #, python-format
 msgid "You are about to revoke the application key for %(app)s for user %(user)s."
 msgstr ""
 "Du bist im Begriff, den Application Key für \"%(app)s\" und User %(user)s"
 " zu löschen."
 
-#: src/octoprint/plugins/appkeys/static/js/appkeys.js:370
+#: src/octoprint/plugins/appkeys/static/js/appkeys.js:367
 #, python-format
 msgid "You are about to revoke %(count)d application keys."
 msgstr "Du bist im Begriff, %(count)d Application Keys zu löschen."
 
-#: src/octoprint/plugins/appkeys/static/js/appkeys.js:445
+#: src/octoprint/plugins/appkeys/static/js/appkeys.js:442
 msgid "Revoking application keys"
 msgstr "Lösche Application Keys"
 
-#: src/octoprint/plugins/appkeys/static/js/appkeys.js:446
+#: src/octoprint/plugins/appkeys/static/js/appkeys.js:443
 #, python-format
 msgid "Revoking %(count)d application keys..."
 msgstr "Lösche %(count)d Application Keys..."
 
-#: src/octoprint/plugins/appkeys/static/js/appkeys.js:455
+#: src/octoprint/plugins/appkeys/static/js/appkeys.js:452
 #, python-format
 msgid "Revoked %(app)s for %(user)s..."
 msgstr "%(app)s für %(user)s gelöscht..."
 
-#: src/octoprint/plugins/appkeys/static/js/appkeys.js:464
+#: src/octoprint/plugins/appkeys/static/js/appkeys.js:461
 #, python-format
 msgid "Revocation of %(app)s for user %(user)s failed, continuing..."
 msgstr "Löschen von %(app)s für User %(user)s fehlgeschlagen, fahre fort..."
 
-#: src/octoprint/plugins/appkeys/static/js/appkeys.js:473
+#: src/octoprint/plugins/appkeys/static/js/appkeys.js:470
 #, python-format
 msgid "Deletion of %(app)s for user %(user)s failed: %(error)s"
 msgstr "Löschen von %(app)s für User %(user)s fehlgeschlagen: %(error)s"
@@ -1056,7 +1055,7 @@ msgstr "Sicherung & Wiederherstellung"
 msgid "Restore Backup?"
 msgstr "Sicherung wiederherstellen?"
 
-#: src/octoprint/plugins/backup/__init__.py:1971
+#: src/octoprint/plugins/backup/__init__.py:1983
 msgid ""
 "Without this plugin you will no longer be able to backup & restore your "
 "OctoPrint settings and data."
@@ -1064,54 +1063,54 @@ msgstr ""
 "Ohne dieses Plugin kannst du deine OctoPrint Einstellung und Daten nicht "
 "länger sichern & wiederherstellen."
 
-#: src/octoprint/plugins/backup/static/js/backup.js:44
+#: src/octoprint/plugins/backup/static/js/backup.js:43
 msgid "Creating backup..."
 msgstr "Sicherung wird erstellt..."
 
-#: src/octoprint/plugins/backup/static/js/backup.js:47
+#: src/octoprint/plugins/backup/static/js/backup.js:46
 #, python-format
 msgid "Creating backup %(target)s... (%(progress)d%%)"
 msgstr "Backup %(target)s wird erstellt... (%(progress)d%%)"
 
-#: src/octoprint/plugins/backup/static/js/backup.js:95
-#: src/octoprint/static/js/app/viewmodels/settings.js:567
+#: src/octoprint/plugins/backup/static/js/backup.js:94
+#: src/octoprint/static/js/app/viewmodels/settings.js:582
 msgid "The path is a broken symlink."
 msgstr "Der Pfad ist ein kaputter Symlink."
 
-#: src/octoprint/plugins/backup/static/js/backup.js:99
-#: src/octoprint/static/js/app/viewmodels/settings.js:571
+#: src/octoprint/plugins/backup/static/js/backup.js:98
+#: src/octoprint/static/js/app/viewmodels/settings.js:586
 msgid "The path does not exist and cannot be created."
 msgstr "Der Pfad existiert nicht und kann nicht erstellt werden."
 
-#: src/octoprint/plugins/backup/static/js/backup.js:105
-#: src/octoprint/static/js/app/viewmodels/settings.js:577
+#: src/octoprint/plugins/backup/static/js/backup.js:104
+#: src/octoprint/static/js/app/viewmodels/settings.js:592
 msgid "The path is not a folder."
 msgstr "Der Pfad ist kein Verzeichnis."
 
-#: src/octoprint/plugins/backup/static/js/backup.js:109
-#: src/octoprint/static/js/app/viewmodels/settings.js:581
+#: src/octoprint/plugins/backup/static/js/backup.js:108
+#: src/octoprint/static/js/app/viewmodels/settings.js:596
 msgid "The path is not writable."
 msgstr "Der Pfad ist nicht beschreibbar."
 
-#: src/octoprint/plugins/backup/static/js/backup.js:113
-#: src/octoprint/static/js/app/viewmodels/settings.js:473
-#: src/octoprint/static/js/app/viewmodels/settings.js:586
+#: src/octoprint/plugins/backup/static/js/backup.js:112
+#: src/octoprint/static/js/app/viewmodels/settings.js:488
+#: src/octoprint/static/js/app/viewmodels/settings.js:601
 msgid "The path is valid"
 msgstr "Der Pfad ist valide"
 
-#: src/octoprint/plugins/backup/static/js/backup.js:381
+#: src/octoprint/plugins/backup/static/js/backup.js:379
 #, python-format
 msgid "You are about to delete backup file \"%(name)s\"."
 msgstr "Du bist im Begriff, die Sicherung \"%(name)s\" zu löschen."
 
-#: src/octoprint/plugins/backup/static/js/backup.js:393
+#: src/octoprint/plugins/backup/static/js/backup.js:391
 #, python-format
 msgid ""
 "You are about to restore the backup file \"%(name)s\". This cannot be "
 "undone."
 msgstr "Du bist im Begriff, die Sicherung \"%(name)s\" wiederherzustellen."
 
-#: src/octoprint/plugins/backup/static/js/backup.js:443
+#: src/octoprint/plugins/backup/static/js/backup.js:441
 #, python-format
 msgid ""
 "You are about to upload and restore the backup file \"%(name)s\". This "
@@ -1120,7 +1119,7 @@ msgstr ""
 "Du bist im Begriff, die Sicherung \"%(name)s\" hochzuladen und "
 "wiederherzustellen. Das kann nicht rückgängig gemacht werden."
 
-#: src/octoprint/plugins/backup/static/js/backup.js:465
+#: src/octoprint/plugins/backup/static/js/backup.js:463
 msgid ""
 "You are about to delete the record of plugins unknown during the last "
 "restore."
@@ -1128,20 +1127,20 @@ msgstr ""
 "Du bist dabei, die Liste der Plugins zu löschen, die während der letzten "
 "Wiederherstellung unbekannt waren."
 
-#: src/octoprint/plugins/backup/static/js/backup.js:498
+#: src/octoprint/plugins/backup/static/js/backup.js:496
 #, python-format
 msgid "You are about to delete %(count)d backups."
 msgstr "Du bist im Begriff, %(count)d Sicherungen zu löschen."
 
-#: src/octoprint/plugins/backup/static/js/backup.js:547
+#: src/octoprint/plugins/backup/static/js/backup.js:544
 msgid "Backup created successfully"
 msgstr "Backup erfolgreich erstellt"
 
-#: src/octoprint/plugins/backup/static/js/backup.js:560
+#: src/octoprint/plugins/backup/static/js/backup.js:557
 msgid "Creating the backup failed"
 msgstr "Backuperstellung fehlgeschlagen"
 
-#: src/octoprint/plugins/backup/static/js/backup.js:562
+#: src/octoprint/plugins/backup/static/js/backup.js:559
 #, python-format
 msgid ""
 "OctoPrint could not create your backup. Please consult "
@@ -1150,12 +1149,12 @@ msgstr ""
 "OctoPrint konnte dein Backup nicht erstellen. Bitte konsultiere "
 "<code>octoprint.log</code> für Details. Fehler: %(error)s"
 
-#: src/octoprint/plugins/backup/static/js/backup.js:576
+#: src/octoprint/plugins/backup/static/js/backup.js:573
 #: src/octoprint/plugins/backup/templates/backup_settings.jinja2:203
 msgid "Restoring from backup..."
 msgstr "Stelle Sicherung wieder her..."
 
-#: src/octoprint/plugins/backup/static/js/backup.js:586
+#: src/octoprint/plugins/backup/static/js/backup.js:583
 msgid ""
 "Restore failed! Check the above output and octoprint.log for reasons as "
 "to why."
@@ -1163,35 +1162,35 @@ msgstr ""
 "Wiederherstellung fehlgeschlagen! Prüfe die obige Ausgabe sowie "
 "octoprint.log für mögliche Gründe dafür."
 
-#: src/octoprint/plugins/backup/static/js/backup.js:593
+#: src/octoprint/plugins/backup/static/js/backup.js:590
 msgid "Restore failed!"
 msgstr "Wiederherstellung fehlgeschlagen"
 
-#: src/octoprint/plugins/backup/static/js/backup.js:599
+#: src/octoprint/plugins/backup/static/js/backup.js:596
 msgid "Restore successful! The server will now be restarted!"
 msgstr "Wiederherstellung erfolgreich! Der Server wird jetzt neu gestartet!"
 
-#: src/octoprint/plugins/backup/static/js/backup.js:605
+#: src/octoprint/plugins/backup/static/js/backup.js:602
 msgid "Restore successful!"
 msgstr "Wiederherstellung erfolgreich!"
 
-#: src/octoprint/plugins/backup/static/js/backup.js:609
+#: src/octoprint/plugins/backup/static/js/backup.js:606
 msgid "Restore finished with plugin errors"
 msgstr ""
 
-#: src/octoprint/plugins/backup/static/js/backup.js:611
+#: src/octoprint/plugins/backup/static/js/backup.js:608
 #, python-format
 msgid ""
 "%(count)d plugin(s) could not be installed during the restore and have to"
 " be installed manually. See the restore log for details."
 msgstr ""
 
-#: src/octoprint/plugins/backup/static/js/backup.js:623
+#: src/octoprint/plugins/backup/static/js/backup.js:620
 #, python-format
 msgid "Installing plugin \"%(plugin)s\"..."
 msgstr "Installiere Plugin \"%(plugin)s\"..."
 
-#: src/octoprint/plugins/backup/static/js/backup.js:635
+#: src/octoprint/plugins/backup/static/js/backup.js:632
 #, python-format
 msgid ""
 "Cannot install plugin \"%(plugin)s\" due to it being incompatible to this"
@@ -1200,7 +1199,7 @@ msgstr ""
 "Kann Plugin \"%(plugin)s\" nicht installieren, da es mit dieser OctoPrint"
 " Version oder dem darunter liegenden Betriebssystem inkompatibel ist"
 
-#: src/octoprint/plugins/backup/static/js/backup.js:647
+#: src/octoprint/plugins/backup/static/js/backup.js:644
 #, python-format
 msgid ""
 "There are %(count)d plugins you'll need to install manually since they "
@@ -1209,28 +1208,28 @@ msgstr ""
 "Du musst %(count)d Plugins manuell installieren, da sie nicht im "
 "Repository registriert sind:"
 
-#: src/octoprint/plugins/backup/static/js/backup.js:668
+#: src/octoprint/plugins/backup/static/js/backup.js:665
 #, fuzzy
 msgid "The following plugins could not be installed:"
 msgstr "Die folgenden Plugins sind zur Installation anstehend."
 
-#: src/octoprint/plugins/backup/static/js/backup.js:673
-#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:858
+#: src/octoprint/plugins/backup/static/js/backup.js:670
+#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:843
 #, fuzzy, python-format
 msgid "%(name)s: %(reason)s"
 msgstr "%(name)s: %(version)s"
 
-#: src/octoprint/plugins/backup/static/js/backup.js:708
+#: src/octoprint/plugins/backup/static/js/backup.js:705
 msgid "Deleting backups"
 msgstr "Lösche Sicherungen"
 
-#: src/octoprint/plugins/backup/static/js/backup.js:709
+#: src/octoprint/plugins/backup/static/js/backup.js:706
 #, python-format
 msgid "Deleting %(count)d backups..."
 msgstr "Lösche %(count)d Sicherungen..."
 
-#: src/octoprint/plugins/backup/static/js/backup.js:717
-#: src/octoprint/plugins/logging/static/js/logging.js:355
+#: src/octoprint/plugins/backup/static/js/backup.js:714
+#: src/octoprint/plugins/logging/static/js/logging.js:349
 #: src/octoprint/plugins/uploadmanager/static/js/uploadmanager.js:1102
 #: src/octoprint/static/js/app/viewmodels/timelapse.js:529
 #: src/octoprint/static/js/app/viewmodels/timelapse.js:561
@@ -1238,8 +1237,8 @@ msgstr "Lösche %(count)d Sicherungen..."
 msgid "Deleted %(filename)s..."
 msgstr "%(filename)s gelöscht..."
 
-#: src/octoprint/plugins/backup/static/js/backup.js:725
-#: src/octoprint/plugins/logging/static/js/logging.js:363
+#: src/octoprint/plugins/backup/static/js/backup.js:722
+#: src/octoprint/plugins/logging/static/js/logging.js:357
 #: src/octoprint/plugins/uploadmanager/static/js/uploadmanager.js:1103
 #: src/octoprint/static/js/app/viewmodels/timelapse.js:537
 #: src/octoprint/static/js/app/viewmodels/timelapse.js:570
@@ -1247,8 +1246,8 @@ msgstr "%(filename)s gelöscht..."
 msgid "Deletion of %(filename)s failed, continuing..."
 msgstr "Löschen von %(filename)s fehlgeschlagen, fahre fort..."
 
-#: src/octoprint/plugins/backup/static/js/backup.js:729
-#: src/octoprint/plugins/logging/static/js/logging.js:367
+#: src/octoprint/plugins/backup/static/js/backup.js:726
+#: src/octoprint/plugins/logging/static/js/logging.js:361
 #: src/octoprint/plugins/uploadmanager/static/js/uploadmanager.js:1104
 #: src/octoprint/static/js/app/viewmodels/timelapse.js:541
 #, python-format
@@ -1325,9 +1324,9 @@ msgstr "Datum"
 #: src/octoprint/templates/dialogs/files.jinja2:93
 #: src/octoprint/templates/dialogs/files.jinja2:105
 #: src/octoprint/templates/recovery.jinja2:168
-#: src/octoprint/templates/sidebar/files/files.jinja2:54
-#: src/octoprint/templates/sidebar/files/files.jinja2:82
-#: src/octoprint/templates/sidebar/files/files.jinja2:105
+#: src/octoprint/templates/sidebar/files/files.jinja2:55
+#: src/octoprint/templates/sidebar/files/files.jinja2:86
+#: src/octoprint/templates/sidebar/files/files.jinja2:110
 #: src/octoprint/templates/tabs/timelapse.jinja2:366
 msgid "Size"
 msgstr "Größe"
@@ -1346,17 +1345,17 @@ msgid "This backup exceeds the maximum allowed upload size"
 msgstr "Dieses Backup übersteigt die erlaubte Uploadgröße"
 
 #: src/octoprint/plugins/backup/templates/backup_settings.jinja2:94
-#: src/octoprint/static/js/app/viewmodels/access.js:315
-#: src/octoprint/static/js/app/viewmodels/access.js:851
-#: src/octoprint/templates/dialogs/settings/appearance.jinja2:131
+#: src/octoprint/static/js/app/viewmodels/access.js:307
+#: src/octoprint/static/js/app/viewmodels/access.js:827
+#: src/octoprint/templates/dialogs/settings/appearance.jinja2:142
 msgid "Delete"
 msgstr "Löschen"
 
 #: src/octoprint/plugins/backup/templates/backup_settings.jinja2:97
 #: src/octoprint/plugins/uploadmanager/templates/uploadmanager.jinja2:112
 #: src/octoprint/templates/recovery.jinja2:188
-#: src/octoprint/templates/sidebar/files/files.jinja2:60
-#: src/octoprint/templates/sidebar/files/files.jinja2:87
+#: src/octoprint/templates/sidebar/files/files.jinja2:62
+#: src/octoprint/templates/sidebar/files/files.jinja2:92
 msgid "Download"
 msgstr "Download"
 
@@ -1515,30 +1514,30 @@ msgstr ""
 
 #: src/octoprint/plugins/backup/templates/backup_settings.jinja2:267
 #: src/octoprint/plugins/customcontrolmanager/templates/customcontrolmanager_settings.jinja2:356
-#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:590
-#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:708
-#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:1569
+#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:578
+#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:695
+#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:1534
 #: src/octoprint/plugins/pluginmanager/templates/pluginmanager_settings.jinja2:906
 #: src/octoprint/plugins/softwareupdate/templates/softwareupdate_settings.jinja2:296
 #: src/octoprint/plugins/uploadmanager/templates/uploadmanager.jinja2:308
 #: src/octoprint/plugins/uploadmanager/templates/uploadmanager.jinja2:353
 #: src/octoprint/static/js/app/helpers.js:888
 #: src/octoprint/static/js/app/helpers.js:1100
-#: src/octoprint/static/js/app/viewmodels/temperature.js:597
+#: src/octoprint/static/js/app/viewmodels/temperature.js:644
 #: src/octoprint/templates/dialogs/files.jinja2:19
 #: src/octoprint/templates/dialogs/files.jinja2:61
 #: src/octoprint/templates/dialogs/files.jinja2:118
 #: src/octoprint/templates/dialogs/resume.jinja2:99
 #: src/octoprint/templates/dialogs/slicing.jinja2:65
 #: src/octoprint/templates/dialogs/temperature.jinja2:59
-#: src/octoprint/templates/sidebar/state.jinja2:78
+#: src/octoprint/templates/sidebar/state.jinja2:79
 msgid "Cancel"
 msgstr "Abbruch"
 
 #: src/octoprint/plugins/backup/templates/backup_settings.jinja2:270
 #: src/octoprint/plugins/pluginmanager/templates/pluginmanager_settings.jinja2:909
 #: src/octoprint/plugins/softwareupdate/templates/softwareupdate_settings.jinja2:299
-#: src/octoprint/templates/dialogs/settings.jinja2:138
+#: src/octoprint/templates/dialogs/settings.jinja2:137
 #: src/octoprint/templates/dialogs/temperature.jinja2:62
 msgid "Save"
 msgstr "Speichern"
@@ -1594,7 +1593,7 @@ msgstr "Sicherungsdatei"
 
 #: src/octoprint/plugins/backup/templates/snippets/backup_plugin_upload_form.jinja2:7
 #: src/octoprint/plugins/pluginmanager/templates/pluginmanager_settings.jinja2:746
-#: src/octoprint/templates/dialogs/settings/appearance.jinja2:156
+#: src/octoprint/templates/dialogs/settings/appearance.jinja2:167
 msgid "Browse..."
 msgstr "Durchsuchen..."
 
@@ -1657,7 +1656,7 @@ msgstr "Konnte die Snapshot-URL nicht abgreifen, bitte prüfen"
 msgid "Snapshot test failed"
 msgstr "Snapshot Test fehlgeschlagen"
 
-#: src/octoprint/plugins/classicwebcam/static/js/classicwebcam_settings.js:211
+#: src/octoprint/plugins/classicwebcam/static/js/classicwebcam_settings.js:210
 #, python-format
 msgid ""
 "Could retrieve the snapshot URL, but it didn't look like an image. Got "
@@ -1669,13 +1668,13 @@ msgstr ""
 "aus: <code>%(content_type)s</code>. Bitte überprüfe, dass die URL "
 "einzelne Bilder zurückliefert, nicht multipart Daten oder Videos."
 
-#: src/octoprint/plugins/classicwebcam/static/js/classicwebcam_settings.js:235
+#: src/octoprint/plugins/classicwebcam/static/js/classicwebcam_settings.js:234
 msgid ""
 "If you see your webcam snapshot picture below, the entered snapshot URL "
 "is ok."
 msgstr "Falls du unten dein Snapshotbild sehen kannst, ist die Snapshot-URL ok."
 
-#: src/octoprint/plugins/classicwebcam/static/js/classicwebcam_settings.js:251
+#: src/octoprint/plugins/classicwebcam/static/js/classicwebcam_settings.js:250
 msgid "Snapshot test"
 msgstr "Snapshot Test"
 
@@ -1804,9 +1803,9 @@ msgstr "Aktivere Cachebuster"
 #: src/octoprint/plugins/health_check/static/js/health_check.js:228
 #: src/octoprint/plugins/serial_connector/templates/serial_connector_settings.jinja2:155
 #: src/octoprint/plugins/serial_connector/templates/serial_connector_settings.jinja2:889
-#: src/octoprint/plugins/serial_connector/templates/serial_connector_settings.jinja2:911
 #: src/octoprint/plugins/serial_connector/templates/serial_connector_settings.jinja2:923
-#: src/octoprint/plugins/serial_connector/templates/serial_connector_settings.jinja2:944
+#: src/octoprint/plugins/serial_connector/templates/serial_connector_settings.jinja2:935
+#: src/octoprint/plugins/serial_connector/templates/serial_connector_settings.jinja2:956
 #: src/octoprint/plugins/softwareupdate/templates/snippets/pipEnableCheck.jinja2:6
 #: src/octoprint/static/js/app/viewmodels/system.js:97
 #: src/octoprint/templates/dialogs/settings/folders.jinja2:84
@@ -2025,7 +2024,7 @@ msgstr "Serverbefehle"
 
 #: src/octoprint/plugins/corewizard/subwizards.py:52
 #: src/octoprint/plugins/corewizard/templates/corewizard_acl_wizard.jinja2:1
-#: src/octoprint/server/views.py:1247
+#: src/octoprint/server/views.py:1251
 #: src/octoprint/templates/dialogs/settings/accesscontrol.jinja2:1
 msgid "Access Control"
 msgstr "Zugangsbeschränkung"
@@ -2042,11 +2041,11 @@ msgstr "Plugin Blockliste"
 msgid "Default Printer Profile"
 msgstr "Default Druckerprofil"
 
-#: src/octoprint/plugins/corewizard/static/js/corewizard.js:80
+#: src/octoprint/plugins/corewizard/static/js/corewizard.js:79
 msgid "Please set up Access Control"
 msgstr "Bitte konfiguriere die Zugangsbeschränkung"
 
-#: src/octoprint/plugins/corewizard/static/js/corewizard.js:81
+#: src/octoprint/plugins/corewizard/static/js/corewizard.js:80
 msgid ""
 "You haven't yet set up access control. You need to setup a username and "
 "password and click \"Create Account\" before continuing."
@@ -2055,11 +2054,11 @@ msgstr ""
 "Nutzernamen und ein Passwort festlegen und auf \"Account erstellen\" "
 "klicken bevor du fortfahren kannst."
 
-#: src/octoprint/plugins/corewizard/static/js/corewizard.js:189
+#: src/octoprint/plugins/corewizard/static/js/corewizard.js:188
 msgid "Please set up the online connectivity check"
 msgstr "Bitte konfiguriere die Onlineprüfung"
 
-#: src/octoprint/plugins/corewizard/static/js/corewizard.js:190
+#: src/octoprint/plugins/corewizard/static/js/corewizard.js:189
 msgid ""
 "You haven't yet decided on whether to enable or disable the online "
 "connectivity check. You need to either enable or disable it before "
@@ -2069,11 +2068,11 @@ msgstr ""
 "soll. Du musst sie entweder aktivieren oder deaktivieren bevor du "
 "fortfahren kannst."
 
-#: src/octoprint/plugins/corewizard/static/js/corewizard.js:280
+#: src/octoprint/plugins/corewizard/static/js/corewizard.js:279
 msgid "Please set up the plugin blocklist processing"
 msgstr "Bitte konfiguriere die Plugin Blockliste"
 
-#: src/octoprint/plugins/corewizard/static/js/corewizard.js:281
+#: src/octoprint/plugins/corewizard/static/js/corewizard.js:280
 msgid ""
 "You haven't yet decided on whether to enable or disable the plugin "
 "blocklist processing. You need to either enable or disable it before "
@@ -2104,7 +2103,7 @@ msgstr ""
 "</p>"
 
 #: src/octoprint/plugins/corewizard/templates/corewizard_acl_wizard.jinja2:14
-#: src/octoprint/templates/login.jinja2:120
+#: src/octoprint/templates/login.jinja2:121
 #: src/octoprint/templates/navbar/login.jinja2:15
 #: src/octoprint/templates/navbar/login.jinja2:21
 #: src/octoprint/templates/snippets/settings/accesscontrol/users.jinja2:107
@@ -2120,7 +2119,7 @@ msgstr "Ungültiger Username"
 #: src/octoprint/templates/dialogs/reauthenticate.jinja2:20
 #: src/octoprint/templates/dialogs/reauthenticate.jinja2:25
 #: src/octoprint/templates/dialogs/usersettings/access.jinja2:3
-#: src/octoprint/templates/login.jinja2:128
+#: src/octoprint/templates/login.jinja2:129
 #: src/octoprint/templates/navbar/login.jinja2:28
 #: src/octoprint/templates/navbar/login.jinja2:34
 #: src/octoprint/templates/recovery.jinja2:244
@@ -2398,49 +2397,49 @@ msgstr "Befehle für OctoPrint"
 msgid "System related commands"
 msgstr "Befehle für das System"
 
-#: src/octoprint/plugins/customcontrolmanager/static/js/customcontrolmanager.js:124
+#: src/octoprint/plugins/customcontrolmanager/static/js/customcontrolmanager.js:123
 msgid "Create container"
 msgstr "Container erstellen"
 
-#: src/octoprint/plugins/customcontrolmanager/static/js/customcontrolmanager.js:126
+#: src/octoprint/plugins/customcontrolmanager/static/js/customcontrolmanager.js:125
 msgid "Create control"
 msgstr "Control erstellen"
 
-#: src/octoprint/plugins/customcontrolmanager/static/js/customcontrolmanager.js:130
+#: src/octoprint/plugins/customcontrolmanager/static/js/customcontrolmanager.js:129
 msgid "Edit container"
 msgstr "Container bearbeiten"
 
-#: src/octoprint/plugins/customcontrolmanager/static/js/customcontrolmanager.js:132
+#: src/octoprint/plugins/customcontrolmanager/static/js/customcontrolmanager.js:131
 msgid "Edit control"
 msgstr "Control bearbeiten"
 
-#: src/octoprint/plugins/customcontrolmanager/static/js/customcontrolmanager.js:162
+#: src/octoprint/plugins/customcontrolmanager/static/js/customcontrolmanager.js:161
 msgid "Vertical"
 msgstr "Vertikal"
 
-#: src/octoprint/plugins/customcontrolmanager/static/js/customcontrolmanager.js:163
+#: src/octoprint/plugins/customcontrolmanager/static/js/customcontrolmanager.js:162
 msgid "Horizontal"
 msgstr "Horizontal"
 
-#: src/octoprint/plugins/customcontrolmanager/static/js/customcontrolmanager.js:164
+#: src/octoprint/plugins/customcontrolmanager/static/js/customcontrolmanager.js:163
 msgid "Horizontal Grid"
 msgstr "Horizontales Grid"
 
-#: src/octoprint/plugins/customcontrolmanager/static/js/customcontrolmanager.js:167
+#: src/octoprint/plugins/customcontrolmanager/static/js/customcontrolmanager.js:166
 #: src/octoprint/plugins/eventmanager/templates/eventmanager_settings.jinja2:101
 msgid "Command"
 msgstr "Befehl"
 
-#: src/octoprint/plugins/customcontrolmanager/static/js/customcontrolmanager.js:168
+#: src/octoprint/plugins/customcontrolmanager/static/js/customcontrolmanager.js:167
 #: src/octoprint/plugins/customcontrolmanager/templates/customcontrolmanager_settings.jinja2:154
 msgid "Script"
 msgstr "Skript"
 
-#: src/octoprint/plugins/customcontrolmanager/static/js/customcontrolmanager.js:169
+#: src/octoprint/plugins/customcontrolmanager/static/js/customcontrolmanager.js:168
 msgid "Output"
 msgstr "Ausgabe"
 
-#: src/octoprint/plugins/customcontrolmanager/static/js/customcontrolmanager.js:528
+#: src/octoprint/plugins/customcontrolmanager/static/js/customcontrolmanager.js:523
 #, python-format
 msgid "You are about to delete the custom control with id %(id)s."
 msgstr "Du bist im Begriff, Control %(id)s zu löschen."
@@ -2575,7 +2574,7 @@ msgstr "Breite"
 
 #: src/octoprint/plugins/customcontrolmanager/templates/customcontrolmanager_settings.jinja2:342
 #: src/octoprint/templates/snippets/settings/printerprofiles/profileEditorExtruder.jinja2:45
-#: src/octoprint/templates/tabs/temperature.jinja2:64
+#: src/octoprint/templates/tabs/temperature.jinja2:68
 msgid "Offset"
 msgstr "Offset"
 
@@ -2598,16 +2597,16 @@ msgstr ""
 "Ohne dieses Plugin wird deine OctoPrint Instanz nicht mehr in deinem "
 "Netzwerk mittels Bonjour oder uPnP automatisch auffindbar sein."
 
-#: src/octoprint/plugins/errortracking/__init__.py:84
+#: src/octoprint/plugins/errortracking/__init__.py:89
 #: src/octoprint/plugins/errortracking/templates/errortracking_settings.jinja2:1
 msgid "Error Tracking"
 msgstr "Fehlertracking"
 
-#: src/octoprint/plugins/errortracking/static/js/errortracking.js:44
+#: src/octoprint/plugins/errortracking/static/js/errortracking.js:40
 msgid "Enable error reporting?"
 msgstr "Fehlertracking aktivieren?"
 
-#: src/octoprint/plugins/errortracking/static/js/errortracking.js:45
+#: src/octoprint/plugins/errortracking/static/js/errortracking.js:41
 msgid ""
 "<p>It looks like you are tracking an OctoPrint RC release channel. It "
 "would be great if you would enable error reporting so that any kind of "
@@ -2621,16 +2620,16 @@ msgstr ""
 "untersucht werden kann. Danke!</p><p><small>Du kannst mehr zum "
 "Fehlertracking erfahren unter Einstellungen > Fehlertracking</p>"
 
-#: src/octoprint/plugins/errortracking/static/js/errortracking.js:57
+#: src/octoprint/plugins/errortracking/static/js/errortracking.js:53
 #: src/octoprint/plugins/serial_connector/templates/serial_connector_settings.jinja2:889
 #: src/octoprint/plugins/softwareupdate/static/js/softwareupdate.js:589
 #: src/octoprint/plugins/softwareupdate/static/js/softwareupdate.js:620
 #: src/octoprint/static/js/app/dataupdater.js:315
-#: src/octoprint/static/js/app/viewmodels/loginstate.js:296
+#: src/octoprint/static/js/app/viewmodels/loginstate.js:291
 msgid "Ignore"
 msgstr "Ignorieren"
 
-#: src/octoprint/plugins/errortracking/static/js/errortracking.js:62
+#: src/octoprint/plugins/errortracking/static/js/errortracking.js:58
 msgid "You can still enable error tracking via \"Settings\" > \"Error Tracking\""
 msgstr ""
 "Du kannst Fehlertracking immer noch einschalten via \"Einstellungen\" > "
@@ -2881,7 +2880,7 @@ msgid "Could not retrieve the file statistics from the server."
 msgstr ""
 
 #: src/octoprint/plugins/gcodeviewer/static/js/gcodeviewer.js:977
-#: src/octoprint/static/js/app/viewmodels/files.js:1587
+#: src/octoprint/static/js/app/viewmodels/files.js:1773
 msgid "Model size"
 msgstr "Modellgröße"
 
@@ -2917,23 +2916,23 @@ msgstr "GCODE Befehle"
 
 #: src/octoprint/plugins/gcodeviewer/static/js/gcodeviewer.js:1037
 #: src/octoprint/plugins/gcodeviewer/static/js/gcodeviewer.js:1046
-#: src/octoprint/static/js/app/viewmodels/files.js:1603
-#: src/octoprint/static/js/app/viewmodels/files.js:1617
+#: src/octoprint/static/js/app/viewmodels/files.js:1789
+#: src/octoprint/static/js/app/viewmodels/files.js:1803
 msgid "Filament"
 msgstr "Filament"
 
 #: src/octoprint/plugins/gcodeviewer/static/js/gcodeviewer.js:1048
-#: src/octoprint/static/js/app/viewmodels/control.js:288
-#: src/octoprint/static/js/app/viewmodels/files.js:1619
-#: src/octoprint/static/js/app/viewmodels/printerstate.js:517
+#: src/octoprint/static/js/app/viewmodels/control.js:273
+#: src/octoprint/static/js/app/viewmodels/files.js:1805
+#: src/octoprint/static/js/app/viewmodels/printerstate.js:535
 #: src/octoprint/static/js/app/viewmodels/temperature.js:188
 #: src/octoprint/static/js/app/viewmodels/temperature.js:199
-#: src/octoprint/static/js/app/viewmodels/temperature.js:467
+#: src/octoprint/static/js/app/viewmodels/temperature.js:511
 msgid "Tool"
 msgstr "Tool"
 
 #: src/octoprint/plugins/gcodeviewer/static/js/gcodeviewer.js:1060
-#: src/octoprint/static/js/app/viewmodels/files.js:1630
+#: src/octoprint/static/js/app/viewmodels/files.js:1816
 msgid "Estimated print time"
 msgstr "Geschätzte Dauer"
 
@@ -3295,11 +3294,11 @@ msgstr ""
 msgid "Force compression"
 msgstr "Kompression erzwingen"
 
-#: src/octoprint/plugins/health_check/__init__.py:139
+#: src/octoprint/plugins/health_check/__init__.py:137
 msgid "Allows to perform health checks and view their results"
 msgstr "Erlaubt das Ausführen und die Auswertung von Healthchecks"
 
-#: src/octoprint/plugins/health_check/__init__.py:266
+#: src/octoprint/plugins/health_check/__init__.py:263
 msgid ""
 "Without this plugin you might miss problematic issues with your OctoPrint"
 " installation."
@@ -3326,7 +3325,7 @@ msgstr ""
 "(%(date)s)."
 
 #: src/octoprint/plugins/health_check/static/js/health_check.js:185
-#: src/octoprint/plugins/health_check/static/js/health_check.js:247
+#: src/octoprint/plugins/health_check/static/js/health_check.js:246
 msgid "Outdated Python"
 msgstr "Veraltetes Python"
 
@@ -3361,11 +3360,11 @@ msgstr ""
 "Diese Nachricht wird in 30 Tagen erneut angezeigt, bis du Python "
 "aktualisiert hast."
 
-#: src/octoprint/plugins/health_check/static/js/health_check.js:258
+#: src/octoprint/plugins/health_check/static/js/health_check.js:257
 msgid "Your OctoPrint version is outdated."
 msgstr "Deine OctoPrint-Version ist veraltet."
 
-#: src/octoprint/plugins/health_check/static/js/health_check.js:261
+#: src/octoprint/plugins/health_check/static/js/health_check.js:260
 #, python-format
 msgid ""
 "There are %(count)d newer releases. You have "
@@ -3374,40 +3373,40 @@ msgstr ""
 "Es gibt %(count)d neuere Releases. Du hast <strong>%(current)s</strong>, "
 "die neuste Version ist <strong>%(latest)s</strong>."
 
-#: src/octoprint/plugins/health_check/static/js/health_check.js:271
+#: src/octoprint/plugins/health_check/static/js/health_check.js:270
 msgid "You should update as soon as possible."
 msgstr "Du solltest so bald wie möglich upgraden."
 
-#: src/octoprint/plugins/health_check/static/js/health_check.js:275
+#: src/octoprint/plugins/health_check/static/js/health_check.js:274
 msgid "Outdated OctoPrint"
 msgstr "Veraltetes OctoPrint"
 
-#: src/octoprint/plugins/health_check/static/js/health_check.js:286
+#: src/octoprint/plugins/health_check/static/js/health_check.js:285
 msgid "Storage starting to run out"
 msgstr "Speicherplatz geht zur Neige"
 
-#: src/octoprint/plugins/health_check/static/js/health_check.js:287
+#: src/octoprint/plugins/health_check/static/js/health_check.js:286
 msgid "One or more folders that OctoPrint uses are starting to run out of space."
 msgstr ""
 "In einem oder mehreren von OctoPrint genutzten Verzeichnissen geht der "
 "Speicherplatz zu Neige."
 
-#: src/octoprint/plugins/health_check/static/js/health_check.js:291
+#: src/octoprint/plugins/health_check/static/js/health_check.js:290
 msgid "Storage close to running out"
 msgstr "Speicherplatz fast voll"
 
-#: src/octoprint/plugins/health_check/static/js/health_check.js:292
+#: src/octoprint/plugins/health_check/static/js/health_check.js:291
 msgid "One or more folders that OctoPrint uses are about to run out of space."
 msgstr ""
 "In einem oder mehreren von OctoPrint genutzten Verzeichnissen ist der "
 "Speicherplatz fast voll gelaufen."
 
-#: src/octoprint/plugins/health_check/static/js/health_check.js:297
+#: src/octoprint/plugins/health_check/static/js/health_check.js:296
 #, python-format
 msgid "%(usage)f%% filled"
 msgstr "%(usage)f%% voll"
 
-#: src/octoprint/plugins/health_check/static/js/health_check.js:320
+#: src/octoprint/plugins/health_check/static/js/health_check.js:319
 msgid ""
 "Please free up some space to ensure OctoPrint will continue to function "
 "as expected."
@@ -3415,15 +3414,15 @@ msgstr ""
 "Bitte räume etwas Speicherplatz frei, so dass OctoPrint weiter wie "
 "erwartet funktionieren kann."
 
-#: src/octoprint/plugins/health_check/static/js/health_check.js:335
+#: src/octoprint/plugins/health_check/static/js/health_check.js:334
 msgid "Only Admin accounts registered"
 msgstr "Nur Adminaccounts registriert"
 
-#: src/octoprint/plugins/health_check/static/js/health_check.js:338
+#: src/octoprint/plugins/health_check/static/js/health_check.js:337
 msgid "Your OctoPrint instance has only Admin accounts registered & active."
 msgstr "Deine OctoPrint Instanz hat nur Adminaccounts registriert & aktiv."
 
-#: src/octoprint/plugins/health_check/static/js/health_check.js:342
+#: src/octoprint/plugins/health_check/static/js/health_check.js:341
 msgid ""
 "For security reasons you might want to create an Operator account to use "
 "for your daily workflows like file uploads, printing and so on."
@@ -3432,7 +3431,7 @@ msgstr ""
 "erstellen und für deine täglichen Workflows wie Dateiuploads, dem Starten"
 " von Druckjobs etc zu nutzen."
 
-#: src/octoprint/plugins/health_check/static/js/health_check.js:346
+#: src/octoprint/plugins/health_check/static/js/health_check.js:345
 msgid ""
 "Also think about using a specific user account with minimal permissions "
 "for third party clients, e.g. your slicer. It has happened in the past "
@@ -3445,7 +3444,7 @@ msgstr ""
 "Slicer aufgrund von Bugs OctoPrint API Keys und andere Credentials in den"
 " generierten GCODE geleaked haben, und soetwas kann wieder passieren."
 
-#: src/octoprint/plugins/health_check/static/js/health_check.js:350
+#: src/octoprint/plugins/health_check/static/js/health_check.js:349
 msgid ""
 "While the likelihood of anyone being able to abuse your account or a "
 "leaked API key is pretty small as long as you don't make OctoPrint "
@@ -3460,11 +3459,11 @@ msgstr ""
 "Sicherheit zu folgen und die Angriffsfläche so klein wie möglich zu "
 "halten, auch in lokalen Setups."
 
-#: src/octoprint/plugins/health_check/static/js/health_check.js:404
+#: src/octoprint/plugins/health_check/static/js/health_check.js:364
 msgid "GCODE Thumbnail Tool unavailable"
 msgstr "GCODE Thumbnail Tool nicht verfügbar"
 
-#: src/octoprint/plugins/health_check/static/js/health_check.js:407
+#: src/octoprint/plugins/health_check/static/js/health_check.js:367
 msgid ""
 "The GCODE Thumbnail Tool, which is used for the native thumbnail support "
 "on the local storage, cannot be loaded."
@@ -3472,7 +3471,7 @@ msgstr ""
 "Das GCODE Thumbnail Tool, das für die native Unterstützung von Thumbnails"
 " auf der lokalen Storage verwendet wird, kann nicht geladen werden."
 
-#: src/octoprint/plugins/health_check/static/js/health_check.js:411
+#: src/octoprint/plugins/health_check/static/js/health_check.js:371
 msgid ""
 "The most likely cause for this are one or more missing OS dependencies "
 "for the used image library \"Pillow\". If you want to fix this, please "
@@ -3482,11 +3481,11 @@ msgstr ""
 "genutzten Bildverarbeitungsbibliothek \"Pillow\". Falls du das Problem "
 "lösen möchtest, schau dir bitte den folgenden FAQ-Eintrag an:"
 
-#: src/octoprint/plugins/health_check/static/js/health_check.js:426
+#: src/octoprint/plugins/health_check/static/js/health_check.js:386
 msgid "System Event Handlers with enabled shell support found"
 msgstr "System Event Handler mit aktiviertem Shell-Support gefunden"
 
-#: src/octoprint/plugins/health_check/static/js/health_check.js:431
+#: src/octoprint/plugins/health_check/static/js/health_check.js:391
 msgid ""
 "OctoPrint has detected handlers with enabled <code>shell</code> support "
 "in your event handler configuration, which are a security risk:"
@@ -3495,7 +3494,7 @@ msgstr ""
 "aktiviertem <code>shell</code> Support gefunden. Das ist eine "
 "Sicherheitsrisiko:\""
 
-#: src/octoprint/plugins/health_check/static/js/health_check.js:437
+#: src/octoprint/plugins/health_check/static/js/health_check.js:397
 #, python-format
 msgid ""
 "<li>%(count)d handlers that have not defined <code>shell</code> at all, "
@@ -3509,7 +3508,7 @@ msgstr ""
 "arbeiten. Bitte prüfe, ob du <code>shell</code> Support für diese Handler"
 " wirklich brauchst und deaktiviere den Support falls nicht.</li>"
 
-#: src/octoprint/plugins/health_check/static/js/health_check.js:445
+#: src/octoprint/plugins/health_check/static/js/health_check.js:405
 #, python-format
 msgid ""
 "<li>%(count)d handlers that explicitly enable <code>shell</code> mode. "
@@ -3520,7 +3519,7 @@ msgstr ""
 "haben. Bitte prüfe, ob du <code>shell</code> Support für diese Handler "
 "wirklich brauchst und deaktiviere den Support falls nicht.</li>"
 
-#: src/octoprint/plugins/health_check/static/js/health_check.js:452
+#: src/octoprint/plugins/health_check/static/js/health_check.js:412
 msgid ""
 "System event handlers with enabled <code>shell</code> support can get "
 "abused, e.g. by uploading files with specially crafted file names. This "
@@ -3545,7 +3544,7 @@ msgstr ""
 " Nutze ihn nur, wenn du dir <strong>absolut</strong> sicher bist, dass "
 "nur vertrauenswürdige Leute deine OctoPrint-Instanz nutzen können."
 
-#: src/octoprint/plugins/health_check/static/js/health_check.js:456
+#: src/octoprint/plugins/health_check/static/js/health_check.js:416
 msgid "Read more about this in the FAQ"
 msgstr "Lies dazu mehr in der FAQ"
 
@@ -3664,7 +3663,7 @@ msgstr ""
 "Ohne dieses Plugin kannst du OctoPrints Logfiles nicht mehr über das "
 "Webinterface herunterladen und auch die aktuellen Loglevel modifizieren."
 
-#: src/octoprint/plugins/logging/static/js/logging.js:144
+#: src/octoprint/plugins/logging/static/js/logging.js:138
 #: src/octoprint/plugins/serial_connector/static/js/serial_connector.js:23
 #, python-format
 msgid ""
@@ -3676,7 +3675,7 @@ msgstr ""
 "wieder zu deaktivieren, nachdem du das Problem, für das du das Logging "
 "aktiviert hast, debuggt hast."
 
-#: src/octoprint/plugins/logging/static/js/logging.js:151
+#: src/octoprint/plugins/logging/static/js/logging.js:145
 #: src/octoprint/plugins/serial_connector/static/js/serial_connector.js:30
 msgid ""
 "It can negatively impact print performance and also take up a lot of "
@@ -3687,25 +3686,25 @@ msgstr ""
 "Speicherplatz belegen, abhängig davon wie lange du es aktiviert lässt, "
 "und sollte daher nur für Debuggingzwecke verwendet werden."
 
-#: src/octoprint/plugins/logging/static/js/logging.js:161
+#: src/octoprint/plugins/logging/static/js/logging.js:155
 msgid "Log storage:"
 msgstr "Logspeicher:"
 
-#: src/octoprint/plugins/logging/static/js/logging.js:228
+#: src/octoprint/plugins/logging/static/js/logging.js:222
 #, python-format
 msgid "You are about to delete log file \"%(name)s\"."
 msgstr "Du bist im Begriff, das Logfile \"%(name)s\" zu löschen."
 
-#: src/octoprint/plugins/logging/static/js/logging.js:275
+#: src/octoprint/plugins/logging/static/js/logging.js:269
 #, python-format
 msgid "You are about to delete %(count)d log files."
 msgstr "Du bist im Begriff %(count)d Logfiles zu löschen."
 
-#: src/octoprint/plugins/logging/static/js/logging.js:346
+#: src/octoprint/plugins/logging/static/js/logging.js:340
 msgid "Deleting log files"
 msgstr "Lösche Logfiles"
 
-#: src/octoprint/plugins/logging/static/js/logging.js:347
+#: src/octoprint/plugins/logging/static/js/logging.js:341
 #, python-format
 msgid "Deleting %(count)d log files..."
 msgstr "Lösche %(count)d Logfiles..."
@@ -3748,15 +3747,14 @@ msgstr "Nach Änderungsdatum sortieren"
 #: src/octoprint/plugins/pluginmanager/templates/pluginmanager_settings.jinja2:566
 #: src/octoprint/plugins/pluginmanager/templates/pluginmanager_settings.jinja2:571
 #: src/octoprint/templates/sidebar/files/files_header.jinja2:25
-#: src/octoprint/templates/sidebar/files/files_header.jinja2:30
-#: src/octoprint/templates/sidebar/files/files_header.jinja2:35
+#: src/octoprint/templates/sidebar/files/files_header.jinja2:40
 #: src/octoprint/templates/tabs/timelapse.jinja2:220
 #: src/octoprint/templates/tabs/timelapse.jinja2:225
 msgid "descending"
 msgstr "absteigend"
 
 #: src/octoprint/plugins/logging/templates/logging_settings.jinja2:22
-#: src/octoprint/templates/sidebar/files/files_header.jinja2:35
+#: src/octoprint/templates/sidebar/files/files_header.jinja2:40
 #: src/octoprint/templates/tabs/timelapse.jinja2:225
 msgid "Sort by file size"
 msgstr "Nach Größe sortieren"
@@ -3776,9 +3774,9 @@ msgstr "Level"
 
 #: src/octoprint/plugins/logging/templates/logging_settings.jinja2:128
 #: src/octoprint/plugins/logging/templates/logging_settings.jinja2:129
-#: src/octoprint/templates/sidebar/files/files.jinja2:63
-#: src/octoprint/templates/sidebar/files/files.jinja2:90
-#: src/octoprint/templates/sidebar/files/files.jinja2:112
+#: src/octoprint/templates/sidebar/files/files.jinja2:66
+#: src/octoprint/templates/sidebar/files/files.jinja2:95
+#: src/octoprint/templates/sidebar/files/files.jinja2:117
 msgid "Remove"
 msgstr "Entfernen"
 
@@ -3806,11 +3804,11 @@ msgstr ""
 msgid "Plugin Manager"
 msgstr "Pluginmanager"
 
-#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:309
+#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:298
 msgid "and"
 msgstr "und"
 
-#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:322
+#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:311
 #, python-format
 msgid ""
 "This does not look like a valid plugin. Valid plugins should be either "
@@ -3825,15 +3823,15 @@ msgstr ""
 "Endung %(pythonExtensions)s., oder ein Pluginlistenexport mit der Endung "
 "%(jsonExtensions)s."
 
-#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:389
+#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:378
 msgid "There are no plugin notices. Great!"
 msgstr "Keine Nachrichten zu deinen Plugins. Super!"
 
-#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:391
+#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:380
 msgid "There is a plugin notice for one of your installed plugins."
 msgstr "Es gibt eine Nachricht zu einem deiner installierten Plugins."
 
-#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:396
+#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:385
 #, python-format
 msgid ""
 "There are %(count)d plugin notices for one or more of your installed "
@@ -3842,321 +3840,321 @@ msgstr ""
 "Es gibt %(count)d Nachrichten zu einem oder mehreren deiner installierten"
 " Plugins."
 
-#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:571
+#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:559
 msgid "Installing plugins..."
 msgstr "Installiere Plugin..."
 
-#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:572
-#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:1637
+#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:560
+#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:1602
 msgid "Installing plugin..."
 msgstr "Installiere Plugin..."
 
-#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:574
+#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:562
 msgid "Installing plugins from uploaded file..."
 msgstr "Installiere Plugins von hochgeladener Datei..."
 
-#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:575
+#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:563
 msgid "Installing plugin from uploaded file..."
 msgstr "Installiere Plugin von hochgeladener Datei..."
 
-#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:586
-#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:705
+#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:574
+#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:692
 msgid "Confirm installation of multiple plugins"
 msgstr "Bestätige Installation mehrerer Plugins"
 
-#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:587
+#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:575
 msgid "Please confirm you want to perform all plugins specified in the json file."
 msgstr ""
 "Bitte bestätige, dass du alle Plugins aus der JSON-Datei installieren "
 "möchtest."
 
-#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:591
-#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:691
-#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:709
-#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:1570
-#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:2086
+#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:579
+#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:678
+#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:696
+#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:1535
+#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:2048
 #: src/octoprint/plugins/pluginmanager/templates/pluginmanager_settings.jinja2:734
 #: src/octoprint/plugins/pluginmanager/templates/pluginmanager_settings.jinja2:759
 msgid "Install"
 msgstr "Installieren"
 
-#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:622
-#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:1187
-#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:1737
-#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:1794
+#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:609
+#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:1170
+#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:1702
+#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:1757
+#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:1813
 #: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:1851
-#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:1889
-#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:2292
+#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:2253
 #: src/octoprint/plugins/tracking/static/js/usage.js:102
 msgid "Something went wrong"
 msgstr "Etwas ist schief gegangen"
 
-#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:623
-#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:1188
-#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:1738
-#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:1795
+#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:610
+#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:1171
+#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:1703
+#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:1758
+#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:1814
 #: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:1852
-#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:1890
 msgid "Please consult octoprint.log for details"
 msgstr "Bitte konsultiere octoprint.log für Details"
 
-#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:675
+#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:662
 #, fuzzy
 msgid "(Re)install selected"
 msgstr "Ausgewählte Elemente aktivieren"
 
-#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:676
+#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:663
 #, fuzzy
 msgid "Install selected"
 msgstr "Ausgewählte Elemente deaktivieren"
 
-#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:690
-#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:2084
+#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:677
+#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:2046
 msgid "Reinstall"
 msgstr "Reinstallieren"
 
-#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:706
+#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:693
 msgid "Please confirm you want to perform these actions:"
 msgstr "Bitte bestätige, dass du diese Aktionen ausführen möchtest:"
 
-#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:728
+#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:715
 msgid "Installing multiple plugins"
 msgstr "Installiere mehrere Plugins"
 
-#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:729
-#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:2935
+#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:716
+#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:2893
 #, fuzzy, python-format
 msgid "Installing %(count)d plugins..."
 msgstr "Deaktiviere %(count)d Plugins"
 
-#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:747
+#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:734
 #, fuzzy, python-format
 msgid "Installing plugin %(index)d/%(total)d: %(name)s..."
 msgstr "Installiere Plugin von %(url)s..."
 
-#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:772
+#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:759
 #, fuzzy, python-format
 msgid "Installed plugin \"%(name)s\"."
 msgstr "Deinstalliere Plugin \"%(name)s\""
 
-#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:780
+#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:767
 #, fuzzy, python-format
 msgid "Installing plugin \"%(name)s\" failed: %(reason)s"
 msgstr "Installiere Plugin \"%(name)s\" von %(url)s..."
 
-#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:837
+#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:822
 #, python-format
 msgid "Installed all %(total)d plugins successfully."
 msgstr ""
 
-#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:845
+#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:830
 #, python-format
 msgid ""
 "Installed %(success)d of %(total)d plugins successfully, %(failure)d "
 "failed:"
 msgstr ""
 
-#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:876
+#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:861
 #, fuzzy
 msgid "Plugin installation finished"
 msgstr "Installierte Plugins"
 
-#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:878
+#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:863
 #, python-format
 msgid "All %(total)d selected plugins were installed successfully."
 msgstr ""
 
-#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:885
+#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:870
 msgid "Plugin installation finished with errors"
 msgstr ""
 
-#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:889
+#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:874
 #, python-format
 msgid ""
 "%(success)d of %(total)d plugins were installed successfully, %(failure)d"
 " failed:"
 msgstr ""
 
-#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:1222
+#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:1204
 #, python-format
 msgid "You are about to disable \"%(name)s\"."
 msgstr "Du bist im Begriff \"%(name)s\" zu deaktivieren."
 
-#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:1228
+#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:1210
 msgid "This is not recommended"
 msgstr "Das ist nicht empfohlen"
 
-#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:1230
+#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:1212
 msgid "Do you still want to disable it?"
 msgstr "Möchtest du es immer noch deaktivieren?"
 
-#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:1231
-#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:1246
+#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:1213
+#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:1227
 msgid "Keep enabled"
 msgstr "Aktiviert lassen"
 
-#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:1232
+#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:1214
 msgid "Disable anyway"
 msgstr "Trotzdem deaktivieren"
 
-#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:1243
+#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:1224
 #, python-format
 msgid "You are about to disable \"%(name)s\""
 msgstr "Du bist im Begriff \"%(name)s\" zu deaktivieren"
 
-#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:1247
+#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:1228
 msgid "Disable plugin"
 msgstr "Plugin disablen"
 
-#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:1286
+#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:1266
 #, python-format
 msgid "Can't resolve plugin with key %(key)s, skipping..."
 msgstr "Kann Plugin mit ID %(key)s nicht auflösen, überspringe..."
 
-#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:1297
+#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:1277
 #, python-format
 msgid "Plugin %(plugin)s doesn't support bulk operations, skipping..."
 msgstr "Plugin %(plugin)s unterstützt keine Bulk-Operationen, überspringe..."
 
-#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:1310
+#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:1290
 #, python-format
 msgid "Plugin %(plugin)s is already %(status)s (or pending), skipping..."
 msgstr ""
 "Plugin %(plugin)s ist schon %(status)s (oder darauf wartend), "
 "überspringe..."
 
-#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:1370
+#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:1350
 msgid "Enabling plugins"
 msgstr "Aktiviere Plugin"
 
-#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:1371
+#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:1351
 #, python-format
 msgid "Enabling %(count)i plugins"
 msgstr "Aktiviere %(count)d Plugins"
 
-#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:1372
+#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:1352
 #, python-format
 msgid "Enabled plugin %(plugin)s..."
 msgstr "Plugin %(plugin)s aktiviert..."
 
-#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:1373
+#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:1353
 #, python-format
 msgid "Enabling plugin %(plugin)s failed, continuing..."
 msgstr "Aktivierung des Plugins %(plugin)s fehlgeschlagen, fahre fort..."
 
-#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:1374
+#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:1354
 msgid "enabled"
 msgstr "aktiviert"
 
-#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:1399
+#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:1379
 msgid "Disabling plugins"
 msgstr "Deaktiviere Plugins"
 
-#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:1400
+#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:1380
 #, python-format
 msgid "Disabling %(count)i plugins"
 msgstr "Deaktiviere %(count)d Plugins"
 
-#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:1401
+#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:1381
 #, python-format
 msgid "Disabled plugin %(plugin)s..."
 msgstr "Plugin %(plugin)s deaktiviert..."
 
-#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:1402
+#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:1382
 #, python-format
 msgid "Disabling plugin %(plugin)s failed, continuing..."
 msgstr "Deaktivierung von Plugin %(plugin)s fehlgeschlagen, fahre fort..."
 
-#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:1403
+#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:1383
 msgid "disabled"
 msgstr "deaktiviert"
 
-#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:1560
+#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:1525
 msgid "Install plugin from wheel"
 msgstr ""
 
-#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:1563
+#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:1528
 #, python-format
 msgid ""
 "Do you want to install the plugin contained in the wheel file "
 "\"%(filename)s\"?"
 msgstr ""
 
-#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:1640
+#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:1605
 #, python-format
 msgid "Installing plugin \"%(name)s\" from %(url)s..."
 msgstr "Installiere Plugin \"%(name)s\" von %(url)s..."
 
-#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:1645
+#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:1610
 #, python-format
 msgid "Installing plugin from %(url)s..."
 msgstr "Installiere Plugin von %(url)s..."
 
-#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:1652
+#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:1617
 msgid "Reinstalling plugin..."
 msgstr "Reinstalliere Plugin..."
 
-#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:1654
+#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:1619
 #, python-format
 msgid "Reinstalling plugin \"%(name)s\" from %(url)s..."
 msgstr "Reinstalliere Plugin \"%(name)s\" von %(url)s..."
 
-#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:1675
-#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:2807
+#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:1640
+#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:2765
 msgid "The following plugins are queued to be installed."
 msgstr "Die folgenden Plugins sind zur Installation anstehend."
 
-#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:1698
+#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:1663
 msgid "Plugin installs queued"
 msgstr "Anstehende Plugin-Installationen"
 
-#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:1718
+#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:1683
 msgid "There's already another plugin install in progress."
 msgstr ""
 
-#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:1721
+#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:1686
 #, fuzzy
 msgid ""
 "Could not install plugin, unknown error, please consult octoprint.log for"
 " details"
 msgstr "Bitte konsultiere octoprint.log für Details"
 
-#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:1781
+#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:1744
 msgid "Uninstalling plugin..."
 msgstr "Deinstalliere Plugin..."
 
-#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:1782
+#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:1745
 #, python-format
 msgid "Uninstalling plugin \"%(name)s\""
 msgstr "Deinstalliere Plugin \"%(name)s\""
 
-#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:1807
+#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:1770
 #, python-format
 msgid "You are about to uninstall the plugin \"%(name)s\""
 msgstr "Du bist im Begriff \"%(name)s\" zu deinstallieren"
 
-#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:1810
+#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:1773
 msgid "Keep installed"
 msgstr "Installiert lassen"
 
-#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:1811
+#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:1774
 msgid "Uninstall"
 msgstr "Deinstallieren"
 
-#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:1811
+#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:1774
 msgid "Uninstall & clean up data"
 msgstr "Deinstallieren & Daten löschen"
 
-#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:1838
+#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:1800
 msgid "Cleaning up plugin data..."
 msgstr "Lösche Plugindaten..."
 
-#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:1839
+#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:1801
 #, python-format
 msgid "Cleaning up data of plugin \"%(name)s\""
 msgstr "Lösche Daten von Plugin \"%(name)s\""
 
-#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:1864
+#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:1826
 #, python-format
 msgid ""
 "You are about to cleanup the plugin data of \"%(name)s\". This operation "
@@ -4165,20 +4163,20 @@ msgstr ""
 "Du bist im Begriff, die Daten des Plugins \"%(name)s\" zu löschen. Dieser"
 " Vorgang kann nicht rückgängig gemacht werden."
 
-#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:1869
-#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:1904
+#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:1831
+#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:1866
 msgid "Keep data"
 msgstr "Daten behalten"
 
-#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:1870
+#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:1832
 msgid "Cleanup data"
 msgstr "Daten löschen"
 
-#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:1882
+#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:1844
 msgid "Cleaning up all left over plugin data..."
 msgstr "Übergebliebene Plugindaten werden gelöscht..."
 
-#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:1901
+#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:1863
 msgid ""
 "You are about to cleanup left over plugin settings and data of plugins no"
 " longer installed. This operation cannot be reversed."
@@ -4187,96 +4185,96 @@ msgstr ""
 "nicht mehr installiert sind. Dieser Vorgang kann nicht rückgängig gemacht"
 " werden."
 
-#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:1905
+#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:1867
 msgid "Cleanup all data"
 msgstr "Alle Daten löschen"
 
-#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:2075
+#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:2037
 #: src/octoprint/plugins/pluginmanager/templates/pluginmanager_settings.jinja2:202
 #: src/octoprint/plugins/pluginmanager/templates/pluginmanager_settings.jinja2:648
 msgid "Disabled"
 msgstr "Deaktiviert"
 
-#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:2077
+#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:2039
 msgid "Incompatible"
 msgstr "Inkompatibel"
 
-#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:2082
+#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:2044
 msgid "Dequeue"
 msgstr "Aus der Warteschlange nehmen"
 
-#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:2093
-#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:2398
+#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:2055
+#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:2358
 msgid "Error!"
 msgstr "Fehler!"
 
-#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:2098
-#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:2403
+#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:2060
+#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:2363
 #, python-format
 msgid "You can find more info on this issue in the FAQ at %(url)s"
 msgstr ""
 "Du kannst weitere Information zu diesem Problem in der FAQ unter %(url)s "
 "finden"
 
-#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:2178
+#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:2139
 msgid "Plugin management log"
 msgstr "Pluginmanagementlog"
 
-#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:2186
+#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:2147
 #, python-format
 msgid "%(count)d earlier actions..."
 msgstr "%(count)d frühere Aktionen..."
 
-#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:2188
+#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:2149
 #, python-format
 msgid "%(count)d earlier action"
 msgstr "%(count)d frühere Aktion"
 
-#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:2200
+#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:2161
 #, python-format
 msgid "Install <em>%(plugin)s</em>: %(result)s"
 msgstr "<em>%(plugin)s</em> installiert: %(result)s"
 
-#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:2204
+#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:2165
 #, python-format
 msgid "Uninstall <em>%(plugin)s</em>: %(result)s"
 msgstr "<em>%(plugin)s</em> deinstalliert: %(result)s"
 
-#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:2208
+#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:2169
 #, python-format
 msgid "Enable <em>%(plugin)s</em>: %(result)s"
 msgstr "<em>%(plugin)s</em> aktiviert: %(result)s"
 
-#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:2212
+#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:2173
 #, python-format
 msgid "Disable <em>%(plugin)s</em>: %(result)s"
 msgstr "<em>%(plugin)s</em> deaktiviert: %(result)s"
 
-#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:2216
+#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:2177
 #, python-format
 msgid "Cleanup <em>%(plugin)s</em>: %(result)s"
 msgstr "Löschen der Daten von <em>%(plugin)s</em>: %(result)s"
 
-#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:2220
+#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:2181
 #, python-format
 msgid "Cleanup all: %(result)s"
 msgstr "Alle Daten löschen: %(result)s"
 
-#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:2240
+#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:2201
 msgid "Why?"
 msgstr "Warum?"
 
-#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:2254
+#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:2215
 msgid "A restart is needed for the changes to take effect."
 msgstr ""
 "Ein Neustart von OctoPrint ist notwendig, damit die Änderungen wirksam "
 "werden."
 
-#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:2268
+#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:2229
 msgid "Restart now"
 msgstr "Jetzt neu starten"
 
-#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:2273
+#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:2234
 msgid ""
 "<strong>This will restart your OctoPrint server.</strong></p><p>This "
 "action may disrupt any ongoing print jobs (depending on your printer's "
@@ -4289,15 +4287,15 @@ msgstr ""
 "gilt das auch für Druckaufträge, die du direkt von der SD deines Druckers"
 " laufen lässt)."
 
-#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:2282
+#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:2243
 msgid "Restart in progress"
 msgstr "Neustart findet statt"
 
-#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:2285
+#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:2246
 msgid "The server is now being restarted in the background"
 msgstr "Der Server wird nun im Hintergrund neu gestartet"
 
-#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:2295
+#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:2256
 msgid ""
 "Trying to restart the server produced an error, please check "
 "octoprint.log for details. You'll have to restart manually."
@@ -4306,45 +4304,45 @@ msgstr ""
 "Bitte konsultiere octoprint.log für Details. Du musst manuell neu "
 "starten."
 
-#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:2313
+#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:2274
 msgid "A refresh is needed for the changes to take effect."
 msgstr ""
 "Ein Neuladen von OctoPrint ist notwendig, damit die Änderungen wirksam "
 "werden."
 
-#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:2323
+#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:2284
 #: src/octoprint/templates/overlays/reloadui.jinja2:17
 #: src/octoprint/templates/overlays/reloadui.jinja2:19
 msgid "Reload now"
 msgstr "Jetzt neu laden"
 
-#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:2336
+#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:2297
 msgid "A reconnect to the printer is needed for the changes to take effect."
 msgstr ""
 "Ein Reconnect zum Drucker ist notwendig, damit die Änderungen wirksam "
 "werden."
 
-#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:2412
+#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:2372
 msgid "Done!"
 msgstr "Fertig!"
 
-#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:2453
+#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:2413
 msgid "Blocklisted"
 msgstr "Geblocklistet"
 
-#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:2455
+#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:2415
 msgid "Disabled due to active safe mode"
 msgstr "Deaktiviert wegen aktiviertem Safe Mode"
 
-#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:2457
+#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:2417
 msgid "Enable Plugin"
 msgstr "Plugin enablen"
 
-#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:2460
+#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:2420
 msgid "Disable Plugin"
 msgstr "Plugin disablen"
 
-#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:2483
+#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:2443
 #, python-format
 msgid ""
 "There are %(count)d notices (%(important)d marked as important) available"
@@ -4353,7 +4351,7 @@ msgstr ""
 "Es gibt %(count)d Nachrichten (%(important)d als wichtig markiert) zu "
 "diesem Plugin - hier klicken um sie anzuzeigen!"
 
-#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:2490
+#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:2450
 #, python-format
 msgid ""
 "There are %(count)d notices available regarding this plugin - click to "
@@ -4362,7 +4360,7 @@ msgstr ""
 "Es gibt %(count)d Nachrichten zu diesem Plugin - hier klicken um sie "
 "anzuzeigen!"
 
-#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:2498
+#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:2458
 msgid ""
 "There is an important notice available regarding this plugin - click to "
 "show!"
@@ -4370,64 +4368,64 @@ msgstr ""
 "Es gibt eine wichtige Nachricht zu diesem Plugin - hier klicken um sie "
 "anzuzeigen!"
 
-#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:2502
+#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:2462
 msgid "There is a notice available regarding this plugin - click to show!"
 msgstr "Es gibt eine Nachricht zu diesem Plugin - hier klicken um sie anzuzeigen!"
 
-#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:2519
+#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:2479
 #, python-format
 msgid "Important notice regarding plugin \"%(name)s\""
 msgstr "Wichtige Nachricht zu Plugin \"%(name)s\""
 
-#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:2523
+#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:2483
 #, python-format
 msgid "Notice regarding plugin \"%(name)s\""
 msgstr "Nachricht zu Plugin \"%(name)s\""
 
-#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:2538
+#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:2498
 #, python-format
 msgid "Affected versions: %(versions)s"
 msgstr "Betroffene Versionen: %(versions)s"
 
-#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:2543
+#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:2503
 msgid "Affected versions: all"
 msgstr "Betroffene Versionen: alle"
 
-#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:2552
+#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:2512
 msgid "Read more..."
 msgstr "Mehr..."
 
-#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:2787
+#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:2745
 msgid "Queued Installs"
 msgstr "Installationen in der Warteschlange"
 
-#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:2802
+#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:2760
 msgid "Queued Installs Paused"
 msgstr "Installations-Warteschlange pausiert"
 
-#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:2823
+#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:2781
 msgid "Continue Installs"
 msgstr "Installationen fortführen"
 
-#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:2834
-#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:2898
+#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:2792
+#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:2856
 msgid "Cancel Installs"
 msgstr "Installationen abbrechen"
 
-#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:2861
+#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:2819
 #, python-format
 msgid "Installing in %(sec)i secs..."
 msgstr "Installiere in %(sec)i Sekunden..."
 
-#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:2867
+#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:2825
 msgid "Starting Queued Installs"
 msgstr "Installationen in Warteschlange werden gestartet"
 
-#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:2872
+#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:2830
 msgid "The following plugins are going to be installed."
 msgstr "Die folgenden Plugins werden installiert."
 
-#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:2934
+#: src/octoprint/plugins/pluginmanager/static/js/pluginmanager.js:2892
 msgid "Installing queued plugins"
 msgstr "Installiere Plugins in der Warteschlange"
 
@@ -4521,7 +4519,7 @@ msgstr ""
 "    Bugtracker mit allen erbetenen Logs.\n"
 
 #: src/octoprint/plugins/pluginmanager/templates/pluginmanager_settings.jinja2:59
-#: src/octoprint/server/views.py:1011
+#: src/octoprint/server/views.py:1015
 msgid "Plugins"
 msgstr "Plugins"
 
@@ -5177,27 +5175,27 @@ msgstr ""
 "Ohne dieses Plugin wird dein Drucker nicht mehr in der Lage sein, mit "
 "Druckern über eine serielle Schnittstelle zu kommunzieren."
 
-#: src/octoprint/plugins/serial_connector/connector.py:531
+#: src/octoprint/plugins/serial_connector/connector.py:546
 msgid "Detecting serial connection"
 msgstr "Detektiere serielle Verbindung"
 
-#: src/octoprint/plugins/serial_connector/connector.py:534
+#: src/octoprint/plugins/serial_connector/connector.py:549
 msgid "Starting print from SD"
 msgstr "Starte Druck von SD"
 
-#: src/octoprint/plugins/serial_connector/connector.py:536
+#: src/octoprint/plugins/serial_connector/connector.py:551
 msgid "Starting to send file to SD"
 msgstr "Starte Dateitransfer zu SD"
 
-#: src/octoprint/plugins/serial_connector/connector.py:539
+#: src/octoprint/plugins/serial_connector/connector.py:554
 msgid "Printing from SD"
 msgstr "Drucke von SD"
 
-#: src/octoprint/plugins/serial_connector/connector.py:541
+#: src/octoprint/plugins/serial_connector/connector.py:556
 msgid "Sending file to SD"
 msgstr "Sende Datei zu SD"
 
-#: src/octoprint/plugins/serial_connector/connector.py:543
+#: src/octoprint/plugins/serial_connector/connector.py:558
 msgid "Transferring file to SD"
 msgstr "Sende Datei zu SD"
 
@@ -5270,7 +5268,7 @@ msgid "Behaviour"
 msgstr "Verhalten"
 
 #: src/octoprint/plugins/serial_connector/templates/serial_connector_settings.jinja2:24
-#: src/octoprint/server/views.py:1101
+#: src/octoprint/server/views.py:1105
 #: src/octoprint/templates/snippets/settings/printerprofiles/profileEditorConnection.jinja2:6
 msgid "Connection"
 msgstr "Verbindung"
@@ -6089,11 +6087,22 @@ msgstr ""
 "die gar keine wirklich Fehler sind. Könnte Druckerprobleme verbergen "
 "(sogar fatale!), Vorsicht!"
 
-#: src/octoprint/plugins/serial_connector/templates/serial_connector_settings.jinja2:899
+#: src/octoprint/plugins/serial_connector/templates/serial_connector_settings.jinja2:895
+msgid "Garbled line tolerance"
+msgstr ""
+
+#: src/octoprint/plugins/serial_connector/templates/serial_connector_settings.jinja2:903
+msgid ""
+"How many consecutive garbled responses from the printer are tolerated "
+"before the error handling above runs. Applies immediately, no reconnect "
+"needed. Set to 0 to disable."
+msgstr ""
+
+#: src/octoprint/plugins/serial_connector/templates/serial_connector_settings.jinja2:911
 msgid "Send <code>M112</code> on disconnect due to error"
 msgstr "Sende <code>M112</code> bei fehlerbedingten Disconnects"
 
-#: src/octoprint/plugins/serial_connector/templates/serial_connector_settings.jinja2:900
+#: src/octoprint/plugins/serial_connector/templates/serial_connector_settings.jinja2:912
 msgid ""
 "If this is checked, OctoPrint will try to send an <code>M112</code> prior"
 " to a disconnect due to a (fatal) error in order to disable heaters and "
@@ -6103,16 +6112,16 @@ msgstr ""
 "durch einen (fatalen) Fehler verursacht wurden, ein <code>M112</code> zum"
 " Drucker zu senden, um Heizelemente und Motoren zu deaktivieren."
 
-#: src/octoprint/plugins/serial_connector/templates/serial_connector_settings.jinja2:905
+#: src/octoprint/plugins/serial_connector/templates/serial_connector_settings.jinja2:917
 #: src/octoprint/printer/connection.py:48
 msgid "Pausing"
 msgstr "Pausiere"
 
-#: src/octoprint/plugins/serial_connector/templates/serial_connector_settings.jinja2:911
+#: src/octoprint/plugins/serial_connector/templates/serial_connector_settings.jinja2:923
 msgid "Log position on pause"
 msgstr "Position bei Pause loggen"
 
-#: src/octoprint/plugins/serial_connector/templates/serial_connector_settings.jinja2:912
+#: src/octoprint/plugins/serial_connector/templates/serial_connector_settings.jinja2:924
 msgid ""
 "If you disable this, the <code>pause_position</code> placeholders in your"
 " pause/resume GCODE scripts will stay unpopulated! However, pausing speed"
@@ -6123,16 +6132,16 @@ msgstr ""
 "Allerdings könnte sich die Pausierungsgeschwindigkeit einen Hauch "
 "verbessern."
 
-#: src/octoprint/plugins/serial_connector/templates/serial_connector_settings.jinja2:917
+#: src/octoprint/plugins/serial_connector/templates/serial_connector_settings.jinja2:929
 #: src/octoprint/printer/connection.py:51
 msgid "Cancelling"
 msgstr "Breche ab"
 
-#: src/octoprint/plugins/serial_connector/templates/serial_connector_settings.jinja2:923
+#: src/octoprint/plugins/serial_connector/templates/serial_connector_settings.jinja2:935
 msgid "Log position on cancel"
 msgstr "Position bei Abbruch loggen"
 
-#: src/octoprint/plugins/serial_connector/templates/serial_connector_settings.jinja2:924
+#: src/octoprint/plugins/serial_connector/templates/serial_connector_settings.jinja2:936
 msgid ""
 "If you disable this, the <code>cancel_position</code> placeholders in "
 "your cancel GCODE script and the corresponding data in the print recovery"
@@ -6143,13 +6152,13 @@ msgstr ""
 "Platzhalter in deinem Abbruch GCODE Script nicht befüllt! Allerdings "
 "könnte sich die Abbruchgeschwindigkeit einen Hauch verbessern."
 
-#: src/octoprint/plugins/serial_connector/templates/serial_connector_settings.jinja2:932
+#: src/octoprint/plugins/serial_connector/templates/serial_connector_settings.jinja2:944
 msgid "Attempt to abort any blocking heatups on cancel via <code>M108</code>."
 msgstr ""
 "Versuche, blockierende Aufheizprozesse beim Abbruch mittel "
 "<code>M108</code> zu stoppen."
 
-#: src/octoprint/plugins/serial_connector/templates/serial_connector_settings.jinja2:933
+#: src/octoprint/plugins/serial_connector/templates/serial_connector_settings.jinja2:945
 msgid ""
 "Uncheck this if your firmware doesn't support <code>M108</code> for "
 "aborting blocking heatups!"
@@ -6157,15 +6166,15 @@ msgstr ""
 "Deaktiviere dies, falls deine Firmware <code>M108</code> zum Stoppen "
 "blockierender Aufheizprozesse nicht unterstützt!"
 
-#: src/octoprint/plugins/serial_connector/templates/serial_connector_settings.jinja2:938
+#: src/octoprint/plugins/serial_connector/templates/serial_connector_settings.jinja2:950
 msgid "Sanity Checking"
 msgstr "Validitätsprüfung"
 
-#: src/octoprint/plugins/serial_connector/templates/serial_connector_settings.jinja2:944
+#: src/octoprint/plugins/serial_connector/templates/serial_connector_settings.jinja2:956
 msgid "Sanity check tool commands"
 msgstr "Validität von Tool-Befehlen prüfen"
 
-#: src/octoprint/plugins/serial_connector/templates/serial_connector_settings.jinja2:945
+#: src/octoprint/plugins/serial_connector/templates/serial_connector_settings.jinja2:957
 msgid ""
 "If enabled, OctoPrint will not send tool commands to your printer that "
 "exceed the number of extruders configured in the active printer profile, "
@@ -6183,11 +6192,11 @@ msgstr ""
 "herausfindest. Es könnte eine Fehlkonfiguration sein, die du für "
 "korrekteFunktionsweise korrigieren musst."
 
-#: src/octoprint/plugins/serial_connector/templates/serial_connector_settings.jinja2:950
+#: src/octoprint/plugins/serial_connector/templates/serial_connector_settings.jinja2:962
 msgid "Resend Tracking"
 msgstr "Resendtracking"
 
-#: src/octoprint/plugins/serial_connector/templates/serial_connector_settings.jinja2:952
+#: src/octoprint/plugins/serial_connector/templates/serial_connector_settings.jinja2:964
 msgid ""
 "Resend ratio threshold. Percentage of resend requests among all sent "
 "lines to consider critical."
@@ -6195,17 +6204,17 @@ msgstr ""
 "Resendverhältnis-Schwellwert. Anteil von Resendrequests an allen "
 "übertragenen Zeilen, der als kritisch eingestuft werden soll."
 
-#: src/octoprint/plugins/serial_connector/templates/serial_connector_settings.jinja2:953
+#: src/octoprint/plugins/serial_connector/templates/serial_connector_settings.jinja2:965
 msgid "Critical resend ratio"
 msgstr "Kritisches Resendverhältnis"
 
-#: src/octoprint/plugins/serial_connector/templates/serial_connector_settings.jinja2:968
+#: src/octoprint/plugins/serial_connector/templates/serial_connector_settings.jinja2:980
 msgid "Start tracking resend request after these many transmitted lines."
 msgstr ""
 "Resend requests erst nach dieser Anzahl übertragener Zeilen beginnen zu "
 "tracken."
 
-#: src/octoprint/plugins/serial_connector/templates/serial_connector_settings.jinja2:969
+#: src/octoprint/plugins/serial_connector/templates/serial_connector_settings.jinja2:981
 msgid "Tracking start"
 msgstr "Trackingbeginn"
 
@@ -6259,12 +6268,12 @@ msgid "Update?"
 msgstr "Aktualisieren?"
 
 #: src/octoprint/plugins/softwareupdate/__init__.py:2597
-#: src/octoprint/server/views.py:1245
+#: src/octoprint/server/views.py:1249
+#: src/octoprint/static/js/app/viewmodels/appearance.js:106
+#: src/octoprint/static/js/app/viewmodels/appearance.js:110
 #: src/octoprint/static/js/app/viewmodels/appearance.js:111
 #: src/octoprint/static/js/app/viewmodels/appearance.js:115
 #: src/octoprint/static/js/app/viewmodels/appearance.js:116
-#: src/octoprint/static/js/app/viewmodels/appearance.js:120
-#: src/octoprint/static/js/app/viewmodels/appearance.js:121
 #: src/octoprint/templates/dialogs/about/about.jinja2:1
 #: src/octoprint/templates/footer.jinja2:4
 msgid "OctoPrint"
@@ -6298,10 +6307,13 @@ msgstr "%(name)s: %(version)s"
 
 #: src/octoprint/plugins/softwareupdate/static/js/softwareupdate.js:411
 #: src/octoprint/plugins/softwareupdate/static/js/softwareupdate.js:839
-#: src/octoprint/static/js/app/viewmodels/printerstate.js:384
+#: src/octoprint/static/js/app/viewmodels/printerstate.js:401
+#: src/octoprint/static/js/app/viewmodels/printerstate.js:1122
 #: src/octoprint/templates/sidebar/files/files.jinja2:53
-#: src/octoprint/templates/sidebar/files/files.jinja2:81
-#: src/octoprint/templates/sidebar/files/files.jinja2:104
+#: src/octoprint/templates/sidebar/files/files.jinja2:54
+#: src/octoprint/templates/sidebar/files/files.jinja2:84
+#: src/octoprint/templates/sidebar/files/files.jinja2:85
+#: src/octoprint/templates/sidebar/files/files.jinja2:109
 msgid "unknown"
 msgstr "unbekannt"
 
@@ -7251,8 +7263,8 @@ msgstr "Getrackter Branch"
 msgid "OctoPrint version tracking"
 msgstr "OctoPrint Versionstracking"
 
-#: src/octoprint/plugins/tracking/__init__.py:208
-#: src/octoprint/plugins/tracking/__init__.py:214
+#: src/octoprint/plugins/tracking/__init__.py:225
+#: src/octoprint/plugins/tracking/__init__.py:231
 #: src/octoprint/plugins/tracking/templates/tracking_settings.jinja2:1
 msgid "Anonymous Usage Tracking"
 msgstr "Anonymous Usage Tracking"
@@ -7574,7 +7586,7 @@ msgid "You are about to delete %(count)d items forever."
 msgstr "Du bist im Begriff %(count)d Objekte für immer zu löschen."
 
 #: src/octoprint/plugins/uploadmanager/static/js/uploadmanager.js:1080
-#: src/octoprint/static/js/app/viewmodels/files.js:1010
+#: src/octoprint/static/js/app/viewmodels/files.js:1043
 #, python-format
 msgid ""
 "You are about to delete the folder \"%(folder)s\" forever which still "
@@ -7584,7 +7596,7 @@ msgstr ""
 "das noch Dateien und/oder Unterverzeichnisse enthält."
 
 #: src/octoprint/plugins/uploadmanager/static/js/uploadmanager.js:1088
-#: src/octoprint/static/js/app/viewmodels/files.js:1159
+#: src/octoprint/static/js/app/viewmodels/files.js:1177
 #, python-format
 msgid "You are about to delete \"%(file)s\" forever."
 msgstr "Du bist im Begriff, \"%(file)s\" für immer zu löschen."
@@ -7681,12 +7693,12 @@ msgid "Slice..."
 msgstr "Slicen..."
 
 #: src/octoprint/plugins/uploadmanager/templates/uploadmanager.jinja2:99
-#: src/octoprint/templates/sidebar/files/files.jinja2:64
+#: src/octoprint/templates/sidebar/files/files.jinja2:67
 msgid "Load"
 msgstr "Laden"
 
 #: src/octoprint/plugins/uploadmanager/templates/uploadmanager.jinja2:104
-#: src/octoprint/templates/sidebar/files/files.jinja2:65
+#: src/octoprint/templates/sidebar/files/files.jinja2:68
 msgid "Load and Print"
 msgstr "Laden und Drucken"
 
@@ -7707,17 +7719,17 @@ msgid "Sort files and folders together"
 msgstr "Dateien und Verzeichnisse gemischt anordnen"
 
 #: src/octoprint/plugins/uploadmanager/templates/uploadmanager.jinja2:155
-#: src/octoprint/templates/sidebar/files/files_header.jinja2:43
+#: src/octoprint/templates/sidebar/files/files_header.jinja2:48
 msgid "Sort by Folders, Files"
 msgstr "Erst Verzeichnisse, dann Dateien"
 
 #: src/octoprint/plugins/uploadmanager/templates/uploadmanager.jinja2:160
-#: src/octoprint/templates/sidebar/files/files_header.jinja2:48
+#: src/octoprint/templates/sidebar/files/files_header.jinja2:53
 msgid "Sort by Files, Folders"
 msgstr "Erst Dateien, dann Verzeichnisse"
 
 #: src/octoprint/plugins/uploadmanager/templates/uploadmanager.jinja2:165
-#: src/octoprint/templates/sidebar/files/files_header.jinja2:52
+#: src/octoprint/templates/sidebar/files/files_header.jinja2:57
 msgid "Mixed"
 msgstr "Gemischt"
 
@@ -7730,7 +7742,7 @@ msgid "Only show STL files"
 msgstr "Nur STL-Dateien anzeigen"
 
 #: src/octoprint/plugins/uploadmanager/templates/uploadmanager.jinja2:182
-#: src/octoprint/templates/sidebar/files/files_header.jinja2:70
+#: src/octoprint/templates/sidebar/files/files_header.jinja2:75
 msgid "Hide successfully printed files"
 msgstr "Erfolgreich gedruckte Dateien verbergen"
 
@@ -7771,13 +7783,13 @@ msgid "Internal name:"
 msgstr "Interner Name:"
 
 #: src/octoprint/plugins/uploadmanager/templates/uploadmanager.jinja2:300
-#: src/octoprint/static/js/app/viewmodels/files.js:101
+#: src/octoprint/static/js/app/viewmodels/files.js:129
 msgid "Destination already exists!"
 msgstr "Ziel existiert bereits"
 
 #: src/octoprint/plugins/uploadmanager/templates/uploadmanager.jinja2:309
 #: src/octoprint/plugins/uploadmanager/templates/uploadmanager.jinja2:354
-#: src/octoprint/static/js/app/viewmodels/printerstate.js:345
+#: src/octoprint/static/js/app/viewmodels/printerstate.js:362
 msgid "Continue"
 msgstr "Fortsetzen"
 
@@ -7824,7 +7836,7 @@ msgid "Starting"
 msgstr "Starte"
 
 #: src/octoprint/printer/connection.py:47
-#: src/octoprint/static/js/app/viewmodels/temperature.js:595
+#: src/octoprint/static/js/app/viewmodels/temperature.js:642
 msgid "Printing"
 msgstr "Drucke"
 
@@ -7857,103 +7869,103 @@ msgstr "Offline nach Fehler"
 msgid "Transferring file to printer"
 msgstr "Sende Datei zu Drucker"
 
-#: src/octoprint/server/views.py:1112
+#: src/octoprint/server/views.py:1116
 #: src/octoprint/templates/sidebar/state.jinja2:1
 msgid "State"
 msgstr "Status"
 
-#: src/octoprint/server/views.py:1122
+#: src/octoprint/server/views.py:1126
 msgid "Files"
 msgstr "Dateien"
 
-#: src/octoprint/server/views.py:1139
+#: src/octoprint/server/views.py:1143
 msgid "Temperature"
 msgstr "Temperatur"
 
-#: src/octoprint/server/views.py:1148
+#: src/octoprint/server/views.py:1152
 msgid "Control"
 msgstr "Steuerung"
 
-#: src/octoprint/server/views.py:1157
+#: src/octoprint/server/views.py:1161
 msgid "Terminal"
 msgstr "Terminal"
 
-#: src/octoprint/server/views.py:1166
+#: src/octoprint/server/views.py:1170
 #: src/octoprint/templates/sidebar/state.jinja2:27
 msgid "Timelapse"
 msgstr "Zeitraffer"
 
-#: src/octoprint/server/views.py:1179
+#: src/octoprint/server/views.py:1183
 msgid "Printer"
 msgstr "Drucker"
 
-#: src/octoprint/server/views.py:1181
+#: src/octoprint/server/views.py:1185
 #: src/octoprint/templates/dialogs/settings/printerconnection.jinja2:1
 msgid "Printer Connection"
 msgstr "Druckerverbindung"
 
-#: src/octoprint/server/views.py:1189
+#: src/octoprint/server/views.py:1193
 #: src/octoprint/templates/dialogs/settings/printerprofiles.jinja2:1
 msgid "Printer Profiles"
 msgstr "Druckerprofile"
 
-#: src/octoprint/server/views.py:1197
+#: src/octoprint/server/views.py:1201
 msgid "Temperatures"
 msgstr "Temperaturen"
 
-#: src/octoprint/server/views.py:1205
+#: src/octoprint/server/views.py:1209
 #: src/octoprint/templates/dialogs/settings/terminalfilters.jinja2:1
 msgid "Terminal Filters"
 msgstr "Terminalfilter"
 
-#: src/octoprint/server/views.py:1213
+#: src/octoprint/server/views.py:1217
 #: src/octoprint/templates/dialogs/settings/gcodescripts.jinja2:1
 msgid "GCODE Scripts"
 msgstr "GCODE Scripts"
 
-#: src/octoprint/server/views.py:1220 src/octoprint/server/views.py:1222
+#: src/octoprint/server/views.py:1224 src/octoprint/server/views.py:1226
 #: src/octoprint/templates/dialogs/settings/features.jinja2:1
 msgid "Features"
 msgstr "Funktionen"
 
-#: src/octoprint/server/views.py:1230
+#: src/octoprint/server/views.py:1234
 msgid "Webcam & Timelapse"
 msgstr "Webcam & Zeitraffer"
 
-#: src/octoprint/server/views.py:1238
+#: src/octoprint/server/views.py:1242
 msgid "API"
 msgstr "API"
 
-#: src/octoprint/server/views.py:1255
+#: src/octoprint/server/views.py:1259
 #: src/octoprint/templates/dialogs/settings/folders.jinja2:2
-#: src/octoprint/templates/sidebar/files/files_header.jinja2:38
+#: src/octoprint/templates/sidebar/files/files_header.jinja2:43
 msgid "Folders"
 msgstr "Verzeichnisse"
 
-#: src/octoprint/server/views.py:1263
+#: src/octoprint/server/views.py:1267
 #: src/octoprint/templates/dialogs/settings/appearance.jinja2:1
 msgid "Appearance"
 msgstr "Aussehen"
 
-#: src/octoprint/server/views.py:1271
+#: src/octoprint/server/views.py:1275
 #: src/octoprint/templates/dialogs/settings/server.jinja2:1
 msgid "Server"
 msgstr "Server"
 
-#: src/octoprint/server/views.py:1284
+#: src/octoprint/server/views.py:1288
 msgid "Access"
 msgstr "Zugriff"
 
-#: src/octoprint/server/views.py:1292
+#: src/octoprint/server/views.py:1296
 msgid "Interface"
 msgstr "Interface"
 
-#: src/octoprint/server/views.py:1322
-#: src/octoprint/static/js/app/viewmodels/temperature.js:594
+#: src/octoprint/server/views.py:1326
+#: src/octoprint/static/js/app/viewmodels/temperature.js:641
 msgid "Start"
 msgstr "Start"
 
-#: src/octoprint/server/views.py:1329
+#: src/octoprint/server/views.py:1333
 #: src/octoprint/templates/dialogs/wizard.jinja2:70
 msgid "Finish"
 msgstr "Beenden"
@@ -8126,8 +8138,8 @@ msgstr ""
 "keine möglicherweise laufenden Druckaufträge unterbrechen."
 
 #: src/octoprint/static/js/app/dataupdater.js:358
-#: src/octoprint/static/js/app/viewmodels/files.js:2047
-#: src/octoprint/static/js/app/viewmodels/files.js:2056
+#: src/octoprint/static/js/app/viewmodels/files.js:2285
+#: src/octoprint/static/js/app/viewmodels/files.js:2294
 #, python-format
 msgid "Slicing ... (%(percentage)d%%)"
 msgstr "Slice ... (%(percentage)d%%)"
@@ -8344,8 +8356,8 @@ msgid "off"
 msgstr "Aus"
 
 #: src/octoprint/static/js/app/helpers.js:879
-#: src/octoprint/static/js/app/viewmodels/access.js:310
-#: src/octoprint/static/js/app/viewmodels/access.js:846
+#: src/octoprint/static/js/app/viewmodels/access.js:302
+#: src/octoprint/static/js/app/viewmodels/access.js:822
 #: src/octoprint/static/js/app/viewmodels/connection.js:444
 msgid "Are you sure?"
 msgstr "Bist Du sicher?"
@@ -8362,85 +8374,85 @@ msgstr "Bitte gib einen neuen Wert ein:"
 msgid "Progress"
 msgstr "Fortschritt"
 
-#: src/octoprint/static/js/app/main.js:245
+#: src/octoprint/static/js/app/main.js:231
 msgid "Reloading..."
 msgstr "Lade neu..."
 
-#: src/octoprint/static/js/app/main.js:1210
+#: src/octoprint/static/js/app/main.js:1161
 msgid "Loading OctoPrint's UI, please wait..."
 msgstr "Lade OctoPrints Userinterface, bitte warten..."
 
-#: src/octoprint/static/js/app/viewmodels/access.js:59
+#: src/octoprint/static/js/app/viewmodels/access.js:55
 msgid "Delete user"
 msgstr "Nutzer löschen"
 
-#: src/octoprint/static/js/app/viewmodels/access.js:61
+#: src/octoprint/static/js/app/viewmodels/access.js:57
 msgid "You cannot delete your own account"
 msgstr "Du kannst deinen eigenen Account nicht löschen"
 
-#: src/octoprint/static/js/app/viewmodels/access.js:140
+#: src/octoprint/static/js/app/viewmodels/access.js:136
 msgid "This user may not have dangerous permissions."
 msgstr "Dieser Nutzer darf keine gefährlichen Berechtigungen erhalten."
 
-#: src/octoprint/static/js/app/viewmodels/access.js:155
+#: src/octoprint/static/js/app/viewmodels/access.js:151
 #: src/octoprint/templates/snippets/settings/accesscontrol/users.jinja2:66
 msgid "Add user"
 msgstr "Nutzer hinzufügen"
 
-#: src/octoprint/static/js/app/viewmodels/access.js:165
+#: src/octoprint/static/js/app/viewmodels/access.js:161
 #, python-format
 msgid "Edit user \"%(name)s\""
 msgstr "Editiere Nutzer \"%(name)s\""
 
-#: src/octoprint/static/js/app/viewmodels/access.js:299
+#: src/octoprint/static/js/app/viewmodels/access.js:291
 msgid "Not possible"
 msgstr "Nicht möglich"
 
-#: src/octoprint/static/js/app/viewmodels/access.js:300
+#: src/octoprint/static/js/app/viewmodels/access.js:292
 msgid "You may not delete your own account."
 msgstr "Du kannst deinen eigenen Account nicht löschen."
 
-#: src/octoprint/static/js/app/viewmodels/access.js:312
+#: src/octoprint/static/js/app/viewmodels/access.js:304
 #, python-format
 msgid "You are about to delete the user \"%(name)s\"."
 msgstr "Du bist im Begriff, den Nutzer \"%(name)s\" zu löschen."
 
-#: src/octoprint/static/js/app/viewmodels/access.js:578
+#: src/octoprint/static/js/app/viewmodels/access.js:562
 #: src/octoprint/templates/snippets/settings/accesscontrol/subgroup_list.jinja2:16
 msgid "Fixed groups can't be added to or removed from other groups."
 msgstr ""
 "Feste Gruppen können zu anderen Gruppen nicht hinzugefügt oder entfernt "
 "werden."
 
-#: src/octoprint/static/js/app/viewmodels/access.js:586
+#: src/octoprint/static/js/app/viewmodels/access.js:570
 msgid "A group cannot be its own subgroup."
 msgstr "Eine Gruppe kann nicht ihre eigene Untergruppe sein."
 
-#: src/octoprint/static/js/app/viewmodels/access.js:588
+#: src/octoprint/static/js/app/viewmodels/access.js:572
 msgid "Dangerous subgroups cannot be added to the guests group."
 msgstr "Gefährliche Gruppen können nicht zur Gastgruppe hinzugefügt werden."
 
-#: src/octoprint/static/js/app/viewmodels/access.js:611
+#: src/octoprint/static/js/app/viewmodels/access.js:594
 msgid "Adding this subgroup would create a circular reference."
 msgstr "Diese Untergruppe hinzuzufügen würde zu einem Zirkelschluss führen."
 
-#: src/octoprint/static/js/app/viewmodels/access.js:647
+#: src/octoprint/static/js/app/viewmodels/access.js:630
 msgid "This group may not have dangerous permissions or subgroups."
 msgstr ""
 "Diese Gruppe darf keine gefährlichen Berechtigungen oder Untergruppen "
 "erhalten."
 
-#: src/octoprint/static/js/app/viewmodels/access.js:709
+#: src/octoprint/static/js/app/viewmodels/access.js:688
 #: src/octoprint/templates/snippets/settings/accesscontrol/groups.jinja2:67
 msgid "Add group"
 msgstr "Gruppe hinzufügen"
 
-#: src/octoprint/static/js/app/viewmodels/access.js:722
+#: src/octoprint/static/js/app/viewmodels/access.js:700
 #, python-format
 msgid "Edit group \"%(name)s\""
 msgstr "Gruppe \"%(name)s\" bearbeiten"
 
-#: src/octoprint/static/js/app/viewmodels/access.js:848
+#: src/octoprint/static/js/app/viewmodels/access.js:824
 #, python-format
 msgid "You are about to delete the group \"%(name)s\"."
 msgstr "Du bist im Begriff die Gruppe\"%(name)s\" zu löschen."
@@ -8497,164 +8509,190 @@ msgstr "Bist Du sicher, dass du die Verbindung zum Drucker trennen willst?"
 msgid "Stay Connected"
 msgstr "Verbunden bleiben"
 
-#: src/octoprint/static/js/app/viewmodels/control.js:295
+#: src/octoprint/static/js/app/viewmodels/control.js:279
 #: src/octoprint/templates/snippets/settings/printerprofiles/profileEditorConnection.jinja2:53
 #: src/octoprint/templates/snippets/settings/printerprofiles/profileEditorConnection.jinja2:102
 msgid "Hotend"
 msgstr "Hotend"
 
-#: src/octoprint/static/js/app/viewmodels/files.js:108
+#: src/octoprint/static/js/app/viewmodels/files.js:136
 msgid "Rename"
 msgstr "Umbenennen"
 
-#: src/octoprint/static/js/app/viewmodels/files.js:112
+#: src/octoprint/static/js/app/viewmodels/files.js:140
 msgid "Move & Rename"
 msgstr "Verschieben & Umbenennen"
 
-#: src/octoprint/static/js/app/viewmodels/files.js:113
-#: src/octoprint/templates/sidebar/files/files.jinja2:89
-#: src/octoprint/templates/sidebar/files/files.jinja2:111
+#: src/octoprint/static/js/app/viewmodels/files.js:141
+#: src/octoprint/templates/sidebar/files/files.jinja2:94
+#: src/octoprint/templates/sidebar/files/files.jinja2:116
 msgid "Move"
 msgstr "Verschieben"
 
-#: src/octoprint/static/js/app/viewmodels/files.js:294
+#: src/octoprint/static/js/app/viewmodels/files.js:326
 msgid "Your available free disk space is critically low."
 msgstr "Dein verfügbarer freier Plattenplatz ist auf einem kritischen Tiefstand."
 
-#: src/octoprint/static/js/app/viewmodels/files.js:296
+#: src/octoprint/static/js/app/viewmodels/files.js:328
 msgid "Your available free disk space is starting to run low."
 msgstr "Dein verfügbarer freier Plattenplatz wird langsam knapp."
 
-#: src/octoprint/static/js/app/viewmodels/files.js:298
+#: src/octoprint/static/js/app/viewmodels/files.js:330
 msgid "Your current disk usage."
 msgstr "Dein aktuell verfügbarer freier Plattenplatz."
 
-#: src/octoprint/static/js/app/viewmodels/files.js:592
+#: src/octoprint/static/js/app/viewmodels/files.js:625
 msgid "Only show model files"
 msgstr "Nur Modelldateien anzeigen"
 
-#: src/octoprint/static/js/app/viewmodels/files.js:593
+#: src/octoprint/static/js/app/viewmodels/files.js:626
 msgid "Only show machine code files"
 msgstr "Nur geslicete Dateien anzeigen"
 
-#: src/octoprint/static/js/app/viewmodels/files.js:603
+#: src/octoprint/static/js/app/viewmodels/files.js:636
 #, python-format
 msgid "Only show %(type)s files"
 msgstr "Nur \"%(type)s\"-Dateien anzeigen"
 
-#: src/octoprint/static/js/app/viewmodels/files.js:1082
-#: src/octoprint/static/js/app/viewmodels/printerstate.js:646
+#: src/octoprint/static/js/app/viewmodels/files.js:1206
+msgid "Remove from favourites"
+msgstr "Aus Favoriten entfernen"
+
+#: src/octoprint/static/js/app/viewmodels/files.js:1207
+msgid "Mark as favourite"
+msgstr "Als Favorit markieren"
+
+#: src/octoprint/static/js/app/viewmodels/files.js:1234
 msgid ""
-"This will start a new print job. Please ensure that the print bed is "
-"clear."
+"Could not update the favourite flag. Please check octoprint.log for "
+"possible reasons."
 msgstr ""
-"Dies started einen neuen Druckauftrag. Bitte stelle sicher, dass das "
-"Druckbett frei ist."
+"Das Favoriten-Kennzeichen konnte nicht aktualisiert werden. Bitte pr?fe "
+"octoprint.log auf m?gliche Ursachen."
 
-#: src/octoprint/static/js/app/viewmodels/files.js:1085
-#: src/octoprint/static/js/app/viewmodels/printerstate.js:649
-msgid "Do you want to start the print job now?"
-msgstr "Möchtest du den Druckauftrag jetzt starten?"
+#: src/octoprint/static/js/app/viewmodels/files.js:1244
+msgid "Failed to update favourite"
+msgstr "Favorit konnte nicht aktualisiert werden"
 
-#: src/octoprint/static/js/app/viewmodels/files.js:1232
-msgid "Unable to move file or folder"
-msgstr "Kann Datei oder Verzeichnis nicht verschieben"
-
-#: src/octoprint/static/js/app/viewmodels/files.js:1236
-msgid "to"
-msgstr "nach"
-
-#: src/octoprint/static/js/app/viewmodels/files.js:1296
-msgid "Could not remove entry. Please check octoprint.log for possible reasons."
-msgstr ""
-"Konnte den Eintrag nicht entfernen. Bitte überprüfe octoprint.log für "
-"mögliche Gründe."
-
-#: src/octoprint/static/js/app/viewmodels/files.js:1306
-msgid "Failed to remove entry"
-msgstr "Löschen fehlgeschlagen"
-
-#: src/octoprint/static/js/app/viewmodels/files.js:1188
+#: src/octoprint/static/js/app/viewmodels/files.js:1257
+#, python-format
 msgid ""
-"You are about to clear the print history of \"%(file)s\" and the statistics "
-"derived from it. The file itself and its analysis are kept."
+"You are about to clear the print history of \"%(file)s\" and the "
+"statistics derived from it. The file itself and its analysis are kept."
 msgstr ""
 
-#: src/octoprint/static/js/app/viewmodels/files.js:1243
+#: src/octoprint/static/js/app/viewmodels/files.js:1312
 msgid ""
 "Could not clear the print statistics. Please check octoprint.log for "
 "possible reasons."
 msgstr ""
 
-#: src/octoprint/static/js/app/viewmodels/files.js:1252
+#: src/octoprint/static/js/app/viewmodels/files.js:1322
 msgid "Failed to clear print statistics"
 msgstr ""
 
-#: src/octoprint/templates/sidebar/files/files.jinja2:63
-msgid "Clear print statistics"
-msgstr ""
+#: src/octoprint/static/js/app/viewmodels/files.js:1397
+msgid "Unable to move file or folder"
+msgstr "Kann Datei oder Verzeichnis nicht verschieben"
 
-#: src/octoprint/static/js/app/viewmodels/files.js:1393
+#: src/octoprint/static/js/app/viewmodels/files.js:1401
+msgid "to"
+msgstr "nach"
+
+#: src/octoprint/static/js/app/viewmodels/files.js:1461
+msgid "Could not remove entry. Please check octoprint.log for possible reasons."
+msgstr ""
+"Konnte den Eintrag nicht entfernen. Bitte überprüfe octoprint.log für "
+"mögliche Gründe."
+
+#: src/octoprint/static/js/app/viewmodels/files.js:1471
+msgid "Failed to remove entry"
+msgstr "Löschen fehlgeschlagen"
+
+#: src/octoprint/static/js/app/viewmodels/files.js:1558
 #: src/octoprint/templates/sidebar/files/files.jinja2:49
-#: src/octoprint/templates/sidebar/files/files.jinja2:77
-#: src/octoprint/templates/sidebar/files/files.jinja2:88
+#: src/octoprint/templates/sidebar/files/files.jinja2:80
+#: src/octoprint/templates/sidebar/files/files.jinja2:93
 #: src/octoprint/templates/tabs/timelapse.jinja2:261
 msgid "Preview"
 msgstr "Vorschau"
 
-#: src/octoprint/static/js/app/viewmodels/files.js:1400
+#: src/octoprint/static/js/app/viewmodels/files.js:1565
 msgid "No thumbnail!"
 msgstr "Kein Thumbnail!"
 
-#: src/octoprint/static/js/app/viewmodels/files.js:1573
+#: src/octoprint/static/js/app/viewmodels/files.js:1759
 msgid "Uploaded by"
 msgstr "Hochgeladen von"
 
-#: src/octoprint/static/js/app/viewmodels/files.js:1583
+#: src/octoprint/static/js/app/viewmodels/files.js:1769
 msgid "Model contains no extrusion.<br>"
 msgstr "Modell enthält keine Extrusion.<br>"
 
-#: src/octoprint/static/js/app/viewmodels/files.js:1641
+#: src/octoprint/static/js/app/viewmodels/files.js:1833
+#, fuzzy
+msgid "Peak speed"
+msgstr "Pausiert"
+
+#: src/octoprint/static/js/app/viewmodels/files.js:1848
+#, python-format
+msgid "%(axis)s at %(peak).1f mm/s"
+msgstr ""
+
+#: src/octoprint/static/js/app/viewmodels/files.js:1859
+#, python-format
+msgid ""
+"Above the printer profile speed on %(axes)s. The printer may not be able "
+"to keep up."
+msgstr ""
+
+#: src/octoprint/static/js/app/viewmodels/files.js:1870
+#: src/octoprint/templates/sidebar/files/files.jinja2:54
+#: src/octoprint/templates/sidebar/files/files.jinja2:85
 msgid "Last printed"
 msgstr "Zuletzt gedruckt"
 
-#: src/octoprint/static/js/app/viewmodels/files.js:1647
+#: src/octoprint/static/js/app/viewmodels/files.js:1878
+msgid "Last print failed"
+msgstr "Letzter Druck fehlgeschlagen"
+
+#: src/octoprint/static/js/app/viewmodels/files.js:1885
 msgid "Last print time"
 msgstr "Letzte Dauer"
 
-#: src/octoprint/static/js/app/viewmodels/files.js:1726
+#: src/octoprint/static/js/app/viewmodels/files.js:1964
 #, python-format
 msgid "%(culprit)s exceeds print volume in %(dimension)s.<br>"
 msgstr "%(culprit)s überschreitet Druckvolumen in %(dimension)s.<br>"
 
-#: src/octoprint/static/js/app/viewmodels/files.js:1733
-#: src/octoprint/static/js/app/viewmodels/files.js:1737
-#: src/octoprint/static/js/app/viewmodels/files.js:1741
+#: src/octoprint/static/js/app/viewmodels/files.js:1971
+#: src/octoprint/static/js/app/viewmodels/files.js:1975
+#: src/octoprint/static/js/app/viewmodels/files.js:1979
 msgid "Object"
 msgstr "Objekt"
 
-#: src/octoprint/static/js/app/viewmodels/files.js:1733
-#: src/octoprint/static/js/app/viewmodels/files.js:1747
+#: src/octoprint/static/js/app/viewmodels/files.js:1971
+#: src/octoprint/static/js/app/viewmodels/files.js:1985
 msgid "width"
 msgstr "Breite"
 
-#: src/octoprint/static/js/app/viewmodels/files.js:1737
-#: src/octoprint/static/js/app/viewmodels/files.js:1751
+#: src/octoprint/static/js/app/viewmodels/files.js:1975
+#: src/octoprint/static/js/app/viewmodels/files.js:1989
 msgid "depth"
 msgstr "Tiefe"
 
-#: src/octoprint/static/js/app/viewmodels/files.js:1741
-#: src/octoprint/static/js/app/viewmodels/files.js:1755
+#: src/octoprint/static/js/app/viewmodels/files.js:1979
+#: src/octoprint/static/js/app/viewmodels/files.js:1993
 msgid "height"
 msgstr "Höhe"
 
-#: src/octoprint/static/js/app/viewmodels/files.js:1747
-#: src/octoprint/static/js/app/viewmodels/files.js:1751
-#: src/octoprint/static/js/app/viewmodels/files.js:1755
+#: src/octoprint/static/js/app/viewmodels/files.js:1985
+#: src/octoprint/static/js/app/viewmodels/files.js:1989
+#: src/octoprint/static/js/app/viewmodels/files.js:1993
 msgid "Travel"
 msgstr "Bewegung"
 
-#: src/octoprint/static/js/app/viewmodels/files.js:1773
+#: src/octoprint/static/js/app/viewmodels/files.js:2011
 msgid ""
 "Travel area: (%(travel.minX).2f, %(travel.minY).2f, %(travel.minZ).2f) "
 "&times; (%(travel.maxX).2f, %(travel.maxY).2f, %(travel.maxZ).2f)"
@@ -8663,7 +8701,7 @@ msgstr ""
 "%(travel.minZ).2f) &times; (%(travel.maxX).2f, %(travel.maxY).2f, "
 "%(travel.maxZ).2f)"
 
-#: src/octoprint/static/js/app/viewmodels/files.js:1780
+#: src/octoprint/static/js/app/viewmodels/files.js:2018
 msgid ""
 "Object's bounding box: (%(object.minX).2f, %(object.minY).2f, "
 "%(object.minZ).2f) &times; (%(object.maxX).2f, %(object.maxY).2f, "
@@ -8672,7 +8710,7 @@ msgstr ""
 "Objektmaße: (%(object.minX).2f, %(object.minY).2f, %(object.minZ).2f) "
 "&times; (%(object.maxX).2f, %(object.maxY).2f, %(object.maxZ).2f)"
 
-#: src/octoprint/static/js/app/viewmodels/files.js:1787
+#: src/octoprint/static/js/app/viewmodels/files.js:2025
 msgid ""
 "Print volume: (%(profile.minX).2f, %(profile.minY).2f, "
 "%(profile.minZ).2f) &times; (%(profile.maxX).2f, %(profile.maxY).2f, "
@@ -8682,7 +8720,7 @@ msgstr ""
 "%(profile.minZ).2f) &times; (%(profile.maxX).2f, %(profile.maxY).2f, "
 "%(profile.maxZ).2f)"
 
-#: src/octoprint/static/js/app/viewmodels/files.js:1797
+#: src/octoprint/static/js/app/viewmodels/files.js:2035
 #, python-format
 msgid ""
 "%(culprit)s in %(name)s exceeds the print volume of the currently "
@@ -8691,81 +8729,81 @@ msgstr ""
 "%(culprit)s in %(name)s überschreitet das Druckvolumen des aktuell "
 "gewählten Druckerprofils, sei vorsichtig, das zu drucken."
 
-#: src/octoprint/static/js/app/viewmodels/files.js:1812
+#: src/octoprint/static/js/app/viewmodels/files.js:2050
 #, python-format
 msgid "%(culprit)s exceeds print volume"
 msgstr "%(culprit)s überschreitet Druckvolumen"
 
-#: src/octoprint/static/js/app/viewmodels/files.js:2050
+#: src/octoprint/static/js/app/viewmodels/files.js:2288
 msgid "Slicing ..."
 msgstr "Slice ..."
 
-#: src/octoprint/static/js/app/viewmodels/files.js:2075
+#: src/octoprint/static/js/app/viewmodels/files.js:2313
 msgid "Slicing done"
 msgstr "Slicing abgeschlossen"
 
-#: src/octoprint/static/js/app/viewmodels/files.js:2077
+#: src/octoprint/static/js/app/viewmodels/files.js:2315
 #, python-format
 msgid "Sliced %(stl)s to %(gcode)s, took %(time).2f seconds"
 msgstr "%(stl)s nach %(gcode)s geslicet, dauerte %(time).2f Sekunden"
 
-#: src/octoprint/static/js/app/viewmodels/files.js:2096
+#: src/octoprint/static/js/app/viewmodels/files.js:2334
 #, python-format
 msgid "Could not slice %(stl)s to %(gcode)s: %(reason)s"
 msgstr "Konnte %(stl)s nicht nach %(gcode)s slicen: %(reason)s"
 
-#: src/octoprint/static/js/app/viewmodels/files.js:2104
+#: src/octoprint/static/js/app/viewmodels/files.js:2342
 msgid "Slicing failed"
 msgstr "Slicing fehlgeschlagen"
 
-#: src/octoprint/static/js/app/viewmodels/files.js:2122
+#: src/octoprint/static/js/app/viewmodels/files.js:2360
 msgid "Streaming ..."
 msgstr "Streaming ..."
 
-#: src/octoprint/static/js/app/viewmodels/files.js:2131
+#: src/octoprint/static/js/app/viewmodels/files.js:2369
 msgid "Streaming done"
 msgstr "Streaming abgeschlossen"
 
-#: src/octoprint/static/js/app/viewmodels/files.js:2133
+#: src/octoprint/static/js/app/viewmodels/files.js:2371
 #, python-format
 msgid "Streamed %(remote)s to printer storage, took %(time).2f seconds"
 msgstr "%(remote)s zum Drucker gestreamt, dauerte %(time).2f Sekunden"
 
-#: src/octoprint/static/js/app/viewmodels/files.js:2153
+#: src/octoprint/static/js/app/viewmodels/files.js:2391
 msgid "Streaming failed"
 msgstr "Streaming fehlgeschlagen"
 
-#: src/octoprint/static/js/app/viewmodels/files.js:2155
+#: src/octoprint/static/js/app/viewmodels/files.js:2393
 #, python-format
 msgid "Did not finish streaming %(remote)s to printer storage"
 msgstr "Streaming von %(remote)s zum Drucker nicht abgeschlossen"
 
-#: src/octoprint/static/js/app/viewmodels/files.js:2248
+#: src/octoprint/static/js/app/viewmodels/files.js:2486
 #, python-format
 msgid "File already exists: %(name)s"
 msgstr "Datei existiert bereits: %(name)s"
 
-#: src/octoprint/static/js/app/viewmodels/files.js:2348
+#: src/octoprint/static/js/app/viewmodels/files.js:2587
 msgid "Could not upload the file. There is not enough disk space remaining."
 msgstr ""
 "Konnte die Datei nicht hochladen. Es steht nicht genug Speicherplatz zur "
 "Verfügung."
 
-#: src/octoprint/static/js/app/viewmodels/files.js:2355
+#: src/octoprint/static/js/app/viewmodels/files.js:2594
 #, python-format
 msgid "Free Space: %(freespace)s"
 msgstr "Freier Speicher: %(freespace)s"
 
-#: src/octoprint/static/js/app/viewmodels/files.js:2359
+#: src/octoprint/static/js/app/viewmodels/files.js:2598
 #, python-format
 msgid "File Size: %(filesize)s"
 msgstr "Dateigröße: %(filesize)s"
 
-#: src/octoprint/static/js/app/viewmodels/files.js:2405
+#: src/octoprint/static/js/app/viewmodels/files.js:2644
 msgid "Refreshing list ..."
 msgstr "Liste wird aktualisiert ..."
 
-#: src/octoprint/static/js/app/viewmodels/files.js:2425
+#: src/octoprint/static/js/app/viewmodels/files.js:2664
 msgid ""
 "Could not upload the file to the printer's SD. Make sure the SD is "
 "initialized and the printer is not busy with a print already."
@@ -8774,7 +8812,7 @@ msgstr ""
 "dass die SD initialisiert ist und der Drucker nicht mit einem "
 "Druckauftrag belegt ist."
 
-#: src/octoprint/static/js/app/viewmodels/files.js:2429
+#: src/octoprint/static/js/app/viewmodels/files.js:2668
 msgid ""
 "Could not upload the file, overwrite not possible. Make sure it is not "
 "already printing and that you have allowed overwriting."
@@ -8783,7 +8821,7 @@ msgstr ""
 "sicher, dass sie nicht bereits gedruckt wird und dass du Überschreiben "
 "erlaubt hast."
 
-#: src/octoprint/static/js/app/viewmodels/files.js:2438
+#: src/octoprint/static/js/app/viewmodels/files.js:2677
 #, python-format
 msgid ""
 "Could not upload the file. Make sure that it is a readable, valid file "
@@ -8793,7 +8831,7 @@ msgstr ""
 "eine lesbare valide Datei mit einer dieser Erweiterungen ist: "
 "%(extensions)s"
 
-#: src/octoprint/static/js/app/viewmodels/files.js:2447
+#: src/octoprint/static/js/app/viewmodels/files.js:2686
 msgid ""
 "Could not upload the file. Please check octoprint.log for possible "
 "reasons."
@@ -8801,11 +8839,11 @@ msgstr ""
 "Konnte die Datei nicht hochladen. Bitte überprüfe octoprint.log für "
 "mögliche Gründe."
 
-#: src/octoprint/static/js/app/viewmodels/files.js:2473
+#: src/octoprint/static/js/app/viewmodels/files.js:2712
 msgid "Saving ..."
 msgstr "Speichere ..."
 
-#: src/octoprint/static/js/app/viewmodels/files.js:2473
+#: src/octoprint/static/js/app/viewmodels/files.js:2712
 msgid "Uploading ..."
 msgstr "Uploade ..."
 
@@ -8856,7 +8894,7 @@ msgstr ""
 msgid "Logout of OctoPrint"
 msgstr "Aus OctoPrint ausloggen"
 
-#: src/octoprint/static/js/app/viewmodels/loginstate.js:269
+#: src/octoprint/static/js/app/viewmodels/loginstate.js:264
 #, python-format
 msgid ""
 "<p>It seems that you are connecting to OctoPrint over the public "
@@ -8882,32 +8920,32 @@ msgstr ""
 "tatsächlich in einem isolierten LAN befindest, ignoriere sie "
 "einfach.</small></p>"
 
-#: src/octoprint/static/js/app/viewmodels/loginstate.js:288
+#: src/octoprint/static/js/app/viewmodels/loginstate.js:283
 msgid "Possible external access detected"
 msgstr "Möglichen externen Zugriff erkannt"
 
-#: src/octoprint/static/js/app/viewmodels/loginstate.js:382
+#: src/octoprint/static/js/app/viewmodels/loginstate.js:375
 msgid "Login successful"
 msgstr "Login erfolgreich"
 
-#: src/octoprint/static/js/app/viewmodels/loginstate.js:384
+#: src/octoprint/static/js/app/viewmodels/loginstate.js:377
 #, python-format
 msgid "You are now logged in as \"%(username)s\""
 msgstr "Du bist jetzt eingeloggt als \"%(username)s\""
 
-#: src/octoprint/static/js/app/viewmodels/loginstate.js:413
+#: src/octoprint/static/js/app/viewmodels/loginstate.js:406
 msgid "Login failed"
 msgstr "Login fehlgeschlagen"
 
-#: src/octoprint/static/js/app/viewmodels/loginstate.js:414
+#: src/octoprint/static/js/app/viewmodels/loginstate.js:407
 msgid "User unknown, wrong password or account deactivated"
 msgstr "Nutzer unbekannt, falsches Passwort oder Account deaktiviert"
 
-#: src/octoprint/static/js/app/viewmodels/loginstate.js:438
+#: src/octoprint/static/js/app/viewmodels/loginstate.js:431
 msgid "Logout successful"
 msgstr "Logout erfolgreich"
 
-#: src/octoprint/static/js/app/viewmodels/loginstate.js:439
+#: src/octoprint/static/js/app/viewmodels/loginstate.js:432
 msgid "You are now logged out"
 msgstr "Du bist jetzt ausgeloggt"
 
@@ -9050,62 +9088,27 @@ msgstr ""
 msgid "Resume from line %(line)s"
 msgstr ""
 
-#: src/octoprint/static/js/app/viewmodels/printerstate.js:216
+#: src/octoprint/static/js/app/viewmodels/printerstate.js:218
 msgid "Restarts the print job from the beginning"
 msgstr "Startet den Druckjob von vorne"
 
-#: src/octoprint/static/js/app/viewmodels/printerstate.js:219
+#: src/octoprint/static/js/app/viewmodels/printerstate.js:221
 msgid "Starts the print job"
 msgstr "Startet den Druckjob"
 
-#: src/octoprint/static/js/app/viewmodels/printerstate.js:220
+#: src/octoprint/static/js/app/viewmodels/printerstate.js:222
 msgid "Resumes the print job"
 msgstr "Setzt den Druckjob fort"
 
-#: src/octoprint/static/js/app/viewmodels/printerstate.js:221
+#: src/octoprint/static/js/app/viewmodels/printerstate.js:223
 msgid "Pauses the print job"
 msgstr "Pausiert den Druckjob"
 
-#: src/octoprint/static/js/app/viewmodels/printerstate.js:674
-msgid "Print started"
-msgstr ""
-
-#: src/octoprint/static/js/app/viewmodels/printerstate.js:675
-msgid "Print done"
-msgstr ""
-
-#: src/octoprint/static/js/app/viewmodels/printerstate.js:676
-msgid "Print failed"
-msgstr ""
-
-#: src/octoprint/static/js/app/viewmodels/printerstate.js:677
-msgid "Print cancelled"
-msgstr ""
-
-#: src/octoprint/static/js/app/viewmodels/printerstate.js:678
-msgid "Print paused"
-msgstr ""
-
-#: src/octoprint/static/js/app/viewmodels/printerstate.js:703
-#, python-format
-msgid "File: %(name)s"
-msgstr ""
-
-#: src/octoprint/static/js/app/viewmodels/printerstate.js:715
-#, python-format
-msgid "Elapsed: %(time)s"
-msgstr ""
-
-#: src/octoprint/static/js/app/viewmodels/printerstate.js:725
-#, python-format
-msgid "Filament: %(filament)s"
-msgstr ""
-
-#: src/octoprint/static/js/app/viewmodels/printerstate.js:258
+#: src/octoprint/static/js/app/viewmodels/printerstate.js:260
 msgid "Still stabilizing..."
 msgstr "Noch zu ungenau..."
 
-#: src/octoprint/static/js/app/viewmodels/printerstate.js:278
+#: src/octoprint/static/js/app/viewmodels/printerstate.js:280
 msgid ""
 "Based on a linear approximation (very low accuracy, especially at the "
 "beginning of the print)"
@@ -9113,17 +9116,17 @@ msgstr ""
 "Basiert auf einer linearen Approximation (sehr geringe Genauigkeit, "
 "insbesondere zu Beginn eines Drucks)"
 
-#: src/octoprint/static/js/app/viewmodels/printerstate.js:283
+#: src/octoprint/static/js/app/viewmodels/printerstate.js:285
 msgid "Based on the estimate from analysis of file (medium accuracy)"
 msgstr "Basiert auf der Schätzung der Analyse der Datei (mittlere Genauigkeit)"
 
-#: src/octoprint/static/js/app/viewmodels/printerstate.js:288
+#: src/octoprint/static/js/app/viewmodels/printerstate.js:290
 msgid "Based on a mix of estimate from analysis and calculation (medium accuracy)"
 msgstr ""
 "Basiert auf einem Mix der Schätzung aus der Analyse und der Berechnung "
 "(mittlere Genauigkeit)"
 
-#: src/octoprint/static/js/app/viewmodels/printerstate.js:293
+#: src/octoprint/static/js/app/viewmodels/printerstate.js:295
 msgid ""
 "Based on the average total of past prints of this model with the same "
 "printer profile (usually good accuracy)"
@@ -9131,7 +9134,7 @@ msgstr ""
 "Basiert auf der durchschnittlichen Dauer vergangener Druckjobs dieses "
 "Modells mit dem selben Druckerprofil (normalerweise gute Genauigkeit)"
 
-#: src/octoprint/static/js/app/viewmodels/printerstate.js:298
+#: src/octoprint/static/js/app/viewmodels/printerstate.js:300
 msgid ""
 "Based on a mix of average total from past prints and calculation (usually"
 " good accuracy)"
@@ -9139,48 +9142,47 @@ msgstr ""
 "Basiert auf einem Mix der durchschnittlichen Dauer vergangener Druckjobs "
 "und der Berechnung (normalerweise gute Genauigkeit)"
 
-#: src/octoprint/static/js/app/viewmodels/printerstate.js:303
+#: src/octoprint/static/js/app/viewmodels/printerstate.js:305
 msgid "Based on the calculated estimate (best accuracy)"
 msgstr "Basiert auf der berechneten Schätzung (beste Genauigkeit)"
 
-#: src/octoprint/static/js/app/viewmodels/printerstate.js:306
+#: src/octoprint/static/js/app/viewmodels/printerstate.js:308
 msgid "Based on information received from your printer (best accuracy)"
 msgstr "Basiert auf Informationen von deinem Drucker (beste Genauigkeit)"
 
-#: src/octoprint/static/js/app/viewmodels/printerstate.js:351
+#: src/octoprint/static/js/app/viewmodels/printerstate.js:352
 msgid "Progress provided by the printer"
 msgstr ""
 
-#: src/octoprint/static/js/app/viewmodels/printerstate.js:354
+#: src/octoprint/static/js/app/viewmodels/printerstate.js:355
 #, python-format
 msgid "Progress provided by plugin %(id)s"
 msgstr ""
 
-
-#: src/octoprint/static/js/app/viewmodels/printerstate.js:346
-#: src/octoprint/static/js/app/viewmodels/temperature.js:598
-#: src/octoprint/templates/sidebar/state.jinja2:72
+#: src/octoprint/static/js/app/viewmodels/printerstate.js:363
+#: src/octoprint/static/js/app/viewmodels/temperature.js:645
+#: src/octoprint/templates/sidebar/state.jinja2:73
 msgid "Pause"
 msgstr "Pause"
 
-#: src/octoprint/static/js/app/viewmodels/printerstate.js:356
+#: src/octoprint/static/js/app/viewmodels/printerstate.js:373
 #: src/octoprint/templates/tabs/timelapse.jinja2:27
 msgid "On Z Change"
 msgstr "Bei Ebenenwechsel"
 
-#: src/octoprint/static/js/app/viewmodels/printerstate.js:359
+#: src/octoprint/static/js/app/viewmodels/printerstate.js:376
 #: src/octoprint/templates/tabs/timelapse.jinja2:26
 msgid "Timed"
 msgstr "Nach Zeit"
 
-#: src/octoprint/static/js/app/viewmodels/printerstate.js:363
+#: src/octoprint/static/js/app/viewmodels/printerstate.js:380
 #: src/octoprint/templates/tabs/timelapse.jinja2:44
 #: src/octoprint/templates/tabs/timelapse.jinja2:61
 #: src/octoprint/templates/tabs/timelapse.jinja2:89
 msgid "sec"
 msgstr "Sek"
 
-#: src/octoprint/static/js/app/viewmodels/printerstate.js:591
+#: src/octoprint/static/js/app/viewmodels/printerstate.js:610
 #, python-format
 msgid ""
 "<p>%(ratio)d%% of transmitted lines have triggered errors. The "
@@ -9194,11 +9196,46 @@ msgstr ""
 "konsultiere <a href='%(url)s' target='_blank'>diesen FAQ Eintrag</a> für "
 "Tipps, was man dagegen machen kann.</p>"
 
-#: src/octoprint/static/js/app/viewmodels/printerstate.js:603
+#: src/octoprint/static/js/app/viewmodels/printerstate.js:622
 msgid "Critical communication health!"
 msgstr "Kritische Verbindungsqualität!"
 
-#: src/octoprint/static/js/app/viewmodels/printerstate.js:618
+#: src/octoprint/static/js/app/viewmodels/printerstate.js:687
+msgid "Print started"
+msgstr ""
+
+#: src/octoprint/static/js/app/viewmodels/printerstate.js:688
+msgid "Print done"
+msgstr ""
+
+#: src/octoprint/static/js/app/viewmodels/printerstate.js:689
+msgid "Print failed"
+msgstr ""
+
+#: src/octoprint/static/js/app/viewmodels/printerstate.js:690
+msgid "Print cancelled"
+msgstr ""
+
+#: src/octoprint/static/js/app/viewmodels/printerstate.js:691
+msgid "Print paused"
+msgstr ""
+
+#: src/octoprint/static/js/app/viewmodels/printerstate.js:716
+#, python-format
+msgid "File: %(name)s"
+msgstr ""
+
+#: src/octoprint/static/js/app/viewmodels/printerstate.js:728
+#, python-format
+msgid "Elapsed: %(time)s"
+msgstr ""
+
+#: src/octoprint/static/js/app/viewmodels/printerstate.js:738
+#, python-format
+msgid "Filament: %(filament)s"
+msgstr ""
+
+#: src/octoprint/static/js/app/viewmodels/printerstate.js:757
 msgid ""
 "This will restart the print job from the beginning. Please ensure that "
 "the print bed is clear."
@@ -9206,45 +9243,84 @@ msgstr ""
 "Dies startet den Druckauftrag von vorne. Bitte stelle sicher, dass das "
 "Druckbett frei ist."
 
-#: src/octoprint/static/js/app/viewmodels/printerstate.js:681
+#: src/octoprint/static/js/app/viewmodels/printerstate.js:764
+#, fuzzy
+msgid "Could not restart print job"
+msgstr "Setzt den Druckjob fort"
+
+#: src/octoprint/static/js/app/viewmodels/printerstate.js:779
+#, fuzzy
+msgid "Could not start print job"
+msgstr "Setzt den Druckjob fort"
+
+#: src/octoprint/static/js/app/viewmodels/printerstate.js:804
+msgid ""
+"The selected file appears to be incomplete and may stop mid-print. It was"
+" most likely truncated during upload. Please check the file before "
+"printing."
+msgstr ""
+
+#: src/octoprint/static/js/app/viewmodels/printerstate.js:808
+#, fuzzy
+msgid "Do you want to start the print job anyway?"
+msgstr "Möchtest du den Druckauftrag jetzt starten?"
+
+#: src/octoprint/static/js/app/viewmodels/printerstate.js:810
+#, fuzzy
+msgid "Yes, start anyway"
+msgstr "Jetzt neu starten"
+
+#: src/octoprint/static/js/app/viewmodels/printerstate.js:820
+msgid ""
+"This will start a new print job. Please ensure that the print bed is "
+"clear."
+msgstr ""
+"Dies started einen neuen Druckauftrag. Bitte stelle sicher, dass das "
+"Druckbett frei ist."
+
+#: src/octoprint/static/js/app/viewmodels/printerstate.js:823
+msgid "Do you want to start the print job now?"
+msgstr "Möchtest du den Druckauftrag jetzt starten?"
+
+#: src/octoprint/static/js/app/viewmodels/printerstate.js:857
 msgid "This will cancel your print."
 msgstr "Das wird deinen Druck abbrechen."
 
-#: src/octoprint/static/js/app/viewmodels/printerstate.js:699
+#: src/octoprint/static/js/app/viewmodels/printerstate.js:875
 #, python-format
 msgid "been running for %(duration)s"
 msgstr ""
 
-#: src/octoprint/static/js/app/viewmodels/printerstate.js:711
+#: src/octoprint/static/js/app/viewmodels/printerstate.js:887
 #, python-format
 msgid "printed %(layers)d layers"
 msgstr ""
 
-#: src/octoprint/static/js/app/viewmodels/printerstate.js:719
+#: src/octoprint/static/js/app/viewmodels/printerstate.js:895
 #, python-format
 msgid "The print has %(reasons)s."
 msgstr ""
 
-#: src/octoprint/static/js/app/viewmodels/printerstate.js:720
+#: src/octoprint/static/js/app/viewmodels/printerstate.js:896
 #, fuzzy
 msgid " and "
 msgstr "und"
 
-#: src/octoprint/static/js/app/viewmodels/printerstate.js:726
+#: src/octoprint/static/js/app/viewmodels/printerstate.js:902
 msgid ""
 "The progress of the print is unknown, so it cannot be cancelled without "
 "confirmation."
 msgstr ""
 
-#: src/octoprint/static/js/app/viewmodels/printerstate.js:759
+#: src/octoprint/static/js/app/viewmodels/printerstate.js:935
 msgid "No, continue the print"
 msgstr "Nein, mit dem Druck fortfahren"
 
-#: src/octoprint/static/js/app/viewmodels/printerstate.js:760
+#: src/octoprint/static/js/app/viewmodels/printerstate.js:936
 msgid "Yes, cancel the print"
 msgstr "Ja, den Druck abbrechen"
 
-#: src/octoprint/static/js/app/viewmodels/printerstate.js:821
+#: src/octoprint/static/js/app/viewmodels/printerstate.js:997
 msgid ""
 "This will home the printer, move to the recorded position and then "
 "continue the print from the selected g-code line. The model may already "
@@ -9252,17 +9328,17 @@ msgid ""
 " have reviewed the preamble and the machine is safe to move."
 msgstr ""
 
-#: src/octoprint/static/js/app/viewmodels/printerstate.js:824
+#: src/octoprint/static/js/app/viewmodels/printerstate.js:1000
 #, fuzzy
 msgid "Do you want to resume the print job now?"
 msgstr "Möchtest du den Druckauftrag jetzt starten?"
 
-#: src/octoprint/static/js/app/viewmodels/printerstate.js:826
+#: src/octoprint/static/js/app/viewmodels/printerstate.js:1002
 #, fuzzy
 msgid "Yes, resume the print"
 msgstr "Ja, den Druck abbrechen"
 
-#: src/octoprint/static/js/app/viewmodels/printerstate.js:841
+#: src/octoprint/static/js/app/viewmodels/printerstate.js:1017
 #, fuzzy
 msgid ""
 "The print job could not be resumed. Please check octoprint.log for "
@@ -9271,10 +9347,30 @@ msgstr ""
 "Die Aktualisierung konnte nicht gestartet werden. Läuft bereits eine? "
 "Bitte konsultiere octoprint.log für Details."
 
-#: src/octoprint/static/js/app/viewmodels/printerstate.js:845
+#: src/octoprint/static/js/app/viewmodels/printerstate.js:1021
 #, fuzzy
 msgid "Could not resume print job"
 msgstr "Setzt den Druckjob fort"
+
+#: src/octoprint/static/js/app/viewmodels/printerstate.js:1113
+#, fuzzy
+msgid "Please check octoprint.log for details."
+msgstr "Bitte konsultiere octoprint.log für Details"
+
+#: src/octoprint/static/js/app/viewmodels/printerstate.js:1124
+#, python-format
+msgid "The G-code script '%(name)s' could not be rendered and was not sent."
+msgstr ""
+
+#: src/octoprint/static/js/app/viewmodels/printerstate.js:1130
+#, fuzzy, python-format
+msgid "Line %(line)s."
+msgstr "Slice %(filename)s"
+
+#: src/octoprint/static/js/app/viewmodels/printerstate.js:1137
+#, fuzzy
+msgid "G-code script error"
+msgstr "GCODE Scripts"
 
 #: src/octoprint/static/js/app/viewmodels/settings.js:81
 #: src/octoprint/static/js/app/viewmodels/settings.js:99
@@ -9290,7 +9386,7 @@ msgstr "Weiß"
 msgid "Autodetect from browser"
 msgstr "Automatisch vom Browser erkennen"
 
-#: src/octoprint/static/js/app/viewmodels/settings.js:432
+#: src/octoprint/static/js/app/viewmodels/settings.js:447
 msgid ""
 "This will reset all terminal filters to their defaults. Any custom "
 "filters will be lost."
@@ -9298,40 +9394,40 @@ msgstr ""
 "Das wird alle Terminalfilter zu ihren Standardwerten zurücksetzen. "
 "Jedwede eigenen Filter gehen verloren."
 
-#: src/octoprint/static/js/app/viewmodels/settings.js:461
+#: src/octoprint/static/js/app/viewmodels/settings.js:476
 msgid "The path doesn't exist"
 msgstr "Der Pfad existiert nicht"
 
-#: src/octoprint/static/js/app/viewmodels/settings.js:465
+#: src/octoprint/static/js/app/viewmodels/settings.js:480
 msgid "The path is not a file"
 msgstr "Der Pfad ist keine Datei"
 
-#: src/octoprint/static/js/app/viewmodels/settings.js:469
+#: src/octoprint/static/js/app/viewmodels/settings.js:484
 msgid "The path is not an executable"
 msgstr "Der Pfad ist nicht ausführbar"
 
-#: src/octoprint/static/js/app/viewmodels/settings.js:500
+#: src/octoprint/static/js/app/viewmodels/settings.js:515
 msgid "The server is not reachable"
 msgstr "Der Server ist nicht erreichbar"
 
-#: src/octoprint/static/js/app/viewmodels/settings.js:504
+#: src/octoprint/static/js/app/viewmodels/settings.js:519
 msgid "The server is reachable"
 msgstr "Der Server ist erreichbar"
 
-#: src/octoprint/static/js/app/viewmodels/settings.js:528
+#: src/octoprint/static/js/app/viewmodels/settings.js:543
 msgid "Name cannot be resolved"
 msgstr "Name kann nicht aufgelöst werden"
 
-#: src/octoprint/static/js/app/viewmodels/settings.js:532
+#: src/octoprint/static/js/app/viewmodels/settings.js:547
 msgid "Name can be resolved"
 msgstr "Name kann aufgelöst werden"
 
-#: src/octoprint/static/js/app/viewmodels/settings.js:634
+#: src/octoprint/static/js/app/viewmodels/settings.js:719
 #, python-format
 msgid "%(count)s more matches — keep typing"
 msgstr ""
 
-#: src/octoprint/static/js/app/viewmodels/settings.js:1612
+#: src/octoprint/static/js/app/viewmodels/settings.js:2020
 #, python-format
 msgid ""
 "<p>You have Autologin enabled. This means that you will be automatically "
@@ -9350,40 +9446,45 @@ msgstr ""
 "dass diese korrekt konfiguriert sind.</p><p><a href='%(url)s' "
 "target='_blank' rel='noopener noreferrer'>Lies mehr in der FAQ</a>.</p>"
 
-#: src/octoprint/static/js/app/viewmodels/settings.js:1620
+#: src/octoprint/static/js/app/viewmodels/settings.js:2028
 msgid "Autologin Heads-up"
 msgstr "Autologin Heads-up"
 
-#: src/octoprint/static/js/app/viewmodels/settings.js:1629
+#: src/octoprint/static/js/app/viewmodels/settings.js:2037
 msgid "Got it!"
 msgstr "Verstanden!"
 
-#: src/octoprint/static/js/app/viewmodels/slicing.js:135
+#: src/octoprint/static/js/app/viewmodels/settings.js:2120
+#, fuzzy
+msgid "Could not save settings"
+msgstr "Nutzereinstellungen"
+
+#: src/octoprint/static/js/app/viewmodels/slicing.js:134
 msgid "Do nothing"
 msgstr "Nichts machen"
 
-#: src/octoprint/static/js/app/viewmodels/slicing.js:136
+#: src/octoprint/static/js/app/viewmodels/slicing.js:135
 msgid "Select for printing"
 msgstr "Zum Drucken auswählen"
 
-#: src/octoprint/static/js/app/viewmodels/slicing.js:137
+#: src/octoprint/static/js/app/viewmodels/slicing.js:136
 msgid "Start printing"
 msgstr "Drucken"
 
-#: src/octoprint/static/js/app/viewmodels/slicing.js:162
+#: src/octoprint/static/js/app/viewmodels/slicing.js:161
 #, python-format
 msgid "Slicing %(filename)s"
 msgstr "Slice %(filename)s"
 
-#: src/octoprint/static/js/app/viewmodels/slicing.js:206
+#: src/octoprint/static/js/app/viewmodels/slicing.js:205
 msgid "Cannot slice on the same device while printing"
 msgstr "Kann nicht auf dem selben Server slicen, während gedruckt wird"
 
-#: src/octoprint/static/js/app/viewmodels/slicing.js:208
+#: src/octoprint/static/js/app/viewmodels/slicing.js:207
 msgid "Cannot slice, not all parameters specified"
 msgstr "Kann nicht slicen, nicht alle Parameter spezifiziert"
 
-#: src/octoprint/static/js/app/viewmodels/slicing.js:211
+#: src/octoprint/static/js/app/viewmodels/slicing.js:210
 msgid "Start the slicing process"
 msgstr "Starte the Slicingvorgang"
 
@@ -9437,7 +9538,7 @@ msgstr ""
 
 #: src/octoprint/static/js/app/viewmodels/temperature.js:102
 #: src/octoprint/static/js/app/viewmodels/temperature.js:206
-#: src/octoprint/static/js/app/viewmodels/temperature.js:469
+#: src/octoprint/static/js/app/viewmodels/temperature.js:513
 #: src/octoprint/templates/dialogs/settings/temperatures.jinja2:48
 #: src/octoprint/templates/snippets/settings/printerprofiles/profileEditorConnection.jinja2:67
 #: src/octoprint/templates/snippets/settings/printerprofiles/profileEditorConnection.jinja2:105
@@ -9446,61 +9547,65 @@ msgstr "Bett"
 
 #: src/octoprint/static/js/app/viewmodels/temperature.js:106
 #: src/octoprint/static/js/app/viewmodels/temperature.js:214
-#: src/octoprint/static/js/app/viewmodels/temperature.js:472
+#: src/octoprint/static/js/app/viewmodels/temperature.js:516
 #: src/octoprint/templates/snippets/settings/printerprofiles/profileEditorConnection.jinja2:81
 #: src/octoprint/templates/snippets/settings/printerprofiles/profileEditorConnection.jinja2:108
 msgid "Chamber"
 msgstr "Kammer"
 
-#: src/octoprint/static/js/app/viewmodels/temperature.js:455
+#: src/octoprint/static/js/app/viewmodels/temperature.js:499
 #, python-format
 msgid "Set %(name)s (%(value)s)"
 msgstr "Setze %(name)s (%(value)s)"
 
-#: src/octoprint/static/js/app/viewmodels/temperature.js:459
-#: src/octoprint/templates/tabs/temperature.jinja2:50
-#: src/octoprint/templates/tabs/temperature.jinja2:91
+#: src/octoprint/static/js/app/viewmodels/temperature.js:503
+#: src/octoprint/templates/tabs/temperature.jinja2:54
+#: src/octoprint/templates/tabs/temperature.jinja2:95
 #: src/octoprint/templates/tabs/timelapse.jinja2:25
 msgid "Off"
 msgstr "Aus"
 
-#: src/octoprint/static/js/app/viewmodels/temperature.js:596
+#: src/octoprint/static/js/app/viewmodels/temperature.js:643
 msgid "Done"
 msgstr "Fertig"
 
-#: src/octoprint/static/js/app/viewmodels/temperature.js:599
-#: src/octoprint/templates/sidebar/state.jinja2:72
+#: src/octoprint/static/js/app/viewmodels/temperature.js:646
+#: src/octoprint/templates/sidebar/state.jinja2:73
 msgid "Resume"
 msgstr "Weiter"
 
-#: src/octoprint/static/js/app/viewmodels/temperature.js:600
+#: src/octoprint/static/js/app/viewmodels/temperature.js:647
 msgid "Connected"
 msgstr "Verbunden"
 
-#: src/octoprint/static/js/app/viewmodels/temperature.js:601
+#: src/octoprint/static/js/app/viewmodels/temperature.js:648
 msgid "Disconnected"
 msgstr "Getrennt"
 
-#: src/octoprint/static/js/app/viewmodels/temperature.js:659
+#: src/octoprint/static/js/app/viewmodels/temperature.js:706
 msgid "now"
 msgstr "jetzt"
 
-#: src/octoprint/static/js/app/viewmodels/temperature.js:661
-#: src/octoprint/templates/dialogs/settings/features.jinja2:84
+#: src/octoprint/static/js/app/viewmodels/temperature.js:708
+#: src/octoprint/templates/dialogs/settings/features.jinja2:95
 msgid "min"
 msgstr "Min"
 
-#: src/octoprint/static/js/app/viewmodels/temperature.js:725
-#: src/octoprint/templates/tabs/temperature.jinja2:36
+#: src/octoprint/static/js/app/viewmodels/temperature.js:785
+#: src/octoprint/templates/tabs/temperature.jinja2:40
 msgid "Actual"
 msgstr "Ist"
 
-#: src/octoprint/static/js/app/viewmodels/temperature.js:735
-#: src/octoprint/templates/tabs/temperature.jinja2:39
+#: src/octoprint/static/js/app/viewmodels/temperature.js:795
+#: src/octoprint/templates/tabs/temperature.jinja2:43
 msgid "Target"
 msgstr "Soll"
 
-#: src/octoprint/static/js/app/viewmodels/terminal.js:109
+#: src/octoprint/static/js/app/viewmodels/temperature.js:821
+msgid "Fan (set)"
+msgstr "Lüfter (gesetzt)"
+
+#: src/octoprint/static/js/app/viewmodels/terminal.js:114
 #, python-format
 msgid ""
 "showing %(displayed)d lines (%(filtered)d of %(total)d total lines "
@@ -9509,33 +9614,33 @@ msgstr ""
 "zeige %(displayed)d Zeilen (%(filtered)d von %(total)d Zeilen gefiltert, "
 "Buffer voll)"
 
-#: src/octoprint/static/js/app/viewmodels/terminal.js:116
+#: src/octoprint/static/js/app/viewmodels/terminal.js:121
 #, python-format
 msgid ""
 "showing %(displayed)d lines (%(filtered)d of %(total)d total lines "
 "filtered)"
 msgstr "zeige %(displayed)d Zeilen (%(filtered)d von %(total)d Zeilen gefiltert)"
 
-#: src/octoprint/static/js/app/viewmodels/terminal.js:125
+#: src/octoprint/static/js/app/viewmodels/terminal.js:130
 #, python-format
 msgid "showing %(displayed)d lines (buffer full)"
 msgstr "zeige %(displayed)d Zeilen (Buffer voll)"
 
-#: src/octoprint/static/js/app/viewmodels/terminal.js:129
+#: src/octoprint/static/js/app/viewmodels/terminal.js:134
 #, python-format
 msgid "showing %(displayed)d lines"
 msgstr "zeige %(displayed)d Zeilen"
 
-#: src/octoprint/static/js/app/viewmodels/terminal.js:548
+#: src/octoprint/static/js/app/viewmodels/terminal.js:566
 #, python-format
 msgid "The command <code>%(command)s</code> was not sent to the printer:"
 msgstr "Der Befehl <code>%(command)s</code> wurde nicht zum Drucker gesendet:"
 
-#: src/octoprint/static/js/app/viewmodels/terminal.js:555
+#: src/octoprint/static/js/app/viewmodels/terminal.js:573
 msgid "Suppressed command"
 msgstr "Unterdrückter Befehl"
 
-#: src/octoprint/static/js/app/viewmodels/terminal.js:568
+#: src/octoprint/static/js/app/viewmodels/terminal.js:586
 #, python-format
 msgid ""
 "Your printer reported tool T%(tool)d as invalid, reverting back to "
@@ -9544,14 +9649,14 @@ msgstr ""
 "Dein Drucker hat Werkzeug T%(tool)d as invalide gemeldet, falle zurück "
 "auf T%(fallback)d"
 
-#: src/octoprint/static/js/app/viewmodels/terminal.js:571
+#: src/octoprint/static/js/app/viewmodels/terminal.js:589
 #, fuzzy, python-format
 msgid "Your printer reported tool T%(tool)d as invalid"
 msgstr ""
 "Dein Drucker hat Werkzeug T%(tool)d as invalide gemeldet, falle zurück "
 "auf T%(fallback)d"
 
-#: src/octoprint/static/js/app/viewmodels/terminal.js:573
+#: src/octoprint/static/js/app/viewmodels/terminal.js:591
 msgid "Invalid tool reported"
 msgstr "Invalides Werkzeug gemeldet"
 
@@ -9742,7 +9847,7 @@ msgstr "Neue Zeitrafferaufnahme %(movie_prefix)s wurde fertig gerendert."
 msgid "Site default"
 msgstr "Seitenvoreinstellung"
 
-#: src/octoprint/static/js/app/viewmodels/usersettings.js:174
+#: src/octoprint/static/js/app/viewmodels/usersettings.js:171
 msgid ""
 "This will generate a new API Key. The old API Key will cease to function "
 "immediately."
@@ -9750,7 +9855,7 @@ msgstr ""
 "Dies wird einen neuen API-Key generieren. Der alte wird sofort aufhören "
 "zu funktionieren."
 
-#: src/octoprint/static/js/app/viewmodels/usersettings.js:188
+#: src/octoprint/static/js/app/viewmodels/usersettings.js:185
 msgid "This will delete the API Key. It will cease to function immediately."
 msgstr "Dies wird den API-Key löschen. Er wird sofort aufhören, zu funktionieren."
 
@@ -9773,12 +9878,12 @@ msgid "System"
 msgstr "System"
 
 #: src/octoprint/templates/index.jinja2:45
-#: src/octoprint/templates/login.jinja2:67
+#: src/octoprint/templates/login.jinja2:68
 msgid "You don't seem to have JavaScript enabled"
 msgstr "Du scheintst JavaScript nicht aktiviert zu haben"
 
 #: src/octoprint/templates/index.jinja2:46
-#: src/octoprint/templates/login.jinja2:68
+#: src/octoprint/templates/login.jinja2:69
 msgid ""
 "OctoPrint's UI requires JavaScript to work. Please enable JavaScript and "
 "reload."
@@ -9791,46 +9896,46 @@ msgid "Connecting to OctoPrint's server..."
 msgstr "Verbinde zum OctoPrint-Server..."
 
 #: src/octoprint/templates/dialogs/reauthenticate.jinja2:7
-#: src/octoprint/templates/login.jinja2:80
+#: src/octoprint/templates/login.jinja2:81
 #: src/octoprint/templates/recovery.jinja2:231
 msgid "Please reauthenticate"
 msgstr "Bitte erneut authentisieren!"
 
-#: src/octoprint/templates/login.jinja2:82
+#: src/octoprint/templates/login.jinja2:83
 msgid "Please log in"
 msgstr "Bitte einloggen"
 
-#: src/octoprint/templates/login.jinja2:89
+#: src/octoprint/templates/login.jinja2:90
 msgid "Incorrect username or password. Hint: Both are case sensitive!"
 msgstr ""
 "Username oder Passwort inkorrekt. Hinweis: Beachte die "
 "Groß-/Kleinschreibung!"
 
-#: src/octoprint/templates/login.jinja2:94
+#: src/octoprint/templates/login.jinja2:95
 msgid "CSRF protection error. Reloading the page might fix this."
 msgstr "CSRF-Schutz-Fehler. Ein Neuladen der Seite könnte dies beheben."
 
-#: src/octoprint/templates/login.jinja2:99
+#: src/octoprint/templates/login.jinja2:100
 msgid "You have made too many failed login attempts. Please try again later."
 msgstr ""
 "Du hattest zu viele fehlgeschlagene Loginversuche. Bitte versuche es "
 "später noch einmal."
 
-#: src/octoprint/templates/login.jinja2:103
+#: src/octoprint/templates/login.jinja2:104
 msgid "Incorrect 2FA credentials."
 msgstr "Ungültige 2FA Zugriffsdaten."
 
-#: src/octoprint/templates/login.jinja2:105
+#: src/octoprint/templates/login.jinja2:106
 #: src/octoprint/templates/recovery.jinja2:99
 msgid "Server is currently offline."
 msgstr "Der Server ist offline."
 
-#: src/octoprint/templates/login.jinja2:105
+#: src/octoprint/templates/login.jinja2:106
 #: src/octoprint/templates/recovery.jinja2:99
 msgid "Reconnect..."
 msgstr "Erneut verbinden..."
 
-#: src/octoprint/templates/login.jinja2:109
+#: src/octoprint/templates/login.jinja2:110
 msgid ""
 "You need to reauthenticate before you can continue. Please enter your "
 "password below."
@@ -9838,29 +9943,29 @@ msgstr ""
 "Du musst dich erneut authentisieren, bevor du fortfahren kannst. Bitte "
 "gib dein Passwort unten ein."
 
-#: src/octoprint/templates/login.jinja2:111
+#: src/octoprint/templates/login.jinja2:112
 msgid "The following account is required:"
 msgstr "Der folgende Account wird benötigt:"
 
-#: src/octoprint/templates/login.jinja2:113
+#: src/octoprint/templates/login.jinja2:114
 msgid "An account with the following permissions is required:"
 msgstr "Ein Account mit den folgenden Berechtigungen wird benötigt:"
 
-#: src/octoprint/templates/login.jinja2:133
+#: src/octoprint/templates/login.jinja2:134
 #: src/octoprint/templates/navbar/login.jinja2:27
 msgid "Forgot password?"
 msgstr "Passwort vergessen?"
 
-#: src/octoprint/templates/login.jinja2:136
+#: src/octoprint/templates/login.jinja2:137
 #: src/octoprint/templates/navbar/login.jinja2:40
 msgid "Remember me"
 msgstr "Login merken"
 
-#: src/octoprint/templates/login.jinja2:142
+#: src/octoprint/templates/login.jinja2:143
 msgid "Log in"
 msgstr "Einloggen"
 
-#: src/octoprint/templates/login.jinja2:156
+#: src/octoprint/templates/login.jinja2:157
 msgid ""
 "\n"
 "                    You have enabled two-factor authentication. Please "
@@ -9976,7 +10081,7 @@ msgid "Abort"
 msgstr "Abbrechen"
 
 #: src/octoprint/templates/dialogs/about.jinja2:9
-#: src/octoprint/templates/dialogs/settings.jinja2:121
+#: src/octoprint/templates/dialogs/settings.jinja2:120
 msgid "About OctoPrint"
 msgstr "Über OctoPrint"
 
@@ -10232,41 +10337,41 @@ msgid "OctoPrint Settings"
 msgstr "OctoPrint Einstellungen"
 
 #: src/octoprint/templates/dialogs/settings.jinja2:24
-#: src/octoprint/templates/dialogs/settings.jinja2:55
+#: src/octoprint/templates/dialogs/settings.jinja2:54
 #: src/octoprint/templates/navbar/settings.jinja2:3
 #: src/octoprint/templates/navbar/settings.jinja2:4
 msgid "Settings"
 msgstr "Einstellungen"
 
+#: src/octoprint/templates/dialogs/settings.jinja2:37
 #: src/octoprint/templates/dialogs/settings.jinja2:38
-#: src/octoprint/templates/dialogs/settings.jinja2:39
 #, fuzzy
 msgid "Search settings…"
 msgstr "Nutzereinstellungen"
 
-#: src/octoprint/templates/dialogs/settings.jinja2:47
+#: src/octoprint/templates/dialogs/settings.jinja2:46
 #, fuzzy
 msgid "Back to settings tabs"
 msgstr "OctoPrint Einstellungen"
 
-#: src/octoprint/templates/dialogs/settings.jinja2:71
+#: src/octoprint/templates/dialogs/settings.jinja2:70
 #, fuzzy
 msgid "No settings found"
 msgstr "Keine serielle Schnittstelle gefunden"
 
-#: src/octoprint/templates/dialogs/settings.jinja2:125
+#: src/octoprint/templates/dialogs/settings.jinja2:124
 msgid "System info"
 msgstr "Systeminfo"
 
-#: src/octoprint/templates/dialogs/settings.jinja2:130
+#: src/octoprint/templates/dialogs/settings.jinja2:129
 msgid "Reverse Proxy Test"
 msgstr "Reverse-Proxy-Test"
 
-#: src/octoprint/templates/dialogs/settings.jinja2:147
+#: src/octoprint/templates/dialogs/settings.jinja2:146
 msgid "Settings update detected"
 msgstr "Einstellungsupdate erkannt"
 
-#: src/octoprint/templates/dialogs/settings.jinja2:151
+#: src/octoprint/templates/dialogs/settings.jinja2:150
 msgid ""
 "\n"
 "            The settings have been updated on the server. You may reload "
@@ -10285,7 +10390,7 @@ msgstr ""
 "lokal\n"
 "            geändert wurden."
 
-#: src/octoprint/templates/dialogs/settings.jinja2:158
+#: src/octoprint/templates/dialogs/settings.jinja2:157
 msgid ""
 "\n"
 "        How do you want to proceed?\n"
@@ -10295,11 +10400,11 @@ msgstr ""
 "            Wie möchtest du fortfahren?\n"
 "        "
 
-#: src/octoprint/templates/dialogs/settings.jinja2:165
+#: src/octoprint/templates/dialogs/settings.jinja2:164
 msgid "Reload all"
 msgstr "Alle neu laden"
 
-#: src/octoprint/templates/dialogs/settings.jinja2:166
+#: src/octoprint/templates/dialogs/settings.jinja2:165
 msgid "Reload only non-conflicting changes"
 msgstr "Nur konfliktfreie Änderungen neu laden"
 
@@ -10366,7 +10471,7 @@ msgid "After slicing..."
 msgstr "Nach dem Slicing..."
 
 #: src/octoprint/templates/dialogs/slicing.jinja2:68
-#: src/octoprint/templates/sidebar/files/files.jinja2:91
+#: src/octoprint/templates/sidebar/files/files.jinja2:96
 msgid "Slice"
 msgstr "Slicen"
 
@@ -10387,7 +10492,7 @@ msgid "+1"
 msgstr "+1"
 
 #: src/octoprint/templates/dialogs/temperature.jinja2:47
-#: src/octoprint/templates/tabs/temperature.jinja2:109
+#: src/octoprint/templates/tabs/temperature.jinja2:113
 msgid "Delete Offset"
 msgstr "Offset löschen"
 
@@ -10574,16 +10679,16 @@ msgstr ""
 #: src/octoprint/templates/dialogs/settings/appearance.jinja2:104
 msgid ""
 "Enabling this asks your browser for notification permission. Desktop "
-"notifications only show toast titles - never file names or other details - "
-"and they require a secure context (HTTPS or localhost), so they are "
+"notifications only show toast titles - never file names or other details "
+"- and they require a secure context (HTTPS or localhost), so they are "
 "unavailable over plain HTTP on a LAN address."
 msgstr ""
 
-#: src/octoprint/templates/dialogs/settings/appearance.jinja2:102
+#: src/octoprint/templates/dialogs/settings/appearance.jinja2:113
 msgid "Manage Language Packs..."
 msgstr "Sprachpakete verwalten..."
 
-#: src/octoprint/templates/dialogs/settings/appearance.jinja2:106
+#: src/octoprint/templates/dialogs/settings/appearance.jinja2:117
 msgid ""
 "There is currently no central repository for language packs like there is"
 " for plugins - any help to change that is appreciated!"
@@ -10591,7 +10696,7 @@ msgstr ""
 "Es gibt aktuell kein zentrales Repository für Sprachpakete wie es eines "
 "für Plugins gibt - jede Hilfe um das zu ändern ist gerne willkommen!"
 
-#: src/octoprint/templates/dialogs/settings/appearance.jinja2:109
+#: src/octoprint/templates/dialogs/settings/appearance.jinja2:120
 #, python-format
 msgid ""
 "Until a repository is available, please see <a href=\"%(url)s\" "
@@ -10602,29 +10707,29 @@ msgstr ""
 "target=\"_blank\" >im Wiki</a> nach von der Community bereitgestellten "
 "Sprachpaketen."
 
-#: src/octoprint/templates/dialogs/settings/appearance.jinja2:112
+#: src/octoprint/templates/dialogs/settings/appearance.jinja2:123
 msgid "Available Language Packs"
 msgstr "Verfügbare Sprachpakete"
 
-#: src/octoprint/templates/dialogs/settings/appearance.jinja2:126
+#: src/octoprint/templates/dialogs/settings/appearance.jinja2:137
 msgid "Last update:"
 msgstr "Letztes Update:"
 
-#: src/octoprint/templates/dialogs/settings/appearance.jinja2:144
+#: src/octoprint/templates/dialogs/settings/appearance.jinja2:155
 msgid "No additional Language Packs are installed at the moment."
 msgstr "Zur Zeit sind keine zusätzlichen Sprachpakete installiert."
 
-#: src/octoprint/templates/dialogs/settings/appearance.jinja2:149
+#: src/octoprint/templates/dialogs/settings/appearance.jinja2:160
 msgid "Upload additional Language Packs"
 msgstr "Zusätzliche Sprachepakete hochladen"
 
-#: src/octoprint/templates/dialogs/settings/appearance.jinja2:169
+#: src/octoprint/templates/dialogs/settings/appearance.jinja2:180
 #: src/octoprint/templates/overlays/dragndrop.jinja2:8
-#: src/octoprint/templates/sidebar/files/files.jinja2:136
+#: src/octoprint/templates/sidebar/files/files.jinja2:141
 msgid "Upload"
 msgstr "Upload"
 
-#: src/octoprint/templates/dialogs/settings/appearance.jinja2:172
+#: src/octoprint/templates/dialogs/settings/appearance.jinja2:183
 msgid ""
 "This does not look like a valid language pack. Valid language packs "
 "should be zip files and have the extension \".zip\""
@@ -10632,7 +10737,7 @@ msgstr ""
 "Das sieht nicht aus wie ein valides Sprachpaket. Valide Sprachpakete "
 "sollten ZIP-Dateien sein und die Dateiextension \".zip\" haben"
 
-#: src/octoprint/templates/dialogs/settings/appearance.jinja2:175
+#: src/octoprint/templates/dialogs/settings/appearance.jinja2:186
 msgid ""
 "Please note that you will have to reload the page in order for any newly "
 "added language packs to become available."
@@ -10640,28 +10745,28 @@ msgstr ""
 "Bitte beachte, dass Du die Seite neu laden musst, damit neu hinzugefügte "
 "Sprachepakete verfügbar werden."
 
-#: src/octoprint/templates/dialogs/settings/appearance.jinja2:182
+#: src/octoprint/templates/dialogs/settings/appearance.jinja2:193
 msgid "Thumbnails"
 msgstr "Thumbnails"
 
-#: src/octoprint/templates/dialogs/settings/appearance.jinja2:184
+#: src/octoprint/templates/dialogs/settings/appearance.jinja2:195
 msgid "File list"
 msgstr "Dateiliste"
 
-#: src/octoprint/templates/dialogs/settings/appearance.jinja2:193
+#: src/octoprint/templates/dialogs/settings/appearance.jinja2:204
 msgid "Display thumbnails in the file list, if available"
 msgstr "Zeige verfügbare Thumbnails in der Dateiliste an"
 
-#: src/octoprint/templates/dialogs/settings/appearance.jinja2:198
+#: src/octoprint/templates/dialogs/settings/appearance.jinja2:209
 msgid "Width of thumbnails in the file list."
 msgstr "Thumbnail-Breite in der Dateiliste."
 
-#: src/octoprint/templates/dialogs/settings/appearance.jinja2:200
+#: src/octoprint/templates/dialogs/settings/appearance.jinja2:211
 msgid "Scale (file list)"
 msgstr "Skalierung (Dateiliste)"
 
-#: src/octoprint/templates/dialogs/settings/appearance.jinja2:212
-#: src/octoprint/templates/dialogs/settings/appearance.jinja2:272
+#: src/octoprint/templates/dialogs/settings/appearance.jinja2:223
+#: src/octoprint/templates/dialogs/settings/appearance.jinja2:283
 msgid ""
 "\n"
 "                Percentage of the sidebar width the image should take up."
@@ -10671,27 +10776,27 @@ msgstr ""
 "Prozentsatz der Seitenleistenbreite, die das Bild in Anspruch nehmen "
 "soll. Wenn das Bild kleiner ist, wird es nicht hochskaliert.\n"
 
-#: src/octoprint/templates/dialogs/settings/appearance.jinja2:217
+#: src/octoprint/templates/dialogs/settings/appearance.jinja2:228
 msgid "Alignment of thumbnail"
 msgstr "Ausrichtung des Thumbnails"
 
-#: src/octoprint/templates/dialogs/settings/appearance.jinja2:219
+#: src/octoprint/templates/dialogs/settings/appearance.jinja2:230
 msgid "Alignment (file list)"
 msgstr "Ausrichtung (Dateiliste)"
 
-#: src/octoprint/templates/dialogs/settings/appearance.jinja2:223
+#: src/octoprint/templates/dialogs/settings/appearance.jinja2:234
 msgid "left"
 msgstr "links"
 
-#: src/octoprint/templates/dialogs/settings/appearance.jinja2:224
+#: src/octoprint/templates/dialogs/settings/appearance.jinja2:235
 msgid "right"
 msgstr "rechts"
 
-#: src/octoprint/templates/dialogs/settings/appearance.jinja2:225
+#: src/octoprint/templates/dialogs/settings/appearance.jinja2:236
 msgid "center"
 msgstr "zentriert"
 
-#: src/octoprint/templates/dialogs/settings/appearance.jinja2:227
+#: src/octoprint/templates/dialogs/settings/appearance.jinja2:238
 msgid ""
 "\n"
 "                \"Left\" and \"right\" will put the image next to the "
@@ -10701,23 +10806,23 @@ msgstr ""
 "\"Links\" und \"rechts\" wird das Bild neben den Details platzieren. "
 "\"Zentriert\" platziert es zwischen Kopfzeile und den Details."
 
-#: src/octoprint/templates/dialogs/settings/appearance.jinja2:238
+#: src/octoprint/templates/dialogs/settings/appearance.jinja2:249
 msgid "Enable full thumbnail preview on thumbnail hover"
 msgstr "Aktiviere Thumbnailpreview bei Hover"
 
-#: src/octoprint/templates/dialogs/settings/appearance.jinja2:244
+#: src/octoprint/templates/dialogs/settings/appearance.jinja2:255
 msgid "State panel"
 msgstr "Statuspanel"
 
-#: src/octoprint/templates/dialogs/settings/appearance.jinja2:254
+#: src/octoprint/templates/dialogs/settings/appearance.jinja2:265
 msgid "Display thumbnails in the state panel, if available"
 msgstr "Zeige verfügbare Thumbnails im Statuspanel an"
 
-#: src/octoprint/templates/dialogs/settings/appearance.jinja2:259
+#: src/octoprint/templates/dialogs/settings/appearance.jinja2:270
 msgid "Width of thumbnails in the state panel."
 msgstr "Thumbnail-Breite im Statuspanel."
 
-#: src/octoprint/templates/dialogs/settings/appearance.jinja2:260
+#: src/octoprint/templates/dialogs/settings/appearance.jinja2:271
 msgid "Scale"
 msgstr "Skalierung"
 
@@ -10729,41 +10834,43 @@ msgstr "Temperaturgraph aktivieren"
 msgid "Enable commanded fan speed in the temperature graph"
 msgstr "Befehlsgesteuerte L?ftergeschwindigkeit im Temperaturgraph aktivieren"
 
+#: src/octoprint/templates/dialogs/settings/features.jinja2:19
+#: src/octoprint/templates/dialogs/settings/features.jinja2:30
+msgid "Beta"
+msgstr "Beta"
+
 #: src/octoprint/templates/dialogs/settings/features.jinja2:21
 msgid ""
 "Report the fan speed set by M106/M107 in the printer state and add an "
 "optional fan series to the temperature graph."
 msgstr ""
-"Meldet die durch M106/M107 gesetzte L?ftergeschwindigkeit im Druckerstatus "
-"und f?gt dem Temperaturgraphen eine optionale L?fterreihe hinzu."
+"Meldet die durch M106/M107 gesetzte L?ftergeschwindigkeit im "
+"Druckerstatus und f?gt dem Temperaturgraphen eine optionale L?fterreihe "
+"hinzu."
 
-#: src/octoprint/templates/dialogs/settings/features.jinja2:19
+#: src/octoprint/templates/dialogs/settings/features.jinja2:30
 msgid "Enable model size detection and warn if model exceeds print bed"
 msgstr ""
 "Objektgrößenerkennung aktivieren und warnen, falls Objekt das "
 "Druckvolumen überschreitet"
 
-#: src/octoprint/templates/dialogs/settings/features.jinja2:19
-msgid "Beta"
-msgstr "Beta"
-
-#: src/octoprint/templates/dialogs/settings/features.jinja2:29
+#: src/octoprint/templates/dialogs/settings/features.jinja2:40
 msgid "Remember selected folder in file list"
 msgstr "Gewählten Ordner in Dateiliste merken"
 
-#: src/octoprint/templates/dialogs/settings/features.jinja2:39
+#: src/octoprint/templates/dialogs/settings/features.jinja2:50
 msgid "Confirm before starting a print"
 msgstr "Vor Start eines Druckjobs bestätigen"
 
-#: src/octoprint/templates/dialogs/settings/features.jinja2:44
+#: src/octoprint/templates/dialogs/settings/features.jinja2:55
 msgid "Confirm before cancelling a print"
 msgstr "Vor Abbruch eines Druckjobs bestätigen"
 
-#: src/octoprint/templates/dialogs/settings/features.jinja2:68
+#: src/octoprint/templates/dialogs/settings/features.jinja2:79
 msgid "Only once the print has been running for a while"
 msgstr ""
 
-#: src/octoprint/templates/dialogs/settings/features.jinja2:70
+#: src/octoprint/templates/dialogs/settings/features.jinja2:81
 msgid ""
 "Cancelling a print that is still in its first minutes or layers should be"
 " quick, while a print that has already produced something should not be "
@@ -10771,17 +10878,17 @@ msgid ""
 "requested."
 msgstr ""
 
-#: src/octoprint/templates/dialogs/settings/features.jinja2:75
+#: src/octoprint/templates/dialogs/settings/features.jinja2:86
 #, fuzzy
 msgid "Cancel confirmation threshold"
 msgstr "Grenzwert für Kompression"
 
-#: src/octoprint/templates/dialogs/settings/features.jinja2:93
+#: src/octoprint/templates/dialogs/settings/features.jinja2:104
 #, fuzzy
 msgid "layers"
 msgstr "Später"
 
-#: src/octoprint/templates/dialogs/settings/features.jinja2:95
+#: src/octoprint/templates/dialogs/settings/features.jinja2:106
 msgid ""
 "Confirmation is skipped until either threshold is reached. Set a "
 "threshold to 0 to disable it. If the number of printed layers is unknown,"
@@ -10789,41 +10896,41 @@ msgid ""
 "confirmation is always requested."
 msgstr ""
 
-#: src/octoprint/templates/dialogs/settings/features.jinja2:104
+#: src/octoprint/templates/dialogs/settings/features.jinja2:115
 msgid "Confirm before overwriting a file by upload"
 msgstr "Vor dem Überschreiben bei Upload bestätigen"
 
-#: src/octoprint/templates/dialogs/settings/features.jinja2:114
+#: src/octoprint/templates/dialogs/settings/features.jinja2:125
 msgid "Confirm before deleting a file"
 msgstr "Vor dem Löschen einer Datei bestätigen"
 
-#: src/octoprint/templates/dialogs/settings/features.jinja2:124
+#: src/octoprint/templates/dialogs/settings/features.jinja2:135
 msgid "Enable drag and drop upload overlay"
 msgstr "Drag and Drop Upload Overlay aktivieren"
 
-#: src/octoprint/templates/dialogs/settings/features.jinja2:134
+#: src/octoprint/templates/dialogs/settings/features.jinja2:145
 msgid "Enable SD support"
 msgstr "SD-Unterstützung aktivieren"
 
-#: src/octoprint/templates/dialogs/settings/features.jinja2:144
+#: src/octoprint/templates/dialogs/settings/features.jinja2:155
 msgid "Enable Keyboard Control"
 msgstr "Tastatursteuerung aktivieren"
 
-#: src/octoprint/templates/dialogs/settings/features.jinja2:154
+#: src/octoprint/templates/dialogs/settings/features.jinja2:165
 msgid "<code>G90</code>/<code>G91</code> overrides relative extruder mode"
 msgstr ""
 "<code>G90</code>/<code>G91</code> überschreibt relativen Modus des "
 "Extruders"
 
-#: src/octoprint/templates/dialogs/settings/features.jinja2:154
+#: src/octoprint/templates/dialogs/settings/features.jinja2:165
 msgid "Smoothieware"
 msgstr "Smoothieware"
 
-#: src/octoprint/templates/dialogs/settings/features.jinja2:154
+#: src/octoprint/templates/dialogs/settings/features.jinja2:165
 msgid "Marlin 2+"
 msgstr "Marlin 2+"
 
-#: src/octoprint/templates/dialogs/settings/features.jinja2:155
+#: src/octoprint/templates/dialogs/settings/features.jinja2:166
 msgid ""
 "This is used by the GCODE analysis in the backend and the viewer in the "
 "frontend to interpret your sliced files correctly."
@@ -10831,17 +10938,17 @@ msgstr ""
 "Dies wird von der GCODE Analyse im Backend und dem GCODE Viewer im "
 "Frontend verwendet, um die gesliceten Dateien korrekt zu interpretieren."
 
-#: src/octoprint/templates/dialogs/settings/features.jinja2:160
+#: src/octoprint/templates/dialogs/settings/features.jinja2:171
 msgid "Commands to not completely auto uppercase in the terminal tab"
 msgstr ""
 "Befehle, die im Terminaltab nicht vollständig in Großbuchstaben gewandelt"
 " werden sollen"
 
-#: src/octoprint/templates/dialogs/settings/features.jinja2:162
+#: src/octoprint/templates/dialogs/settings/features.jinja2:173
 msgid "Terminal Auto Uppercase Blocklist"
 msgstr "Terminal Auto Uppercase Blockliste"
 
-#: src/octoprint/templates/dialogs/settings/features.jinja2:169
+#: src/octoprint/templates/dialogs/settings/features.jinja2:180
 msgid ""
 "Use this to specify the commands that should not have their parameters "
 "automatically uppercased in the terminal tab. Just the G or M code, comma"
@@ -10851,31 +10958,31 @@ msgstr ""
 "automatisch im Terminaltab in Großbuchstaben überführt werden sollen. Nur"
 " den G oder M code, kommasepariert."
 
-#: src/octoprint/templates/dialogs/settings/features.jinja2:174
+#: src/octoprint/templates/dialogs/settings/features.jinja2:185
 msgid "Display notifications for suppressed commands"
 msgstr "Zeige Benachrichtigungen für unterdrückte Befehle an"
 
-#: src/octoprint/templates/dialogs/settings/features.jinja2:182
+#: src/octoprint/templates/dialogs/settings/features.jinja2:193
 msgid "Show notifications of severity \"info\" and \"warning\""
 msgstr "Zeige Benachrichtigung der Dringlichkeit \"info\" und \"warning\" an"
 
-#: src/octoprint/templates/dialogs/settings/features.jinja2:190
+#: src/octoprint/templates/dialogs/settings/features.jinja2:201
 msgid "Show notifications of severity \"warning\""
 msgstr "Zeige Benachrichtigungen der Dringlichkeit \"warning\" an"
 
-#: src/octoprint/templates/dialogs/settings/features.jinja2:198
+#: src/octoprint/templates/dialogs/settings/features.jinja2:209
 msgid "Never show notifications"
 msgstr "Zeige niemals Benachrichtigungen an"
 
-#: src/octoprint/templates/dialogs/settings/features.jinja2:204
+#: src/octoprint/templates/dialogs/settings/features.jinja2:215
 msgid "Analyze gcode for time and model size estimates"
 msgstr "Analysiere GCODE für Zeit- und Modellschätzungen"
 
-#: src/octoprint/templates/dialogs/settings/features.jinja2:212
+#: src/octoprint/templates/dialogs/settings/features.jinja2:223
 msgid "Always "
 msgstr "Immer "
 
-#: src/octoprint/templates/dialogs/settings/features.jinja2:220
+#: src/octoprint/templates/dialogs/settings/features.jinja2:231
 msgid "Only when idle (not printing)"
 msgstr "Nur wenn idle (kein Druck)"
 
@@ -10965,12 +11072,22 @@ msgstr ""
 msgid "Critical"
 msgstr "Kritisch"
 
-#: src/octoprint/templates/dialogs/settings/gcodescripts.jinja2:4
+#: src/octoprint/templates/dialogs/settings/gcodescripts.jinja2:8
+#, fuzzy
+msgid "The following G-code scripts cannot be rendered:"
+msgstr "Der folgende Account wird benötigt:"
+
+#: src/octoprint/templates/dialogs/settings/gcodescripts.jinja2:14
+#, fuzzy
+msgid "line"
+msgstr "Offline"
+
+#: src/octoprint/templates/dialogs/settings/gcodescripts.jinja2:19
 msgid "Before print job starts"
 msgstr "Vor dem Start eines Druckjobs"
 
-#: src/octoprint/templates/dialogs/settings/gcodescripts.jinja2:9
-#: src/octoprint/templates/dialogs/settings/gcodescripts.jinja2:48
+#: src/octoprint/templates/dialogs/settings/gcodescripts.jinja2:24
+#: src/octoprint/templates/dialogs/settings/gcodescripts.jinja2:63
 msgid ""
 "Anything you put here will be executed <em>before</em> any lines in your "
 "files."
@@ -10978,13 +11095,13 @@ msgstr ""
 "Befehle, die du hier platzierst, werden <em>vor</em> Zeilen aus deinen "
 "Druckdateien gesendet."
 
-#: src/octoprint/templates/dialogs/settings/gcodescripts.jinja2:13
+#: src/octoprint/templates/dialogs/settings/gcodescripts.jinja2:28
 msgid "After print job completes"
 msgstr "Nach Vollendung eines Druckjobs"
 
-#: src/octoprint/templates/dialogs/settings/gcodescripts.jinja2:18
-#: src/octoprint/templates/dialogs/settings/gcodescripts.jinja2:28
-#: src/octoprint/templates/dialogs/settings/gcodescripts.jinja2:39
+#: src/octoprint/templates/dialogs/settings/gcodescripts.jinja2:33
+#: src/octoprint/templates/dialogs/settings/gcodescripts.jinja2:43
+#: src/octoprint/templates/dialogs/settings/gcodescripts.jinja2:54
 msgid ""
 "Anything you put here will be executed <em>after</em> any lines in your "
 "files."
@@ -10992,11 +11109,11 @@ msgstr ""
 "Befehle, die du hier platzierst, werden <em>nach</em> Zeilen aus deinen "
 "Druckdateien gesendet."
 
-#: src/octoprint/templates/dialogs/settings/gcodescripts.jinja2:22
+#: src/octoprint/templates/dialogs/settings/gcodescripts.jinja2:37
 msgid "After print job is cancelled"
 msgstr "Nach dem Abbruch eines Druckjobs"
 
-#: src/octoprint/templates/dialogs/settings/gcodescripts.jinja2:29
+#: src/octoprint/templates/dialogs/settings/gcodescripts.jinja2:44
 #, python-format
 msgid ""
 "If you ever need to you can find the default cancel script that OctoPrint"
@@ -11006,19 +11123,19 @@ msgstr ""
 "OctoPrint ausgeliefert wird, so kannst du es <a href=\"%(url)s\" "
 "target=\"_blank\">hier</a> finden."
 
-#: src/octoprint/templates/dialogs/settings/gcodescripts.jinja2:34
+#: src/octoprint/templates/dialogs/settings/gcodescripts.jinja2:49
 msgid "After print job is paused"
 msgstr "Nach dem Pausieren eines Druckjobs"
 
-#: src/octoprint/templates/dialogs/settings/gcodescripts.jinja2:43
+#: src/octoprint/templates/dialogs/settings/gcodescripts.jinja2:58
 msgid "Before print job is resumed"
 msgstr "Vor dem Fortsetzen eines Druckjobs"
 
-#: src/octoprint/templates/dialogs/settings/gcodescripts.jinja2:52
+#: src/octoprint/templates/dialogs/settings/gcodescripts.jinja2:67
 msgid "Before tool change"
 msgstr "Vor Toolwechsel"
 
-#: src/octoprint/templates/dialogs/settings/gcodescripts.jinja2:57
+#: src/octoprint/templates/dialogs/settings/gcodescripts.jinja2:72
 msgid ""
 "Anything you put here will be executed <em>before</em> any tool change "
 "commands <code>Tn</code>."
@@ -11026,11 +11143,11 @@ msgstr ""
 "Befehle, die du hier platzierst, werden <em>vor</em> "
 "Werkzeugwechselbefehlen <code>Tn</code> gesendet."
 
-#: src/octoprint/templates/dialogs/settings/gcodescripts.jinja2:61
+#: src/octoprint/templates/dialogs/settings/gcodescripts.jinja2:76
 msgid "After tool change"
 msgstr "Nach Toolwechsel"
 
-#: src/octoprint/templates/dialogs/settings/gcodescripts.jinja2:66
+#: src/octoprint/templates/dialogs/settings/gcodescripts.jinja2:81
 msgid ""
 "Anything you put here will be executed <em>after</em> any tool change "
 "commands <code>Tn</code>."
@@ -11038,15 +11155,15 @@ msgstr ""
 "Befehle, die du hier platzierst, werden <em>nach</em> "
 "Werkzeugwechselbefehlen <code>Tn</code> gesendet."
 
-#: src/octoprint/templates/dialogs/settings/gcodescripts.jinja2:70
+#: src/octoprint/templates/dialogs/settings/gcodescripts.jinja2:85
 msgid "After serial connection to printer is established"
 msgstr "Nach Verbindung mit dem Drucker"
 
-#: src/octoprint/templates/dialogs/settings/gcodescripts.jinja2:78
+#: src/octoprint/templates/dialogs/settings/gcodescripts.jinja2:93
 msgid "Before serial connection to printer is closed"
 msgstr "Bevor die Verbindung zum Drucker geschlossen wird"
 
-#: src/octoprint/templates/dialogs/settings/gcodescripts.jinja2:83
+#: src/octoprint/templates/dialogs/settings/gcodescripts.jinja2:98
 msgid ""
 "Anything you put here will only be executed when closing the serial "
 "connection actively. If the serial connection to the printer is suddenly "
@@ -11054,6 +11171,21 @@ msgid ""
 msgstr ""
 "Das wird nur ausgeführt wenn die Verbindung aktiv geschlossen wird. Falls"
 " die Verbindung zum Drucker plötzlich verloren geht wird nichts gesendet."
+
+#: src/octoprint/templates/dialogs/settings/gcodescripts.jinja2:102
+#, fuzzy
+msgid "Broken start script"
+msgstr "OctoPrint neustarten"
+
+#: src/octoprint/templates/dialogs/settings/gcodescripts.jinja2:109
+msgid ""
+"Refuse to start a print job when the <em>Before print job starts</em> "
+"script cannot be rendered."
+msgstr ""
+
+#: src/octoprint/templates/dialogs/settings/gcodescripts.jinja2:111
+msgid "By default a broken script is reported and skipped so the print continues."
+msgstr ""
 
 #: src/octoprint/templates/dialogs/settings/printerconnection.jinja2:3
 msgid "Default Connection Settings"
@@ -11182,23 +11314,23 @@ msgid ""
 " YYYY-MM-DD HH:MM:SS format used by serial.log."
 msgstr ""
 
-#: src/octoprint/templates/dialogs/settings/terminalfilters.jinja2:9
+#: src/octoprint/templates/dialogs/settings/terminalfilters.jinja2:22
 msgid "RegExp"
 msgstr "RegExp"
 
-#: src/octoprint/templates/dialogs/settings/terminalfilters.jinja2:22
+#: src/octoprint/templates/dialogs/settings/terminalfilters.jinja2:35
 msgid "Remove Filter"
 msgstr "Filter entfernen"
 
-#: src/octoprint/templates/dialogs/settings/terminalfilters.jinja2:25
+#: src/octoprint/templates/dialogs/settings/terminalfilters.jinja2:38
 msgid "Reset filter to default"
 msgstr "Filter auf Standardwert zurücksetzen"
 
-#: src/octoprint/templates/dialogs/settings/terminalfilters.jinja2:33
+#: src/octoprint/templates/dialogs/settings/terminalfilters.jinja2:46
 msgid "Add Filter"
 msgstr "Filter hinzufügen"
 
-#: src/octoprint/templates/dialogs/settings/terminalfilters.jinja2:36
+#: src/octoprint/templates/dialogs/settings/terminalfilters.jinja2:49
 msgid "Reset all filters to defaults"
 msgstr "Alle Filter auf Standardwerte zurücksetzen"
 
@@ -11617,19 +11749,19 @@ msgstr "Gedruckte Bytes vs. Gesamtgröße"
 msgid "Printed"
 msgstr "Gedruckt"
 
-#: src/octoprint/templates/sidebar/state.jinja2:66
+#: src/octoprint/templates/sidebar/state.jinja2:67
 msgid "Restart"
 msgstr "Neustart"
 
-#: src/octoprint/templates/sidebar/state.jinja2:66
+#: src/octoprint/templates/sidebar/state.jinja2:67
 msgid "Print"
 msgstr "Drucken"
 
-#: src/octoprint/templates/sidebar/state.jinja2:77
+#: src/octoprint/templates/sidebar/state.jinja2:78
 msgid "Cancels the print job"
 msgstr "Bricht den Druckjob ab"
 
-#: src/octoprint/templates/sidebar/state.jinja2:85
+#: src/octoprint/templates/sidebar/state.jinja2:86
 msgid "Resume the last interrupted print job from a g-code line"
 msgstr ""
 
@@ -11647,40 +11779,44 @@ msgid "Refresh connection options"
 msgstr "Verbindungsoptionen aktualisieren"
 
 #: src/octoprint/templates/sidebar/files/files.jinja2:45
-#: src/octoprint/templates/sidebar/files/files.jinja2:99
+#: src/octoprint/templates/sidebar/files/files.jinja2:104
 msgid "Additional data"
 msgstr "Weitere Daten"
 
 #: src/octoprint/templates/sidebar/files/files.jinja2:52
-#: src/octoprint/templates/sidebar/files/files.jinja2:80
-#: src/octoprint/templates/sidebar/files/files.jinja2:103
+#: src/octoprint/templates/sidebar/files/files.jinja2:83
+#: src/octoprint/templates/sidebar/files/files.jinja2:108
 msgid "Internal"
 msgstr "Intern"
 
 #: src/octoprint/templates/sidebar/files/files.jinja2:53
-#: src/octoprint/templates/sidebar/files/files.jinja2:81
-#: src/octoprint/templates/sidebar/files/files.jinja2:104
+#: src/octoprint/templates/sidebar/files/files.jinja2:84
+#: src/octoprint/templates/sidebar/files/files.jinja2:109
 msgid "Updated"
 msgstr "Aktualisiert"
 
-#: src/octoprint/templates/sidebar/files/files.jinja2:62
+#: src/octoprint/templates/sidebar/files/files.jinja2:64
 msgid "Move or Rename"
 msgstr "Verschieben oder Umbenennen"
 
-#: src/octoprint/templates/sidebar/files/files.jinja2:119
+#: src/octoprint/templates/sidebar/files/files.jinja2:65
+msgid "Clear print statistics"
+msgstr ""
+
+#: src/octoprint/templates/sidebar/files/files.jinja2:124
 msgid "Free"
 msgstr "Frei"
 
-#: src/octoprint/templates/sidebar/files/files.jinja2:128
+#: src/octoprint/templates/sidebar/files/files.jinja2:133
 msgid "Create folder..."
 msgstr "Neues Verzeichnis..."
 
-#: src/octoprint/templates/sidebar/files/files.jinja2:139
+#: src/octoprint/templates/sidebar/files/files.jinja2:144
 #, fuzzy
 msgid "Upload a file"
 msgstr "Uploadverzeichnis"
 
-#: src/octoprint/templates/sidebar/files/files.jinja2:152
+#: src/octoprint/templates/sidebar/files/files.jinja2:157
 msgid ""
 "Hint: You can also drag and drop files on this page to upload them to the"
 " currently selected storage (if upload is supported)."
@@ -11700,32 +11836,45 @@ msgid "Sort by upload date"
 msgstr "Nach Uploaddatum sortieren"
 
 #: src/octoprint/templates/sidebar/files/files_header.jinja2:30
+#: src/octoprint/templates/sidebar/files/files_header.jinja2:35
 msgid "Sort by date of last print"
 msgstr "Nach Datum des letzten Drucks sortieren"
 
-#: src/octoprint/templates/sidebar/files/files_header.jinja2:77
+#: src/octoprint/templates/sidebar/files/files_header.jinja2:30
+msgid "newest first"
+msgstr "neueste zuerst"
+
+#: src/octoprint/templates/sidebar/files/files_header.jinja2:35
+msgid "oldest first"
+msgstr "älteste zuerst"
+
+#: src/octoprint/templates/sidebar/files/files_header.jinja2:80
+msgid "Only show favourites"
+msgstr "Nur Favoriten anzeigen"
+
+#: src/octoprint/templates/sidebar/files/files_header.jinja2:87
 msgid "Refresh thumbnails of current folder"
 msgstr "Thumbnails des aktuellen Verzeichnisses aktualisieren"
 
-#: src/octoprint/templates/sidebar/files/files_header.jinja2:82
+#: src/octoprint/templates/sidebar/files/files_header.jinja2:92
 msgid "Refresh thumbnails of current folder (recursively)"
 msgstr "Thumbnails des aktuellen Verzeichnisses aktualisieren (rekursiv)"
 
-#: src/octoprint/templates/sidebar/files/files_header.jinja2:92
-#: src/octoprint/templates/sidebar/files/files_header.jinja2:93
+#: src/octoprint/templates/sidebar/files/files_header.jinja2:102
+#: src/octoprint/templates/sidebar/files/files_header.jinja2:103
 msgid "Refresh file list"
 msgstr "Dateiliste aktualisieren"
 
-#: src/octoprint/templates/sidebar/files/files_header.jinja2:105
-#: src/octoprint/templates/sidebar/files/files_header.jinja2:106
+#: src/octoprint/templates/sidebar/files/files_header.jinja2:115
+#: src/octoprint/templates/sidebar/files/files_header.jinja2:116
 msgid "Printer Storage operations"
 msgstr "Druckerspeicher-Operationen"
 
-#: src/octoprint/templates/sidebar/files/files_header.jinja2:112
+#: src/octoprint/templates/sidebar/files/files_header.jinja2:122
 msgid "Initialize printer storage"
 msgstr "Druckerspeicher initialisieren"
 
-#: src/octoprint/templates/sidebar/files/files_header.jinja2:116
+#: src/octoprint/templates/sidebar/files/files_header.jinja2:126
 msgid "Release printer storage"
 msgstr "Druckerspeicher freigeben"
 
@@ -12593,10 +12742,6 @@ msgstr "Lüfter aus"
 msgid "Temperature graph options"
 msgstr "Temperaturgraph aktivieren"
 
-#: src/octoprint/static/js/app/viewmodels/temperature.js:812
-msgid "Fan (set)"
-msgstr "Lüfter (gesetzt)"
-
 #: src/octoprint/templates/tabs/temperature.jinja2:14
 msgid "Show state marks"
 msgstr "Statusmarker anzeigen"
@@ -12609,41 +12754,41 @@ msgstr "3rd-party Statusmarker anzeigen"
 msgid "Show fan speed"
 msgstr "Lüftergeschwindigkeit anzeigen"
 
-#: src/octoprint/templates/tabs/temperature.jinja2:36
+#: src/octoprint/templates/tabs/temperature.jinja2:40
 msgid "Current actual temperature as reported by your printer"
 msgstr "Aktuelle vom Drucker gemeldete Temperatur"
 
-#: src/octoprint/templates/tabs/temperature.jinja2:38
+#: src/octoprint/templates/tabs/temperature.jinja2:42
 msgid "Current target temperature as reported by your printer"
 msgstr "Aktuelle Zieltemperatur wie von deinem Drucker gemeldet"
 
-#: src/octoprint/templates/tabs/temperature.jinja2:42
-#: src/octoprint/templates/tabs/temperature.jinja2:43
+#: src/octoprint/templates/tabs/temperature.jinja2:46
+#: src/octoprint/templates/tabs/temperature.jinja2:47
 msgid "Set temperature profile"
 msgstr "Temperaturprofil anwenden"
 
-#: src/octoprint/templates/tabs/temperature.jinja2:63
+#: src/octoprint/templates/tabs/temperature.jinja2:67
 msgid "Offset to apply to temperature commands sent from files"
 msgstr "Offset für Temperaturbefehle aus Dateien"
 
-#: src/octoprint/templates/tabs/temperature.jinja2:79
+#: src/octoprint/templates/tabs/temperature.jinja2:83
 msgid "Fine adjust: -1°C"
 msgstr "Feinjustierung: -1°C"
 
-#: src/octoprint/templates/tabs/temperature.jinja2:82
+#: src/octoprint/templates/tabs/temperature.jinja2:86
 msgid "Fine adjust: +1°C"
 msgstr "Feinjustierung: +1°C"
 
-#: src/octoprint/templates/tabs/temperature.jinja2:85
+#: src/octoprint/templates/tabs/temperature.jinja2:89
 msgid "Set"
 msgstr "Setzen"
 
-#: src/octoprint/templates/tabs/temperature.jinja2:86
+#: src/octoprint/templates/tabs/temperature.jinja2:90
 #, fuzzy
 msgid "Set target temperature"
 msgstr "Temperatur"
 
-#: src/octoprint/templates/tabs/temperature.jinja2:108
+#: src/octoprint/templates/tabs/temperature.jinja2:112
 msgid "Change Offset"
 msgstr "Offset ändern"
 

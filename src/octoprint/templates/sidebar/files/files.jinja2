@@ -51,12 +51,14 @@
             <div class="file-entry-meta">
                 <div class="internal" data-bind="visible: display && name != display && $root.showInternalFilename">{{ _('Internal') }}: <span data-bind="text: name"></span></div>
                 <div class="uploaded">{{ _('Updated') }}: <span data-bind="text: formatDate(date, {placeholder:'{{ _('unknown')|esq }}'})"></span></div>
+                <div class="printed" data-bind="visible: $data.lastPrinted">{{ _('Last printed') }}: <span data-bind="text: formatDate($data.lastPrinted, {placeholder:'{{ _('unknown')|esq }}'})"></span></div>
                 <div class="size">{{ _('Size') }}: <span data-bind="text: formatSize(size)"></span></div>
                 <div class="additionalInfo hide" data-bind="html: $root.getAdditionalData($data)"></div>
             </div>
         </div>
         <div class="file-entry-footer">
             <div class="btn-group action-buttons">
+                <div class="btn btn-mini btn-files-favourite" data-test-id="files-toggle-favourite" data-bind="visible: $root.canToggleFavourite($data), click: function(data, event) { $root.toggleFavourite($data, event); }, css: {disabled: !$root.enableFavourite($data), active: $root.isFavourite($data)}, attr: {title: $root.favouriteTitle($data), 'aria-label': $root.favouriteTitle($data), 'aria-pressed': $root.isFavourite($data) ? 'true' : 'false'}" role="button"><i data-bind="class: $root.favouriteIcon($data), css: {'text-warning': $root.isFavourite($data)}"></i></div>
                 <a class="btn btn-mini btn-files-download" data-bind="visible: $root.loginState.hasPermissionKo($root.access.permissions.FILES_DOWNLOAD), attr: {href: $root.downloadLink($data)}, css: {disabled: !$root.downloadLink($data)}" title="{{ _('Download')|edq }}" aria-label="{{ _('Download')|edq }}"><i class="fas fa-download"></i></a>
                 <div class="btn btn-mini btn-files-thumbnail" data-bind="visible: $root.thumbnailLink($data) && $root.loginState.hasPermissionKo($root.access.permissions.FILES_DOWNLOAD), click: function() { $root.showThumbnailPreview($data) }" role="link"><i class="fas fa-image"></i></div>
                 <div class="btn btn-mini btn-files-move" data-bind="visible: $root.loginState.hasAllPermissionsKo($root.access.permissions.FILES_UPLOAD, $root.access.permissions.FILES_DELETE), click: function(data, event) { if ($root.enableMove($data)) { $root.showMoveDialog($data, event); } else { return; } }, css: {disabled: !$root.enableMove($data)}" title="{{ _('Move or Rename')|edq }}" aria-label="{{ _('Move or Rename')|edq }}" role="link"><i class="fas fa-cut"></i></div>
@@ -80,11 +82,13 @@
             <div class="file-entry-meta">
                 <div class="internal" data-bind="visible: name != display">{{ _('Internal') }}: <span data-bind="text: name"></span></div>
                 <div class="uploaded">{{ _('Updated') }}: <span data-bind="text: formatDate(date, {placeholder:'{{ _('unknown')|esq }}'})"></span></div>
+                <div class="printed" data-bind="visible: $data.lastPrinted">{{ _('Last printed') }}: <span data-bind="text: formatDate($data.lastPrinted, {placeholder:'{{ _('unknown')|esq }}'})"></span></div>
                 <div class="size">{{ _('Size') }}: <span data-bind="text: formatSize(size)"></span></div>
             </div>
         </div>
         <div class="file-entry-footer">
             <div class="btn-group action-buttons">
+                <div class="btn btn-mini btn-files-favourite" data-test-id="files-toggle-favourite" data-bind="visible: $root.canToggleFavourite($data), click: function(data, event) { $root.toggleFavourite($data, event); }, css: {disabled: !$root.enableFavourite($data), active: $root.isFavourite($data)}, attr: {title: $root.favouriteTitle($data), 'aria-label': $root.favouriteTitle($data), 'aria-pressed': $root.isFavourite($data) ? 'true' : 'false'}" role="button"><i data-bind="class: $root.favouriteIcon($data), css: {'text-warning': $root.isFavourite($data)}"></i></div>
                 <a class="btn btn-mini btn-files-download" data-bind="visible: $root.loginState.hasPermissionKo($root.access.permissions.FILES_DOWNLOAD), attr: {href: $root.downloadLink($data), css: {disabled: !$root.downloadLink($data)}}" title="{{ _('Download')|edq }}" aria-label="{{ _('Download')|edq }}" role="link"><i class="fas fa-download"></i></a>
                 <div class="btn btn-mini btn-files-thumbnail" data-bind="visible: $root.thumbnailLink($data) && $root.loginState.hasPermissionKo($root.access.permissions.FILES_DOWNLOAD), popover: { placement: 'right', title: '{{ _("Preview") | esq }}', html: true, content: $root.thumbnailPopover($data), container: 'body', trigger: 'click' }" role="link"><i class="fas fa-image"></i></div>
                 <div class="btn btn-mini btn-files-move" data-bind="visible: $root.loginState.hasAllPermissionsKo($root.access.permissions.FILES_UPLOAD, $root.access.permissions.FILES_DELETE), click: function(data, event) { if ($root.enableMove($data)) { $root.showMoveDialog($data, event); } else { return; } }, css: {disabled: !$root.enableMove($data)}" title="{{ _('Move')|edq }}" aria-label="{{ _('Move')|edq }}" role="link"><i class="fas fa-cut"></i></div>
