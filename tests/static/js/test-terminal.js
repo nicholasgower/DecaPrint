@@ -273,6 +273,25 @@ QUnit.test(
     }
 );
 
+QUnit.test(
+    "server timestamps are kept without doubling in current and history data",
+    function (assert) {
+        const vm = this.vm;
+        this.settings.terminal_showTimestamps(true);
+
+        const current = "2026-01-02 03:04:05 Recv: ok";
+        vm._processCurrentLogData([current]);
+        assert.strictEqual(vm.log()[0].line, current);
+        assert.strictEqual(vm.log()[0].type, "recv");
+
+        const history = "2026-01-02 03:05:00 Send: M115";
+        vm._processHistoryLogData([history]);
+        assert.strictEqual(vm.log()[0].line, history);
+        assert.strictEqual(vm.log()[0].type, "send");
+        assert.deepEqual(vm.plainLogLines(), [history]);
+    }
+);
+
 QUnit.test("history lines are not stamped", function (assert) {
     const vm = this.vm;
 

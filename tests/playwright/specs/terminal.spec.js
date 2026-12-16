@@ -22,4 +22,55 @@ test.describe("Terminal", {tag: "@isolated"}, () => {
             timeout: 15_000
         });
     });
+
+    test("timestamps are stored on the server and survive a reload", async ({
+        page,
+        context,
+        baseURL
+    }) => {
+        const headers = {"X-OctoPrint-Api-Version": "2.0.0"};
+        const settingsUrl = baseURL + "/api/settings";
+        const response = await context.request.post(settingsUrl, {
+            data: {terminal: {showTimestamps: true}},
+            headers
+        });
+        await expect(response.ok()).toBeTruthy();
+
+        try {
+            const marker = `TIMESTAMP-SURVIVES-${Date.now()}`;
+            await page.locator("#terminal-command").fill(`M117 ${marker}`);
+            await page.locator("#terminal-send").click();
+
+            const output = page.locator("#terminal-output");
+            const stamped = output
+                .locator("span")
+                .filter({
+                    hasText: new RegExp(
+                        `^\\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}:\\d{2} .*${marker}`
+                    )
+                })
+                .last();
+            await expect(stamped).toBeVisible({timeout: 15_000});
+            const stampedLine = await stamped.innerText();
+
+            await page.reload();
+            await page.waitForFunction(
+                () =>
+                    window.OctoPrint &&
+                    window.OctoPrint.coreui &&
+                    window.OctoPrint.coreui.startedUp,
+                {timeout: 15_000}
+            );
+            await page.getByRole("tab", {name: "Terminal", exact: true}).click();
+            await expect(page.locator("#terminal-output")).toContainText(
+                stampedLine.trim(),
+                {timeout: 15_000}
+            );
+        } finally {
+            await context.request.post(settingsUrl, {
+                data: {terminal: {showTimestamps: false}},
+                headers
+            });
+        }
+    });
 });

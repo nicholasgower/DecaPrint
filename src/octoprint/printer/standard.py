@@ -7,6 +7,7 @@ __license__ = "GNU Affero General Public License http://www.gnu.org/licenses/agp
 __copyright__ = "Copyright (C) 2014 The OctoPrint Project - Released under terms of the AGPLv3 License"
 
 import copy
+import datetime
 import inspect
 import logging
 import math
@@ -2386,6 +2387,9 @@ class Printer(PrinterMixin, ConnectedPrinterListenerMixin):
         eventManager().fire(Events.PRINTER_STATE_CHANGED, payload)
 
     def _add_log(self, log):
+        if settings().getBoolean(["terminal", "showTimestamps"]):
+            timestamp = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+            log = f"{timestamp} {log}"
         self._log.append(log)
         self._stateMonitor.add_log(log)
 

@@ -9,7 +9,7 @@ class TerminalConfig(BaseModel):
     """Whether to prefix each new terminal line with a timestamp in ``YYYY-MM-DD HH:MM:SS`` format (the same
     format used by ``serial.log``).
 
-    Timestamps are applied by the browser when a line is received, so they show the client-side ingestion
-    time rather than the exact server-side arrival time; ``serial.log`` remains the authoritative source
-    for exact arrival times. Lines already displayed when this is toggled are left unchanged.
+    Timestamps are applied by the server when a line is added to the terminal log and are stored alongside
+    the line for as long as it remains in the terminal history, so they survive page reloads and new
+    clients. Lines already stored when this is toggled are left unchanged.
     """

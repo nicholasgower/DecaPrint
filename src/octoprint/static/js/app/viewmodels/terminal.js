@@ -254,6 +254,11 @@ $(function () {
             }
             var stamp = self._formatTimestamp(date || new Date());
             return _.map(lines, function (line) {
+                // the server timestamps lines itself when the setting is
+                // enabled, so keep its timestamps instead of doubling them
+                if (/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2} /.test(line)) {
+                    return line;
+                }
                 return stamp + " " + line;
             });
         };
