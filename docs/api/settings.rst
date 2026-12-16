@@ -51,6 +51,10 @@ Save settings
 
    Returns the currently active settings on success, as part of a :http:statuscode:`200` response.
 
+   **DecaPrint exclusive**: Returns :http:statuscode:`507` with an error message and writes
+   nothing if the configuration directory's filesystem is at the ``server.diskspace.critical``
+   threshold or the save fails because the disk is full.
+
    Requires the ``SETTINGS`` permission.
 
    **Example**

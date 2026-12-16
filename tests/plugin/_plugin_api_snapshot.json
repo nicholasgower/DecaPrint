@@ -2126,6 +2126,8 @@
     "COOLING": "Cooling",
     "DISCONNECTED": "Disconnected",
     "DISCONNECTING": "Disconnecting",
+    "DISK_SPACE_LOW": "DiskSpaceLow",
+    "DISK_SPACE_RECOVERED": "DiskSpaceRecovered",
     "DWELL": "Dwelling",
     "EJECT": "Eject",
     "ERROR": "Error",
