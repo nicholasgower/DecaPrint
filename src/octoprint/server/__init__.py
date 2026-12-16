@@ -319,6 +319,7 @@ class Server:
         # The heartbeat setup below stores its timer on the instance, so the
         # placeholder has to exist before it runs.
         self._heartbeat_timer = None
+        self._diskspace_monitor_timer = None
         self._setup_heartbeat_logging()
 
         self._lifecycle_callbacks = defaultdict(list)
@@ -494,6 +495,7 @@ class Server:
         ### From now on it's ok to launch subprocesses again
 
         eventManager.fire(events.Events.STARTUP)
+        self._setup_diskspace_monitor()
 
         self._start_analysis_backlog()
         self._start_printer_autoconnect()
@@ -531,6 +533,23 @@ class Server:
         timer = octoprint.util.RepeatedTimer(interval, log_heartbeat)
         timer.start()
         self._heartbeat_timer = timer
+
+    def _setup_diskspace_monitor(self):
+        from octoprint import diskspace
+
+        monitor = diskspace.DiskSpaceMonitor(settings_provider=self._settings)
+        diskspace.set_monitor(monitor)
+
+        def interval():
+            try:
+                value = self._settings.getInt(["server", "diskspace", "checkInterval"])
+            except Exception:
+                value = 60
+            return max(1.0, float(value or 60))
+
+        timer = octoprint.util.RepeatedTimer(interval, monitor.check_all, run_first=True)
+        timer.start()
+        self._diskspace_monitor_timer = timer
 
     def _ensure_host(self):
         if self._host is None:
@@ -2651,6 +2670,20 @@ class Server:
                 self._heartbeat_timer.cancel()
             except Exception:
                 self._logger.exception("Error while stopping the heartbeat")
+
+        if self._diskspace_monitor_timer is not None:
+            try:
+                self._diskspace_monitor_timer.cancel()
+            except Exception:
+                self._logger.exception("Error while stopping the disk space monitor")
+            self._diskspace_monitor_timer = None
+
+        try:
+            from octoprint import diskspace
+
+            diskspace.set_monitor(None)
+        except Exception:
+            self._logger.exception("Error while clearing the disk space monitor")
 
         if self._watched_observer:
             self._watched_observer.stop()

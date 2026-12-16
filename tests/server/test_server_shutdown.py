@@ -77,6 +77,27 @@ def test_stop_cancels_the_heartbeat_timer(tmp_path):
         harness.close()
 
 
+def test_stop_cancels_the_diskspace_monitor_timer(tmp_path):
+    harness = ServerHarness(tmp_path / "basedir")
+    harness.start()
+
+    timer = harness.server._diskspace_monitor_timer
+    try:
+        assert timer is not None
+        assert timer.is_alive()
+
+        harness.server.stop()
+
+        deadline = time.monotonic() + 5
+        while timer.is_alive() and time.monotonic() < deadline:
+            time.sleep(0.01)
+
+        assert not timer.is_alive()
+        assert harness.server._diskspace_monitor_timer is None
+    finally:
+        harness.close()
+
+
 def test_register_shutdown_handlers_registers_stop():
     server = object.__new__(Server)
 

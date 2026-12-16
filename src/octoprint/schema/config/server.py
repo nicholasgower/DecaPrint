@@ -3,6 +3,8 @@ __copyright__ = "Copyright (C) 2022 The OctoPrint Project - Released under terms
 
 from enum import Enum
 
+from pydantic import Field
+
 from octoprint.schema import BaseModel
 
 CONST_15MIN = 15 * 60
@@ -11,6 +13,7 @@ CONST_1GB = 1024 * 1024 * 1024
 CONST_500MB = 500 * 1024 * 1024
 CONST_200MB = 200 * 1024 * 1024
 CONST_100MB = 100 * 1024 * 1024
+CONST_50MB = 50 * 1024 * 1024
 CONST_100KB = 100 * 1024
 
 
@@ -189,6 +192,20 @@ class DiskspaceConfig(BaseModel):
 
     critical: int = CONST_200MB
     """Threshold (bytes) after which to consider disk space becoming critical, defaults to 200MB."""
+
+    hysteresis: int = Field(CONST_50MB, ge=0)
+    """
+    Margin in bytes above a threshold that has to be regained before a warning is
+    cleared, defaults to 50MB. This prevents repeated warnings while free space
+    hovers around a threshold.
+    """
+
+    checkInterval: int = Field(60, ge=1)
+    """
+    Interval in seconds at which the free space on the upload and configuration
+    filesystems is checked in the background, defaults to 60 seconds. Uploads and
+    configuration writes additionally check the free space before they start.
+    """
 
 
 class PreemptiveCacheConfig(BaseModel):

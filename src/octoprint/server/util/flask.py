@@ -32,6 +32,7 @@ from flask import current_app
 from flask_login import COOKIE_NAME as REMEMBER_COOKIE_NAME
 from flask_login.utils import decode_cookie, encode_cookie
 from packaging.version import InvalidVersion
+from werkzeug.exceptions import HTTPException
 from werkzeug.local import LocalProxy
 from werkzeug.utils import cached_property
 
@@ -1861,6 +1862,13 @@ def make_text_response(message, status):
 
     """
     return make_response(message, status, {"Content-Type": "text/plain"})
+
+
+class InsufficientStorage(HTTPException):
+    """HTTP 507 response for refused writes on a critically full filesystem."""
+
+    code = 507
+    description = "Insufficient Storage"
 
 
 def make_api_error(message, status):
