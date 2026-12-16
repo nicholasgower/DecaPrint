@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PROJECT VERSION\n"
 "Report-Msgid-Bugs-To: i18n@octoprint.org\n"
-"POT-Creation-Date: 2026-12-16 13:39-0800\n"
+"POT-Creation-Date: 2026-12-16 15:04-0800\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -617,6 +617,7 @@ msgstr ""
 #: src/octoprint/plugins/backup/templates/backup_settings.jinja2:217
 #: src/octoprint/plugins/eventmanager/templates/eventmanager_settings.jinja2:134
 #: src/octoprint/plugins/health_check/templates/health_check.jinja2:99
+#: src/octoprint/plugins/pluginbisect/templates/pluginbisect_settings.jinja2:87
 #: src/octoprint/plugins/pluginmanager/templates/pluginmanager_settings.jinja2:452
 #: src/octoprint/plugins/pluginmanager/templates/pluginmanager_settings.jinja2:503
 #: src/octoprint/plugins/pluginmanager/templates/pluginmanager_settings.jinja2:522
@@ -3255,6 +3256,355 @@ msgstr ""
 
 #: src/octoprint/plugins/logging/templates/logging_settings.jinja2:139
 msgid "Select a logger..."
+msgstr ""
+
+#: src/octoprint/plugins/pluginbisect/__init__.py:85
+msgid "Allows to run plugin bisect diagnostic sessions and download reports."
+msgstr ""
+
+#: src/octoprint/plugins/pluginbisect/__init__.py:109
+#: src/octoprint/plugins/pluginbisect/__init__.py:256
+msgid "Plugin Bisect"
+msgstr ""
+
+#: src/octoprint/plugins/pluginbisect/__init__.py:259
+msgid "Diagnostic mode to narrow down problems caused by third-party plugins."
+msgstr ""
+
+#: src/octoprint/plugins/pluginbisect/static/js/pluginbisect.js:44
+msgid "Confirmation round"
+msgstr ""
+
+#: src/octoprint/plugins/pluginbisect/static/js/pluginbisect.js:46
+msgid "Split round"
+msgstr ""
+
+#: src/octoprint/plugins/pluginbisect/static/js/pluginbisect.js:159
+#: src/octoprint/plugins/pluginbisect/templates/pluginbisect_settings.jinja2:6
+msgid "You do not have permission to manage plugin bisect sessions."
+msgstr ""
+
+#: src/octoprint/plugins/pluginbisect/static/js/pluginbisect.js:164
+msgid "Plugin bisect cannot be started while a print is active or paused."
+msgstr ""
+
+#: src/octoprint/plugins/pluginbisect/static/js/pluginbisect.js:169
+msgid "Plugin bisect cannot be started while OctoPrint is running in safe mode."
+msgstr ""
+
+#: src/octoprint/plugins/pluginbisect/static/js/pluginbisect.js:174
+msgid ""
+"Plugin bisect cannot be started because OctoPrint is configured to start "
+"in safe mode."
+msgstr ""
+
+#: src/octoprint/plugins/pluginbisect/static/js/pluginbisect.js:179
+msgid "No enabled third-party plugins are available for a bisect session."
+msgstr ""
+
+#: src/octoprint/plugins/pluginbisect/static/js/pluginbisect.js:197
+msgid "There is no active plugin bisect session."
+msgstr ""
+
+#: src/octoprint/plugins/pluginbisect/static/js/pluginbisect.js:200
+msgid "Please wait for the current action to finish."
+msgstr ""
+
+#: src/octoprint/plugins/pluginbisect/static/js/pluginbisect.js:203
+msgid ""
+"Results cannot be recorded because outside plugin changes tainted the "
+"session. Abort the session to restore the original plugin configuration."
+msgstr ""
+
+#: src/octoprint/plugins/pluginbisect/static/js/pluginbisect.js:209
+msgid "Restart OctoPrint first so the current round's plugin selection is loaded."
+msgstr ""
+
+#: src/octoprint/plugins/pluginbisect/static/js/pluginbisect.js:213
+msgid ""
+"This round was started in safe mode and is invalid. Restart OctoPrint "
+"normally or abort the session."
+msgstr ""
+
+#: src/octoprint/plugins/pluginbisect/static/js/pluginbisect.js:217
+msgid ""
+"The last startup did not complete normally. Restart OctoPrint or abort "
+"the session."
+msgstr ""
+
+#: src/octoprint/plugins/pluginbisect/static/js/pluginbisect.js:221
+msgid "This round already has a result."
+msgstr ""
+
+#: src/octoprint/plugins/pluginbisect/static/js/pluginbisect.js:245
+msgid ""
+"This round has not been started yet. Restart OctoPrint to load its plugin"
+" selection."
+msgstr ""
+
+#: src/octoprint/plugins/pluginbisect/static/js/pluginbisect.js:249
+msgid ""
+"This round was started in safe mode. All third-party plugins are off in "
+"safe mode, so any result would be invalid. Restart OctoPrint normally or "
+"abort the session."
+msgstr ""
+
+#: src/octoprint/plugins/pluginbisect/static/js/pluginbisect.js:253
+msgid ""
+"The last startup did not complete normally. The current round is invalid;"
+" restart OctoPrint or abort the session."
+msgstr ""
+
+#: src/octoprint/plugins/pluginbisect/static/js/pluginbisect.js:257
+msgid ""
+"Outside plugin changes were detected while this session was active. The "
+"session is tainted and results are blocked; abort it to restore the "
+"original plugin configuration snapshot."
+msgstr ""
+
+#: src/octoprint/plugins/pluginbisect/static/js/pluginbisect.js:261
+msgid "This round already has a recorded result."
+msgstr ""
+
+#: src/octoprint/plugins/pluginbisect/static/js/pluginbisect.js:272
+msgid "Culprit found"
+msgstr ""
+
+#: src/octoprint/plugins/pluginbisect/static/js/pluginbisect.js:274
+msgid "Inconclusive"
+msgstr ""
+
+#: src/octoprint/plugins/pluginbisect/static/js/pluginbisect.js:276
+msgid "Session aborted"
+msgstr ""
+
+#: src/octoprint/plugins/pluginbisect/static/js/pluginbisect.js:329
+msgid ""
+"Your user does not have the system permission to restart OctoPrint; "
+"restart it manually."
+msgstr ""
+
+#: src/octoprint/plugins/pluginbisect/static/js/pluginbisect.js:334
+msgid ""
+"No OctoPrint server restart command is configured; restart OctoPrint "
+"manually."
+msgstr ""
+
+#: src/octoprint/plugins/pluginbisect/static/js/pluginbisect.js:339
+msgid ""
+"The printer is printing or paused; restarting OctoPrint is disabled until"
+" it is idle."
+msgstr ""
+
+#: src/octoprint/plugins/pluginbisect/static/js/pluginbisect.js:364
+#: src/octoprint/static/js/app/dataupdater.js:464
+msgid "Unknown error"
+msgstr ""
+
+#: src/octoprint/plugins/pluginbisect/static/js/pluginbisect.js:384
+#, python-format
+msgid "Could not load plugin bisect status: %(error)s"
+msgstr ""
+
+#: src/octoprint/plugins/pluginbisect/static/js/pluginbisect.js:407
+msgid "Plugin bisect started"
+msgstr ""
+
+#: src/octoprint/plugins/pluginbisect/static/js/pluginbisect.js:408
+msgid "Restart OctoPrint so the first round's plugin selection is loaded."
+msgstr ""
+
+#: src/octoprint/plugins/pluginbisect/static/js/pluginbisect.js:416
+#, python-format
+msgid "Could not start plugin bisect: %(error)s"
+msgstr ""
+
+#: src/octoprint/plugins/pluginbisect/static/js/pluginbisect.js:443
+#, python-format
+msgid "Could not record result: %(error)s"
+msgstr ""
+
+#: src/octoprint/plugins/pluginbisect/static/js/pluginbisect.js:465
+#, python-format
+msgid "Could not abort plugin bisect: %(error)s"
+msgstr ""
+
+#: src/octoprint/plugins/pluginbisect/static/js/pluginbisect.js:478
+msgid ""
+"Abort the plugin bisect session? The original plugins._disabled snapshot "
+"will be restored and a report will be saved."
+msgstr ""
+
+#: src/octoprint/plugins/pluginbisect/templates/pluginbisect_settings.jinja2:13
+msgid ""
+"Plugin bisect narrows down a problem caused by third-party plugins by "
+"disabling roughly half of the enabled third-party plugins per round. The "
+"original plugins._disabled configuration is never edited by normal "
+"rounds."
+msgstr ""
+
+#: src/octoprint/plugins/pluginbisect/templates/pluginbisect_settings.jinja2:23
+msgid "Loading plugin bisect status..."
+msgstr ""
+
+#: src/octoprint/plugins/pluginbisect/templates/pluginbisect_settings.jinja2:37
+msgid "The culprit third-party plugin is:"
+msgstr ""
+
+#: src/octoprint/plugins/pluginbisect/templates/pluginbisect_settings.jinja2:41
+#: src/octoprint/plugins/pluginbisect/templates/pluginbisect_settings.jinja2:49
+msgid ""
+"The original plugin configuration was restored automatically. Restart "
+"OctoPrint to return to the original plugin set."
+msgstr ""
+
+#: src/octoprint/plugins/pluginbisect/templates/pluginbisect_settings.jinja2:46
+msgid ""
+"No single third-party plugin could be confirmed. This can happen when "
+"several plugins interact, when no installed third-party plugin causes the"
+" issue, or when answers were inconsistent."
+msgstr ""
+
+#: src/octoprint/plugins/pluginbisect/templates/pluginbisect_settings.jinja2:54
+msgid ""
+"The session was aborted and the session-start plugins._disabled snapshot "
+"was restored to the configuration."
+msgstr ""
+
+#: src/octoprint/plugins/pluginbisect/templates/pluginbisect_settings.jinja2:57
+msgid "The session was aborted. The original configuration was untouched."
+msgstr ""
+
+#: src/octoprint/plugins/pluginbisect/templates/pluginbisect_settings.jinja2:59
+msgid "Restart OctoPrint to return to the original plugin set."
+msgstr ""
+
+#: src/octoprint/plugins/pluginbisect/templates/pluginbisect_settings.jinja2:63
+msgid "Report saved:"
+msgstr ""
+
+#: src/octoprint/plugins/pluginbisect/templates/pluginbisect_settings.jinja2:71
+#: src/octoprint/plugins/pluginbisect/templates/pluginbisect_settings.jinja2:155
+msgid "Download JSON"
+msgstr ""
+
+#: src/octoprint/plugins/pluginbisect/templates/pluginbisect_settings.jinja2:79
+#: src/octoprint/plugins/pluginbisect/templates/pluginbisect_settings.jinja2:255
+#: src/octoprint/server/api/system.py:279
+#: src/octoprint/templates/snippets/settings/server/serverCommandServerRestart.jinja2:3
+msgid "Restart OctoPrint"
+msgstr ""
+
+#: src/octoprint/plugins/pluginbisect/templates/pluginbisect_settings.jinja2:99
+msgid ""
+"Start a session to disable half of your enabled third-party plugins, "
+"restart OctoPrint and check whether the problem is gone. You will be "
+"guided round by round."
+msgstr ""
+
+#: src/octoprint/plugins/pluginbisect/templates/pluginbisect_settings.jinja2:107
+msgid "Start plugin bisect"
+msgstr ""
+
+#: src/octoprint/plugins/pluginbisect/templates/pluginbisect_settings.jinja2:115
+msgid "Eligible third-party plugins"
+msgstr ""
+
+#: src/octoprint/plugins/pluginbisect/templates/pluginbisect_settings.jinja2:130
+msgid "Most recent report"
+msgstr ""
+
+#: src/octoprint/plugins/pluginbisect/templates/pluginbisect_settings.jinja2:132
+msgid "Outcome:"
+msgstr ""
+
+#: src/octoprint/plugins/pluginbisect/templates/pluginbisect_settings.jinja2:138
+msgid "Culprit:"
+msgstr ""
+
+#: src/octoprint/plugins/pluginbisect/templates/pluginbisect_settings.jinja2:142
+msgid "Rounds:"
+msgstr ""
+
+#: src/octoprint/plugins/pluginbisect/templates/pluginbisect_settings.jinja2:145
+msgid "Suspects:"
+msgstr ""
+
+#: src/octoprint/plugins/pluginbisect/templates/pluginbisect_settings.jinja2:148
+msgid "Restored:"
+msgstr ""
+
+#: src/octoprint/plugins/pluginbisect/templates/pluginbisect_settings.jinja2:165
+msgid "Outside plugin changes detected."
+msgstr ""
+
+#: src/octoprint/plugins/pluginbisect/templates/pluginbisect_settings.jinja2:167
+msgid ""
+"plugins._disabled or the installed third-party plugin inventory changed "
+"while the session was active. Results are blocked; abort the session to "
+"restore the original plugins._disabled snapshot."
+msgstr ""
+
+#: src/octoprint/plugins/pluginbisect/templates/pluginbisect_settings.jinja2:170
+msgid "Changed plugin inventory:"
+msgstr ""
+
+#: src/octoprint/plugins/pluginbisect/templates/pluginbisect_settings.jinja2:179
+msgid "Safe mode conflict."
+msgstr ""
+
+#: src/octoprint/plugins/pluginbisect/templates/pluginbisect_settings.jinja2:182
+msgid ""
+"OctoPrint started in safe mode because the previous startup did not "
+"complete normally."
+msgstr ""
+
+#: src/octoprint/plugins/pluginbisect/templates/pluginbisect_settings.jinja2:195
+msgid "Round"
+msgstr ""
+
+#: src/octoprint/plugins/pluginbisect/templates/pluginbisect_settings.jinja2:201
+msgid ""
+"Confirmation round: only the remaining suspect is disabled and all other "
+"originally enabled third-party plugins are re-enabled."
+msgstr ""
+
+#: src/octoprint/plugins/pluginbisect/templates/pluginbisect_settings.jinja2:206
+msgid ""
+"Restart OctoPrint after starting a session or advancing to a new round so"
+" that the test plugin selection is loaded."
+msgstr ""
+
+#: src/octoprint/plugins/pluginbisect/templates/pluginbisect_settings.jinja2:208
+msgid "Reproduce the problem with OctoPrint running."
+msgstr ""
+
+#: src/octoprint/plugins/pluginbisect/templates/pluginbisect_settings.jinja2:209
+msgid "Return here and answer whether the problem is gone or still occurs."
+msgstr ""
+
+#: src/octoprint/plugins/pluginbisect/templates/pluginbisect_settings.jinja2:216
+msgid "Disabled for this test"
+msgstr ""
+
+#: src/octoprint/plugins/pluginbisect/templates/pluginbisect_settings.jinja2:232
+msgid "Enabled suspects for this test"
+msgstr ""
+
+#: src/octoprint/plugins/pluginbisect/templates/pluginbisect_settings.jinja2:244
+msgid "All other originally enabled third-party plugins stay enabled."
+msgstr ""
+
+#: src/octoprint/plugins/pluginbisect/templates/pluginbisect_settings.jinja2:271
+msgid "Problem gone"
+msgstr ""
+
+#: src/octoprint/plugins/pluginbisect/templates/pluginbisect_settings.jinja2:278
+msgid "Problem still occurs"
+msgstr ""
+
+#: src/octoprint/plugins/pluginbisect/templates/pluginbisect_settings.jinja2:285
+msgid "Abort session"
 msgstr ""
 
 #: src/octoprint/plugins/pluginmanager/__init__.py:263
@@ -6904,11 +7254,6 @@ msgid ""
 " from your printer's internal storage)."
 msgstr ""
 
-#: src/octoprint/server/api/system.py:279
-#: src/octoprint/templates/snippets/settings/server/serverCommandServerRestart.jinja2:3
-msgid "Restart OctoPrint"
-msgstr ""
-
 #: src/octoprint/server/api/system.py:281
 msgid ""
 "<strong>You are about to restart the OctoPrint "
@@ -7077,10 +7422,6 @@ msgid ""
 "printer is physically connected and supported? Refer to <a "
 "href=\"%(url)s\" target=\"_blank\" rel=\"noopener noreferrer\">the "
 "FAQ</a> for help in debugging this."
-msgstr ""
-
-#: src/octoprint/static/js/app/dataupdater.js:464
-msgid "Unknown error"
 msgstr ""
 
 #: src/octoprint/static/js/app/dataupdater.js:466

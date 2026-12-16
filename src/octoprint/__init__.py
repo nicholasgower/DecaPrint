@@ -85,6 +85,7 @@ def init_platform(
     after_connectivity_checker=None,
     after_plugin_manager=None,
     after_environment_detector=None,
+    record_bisect_boot=True,
 ):
     kwargs = {}
 
@@ -178,6 +179,7 @@ def init_platform(
             safe_mode=safe_mode,
             ignore_blocklist=ignore_blocklist,
             connectivity_checker=connectivity_checker,
+            record_bisect_boot=record_bisect_boot,
         )
     except Exception as ex:
         raise FatalStartupError("Could not initialize plugin manager", cause=ex) from ex
@@ -780,7 +782,11 @@ def set_logging_config(config, debug, verbosity, uncaught_logger, uncaught_handl
 
 
 def init_pluginsystem(
-    settings, safe_mode=False, ignore_blocklist=True, connectivity_checker=None
+    settings,
+    safe_mode=False,
+    ignore_blocklist=True,
+    connectivity_checker=None,
+    record_bisect_boot=True,
 ):
     """Initializes the plugin manager based on the settings."""
 
@@ -802,7 +808,18 @@ def init_pluginsystem(
         settings.getBaseFolder("plugins"),
     ]
     plugin_entry_points = ["octoprint.plugin"]
-    plugin_disabled_list = settings.get(["plugins", "_disabled"])
+    plugin_disabled_list = list(settings.get(["plugins", "_disabled"]) or [])
+
+    if record_bisect_boot:
+        try:
+            from octoprint.plugin_bisect import prepare_server_startup
+
+            bisect_startup = prepare_server_startup(settings, safe_mode=safe_mode)
+            if bisect_startup and bisect_startup.get("overlay") is not None:
+                plugin_disabled_list = list(bisect_startup["overlay"])
+        except Exception:
+            logger.exception("Could not prepare the plugin bisect startup overlay")
+
     plugin_sorting_order = settings.get(["plugins", "_sortingOrder"], merged=True)
     plugin_flags = settings.get(["plugins", "_flags"], merged=True)
 

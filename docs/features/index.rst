@@ -19,3 +19,4 @@ Features
    atcommands.rst
    plugins.rst
    safemode.rst
+   plugin-bisect.rst

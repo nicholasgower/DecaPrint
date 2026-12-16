@@ -1,0 +1,66 @@
+@import "../../../../static/less/bootstrap/variables.less";
+
+.pluginbisect {
+  .pluginbisect-panel {
+    margin-top: 10px;
+  }
+
+  .alert-warning {
+    color: darken(@warningText, 22%);
+  }
+
+  .alert-error,
+  .alert-danger {
+    color: darken(@errorText, 15%);
+  }
+
+  .alert-info {
+    color: darken(@infoText, 20%);
+  }
+
+  .pluginbisect-plugin-list {
+    margin: 0;
+    list-style: none;
+
+    li {
+      padding: 2px 0;
+      line-height: 18px;
+      word-wrap: break-word;
+    }
+
+    code {
+      margin-right: 4px;
+    }
+  }
+
+  .pluginbisect-instructions {
+    margin-bottom: 12px;
+  }
+
+  .pluginbisect-round-columns {
+    margin-bottom: 10px;
+  }
+
+  .pluginbisect-restart {
+    margin-bottom: 10px;
+  }
+
+  .pluginbisect-result-actions {
+    margin-top: 15px;
+  }
+
+  .pluginbisect-candidates,
+  .pluginbisect-last-report {
+    margin-top: 15px;
+  }
+}
+
+@media (max-width: 767px) {
+  .pluginbisect {
+    .pluginbisect-result-actions .pull-right {
+      float: none;
+      margin-top: 8px;
+      margin-left: 0;
+    }
+  }
+}

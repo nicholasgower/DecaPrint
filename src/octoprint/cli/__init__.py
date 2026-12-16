@@ -108,6 +108,7 @@ def init_platform_for_cli(ctx):
         overlays=get_ctx_obj_option(ctx, "overlays", None),
         safe_mode=True,
         disable_color=get_ctx_obj_option(ctx, "no_color", False),
+        record_bisect_boot=False,
     )
 
     (
@@ -336,6 +337,14 @@ def config():
 @subcommands.group(name="dev", cls=LazyGroup, import_name="octoprint.cli.dev:cli")
 def dev():
     """Additional commands for development tasks."""
+    pass
+
+
+@subcommands.group(
+    name="plugin-bisect", cls=LazyGroup, import_name="octoprint.cli.plugin_bisect:cli"
+)
+def plugin_bisect():
+    """Diagnose problems caused by third-party plugins."""
     pass
 
 
