@@ -184,6 +184,42 @@ ConnectivityChanged
 
   .. versionadded:: 1.3.5
 
+DiskSpaceLow
+   **DecaPrint exclusive**
+
+   Free disk space on the filesystem backing the upload folder or the configuration
+   directory reached the ``server.diskspace.warning`` or ``server.diskspace.critical``
+   threshold, or escalated from warning to critical. Uploads and configuration saves
+   are refused with HTTP 507 while the critical threshold is reached. The event fires
+   only when the level changes; repeated checks at the same level do not emit it again.
+
+   Payload:
+
+   * ``level``: ``warning`` or ``critical``
+   * ``areas``: list of affected storage purposes, a subset of ``uploads`` and ``configuration``
+   * ``free``: free disk space in bytes
+   * ``total``: total disk space in bytes
+   * ``threshold``: the threshold in bytes that was crossed (the warning or critical threshold)
+   * ``warning``: the configured warning threshold in bytes
+   * ``critical``: the configured critical threshold in bytes
+
+DiskSpaceRecovered
+   **DecaPrint exclusive**
+
+   Free disk space on the affected filesystem recovered above the crossed threshold plus
+   ``server.diskspace.hysteresis`` and the disk space warning cleared. The event fires only
+   when the level returns to normal; it does not contain filesystem paths.
+
+   Payload:
+
+   * ``level``: ``normal``
+   * ``areas``: list of affected storage purposes, a subset of ``uploads`` and ``configuration``
+   * ``free``: free disk space in bytes
+   * ``total``: total disk space in bytes
+   * ``threshold``: ``0``
+   * ``warning``: the configured warning threshold in bytes
+   * ``critical``: the configured critical threshold in bytes
+
 .. _sec-events-available_events-printer_commmunication:
 
 Printer communication
