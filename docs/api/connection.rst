@@ -261,6 +261,20 @@ Get connection settings
 Issue a connection command
 ==========================
 
+.. note::
+
+   **DecaPrint exclusive**
+
+   When the connector reports a stable hardware identifier for the connected
+   printer and a printer profile is configured with that ``printerIdentifier``
+   (and has not disabled automatic selection through ``autoSelect``), that
+   profile is selected automatically before a job starts, overriding
+   ``printerProfile``. An unknown identifier leaves the selected profile
+   untouched, and automatic selection never changes the profile while a print is
+   active. The outcome is announced through the
+   :ref:`PrinterProfileAutoSelection <sec-events-available_events-printer_profile>`
+   event.
+
 .. md-tab-set::
 
    .. md-tab-item:: API version 2.0.0+

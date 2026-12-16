@@ -171,6 +171,23 @@
    :param object opts: Additional options for the request
    :returns Promise: A `jQuery Promise <http://api.jquery.com/Types/#Promise>`_ for the request's response
 
+.. js:function:: setFavourite(location, path, favourite, opts)
+
+   **DecaPrint exclusive**
+
+   Marks or unmarks the file at ``location`` and ``path`` as a favourite.
+
+   See :ref:`Issue a file command <sec-api-fileops-filecommand>` for more
+   details on the ``set_favourite`` command.
+
+   .. versionadded:: 2.1.0
+
+   :param string location: The location of the file to mark or unmark
+   :param string path: The path of the file to mark or unmark
+   :param bool favourite: Whether the file should be a favourite
+   :param object opts: Additional options for the request
+   :returns Promise: A `jQuery Promise <http://api.jquery.com/Types/#Promise>`_ for the request's response
+
 .. js:function:: copy(location, path, destination, allowOverwrite, opts)
 
    Copies file or folder ``path`` on ``location`` to new parent folder ``destination`` on ``location``.

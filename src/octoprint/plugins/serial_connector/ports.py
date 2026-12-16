@@ -329,3 +329,42 @@ def find_port_info(port, port_infos) -> SerialPortInfo | None:
         if info.port == port or info.stable_id == port:
             return info
     return None
+
+
+def port_identifier(port, port_infos=None) -> str | None:
+    """
+    Returns a stable hardware identifier for a configured or connected port.
+
+    A stable USB identifier (``usb:VID:PID[:SERIAL]``) is canonicalized to upper
+    case vendor and product ids. A Linux ``/dev/serial/by-id`` or
+    ``/dev/serial/by-path`` symlink is itself a stable identifier and is
+    returned as written. A plain device path is resolved through the port
+    descriptors if a USB device with a stable identifier is behind it; plain
+    ports without one, ``AUTO`` and empty values yield ``None``.
+    """
+    if not isinstance(port, str):
+        return None
+    port = port.strip()
+    if not port or port == "AUTO":
+        return None
+
+    if is_stable_id(port):
+        try:
+            vid, pid, serial_number = parse_stable_id(port)
+        except ValueError:
+            logger.warning("Ignoring malformed stable port identifier %r", port)
+            return None
+        return format_stable_id(vid, pid, serial_number)
+
+    if is_serial_link(port):
+        if port_infos:
+            info = find_port_info(port, port_infos)
+            if info is not None and info.stable_id:
+                return info.stable_id
+        return port
+
+    if port_infos:
+        info = find_port_info(port, port_infos)
+        if info is not None and info.stable_id:
+            return info.stable_id
+    return None

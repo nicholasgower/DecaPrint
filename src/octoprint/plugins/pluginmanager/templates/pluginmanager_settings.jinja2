@@ -508,6 +508,49 @@
 </div>
 </div>
 
+<div id="settings_plugin_pluginmanager_install_warning"
+     class="modal hide fade-in"
+     role="dialog"
+     aria-modal="true"
+     aria-labelledby="settings_plugin_pluginmanager_install_warning_title"
+     data-test-id="plugin-install-warning">
+    <div class="modal-header">
+        <button type="button"
+                class="close"
+                data-dismiss="modal"
+                data-tabindex="0"
+                aria-label="{{ _('Close') |edq }}">&times;</button>
+        <h3 id="settings_plugin_pluginmanager_install_warning_title">{{ _("Before installing a plugin") }}</h3>
+    </div>
+    <div class="modal-body">
+        {% trans %}
+        <p>
+            Plugins are third-party code, not part of OctoPrint itself. Installing one gives it the same access to the
+            server as OctoPrint has, including your files, the network and the connected printer.
+        </p>
+        <p>Only install plugins from sources you trust. If you cancel, nothing will be installed.</p>
+    {% endtrans %}
+    <p>
+        <strong>{{ _("By continuing, you acknowledge that you understand and accept the risks of installing third-party plugins.") }}</strong>
+    </p>
+</div>
+<div class="modal-footer">
+    <button type="button"
+            class="btn plugin-install-warning-cancel"
+            data-dismiss="modal"
+            data-tabindex="1"
+            data-test-id="plugin-install-warning-cancel">{{ _("Cancel") }}</button>
+    <button type="button"
+            class="btn btn-primary"
+            data-tabindex="2"
+            data-bind="click: acknowledgePluginInstallWarning, enable: !acknowledgingPluginInstallWarning()"
+            data-test-id="plugin-install-warning-acknowledge">
+        <i class="fas fa-spinner fa-spin"
+           data-bind="visible: acknowledgingPluginInstallWarning"></i> {{ _("I understand, continue") }}
+    </button>
+</div>
+</div>
+
 <div id="settings_plugin_pluginmanager_repositorydialog"
      class="modal hide fade-in">
     <div class="modal-header">

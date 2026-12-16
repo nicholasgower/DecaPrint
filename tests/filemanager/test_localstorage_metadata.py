@@ -246,6 +246,66 @@ def test_get_usage_and_hashes(storage):
     assert storage.get_size(path) > 0
 
 
+def test_favourite_persists_across_rescans_and_reloads(storage):
+    path = _add(storage, "cube.gcode")
+
+    entry = storage.get_storage_entry(path)
+    assert entry.metadata.favourite is False
+
+    storage.set_favourite(path, True)
+    entry = storage.get_storage_entry(path)
+    assert entry.metadata.favourite is True
+    assert "favourite" not in entry.metadata.additional
+
+    # a forced rescan and a brand new storage over the same folder keep it
+    storage._filelist_cache.clear()
+    storage._metadata_cache.clear()
+    entry = storage.list_storage_entries(force_refresh=True)[path]
+    assert entry.metadata.favourite is True
+
+    reopened = LocalFileStorage(storage.basefolder)
+    assert reopened.get_storage_entry(path).metadata.favourite is True
+
+    storage.set_favourite(path, False)
+    assert storage.get_storage_entry(path).metadata.favourite is False
+    assert "favourite" not in storage.get_metadata(path)
+
+    with pytest.raises(StorageError) as exc:
+        storage.set_favourite("ghost.gcode", True)
+    assert exc.value.code == StorageError.DOES_NOT_EXIST
+
+
+def test_favourite_is_kept_by_copy_and_clear_history(storage):
+    path = _add(storage, "cube.gcode")
+    storage.set_favourite(path, True)
+    storage.add_history(
+        path,
+        {"timestamp": 1, "success": True, "printTime": 10, "printerProfile": "p"},
+    )
+
+    copied = storage.copy_file("cube.gcode", "copied.gcode")
+    assert storage.get_storage_entry(copied).metadata.favourite is True
+
+    storage.clear_history(path)
+    entry = storage.get_storage_entry(path)
+    assert entry.metadata.favourite is True
+    assert not entry.metadata.history
+
+
+def test_invalid_favourite_metadata_is_cleaned_up(storage):
+    path = _add(storage, "cube.gcode")
+    metadata_path = Path(storage.basefolder) / ".metadata.json"
+    metadata = storage.get_metadata(path)
+    metadata["favourite"] = "yes"
+    storage._save_metadata(storage.basefolder, {path: metadata})
+
+    entry = storage.get_storage_entry(path)
+
+    assert entry.metadata.favourite is False
+    assert "favourite" not in storage.get_metadata(path)
+    assert metadata_path.exists()
+
+
 def test_copy_file_copies_metadata_and_sidecar(storage):
     storage.add_folder("archive")
     _add(storage, "cube.gcode", display="Cube")

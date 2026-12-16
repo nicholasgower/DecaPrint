@@ -28,7 +28,7 @@ from octoprint.printer.connection import (
 from octoprint.printer.job import JobProgress, PrintJob, UploadJob
 from octoprint.settings import ScriptRenderError
 
-from .ports import is_stable_id, resolve_port
+from .ports import is_stable_id, port_identifier, resolve_port
 from .serial_comm import (
     PORT_AUTO,
     MachineCom,
@@ -87,6 +87,23 @@ class ConnectedSerialPrinter(ConnectedPrinter, PrinterFilesMixin):
         serials = serialList()
         return len(serials) > 0 and (not port or port == PORT_AUTO or port in serials)
 
+    @classmethod
+    def printer_identifier_from_parameters(cls, params: dict[str, Any]) -> str | None:
+        port = params.get("port")
+        if not port or port == PORT_AUTO:
+            return None
+        return port_identifier(port, serialPortInfos())
+
+    @property
+    def printer_identifier(self) -> str | None:
+        for port in (self._requested_port, self._port):
+            if not port or port == PORT_AUTO:
+                continue
+            identifier = port_identifier(port, serialPortInfos())
+            if identifier:
+                return identifier
+        return None
+
     STATE_LOOKUP = {
         MachineCom.STATE_CANCELLING: ConnectedPrinterState.CANCELLING,
         MachineCom.STATE_CLOSED: ConnectedPrinterState.CLOSED,
@@ -113,6 +130,7 @@ class ConnectedSerialPrinter(ConnectedPrinter, PrinterFilesMixin):
         super().__init__(*args, **kwargs)
 
         self._port = kwargs.get("port")
+        self._requested_port = self._port
         self._baudrate = kwargs.get("baudrate")
 
         self._comm = None
@@ -185,6 +203,11 @@ class ConnectedSerialPrinter(ConnectedPrinter, PrinterFilesMixin):
 
         # send an initial tool update
         self._listener.on_printer_position_changed({"t": self._comm.getCurrentTool()})
+
+    def set_printer_profile(self, profile) -> None:
+        super().set_printer_profile(profile)
+        if self._comm is not None:
+            self._comm._printer_profile = profile
 
     def disconnect(self, *args, **kwargs):
         if self._comm is not None:

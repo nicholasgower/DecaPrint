@@ -1383,6 +1383,20 @@ class FileManager:
             {"storage": location, "path": path},
         )
 
+    def set_favourite(self, location, path, favourite: bool):
+        """
+        Marks or unmarks ``path`` on ``location`` as a favourite.
+
+        Fires :class:`~octoprint.events.Events.UPDATED_FILES` for the storage
+        after a successful change.
+        """
+        self._storage(location).set_favourite(path, favourite)
+
+        eventManager().fire(
+            Events.UPDATED_FILES,
+            {"type": "printables", "storage": location},
+        )
+
     def save_recovery_data(self, location, path, pos, resume=None):
         import time
 

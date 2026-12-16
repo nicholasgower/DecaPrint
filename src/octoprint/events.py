@@ -139,6 +139,7 @@ class Events:
     PRINTER_PROFILE_ADDED = "PrinterProfileAdded"
     PRINTER_PROFILE_MODIFIED = "PrinterProfileModified"
     PRINTER_PROFILE_DELETED = "PrinterProfileDeleted"
+    PRINTER_PROFILE_AUTO_SELECTION = "PrinterProfileAutoSelection"
 
     # Settings
     SETTINGS_UPDATED = "SettingsUpdated"
