@@ -8889,50 +8889,6 @@ msgstr "Dateigröße: %(filesize)s"
 msgid "Refreshing list ..."
 msgstr "Liste wird aktualisiert ..."
 
-#: src/octoprint/static/js/app/viewmodels/files.js:2664
-msgid ""
-"Could not upload the file to the printer's SD. Make sure the SD is "
-"initialized and the printer is not busy with a print already."
-msgstr ""
-"Konnte die Datei nicht auf die SD des Druckers hochladen. Stelle sicher, "
-"dass die SD initialisiert ist und der Drucker nicht mit einem "
-"Druckauftrag belegt ist."
-
-#: src/octoprint/static/js/app/viewmodels/files.js:2668
-msgid ""
-"Could not upload the file, overwrite not possible. Make sure it is not "
-"already printing and that you have allowed overwriting."
-msgstr ""
-"Konnte die Datei nicht hochladen, Überschreiben nicht möglich. Stelle "
-"sicher, dass sie nicht bereits gedruckt wird und dass du Überschreiben "
-"erlaubt hast."
-
-#: src/octoprint/static/js/app/viewmodels/files.js:2677
-#, python-format
-msgid ""
-"Could not upload the file. Make sure that it is a readable, valid file "
-"with one of these extensions: %(extensions)s"
-msgstr ""
-"Konnte die Datei nicht hochladen. Bitte stelle sicher, dass es sich um "
-"eine lesbare valide Datei mit einer dieser Erweiterungen ist: "
-"%(extensions)s"
-
-#: src/octoprint/static/js/app/viewmodels/files.js:2686
-msgid ""
-"Could not upload the file. Please check octoprint.log for possible "
-"reasons."
-msgstr ""
-"Konnte die Datei nicht hochladen. Bitte überprüfe octoprint.log für "
-"mögliche Gründe."
-
-#: src/octoprint/static/js/app/viewmodels/files.js:2712
-msgid "Saving ..."
-msgstr "Speichere ..."
-
-#: src/octoprint/static/js/app/viewmodels/files.js:2712
-msgid "Uploading ..."
-msgstr "Uploade ..."
-
 #: src/octoprint/static/js/app/viewmodels/firstrun_wizard.js:48
 msgid "Please acknowledge the safety warnings and call for funding"
 msgstr "Bitte bestätige die Sicherheitswarnungen und den Aufruf zur Finanzierung"
@@ -13539,4 +13495,53 @@ msgstr "Zeitrafferaufnahme rendern"
 #~ "Bitte beachte, dass Änderungen am "
 #~ "API-Key sofort angewandt werden, ohne "
 #~ "dass \"Speichern\" geklickt werden muss."
+
+#~ msgid ""
+#~ "Could not upload the file to the"
+#~ " printer's SD. Make sure the SD "
+#~ "is initialized and the printer is "
+#~ "not busy with a print already."
+#~ msgstr ""
+#~ "Konnte die Datei nicht auf die SD"
+#~ " des Druckers hochladen. Stelle sicher, "
+#~ "dass die SD initialisiert ist und "
+#~ "der Drucker nicht mit einem Druckauftrag"
+#~ " belegt ist."
+
+#~ msgid ""
+#~ "Could not upload the file, overwrite "
+#~ "not possible. Make sure it is not"
+#~ " already printing and that you have"
+#~ " allowed overwriting."
+#~ msgstr ""
+#~ "Konnte die Datei nicht hochladen, "
+#~ "Überschreiben nicht möglich. Stelle sicher,"
+#~ " dass sie nicht bereits gedruckt wird"
+#~ " und dass du Überschreiben erlaubt "
+#~ "hast."
+
+#~ msgid ""
+#~ "Could not upload the file. Make "
+#~ "sure that it is a readable, valid"
+#~ " file with one of these extensions:"
+#~ " %(extensions)s"
+#~ msgstr ""
+#~ "Konnte die Datei nicht hochladen. Bitte"
+#~ " stelle sicher, dass es sich um "
+#~ "eine lesbare valide Datei mit einer "
+#~ "dieser Erweiterungen ist: %(extensions)s"
+
+#~ msgid ""
+#~ "Could not upload the file. Please "
+#~ "check octoprint.log for possible reasons."
+#~ msgstr ""
+#~ "Konnte die Datei nicht hochladen. Bitte"
+#~ " überprüfe octoprint.log für mögliche "
+#~ "Gründe."
+
+#~ msgid "Saving ..."
+#~ msgstr "Speichere ..."
+
+#~ msgid "Uploading ..."
+#~ msgstr "Uploade ..."
 

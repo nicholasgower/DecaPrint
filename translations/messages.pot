@@ -7659,39 +7659,6 @@ msgstr ""
 msgid "Refreshing list ..."
 msgstr ""
 
-#: src/octoprint/static/js/app/viewmodels/files.js:2664
-msgid ""
-"Could not upload the file to the printer's SD. Make sure the SD is "
-"initialized and the printer is not busy with a print already."
-msgstr ""
-
-#: src/octoprint/static/js/app/viewmodels/files.js:2668
-msgid ""
-"Could not upload the file, overwrite not possible. Make sure it is not "
-"already printing and that you have allowed overwriting."
-msgstr ""
-
-#: src/octoprint/static/js/app/viewmodels/files.js:2677
-#, python-format
-msgid ""
-"Could not upload the file. Make sure that it is a readable, valid file "
-"with one of these extensions: %(extensions)s"
-msgstr ""
-
-#: src/octoprint/static/js/app/viewmodels/files.js:2686
-msgid ""
-"Could not upload the file. Please check octoprint.log for possible "
-"reasons."
-msgstr ""
-
-#: src/octoprint/static/js/app/viewmodels/files.js:2712
-msgid "Saving ..."
-msgstr ""
-
-#: src/octoprint/static/js/app/viewmodels/files.js:2712
-msgid "Uploading ..."
-msgstr ""
-
 #: src/octoprint/static/js/app/viewmodels/firstrun_wizard.js:48
 msgid "Please acknowledge the safety warnings and call for funding"
 msgstr ""

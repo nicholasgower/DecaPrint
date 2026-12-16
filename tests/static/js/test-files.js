@@ -1119,3 +1119,134 @@ QUnit.test(
         );
     }
 );
+
+function uploadFailed(vm, jqXHR, name) {
+    notifications.length = 0;
+    vm._handleUploadFail(
+        {target: {id: "files_upload"}},
+        {files: [{name: name || "model.gcode"}], jqXHR: jqXHR}
+    );
+    return notifications[0];
+}
+
+QUnit.test("413 upload failures explain server and proxy size limits", function (assert) {
+    const notification = uploadFailed(this.vm, {status: 413});
+
+    assert.equal(notification.title, "Upload failed");
+    assert.equal(notification.type, "error");
+    assert.ok(
+        notification.text.indexOf("server.uploads.maxSize") >= 0,
+        "the OctoPrint upload limit setting is named"
+    );
+    assert.ok(
+        notification.text.indexOf("client_max_body_size") >= 0,
+        "the reverse-proxy limit is named"
+    );
+    assert.ok(
+        notification.text.indexOf("extensions: .gco, .gcode, .stl, .zip") >= 0,
+        "the supported extensions are still listed"
+    );
+});
+
+QUnit.test("415 upload failures keep the extension guidance", function (assert) {
+    const notification = uploadFailed(this.vm, {
+        status: 415,
+        responseJSON: {error: "Could not upload file, invalid type"}
+    });
+
+    assert.ok(
+        notification.text.indexOf("extensions: .gco, .gcode, .stl, .zip") >= 0,
+        "the supported extensions are listed"
+    );
+    assert.ok(
+        notification.text.indexOf("Could not upload file, invalid type") >= 0,
+        "the server's reason is preserved"
+    );
+    assert.notOk(
+        notification.text.indexOf("client_max_body_size") >= 0,
+        "a file type failure is not reported as a size failure"
+    );
+});
+
+QUnit.test(
+    "upload failure details are preserved but sanitized and limited",
+    function (assert) {
+        const notification = uploadFailed(this.vm, {
+            status: 413,
+            responseJSON: {
+                error:
+                    "decompressed upload exceeds the configured maximum size at " +
+                    "/home/octoprint/uploads/secret.gcode (token=supersecret, " +
+                    "Authorization: Bearer abc.def)"
+            }
+        });
+
+        assert.ok(
+            notification.text.indexOf(
+                "decompressed upload exceeds the configured maximum size"
+            ) >= 0,
+            "the useful server detail is shown"
+        );
+        assert.notOk(
+            notification.text.indexOf("/home/octoprint") >= 0,
+            "internal paths are removed"
+        );
+        assert.notOk(
+            notification.text.indexOf("supersecret") >= 0,
+            "query secrets are removed"
+        );
+        assert.notOk(
+            notification.text.indexOf("abc.def") >= 0,
+            "bearer tokens are removed"
+        );
+        assert.ok(notification.text.indexOf("[redacted]") >= 0, "redaction is visible");
+
+        const longNotification = uploadFailed(this.vm, {
+            status: 413,
+            responseJSON: {error: "x".repeat(600)}
+        });
+        assert.ok(
+            longNotification.text.indexOf("x".repeat(301)) < 0,
+            "overlong server details are truncated"
+        );
+        assert.ok(longNotification.text.indexOf("…") >= 0, "truncation is marked");
+    }
+);
+
+QUnit.test(
+    "HTML proxy error pages are not echoed into the notification",
+    function (assert) {
+        const notification = uploadFailed(this.vm, {
+            status: 413,
+            responseText:
+                "<html><head><title>413 Request Entity Too Large</title></head>" +
+                "<body><center><h1>413 Request Entity Too Large</h1></center>" +
+                "<hr><center>nginx</center></body></html>"
+        });
+
+        assert.ok(
+            notification.text.indexOf("server.uploads.maxSize") >= 0,
+            "the upload size hint is shown"
+        );
+        assert.notOk(
+            notification.text.indexOf("<html>") >= 0,
+            "the proxy's markup is not echoed"
+        );
+        assert.notOk(
+            notification.text.indexOf("nginx") >= 0,
+            "the proxy's error page is not echoed"
+        );
+    }
+);
+
+QUnit.test("plain text proxy error details are preserved", function (assert) {
+    const notification = uploadFailed(this.vm, {
+        status: 413,
+        responseText: "Request Entity Too Large"
+    });
+
+    assert.ok(
+        notification.text.indexOf("Request Entity Too Large") >= 0,
+        "a short text response is shown"
+    );
+});
