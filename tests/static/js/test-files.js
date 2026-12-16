@@ -1149,7 +1149,9 @@ QUnit.test("413 upload failures explain server and proxy size limits", function 
         "the reverse-proxy limit is named"
     );
     assert.ok(
-        notification.text.indexOf("extensions: .g, .gco, .gcode, .gcode.gz, .stl, .zip") >= 0,
+        notification.text.indexOf(
+            "extensions: .g, .gco, .gcode, .gcode.gz, .stl, .zip"
+        ) >= 0,
         "the supported extensions are still listed"
     );
 });
@@ -1161,7 +1163,9 @@ QUnit.test("415 upload failures keep the extension guidance", function (assert) 
     });
 
     assert.ok(
-        notification.text.indexOf("extensions: .g, .gco, .gcode, .gcode.gz, .stl, .zip") >= 0,
+        notification.text.indexOf(
+            "extensions: .g, .gco, .gcode, .gcode.gz, .stl, .zip"
+        ) >= 0,
         "the supported extensions are listed"
     );
     assert.ok(

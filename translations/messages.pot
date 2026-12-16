@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PROJECT VERSION\n"
 "Report-Msgid-Bugs-To: i18n@octoprint.org\n"
-"POT-Creation-Date: 2026-12-16 13:33-0800\n"
+"POT-Creation-Date: 2026-12-16 13:39-0800\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -512,7 +512,7 @@ msgstr ""
 #: src/octoprint/plugins/serial_connector/templates/serial_connector_settings.jinja2:780
 #: src/octoprint/templates/dialogs/settings/webcam.jinja2:38
 #: src/octoprint/templates/snippets/settings/server/serverPluginBlocklist.jinja2:8
-#: src/octoprint/templates/tabs/terminal.jinja2:62
+#: src/octoprint/templates/tabs/terminal.jinja2:67
 msgid "Advanced options"
 msgstr ""
 
@@ -8414,28 +8414,28 @@ msgstr ""
 msgid "showing %(displayed)d lines"
 msgstr ""
 
-#: src/octoprint/static/js/app/viewmodels/terminal.js:566
+#: src/octoprint/static/js/app/viewmodels/terminal.js:592
 #, python-format
 msgid "The command <code>%(command)s</code> was not sent to the printer:"
 msgstr ""
 
-#: src/octoprint/static/js/app/viewmodels/terminal.js:573
+#: src/octoprint/static/js/app/viewmodels/terminal.js:599
 msgid "Suppressed command"
 msgstr ""
 
-#: src/octoprint/static/js/app/viewmodels/terminal.js:586
+#: src/octoprint/static/js/app/viewmodels/terminal.js:612
 #, python-format
 msgid ""
 "Your printer reported tool T%(tool)d as invalid, reverting back to "
 "T%(fallback)d"
 msgstr ""
 
-#: src/octoprint/static/js/app/viewmodels/terminal.js:589
+#: src/octoprint/static/js/app/viewmodels/terminal.js:615
 #, python-format
 msgid "Your printer reported tool T%(tool)d as invalid"
 msgstr ""
 
-#: src/octoprint/static/js/app/viewmodels/terminal.js:591
+#: src/octoprint/static/js/app/viewmodels/terminal.js:617
 msgid "Invalid tool reported"
 msgstr ""
 
@@ -9890,8 +9890,8 @@ msgstr ""
 
 #: src/octoprint/templates/dialogs/settings/terminalfilters.jinja2:12
 msgid ""
-"Prefix lines with the time they were received by the server, in the same"
-" YYYY-MM-DD HH:MM:SS format used by serial.log. Timestamps stay with lines"
+"Prefix lines with the time they were received by the server, in the same "
+"YYYY-MM-DD HH:MM:SS format used by serial.log. Timestamps stay with lines"
 " while they remain in the terminal history."
 msgstr ""
 
@@ -11204,37 +11204,37 @@ msgstr ""
 msgid "Send"
 msgstr ""
 
-#: src/octoprint/templates/tabs/terminal.jinja2:26
+#: src/octoprint/templates/tabs/terminal.jinja2:30
 msgid "Autoscroll"
 msgstr ""
 
-#: src/octoprint/templates/tabs/terminal.jinja2:29
+#: src/octoprint/templates/tabs/terminal.jinja2:34
 msgid "Scroll to end"
 msgstr ""
 
-#: src/octoprint/templates/tabs/terminal.jinja2:33
+#: src/octoprint/templates/tabs/terminal.jinja2:38
 msgid "Copy all"
 msgstr ""
 
-#: src/octoprint/templates/tabs/terminal.jinja2:36
+#: src/octoprint/templates/tabs/terminal.jinja2:41
 msgid "Clear log window"
 msgstr ""
 
-#: src/octoprint/templates/tabs/terminal.jinja2:36
+#: src/octoprint/templates/tabs/terminal.jinja2:41
 msgid "Clear all"
 msgstr ""
 
-#: src/octoprint/templates/tabs/terminal.jinja2:42
+#: src/octoprint/templates/tabs/terminal.jinja2:47
 msgid ""
 "For performance reasons only a limited amount of terminal functionality "
 "is enabled right now."
 msgstr ""
 
-#: src/octoprint/templates/tabs/terminal.jinja2:68
+#: src/octoprint/templates/tabs/terminal.jinja2:73
 msgid "Fake Acknowledgement"
 msgstr ""
 
-#: src/octoprint/templates/tabs/terminal.jinja2:69
+#: src/octoprint/templates/tabs/terminal.jinja2:74
 msgid ""
 "If acknowledgements (\"ok\"s) sent by the firmware get lost due to issues"
 " with the serial communication to your printer, OctoPrint's communication"
@@ -11244,15 +11244,15 @@ msgid ""
 "results and which you should therefore try to resolve!"
 msgstr ""
 
-#: src/octoprint/templates/tabs/terminal.jinja2:74
+#: src/octoprint/templates/tabs/terminal.jinja2:79
 msgid "Force fancy functionality"
 msgstr ""
 
-#: src/octoprint/templates/tabs/terminal.jinja2:78
+#: src/octoprint/templates/tabs/terminal.jinja2:83
 msgid "Force terminal output during printing"
 msgstr ""
 
-#: src/octoprint/templates/tabs/terminal.jinja2:80
+#: src/octoprint/templates/tabs/terminal.jinja2:85
 msgid ""
 "Some functionality of the terminal will be disabled if OctoPrint detects "
 "that your browser is too slow for that. You may force it back on here, "
