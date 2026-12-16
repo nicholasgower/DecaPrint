@@ -1,3 +1,4 @@
+import errno
 import gzip
 import lzma
 import os
@@ -293,6 +294,22 @@ class TestDecompression:
         with pytest.raises(UploadProcessingError) as exc:
             decompress_upload(str(source), "model.gcode.gz", str(tmp_path), 1024)
         assert exc.value.status_code == 413
+        assert _decompress_temp_files(tmp_path) == []
+
+    def test_decompress_no_space_reports_507(self, tmp_path, monkeypatch):
+        source = tmp_path / "model.gcode.gz"
+        _gz(source, b"G1 X0 Y0\n")
+
+        def fail(*args, **kwargs):
+            raise OSError(errno.ENOSPC, "No space left on device")
+
+        monkeypatch.setattr("octoprint.server.upload._copy_capped", fail)
+
+        with pytest.raises(UploadProcessingError) as exc:
+            decompress_upload(str(source), "model.gcode.gz", str(tmp_path), 1024 * 1024)
+        assert exc.value.status_code == 507
+        assert "Not enough free disk space to upload files" in str(exc.value)
+        assert "Free up disk space" in str(exc.value)
         assert _decompress_temp_files(tmp_path) == []
 
 

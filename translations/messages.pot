@@ -8001,6 +8001,45 @@ msgstr ""
 msgid "Could not resume print job"
 msgstr ""
 
+#: src/octoprint/static/js/app/viewmodels/printerstate.js:1123
+msgid "upload storage"
+msgstr ""
+
+#: src/octoprint/static/js/app/viewmodels/printerstate.js:1124
+msgid "configuration storage"
+msgstr ""
+
+#: src/octoprint/static/js/app/viewmodels/printerstate.js:1129
+msgid "storage"
+msgstr ""
+
+#: src/octoprint/static/js/app/viewmodels/printerstate.js:1131
+#, python-format
+msgid "%(first)s and %(second)s"
+msgstr ""
+
+#: src/octoprint/static/js/app/viewmodels/printerstate.js:1150
+#, python-format
+msgid ""
+"Free disk space on %(area)s is critically low: only %(free)s left. "
+"Uploads and configuration saves will fail until disk space is freed."
+msgstr ""
+
+#: src/octoprint/static/js/app/viewmodels/printerstate.js:1156
+#, python-format
+msgid ""
+"Free disk space on %(area)s is running low: only %(free)s left. Free up "
+"disk space to avoid failed uploads or configuration saves."
+msgstr ""
+
+#: src/octoprint/static/js/app/viewmodels/printerstate.js:1168
+msgid "Critically low disk space"
+msgstr ""
+
+#: src/octoprint/static/js/app/viewmodels/printerstate.js:1169
+msgid "Low disk space"
+msgstr ""
+
 #: src/octoprint/static/js/app/viewmodels/settings.js:81
 #: src/octoprint/static/js/app/viewmodels/settings.js:99
 msgid "violet"
