@@ -60,6 +60,7 @@ class FakeSettings:
             ("temperature", "cutoff"): 30,
             ("feature", "sdSupport"): False,
             ("feature", "fanSpeed"): False,
+            ("terminal", "showTimestamps"): False,
             ("gcodeAnalysis", "runAt"): "idle",
             ("files", "completenessCheck"): True,
             ("files", "endOfFileMarkers"): ["M2", "M30", "M84"],
