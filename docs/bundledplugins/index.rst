@@ -21,6 +21,7 @@ Bundled Plugins
    gcodeviewer.rst
    logging.rst
    pluginmanager.rst
+   pluginbisect.rst
    softwareupdate.rst
    uploadmanager.rst
    virtual_printer.rst

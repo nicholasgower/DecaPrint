@@ -1,0 +1,290 @@
+<!-- ko ifnot: canManage -->
+<div class="alert alert-error"
+     role="alert"
+     data-test-id="pluginbisect-permission-alert">
+    <i class="fas fa-lock" aria-hidden="true"></i>
+    {{ _("You do not have permission to manage plugin bisect sessions.") }}
+</div>
+<!-- /ko -->
+
+<!-- ko if: canManage -->
+<div class="pluginbisect">
+    <p>
+        {{ _("Plugin bisect narrows down a problem caused by third-party plugins by disabling roughly half of the enabled third-party plugins per round. The original plugins._disabled configuration is never edited by normal rounds.") }}
+    </p>
+
+    <div class="alert alert-error"
+         role="alert"
+         data-bind="visible: error(), text: error()"
+         data-test-id="pluginbisect-error"></div>
+
+    <div class="alert alert-info" role="status" data-bind="visible: loading()">
+        <i class="fas fa-spinner fa-spin" aria-hidden="true"></i>
+        {{ _("Loading plugin bisect status...") }}
+    </div>
+
+    <div class="well pluginbisect-panel"
+         data-bind="visible: verdict() !== null"
+         data-test-id="pluginbisect-verdict"
+         role="region"
+         aria-labelledby="pluginbisect_verdict_heading">
+        <h3 id="pluginbisect_verdict_heading">
+            <i class="fas fa-flag-checkered" aria-hidden="true"></i>
+            <span data-bind="text: translatedVerdictOutcome"></span>
+        </h3>
+        <div data-bind="visible: verdict() && verdict().outcome === 'culprit'">
+            <p>
+                {{ _("The culprit third-party plugin is:") }}
+                <strong data-bind="text: verdictCulpritLabel"></strong>
+            </p>
+            <p>
+                {{ _("The original plugin configuration was restored automatically. Restart OctoPrint to return to the original plugin set.") }}
+            </p>
+        </div>
+        <div data-bind="visible: verdict() && verdict().outcome === 'inconclusive'">
+            <p>
+                {{ _("No single third-party plugin could be confirmed. This can happen when several plugins interact, when no installed third-party plugin causes the issue, or when answers were inconsistent.") }}
+            </p>
+            <p>
+                {{ _("The original plugin configuration was restored automatically. Restart OctoPrint to return to the original plugin set.") }}
+            </p>
+        </div>
+        <div data-bind="visible: verdict() && verdict().outcome === 'aborted'">
+            <p data-bind="visible: verdict() && verdict().drifted">
+                {{ _("The session was aborted and the session-start plugins._disabled snapshot was restored to the configuration.") }}
+            </p>
+            <p data-bind="visible: verdict() && !verdict().drifted">
+                {{ _("The session was aborted. The original configuration was untouched.") }}
+            </p>
+            <p>{{ _("Restart OctoPrint to return to the original plugin set.") }}</p>
+        </div>
+        <p data-bind="visible: verdict() && verdict().report_filename">
+            <i class="fas fa-file-code" aria-hidden="true"></i>
+            {{ _("Report saved:") }}
+            <code data-bind="text: verdict() ? verdict().report_filename : ''"></code>
+        </p>
+        <div class="btn-toolbar">
+            <a class="btn btn-small"
+               data-bind="attr: {href: reportDownloadUrl()}"
+               data-test-id="pluginbisect-report-download">
+                <i class="fas fa-download" aria-hidden="true"></i>
+                {{ _("Download JSON") }}
+            </a>
+            <!-- ko if: canRestartServer -->
+            <button type="button"
+                    class="btn btn-small btn-primary"
+                    data-bind="click: restartServer"
+                    data-test-id="pluginbisect-verdict-restart">
+                <i class="fas fa-sync" aria-hidden="true"></i>
+                {{ _("Restart OctoPrint") }}
+            </button>
+            <!-- /ko -->
+            <span class="help-inline muted"
+                  data-bind="visible: restartBlockedReason(), text: restartBlockedReason()"></span>
+            <button type="button"
+                    class="btn btn-small"
+                    data-bind="click: dismissVerdict"
+                    data-test-id="pluginbisect-dismiss-verdict">{{ _("Close") }}</button>
+        </div>
+    </div>
+
+    <div data-bind="visible: !active() && !verdict()"
+         data-test-id="pluginbisect-idle">
+        <div class="alert alert-info"
+             role="status"
+             id="pluginbisect_start_blocked_reason"
+             data-bind="visible: startBlockedReason(), text: startBlockedReason()"
+             data-test-id="pluginbisect-start-blocked-reason"></div>
+        <p>
+            {{ _("Start a session to disable half of your enabled third-party plugins, restart OctoPrint and check whether the problem is gone. You will be guided round by round.") }}
+        </p>
+        <p>
+            <button type="button"
+                    class="btn btn-primary"
+                    data-bind="click: startSession, disable: !canStart(), attr: {'aria-describedby': startBlockedReason() ? 'pluginbisect_start_blocked_reason' : null}"
+                    data-test-id="pluginbisect-start">
+                <i class="fas fa-play" aria-hidden="true"></i>
+                {{ _("Start plugin bisect") }}
+            </button>
+        </p>
+
+        <div class="pluginbisect-candidates"
+             data-bind="visible: candidateCount() > 0"
+             data-test-id="pluginbisect-candidates">
+            <h4>
+                {{ _("Eligible third-party plugins") }}
+                (<span data-bind="text: candidateCount"></span>)
+            </h4>
+            <ul class="pluginbisect-plugin-list" data-bind="foreach: candidates">
+                <li>
+                    <code data-bind="text: $data.id"></code>
+                    <span data-bind="text: $data.name"></span>
+                    <span class="muted" data-bind="visible: $data.version, text: $data.version"></span>
+                </li>
+            </ul>
+        </div>
+
+        <div class="pluginbisect-last-report"
+             data-bind="visible: !!lastReport()"
+             data-test-id="pluginbisect-last-report">
+            <h4>{{ _("Most recent report") }}</h4>
+            <p>
+                {{ _("Outcome:") }}
+                <strong data-bind="text: lastReport() ? lastReport().outcome : ''"></strong>
+                <span class="muted"
+                      data-bind="text: lastReport() ? '(' + lastReport().finished_at + ')' : ''"></span>
+            </p>
+            <p data-bind="visible: lastReport() && lastReport().culprit">
+                {{ _("Culprit:") }}
+                <strong data-bind="text: lastReport() && lastReport().culprit ? lastReport().culprit.id + ' (' + lastReport().culprit.name + ')' : ''"></strong>
+            </p>
+            <p class="muted">
+                {{ _("Rounds:") }}
+                <span data-bind="text: lastReport() ? lastReport().rounds_count : ''"></span>
+                &middot;
+                {{ _("Suspects:") }}
+                <span data-bind="text: lastReport() ? lastReport().suspects_count : ''"></span>
+                &middot;
+                {{ _("Restored:") }}
+                <span data-bind="text: lastReport() ? lastReport().restored : ''"></span>
+            </p>
+            <a class="btn btn-small"
+               data-bind="attr: {href: reportDownloadUrl()}"
+               data-test-id="pluginbisect-last-report-download">
+                <i class="fas fa-download" aria-hidden="true"></i>
+                {{ _("Download JSON") }}
+            </a>
+        </div>
+    </div>
+
+    <div data-bind="visible: active()" data-test-id="pluginbisect-active">
+        <div class="alert alert-error"
+             role="alert"
+             data-bind="visible: tainted()"
+             data-test-id="pluginbisect-tainted-alert">
+            <strong>{{ _("Outside plugin changes detected.") }}</strong>
+            <p>
+                {{ _("plugins._disabled or the installed third-party plugin inventory changed while the session was active. Results are blocked; abort the session to restore the original plugins._disabled snapshot.") }}
+            </p>
+            <p data-bind="visible: taintInventoryChanges().length > 0">
+                {{ _("Changed plugin inventory:") }}
+                <span data-bind="text: taintInventoryChanges().join(', ')"></span>
+            </p>
+        </div>
+
+        <div class="alert alert-warning"
+             role="alert"
+             data-bind="visible: !tainted() && safeModeBoot()"
+             data-test-id="pluginbisect-safemode-alert">
+            <strong>{{ _("Safe mode conflict.") }}</strong>
+            <p data-bind="text: translatedInvalidState"></p>
+            <p data-bind="visible: incompleteStartupBoot()">
+                {{ _("OctoPrint started in safe mode because the previous startup did not complete normally.") }}
+            </p>
+        </div>
+
+        <div class="alert alert-warning"
+             role="alert"
+             data-bind="visible: !tainted() && !safeModeBoot() && invalidReason()"
+             data-test-id="pluginbisect-invalid-alert">
+            <p data-bind="text: translatedInvalidState"></p>
+        </div>
+
+        <h3>
+            <i class="fas fa-layer-group" aria-hidden="true"></i>
+            {{ _("Round") }}
+            <span data-bind="text: currentRound() ? currentRound().id : ''"></span>
+            <small class="muted" data-bind="text: currentRoundKindLabel"></small>
+        </h3>
+
+        <p data-bind="visible: currentRound() && currentRound().kind === 'confirmation'">
+            {{ _("Confirmation round: only the remaining suspect is disabled and all other originally enabled third-party plugins are re-enabled.") }}
+        </p>
+
+        <ol class="pluginbisect-instructions">
+            <li>
+                {{ _("Restart OctoPrint after starting a session or advancing to a new round so that the test plugin selection is loaded.") }}
+            </li>
+            <li>{{ _("Reproduce the problem with OctoPrint running.") }}</li>
+            <li>{{ _("Return here and answer whether the problem is gone or still occurs.") }}</li>
+        </ol>
+
+        <div class="row-fluid pluginbisect-round-columns">
+            <div class="span6">
+                <h4>
+                    <i class="fas fa-ban text-error" aria-hidden="true"></i>
+                    {{ _("Disabled for this test") }}
+                    (<span data-bind="text: currentDisabled().length"></span>)
+                </h4>
+                <ul class="pluginbisect-plugin-list"
+                    data-bind="foreach: currentDisabled"
+                    data-test-id="pluginbisect-disabled-list">
+                    <li>
+                        <code data-bind="text: $data.id"></code>
+                        <span data-bind="text: $data.name"></span>
+                        <span class="muted" data-bind="visible: $data.version, text: $data.version"></span>
+                    </li>
+                </ul>
+            </div>
+            <div class="span6">
+                <h4>
+                    <i class="fas fa-check text-success" aria-hidden="true"></i>
+                    {{ _("Enabled suspects for this test") }}
+                    (<span data-bind="text: currentEnabled().length"></span>)
+                </h4>
+                <ul class="pluginbisect-plugin-list"
+                    data-bind="foreach: currentEnabled"
+                    data-test-id="pluginbisect-enabled-list">
+                    <li>
+                        <code data-bind="text: $data.id"></code>
+                        <span data-bind="text: $data.name"></span>
+                        <span class="muted" data-bind="visible: $data.version, text: $data.version"></span>
+                    </li>
+                </ul>
+                <p class="help-block">{{ _("All other originally enabled third-party plugins stay enabled.") }}</p>
+            </div>
+        </div>
+
+        <div class="pluginbisect-restart">
+            <!-- ko if: canRestartServer -->
+            <button type="button"
+                    class="btn btn-small"
+                    data-bind="click: restartServer"
+                    data-test-id="pluginbisect-restart">
+                <i class="fas fa-sync" aria-hidden="true"></i>
+                {{ _("Restart OctoPrint") }}
+            </button>
+            <!-- /ko -->
+            <span class="help-inline muted"
+                  data-bind="visible: restartBlockedReason(), text: restartBlockedReason()"></span>
+        </div>
+
+        <div class="form-actions pluginbisect-result-actions">
+            <p class="help-block"
+               id="pluginbisect_result_blocked_reason"
+               data-bind="visible: resultBlockedReason(), text: resultBlockedReason()"></p>
+            <button type="button"
+                    class="btn btn-primary"
+                    data-bind="click: function () { submitResult('good'); }, disable: !canSubmitResult(), attr: {'aria-describedby': resultBlockedReason() ? 'pluginbisect_result_blocked_reason' : null}"
+                    data-test-id="pluginbisect-result-good">
+                <i class="fas fa-check" aria-hidden="true"></i>
+                {{ _("Problem gone") }}
+            </button>
+            <button type="button"
+                    class="btn"
+                    data-bind="click: function () { submitResult('bad'); }, disable: !canSubmitResult(), attr: {'aria-describedby': resultBlockedReason() ? 'pluginbisect_result_blocked_reason' : null}"
+                    data-test-id="pluginbisect-result-bad">
+                <i class="fas fa-exclamation-triangle" aria-hidden="true"></i>
+                {{ _("Problem still occurs") }}
+            </button>
+            <button type="button"
+                    class="btn btn-danger pull-right"
+                    data-bind="click: abortSession, disable: !canAbort()"
+                    data-test-id="pluginbisect-abort">
+                <i class="fas fa-times" aria-hidden="true"></i>
+                {{ _("Abort session") }}
+            </button>
+        </div>
+    </div>
+</div>
+<!-- /ko -->
