@@ -43,6 +43,16 @@ The following GCODE scripts are sent by OctoPrint automatically:
 
    Plugins may extend these scripts through :ref:`a hook <sec-plugins-hook-comm-protocol-scripts>`.
 
+A printer profile can override the ``afterPrinterConnected`` script: when a
+non-empty inline template is stored in the profile's
+``scripts.gcode.afterPrinterConnected`` field (**DecaPrint exclusive**), OctoPrint
+renders and sends that template instead of the global script after connecting with
+the profile selected. Profiles without a value, or with ``null`` or an empty
+string, keep using the global script. The override is exposed in the printer
+profile editor and the :ref:`printer profile API <sec-api-printerprofiles>`, and it
+supports the same context variables, snippets and plugin script hook as the global
+script. A broken profile template is reported the same way, and sends nothing.
+
 .. _sec-features-gcode_scripts-events:
 
 Events

@@ -42,6 +42,24 @@
         </div>
     </div>
 
+    <h3>{{ _("G-code scripts") }}</h3>
+
+    <div class="control-group">
+        <label class="control-label"
+               for="settings_printerProfiles_editDialog_afterPrinterConnected">
+            {{ _("After connection to printer is established") }}
+        </label>
+        <div class="controls">
+            <textarea rows="8"
+                      id="settings_printerProfiles_editDialog_afterPrinterConnected"
+                      class="block monospace"
+                      placeholder="{{ _('Use global script') }}"
+                      data-test-id="printer-profile-after-printer-connected"
+                      data-bind="value: scriptsGcodeAfterPrinterConnected"></textarea>
+            <span class="help-block">{{ _("Runs instead of the global \"After serial connection to printer is established\" script when this profile is selected. Leave empty to use the global script. Supports the same Jinja template variables and snippets.") }}</span>
+        </div>
+    </div>
+
     <h3>{{ _("Temperature offsets") }}</h3>
 
     <p class="help-block">

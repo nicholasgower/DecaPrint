@@ -114,3 +114,56 @@ def test_load_script_without_raise_keeps_legacy_none(settings):
 
 def test_load_script_strict_keeps_unset_semantics(settings):
     assert settings.loadScript("gcode", "beforePrintStarted", raise_errors=True) is None
+
+
+def test_render_script_renders_inline_template_with_context_and_snippets(settings):
+    result = settings.renderScript(
+        "gcode",
+        "afterPrinterConnected",
+        "{% snippet 'disable_bed' %}M117 {{ printer_profile.name }} {{ event.connector }}",
+        context={
+            "printer_profile": {"name": "Test Printer", "heatedBed": True},
+            "event": {"connector": "serial"},
+        },
+        raise_errors=True,
+    )
+
+    assert result == "M140 S0\nM117 Test Printer serial"
+    assert settings.loadScript("gcode", "afterPrinterConnected", source=True) is None
+
+
+def test_render_script_strict_reports_error_and_line(settings):
+    with pytest.raises(ScriptRenderError) as exc_info:
+        settings.renderScript(
+            "gcode",
+            "afterPrinterConnected",
+            "G28\n{{ missing.value }}",
+            raise_errors=True,
+        )
+
+    error = exc_info.value
+    assert error.script_type == "gcode"
+    assert error.name == "afterPrinterConnected"
+    assert error.line == 2
+    assert "afterPrinterConnected" in str(error)
+
+
+def test_render_script_sandbox_blocks_unsafe_attributes(settings):
+    with pytest.raises(ScriptRenderError) as exc_info:
+        settings.renderScript(
+            "gcode",
+            "afterPrinterConnected",
+            "{{ ''.__class__.__mro__ }}",
+            raise_errors=True,
+        )
+
+    assert "unsafe" in exc_info.value.error.lower()
+
+
+def test_render_script_rejects_non_string(settings):
+    assert (
+        settings.renderScript("gcode", "afterPrinterConnected", 42, raise_errors=False)
+        is None
+    )
+    with pytest.raises(ScriptRenderError):
+        settings.renderScript("gcode", "afterPrinterConnected", 42, raise_errors=True)

@@ -2810,6 +2810,64 @@ class Settings:
 
         return script
 
+    def renderScript(self, script_type, name, script, context=None, raise_errors=False):
+        """Render a G-code script template from an inline string.
+
+        The template is rendered through the same sandboxed Jinja environment,
+        loader and snippet support that :meth:`loadScript` uses at runtime,
+        without saving it to the scripts folder. ``context`` supplies the
+        template variables, and ``script`` is added automatically.
+
+        With ``raise_errors=True`` a compile or render failure raises
+        :class:`ScriptRenderError`; otherwise the failure is logged and
+        ``None`` is returned. A non-string template is rejected the same way.
+        """
+        if context is None:
+            context = {}
+        context = dict(context)
+        context.update({"script": {"type": script_type, "name": name}})
+
+        if not isinstance(script, str):
+            error = "template must be a string"
+            if raise_errors:
+                raise ScriptRenderError(script_type, name, error)
+            self._logger.error(
+                f"Exception while trying to render script {script_type}:{name}: {error}"
+            )
+            return None
+
+        from jinja2 import ChoiceLoader, DictLoader
+
+        template_name = f"{script_type}/{name}"
+        env = self._script_env.overlay(
+            loader=ChoiceLoader(
+                [DictLoader({template_name: script}), self._script_env.loader]
+            )
+        )
+        try:
+            template = env.get_template(template_name)
+        except Exception as exc:
+            line = self._template_error_line(exc)
+            if raise_errors:
+                raise ScriptRenderError(script_type, name, str(exc), line=line) from exc
+
+            self._logger.exception(
+                f"Exception while trying to compile script {script_type}:{name}"
+            )
+            return None
+
+        try:
+            return template.render(**context)
+        except Exception as exc:
+            line = self._template_error_line(exc, template)
+            if raise_errors:
+                raise ScriptRenderError(script_type, name, str(exc), line=line) from exc
+
+            self._logger.exception(
+                f"Exception while trying to render script {script_type}:{name}"
+            )
+            return None
+
     # ~~ remove
 
     def remove(self, path, config=None, error_on_path=False, defaults=None):

@@ -7,8 +7,8 @@ This internal working document tracks the open feature requests in OctoPrint's i
 - Last reviewed: 2026-12-16
 - Scope: open issues in `OctoPrint/OctoPrint` carrying the `request` label, plus the two request-titled issues noted under [Outside the request label](#outside-the-request-label)
 - Request-label issues: 221
-- Implemented in DecaPrint: 29
-- Not implemented: 192 (including four with partial coverage)
+- Implemented in DecaPrint: 30
+- Not implemented: 191 (including four with partial coverage)
 
 Issue links use `redirect.github.com` so that tracking an upstream request here does not add a backlink to OctoPrint's issue tracker. DecaPrint links point at the issue or pull request that delivered the change.
 
@@ -21,7 +21,7 @@ Issue links use `redirect.github.com` so that tracking an upstream request here 
 
 ## Implemented in DecaPrint
 
-There are 29 implemented request-label issues in this snapshot.
+There are 30 implemented request-label issues in this snapshot.
 
 | Upstream request | DecaPrint change |
 | --- | --- |
@@ -32,6 +32,7 @@ There are 29 implemented request-label issues in this snapshot.
 | [#1432](https://redirect.github.com/OctoPrint/OctoPrint/issues/1432) Support G-code for volumetric extrusion in analysis | DecaPrint [#73](https://github.com/nicholasgower/DecaPrint/issues/73) |
 | [#2004](https://redirect.github.com/OctoPrint/OctoPrint/issues/2004) "Un-Green" the filenames that have already been printed | DecaPrint [#72](https://github.com/nicholasgower/DecaPrint/issues/72) |
 | [#2209](https://redirect.github.com/OctoPrint/OctoPrint/issues/2209) Don't start printing if the G-code file isn't complete | DecaPrint [#34](https://github.com/nicholasgower/DecaPrint/issues/34) |
+| [#2369](https://redirect.github.com/OctoPrint/OctoPrint/issues/2369) Per-profile "after connection" G-code scripts | DecaPrint [#138](https://github.com/nicholasgower/DecaPrint/issues/138) |
 | [#2666](https://redirect.github.com/OctoPrint/OctoPrint/issues/2666) Hide files beginning with . from the web interface | DecaPrint [#70](https://github.com/nicholasgower/DecaPrint/issues/70) |
 | [#2781](https://redirect.github.com/OctoPrint/OctoPrint/issues/2781) Time dependent print cancel confirmation | DecaPrint [PR #1](https://github.com/nicholasgower/DecaPrint/pull/1) |
 | [#2964](https://redirect.github.com/OctoPrint/OctoPrint/issues/2964) Don't allow a running timelapse to fill up the disk completely | DecaPrint [#35](https://github.com/nicholasgower/DecaPrint/issues/35) |
@@ -57,7 +58,7 @@ There are 29 implemented request-label issues in this snapshot.
 
 ## Not implemented
 
-There are 192 request-label issues in this snapshot that DecaPrint has not implemented. Rows marked partial have related work but do not yet satisfy the request.
+There are 191 request-label issues in this snapshot that DecaPrint has not implemented. Rows marked partial have related work but do not yet satisfy the request.
 
 ### Print control, G-code and protocol (25)
 
@@ -175,7 +176,7 @@ There are 192 request-label issues in this snapshot that DecaPrint has not imple
 | [#4379](https://redirect.github.com/OctoPrint/OctoPrint/issues/4379) Zoom the camera |  |
 | [#4564](https://redirect.github.com/OctoPrint/OctoPrint/issues/4564) WakeLock while viewing the webcam |  |
 
-### Temperature, fans, sensors and printer setup (27)
+### Temperature, fans, sensors and printer setup (26)
 
 | Upstream request | Notes |
 | --- | --- |
@@ -189,7 +190,6 @@ There are 192 request-label issues in this snapshot that DecaPrint has not imple
 | [#1774](https://redirect.github.com/OctoPrint/OctoPrint/issues/1774) One GPIO setting for everything |  |
 | [#2155](https://redirect.github.com/OctoPrint/OctoPrint/issues/2155) Multiple-extruder slicing |  |
 | [#2273](https://redirect.github.com/OctoPrint/OctoPrint/issues/2273) Use M211 to set bed size automatically |  |
-| [#2369](https://redirect.github.com/OctoPrint/OctoPrint/issues/2369) Per-profile "after connection" G-code scripts |  |
 | [#2437](https://redirect.github.com/OctoPrint/OctoPrint/issues/2437) Actual temperatures hard to distinguish in the graph |  |
 | [#2507](https://redirect.github.com/OctoPrint/OctoPrint/issues/2507) mm/s option instead of mm/min in the printer profile |  |
 | [#2567](https://redirect.github.com/OctoPrint/OctoPrint/issues/2567) Let plugins extend temperature graph options |  |

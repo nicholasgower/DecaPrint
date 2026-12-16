@@ -348,3 +348,40 @@ QUnit.test("updateProfile posts the editor data", function (assert) {
     assert.strictEqual(this.updated[0].id, "existing");
     assert.strictEqual(this.updated[0].profile.volume.width, 300);
 });
+
+QUnit.test(
+    "the editor maps the profile after-connection script override",
+    function (assert) {
+        const editor = vm(this).createProfileEditor(
+            profileData({
+                id: "scripted",
+                name: "Scripted",
+                scripts: {gcode: {afterPrinterConnected: "M117 profile\nG28"}}
+            })
+        );
+
+        assert.strictEqual(
+            editor.scriptsGcodeAfterPrinterConnected(),
+            "M117 profile\nG28"
+        );
+        assert.deepEqual(editor.toProfileData().scripts, {
+            gcode: {afterPrinterConnected: "M117 profile\nG28"}
+        });
+    }
+);
+
+QUnit.test("empty profile script overrides are sent as null", function (assert) {
+    const editor = vm(this).createProfileEditor(profileData());
+    assert.strictEqual(editor.scriptsGcodeAfterPrinterConnected(), "");
+
+    editor.name("Blank Script");
+    editor.scriptsGcodeAfterPrinterConnected("  \n ");
+    assert.deepEqual(editor.toProfileData().scripts, {
+        gcode: {afterPrinterConnected: null}
+    });
+
+    editor.scriptsGcodeAfterPrinterConnected("M117 profile");
+    assert.deepEqual(editor.toProfileData().scripts, {
+        gcode: {afterPrinterConnected: "M117 profile"}
+    });
+});

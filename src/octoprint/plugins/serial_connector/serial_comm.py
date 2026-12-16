@@ -31,6 +31,7 @@ import octoprint.plugin
 from octoprint.events import Events, eventManager
 from octoprint.filemanager import valid_file_type
 from octoprint.filemanager.destinations import FileDestinations
+from octoprint.printer.profile import profile_gcode_script
 from octoprint.settings import ScriptRenderError, settings
 from octoprint.systemcommands import system_command_manager
 from octoprint.util import (
@@ -1686,9 +1687,24 @@ class MachineCom:
 
         # A rendering failure must never be mistaken for an empty script: raise it
         # so sendGcodeScript can report it and nothing is sent.
-        template = self._settings.loadScript(
-            "gcode", scriptName, context=context, raise_errors=True
-        )
+        profile_script = None
+        if scriptName == "afterPrinterConnected":
+            profile_script = profile_gcode_script(self._printer_profile, scriptName)
+
+        if profile_script is not None:
+            # A non-empty per-profile override replaces the global script; the
+            # plugin hook prefix/suffix and template context above still apply.
+            template = self._settings.renderScript(
+                "gcode",
+                scriptName,
+                profile_script,
+                context=context,
+                raise_errors=True,
+            )
+        else:
+            template = self._settings.loadScript(
+                "gcode", scriptName, context=context, raise_errors=True
+            )
         if template is None:
             scriptLines = []
         else:
