@@ -94,7 +94,7 @@ dependencies = [
     "websocket-client>=1.9.0,<1.10",  # breaking changes can happen on patch version increases, changelog incomplete
     "werkzeug>=3.1.8,<3.2",  # breaking changes can happen on minor version increases
     "wrapt>=2.1.2,<2.6",
-    "zeroconf==0.154.0",  # pinned: 0.148 has known advisories; newer releases might contain genAI authored code
+    "zeroconf==0.154.1",  # pinned: 0.148 has known advisories; newer releases might contain genAI authored code
     "zipstream-ng>=1.9.0,<2.0.0",
 
     # vendored deps
