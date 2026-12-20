@@ -157,7 +157,7 @@ jobs:
           echo "CIBW_ENVIRONMENT_LINUX=$linux_env" >> "$GITHUB_ENV"
       - name: 🛠 Build the native wheels
         if: env.WHEEL_BUILD == 'true' && (github.event_name != 'pull_request' || startsWith(github.head_ref, 'compilation/') || startsWith(github.head_ref, 'compile/') || startsWith(github.head_ref, 'chore/merge-prs-') || contains(github.event.pull_request.labels.*.name, 'compilation') || matrix.pr)
-        uses: pypa/cibuildwheel@f9b966cfadf4109556cadc5bb39ddb72d0ce664e # v4.3.5
+        uses: pypa/cibuildwheel@c00fd09edf27d24e38c7ca523f71e198115bee93 # v4.4.0
         env:
           # Distro-aware, and only when the image has no curl of its own: the
           # armv7l image is Debian-based, musllinux is Alpine. The rustup
