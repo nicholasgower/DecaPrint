@@ -33,11 +33,11 @@ build
 # Pinned to the revisions in .pre-commit-config.yaml so a local
 # `task pre-commit` matches CI exactly.
 # ---------------------------------------------------------------------------
-ruff==0.17.6
+ruff==0.17.7
 pyupgrade==3.22.0
-djlint==1.54.5
+djlint==1.54.8
 codespell==2.4.3
-ty==1.2.0
+ty==1.4.0
 zizmor==1.33.1
 
 # The remaining hooks are JavaScript/Node based and cannot be installed from
