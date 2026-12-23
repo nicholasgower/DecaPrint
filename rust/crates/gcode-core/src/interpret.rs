@@ -1,10 +1,13 @@
 //! The interpreter loop, a faithful port of `GcodeInterpreter._load`.
 
+use std::borrow::Cow;
 use std::io::{BufRead, BufReader};
 use std::path::Path;
 
+use memchr::memchr;
+
 use crate::cura;
-use crate::parse::{get_float, get_int, has_axis_flag, parse_command, parse_float, Command};
+use crate::parse::{get_float, get_int, has_axis_flag, parse_command, parse_float, text, Command};
 use crate::{MinMax, Options, Peak, V3};
 
 const TAU: f64 = std::f64::consts::TAU;
@@ -143,7 +146,11 @@ pub fn analyze<R: BufRead>(
 
         // Python opens the file with errors="replace", so invalid bytes become
         // U+FFFD and still contribute their UTF-8 length to the progress count.
-        let line = String::from_utf8_lossy(&raw);
+        let line = if raw.is_ascii() {
+            Cow::Borrowed(raw.as_slice())
+        } else {
+            Cow::Owned(String::from_utf8_lossy(&raw).into_owned().into_bytes())
+        };
         read_bytes += line.len() as u64;
 
         if let Some(size) = file_size {
@@ -271,11 +278,11 @@ impl State {
         }
     }
 
-    fn process(&mut self, line: &str) {
+    /// Interprets one line of valid UTF-8.
+    fn process(&mut self, line: &[u8]) {
         let mut line = line;
-        if let Some(index) = line.find(';') {
-            let comment = line[index + 1..].trim();
-            self.apply_comment(comment);
+        if let Some(index) = memchr(b';', line) {
+            self.apply_comment(text(&line[index + 1..]).trim());
             line = &line[..index];
         }
 
@@ -288,10 +295,10 @@ impl State {
             Command::G(2, _) => self.arc_move(line, true),
             Command::G(3, _) => self.arc_move(line, false),
             Command::G(4, _) => {
-                if let Some(seconds) = get_float(line, 'S') {
+                if let Some(seconds) = get_float(line, b'S') {
                     self.track_time(seconds / 60.0);
                 }
-                if let Some(milliseconds) = get_float(line, 'P') {
+                if let Some(milliseconds) = get_float(line, b'P') {
                     self.track_time(milliseconds / 60.0 / 1000.0);
                 }
             }
@@ -300,9 +307,9 @@ impl State {
             Command::G(20, _) => self.scale = 25.4,
             Command::G(21, _) => self.scale = 1.0,
             Command::G(28, _) => {
-                let home_x = get_float(line, 'X').is_some() || has_axis_flag(line, 'X');
-                let home_y = get_float(line, 'Y').is_some() || has_axis_flag(line, 'Y');
-                let home_z = get_float(line, 'Z').is_some() || has_axis_flag(line, 'Z');
+                let home_x = get_float(line, b'X').is_some() || has_axis_flag(line, 'X');
+                let home_y = get_float(line, b'Y').is_some() || has_axis_flag(line, 'Y');
+                let home_z = get_float(line, b'Z').is_some() || has_axis_flag(line, 'Z');
                 if !home_x && !home_y && !home_z {
                     self.pos = V3::default();
                 } else {
@@ -334,13 +341,15 @@ impl State {
             Command::M(83, _) => self.relative_e = true,
             Command::M(200, _) => self.set_volumetric_diameter(line),
             Command::M(207, _) => {
-                if let (Some(distance), Some(rate)) = (get_float(line, 'S'), get_float(line, 'F')) {
+                if let (Some(distance), Some(rate)) = (get_float(line, b'S'), get_float(line, b'F'))
+                {
                     self.firmware_retract_time = if rate > 0.0 { distance / rate } else { 0.0 };
                     self.firmware_retract_distance = distance;
                 }
             }
             Command::M(208, _) => {
-                if let (Some(distance), Some(rate)) = (get_float(line, 'S'), get_float(line, 'F')) {
+                if let (Some(distance), Some(rate)) = (get_float(line, b'S'), get_float(line, b'F'))
+                {
                     self.firmware_recover_time = if rate > 0.0 {
                         (self.firmware_retract_distance + distance) / rate
                     } else {
@@ -350,7 +359,7 @@ impl State {
             }
             Command::M(218, _) => self.set_tool_offset(line),
             Command::M(605, _) => {
-                self.duplication_mode = matches!(get_int(line, 'S'), Some(2 | 4 | 5 | 6));
+                self.duplication_mode = matches!(get_int(line, b'S'), Some(2 | 4 | 5 | 6));
             }
             Command::Tool(tool) => self.select_tool(tool),
             _ => {}
@@ -472,12 +481,12 @@ impl State {
         length
     }
 
-    fn set_volumetric_diameter(&mut self, line: &str) {
+    fn set_volumetric_diameter(&mut self, line: &[u8]) {
         // D0 returns to linear extrusion, a positive D selects the filament
         // diameter E refers to as a volume. Without D the current mode and
         // diameter are kept. One diameter applies to all tools; per-tool M200
         // variants are not modeled.
-        let Some(diameter) = get_float(line, 'D') else {
+        let Some(diameter) = get_float(line, b'D') else {
             return;
         };
 
@@ -489,12 +498,12 @@ impl State {
         // Out of range: ignored, the current mode and diameter are kept.
     }
 
-    fn linear_move(&mut self, line: &str) {
-        let x = get_float(line, 'X');
-        let y = get_float(line, 'Y');
-        let z = get_float(line, 'Z');
-        let e = get_float(line, 'E');
-        let f = get_float(line, 'F');
+    fn linear_move(&mut self, line: &[u8]) {
+        let x = get_float(line, b'X');
+        let y = get_float(line, b'Y');
+        let z = get_float(line, b'Z');
+        let e = get_float(line, b'E');
+        let f = get_float(line, b'F');
 
         let is_move = x.is_some() || y.is_some() || z.is_some();
         let old = self.pos;
@@ -535,15 +544,15 @@ impl State {
         self.track_time(move_time.max(extrude_time));
     }
 
-    fn arc_move(&mut self, line: &str, clockwise: bool) {
-        let x = get_float(line, 'X');
-        let y = get_float(line, 'Y');
-        let z = get_float(line, 'Z');
-        let e = get_float(line, 'E');
-        let i = get_float(line, 'I');
-        let j = get_float(line, 'J');
-        let r = get_float(line, 'R');
-        let f = get_float(line, 'F');
+    fn arc_move(&mut self, line: &[u8], clockwise: bool) {
+        let x = get_float(line, b'X');
+        let y = get_float(line, b'Y');
+        let z = get_float(line, b'Z');
+        let e = get_float(line, b'E');
+        let i = get_float(line, b'I');
+        let j = get_float(line, b'J');
+        let r = get_float(line, b'R');
+        let f = get_float(line, b'F');
 
         let is_move =
             x.is_some() || y.is_some() || z.is_some() || i.is_some() || j.is_some() || r.is_some();
@@ -625,11 +634,11 @@ impl State {
         self.track_time(move_time.max(extrude_time));
     }
 
-    fn set_position(&mut self, line: &str) {
-        let x = get_float(line, 'X');
-        let y = get_float(line, 'Y');
-        let z = get_float(line, 'Z');
-        let e = get_float(line, 'E');
+    fn set_position(&mut self, line: &[u8]) {
+        let x = get_float(line, b'X');
+        let y = get_float(line, b'Y');
+        let z = get_float(line, b'Z');
+        let e = get_float(line, b'E');
 
         if e.is_none() && x.is_none() && y.is_none() && z.is_none() {
             self.current_e[self.extruder] = 0.0;
@@ -650,8 +659,8 @@ impl State {
         }
     }
 
-    fn set_tool_offset(&mut self, line: &str) {
-        let tool = get_int(line, 'T');
+    fn set_tool_offset(&mut self, line: &[u8]) {
+        let tool = get_int(line, b'T');
         let in_range = match tool {
             Some(tool) => tool >= 0 && (tool as usize) < self.options.max_extruders,
             None => true,
@@ -662,8 +671,8 @@ impl State {
 
         let tool = tool.map(|tool| tool as usize).unwrap_or(self.extruder);
         let current = self.offsets[tool];
-        let x = get_float(line, 'X').unwrap_or(current.0);
-        let y = get_float(line, 'Y').unwrap_or(current.1);
+        let x = get_float(line, b'X').unwrap_or(current.0);
+        let y = get_float(line, b'Y').unwrap_or(current.1);
         self.offsets[tool] = (x, y);
 
         if tool == self.extruder {
