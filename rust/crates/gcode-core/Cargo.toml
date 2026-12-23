@@ -9,6 +9,7 @@ repository.workspace = true
 
 [dependencies]
 base64 = "0.22"
+memchr = "2"
 miniz_oxide = "0.8"
 
 [lints.rust]
