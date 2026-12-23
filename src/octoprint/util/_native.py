@@ -33,25 +33,26 @@ class Aborted(Exception):
 
 
 def _probe():
-    """Import the binding once and remember whether it is usable."""
+    """Load the library once and remember whether it is usable."""
     global _backend
     if _backend is not None:
         return _backend
 
-    try:
-        from octoprint.util import _gcode_blood as module
-    except (ImportError, OSError):
-        # ImportError: not built. OSError: built for another architecture or ABI.
+    from octoprint.util import _gcode_blood as module
+
+    if module.API_VERSION != API_VERSION:
+        _logger.warning(
+            "Native G-code backend speaks API %r, expected %r; using the Python backend",
+            module.API_VERSION,
+            API_VERSION,
+        )
         _backend = False
         return _backend
 
-    version = getattr(module, "API_VERSION", None)
-    if version != API_VERSION:
-        _logger.warning(
-            "Native G-code backend speaks API %r, expected %r; using the Python backend",
-            version,
-            API_VERSION,
-        )
+    try:
+        module.load()
+    except (ImportError, OSError):
+        # ImportError: not built. OSError: built for another architecture.
         _backend = False
         return _backend
 

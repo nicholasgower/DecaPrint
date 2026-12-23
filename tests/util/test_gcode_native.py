@@ -411,6 +411,26 @@ def test_a_stale_extension_version_falls_back_to_python(monkeypatch, caplog):
     assert f"expected {_native.API_VERSION}" in caplog.text
 
 
+def test_a_missing_library_falls_back_to_python(monkeypatch, tmp_path):
+    from octoprint.util import _gcode_blood
+
+    monkeypatch.setattr(_gcode_blood, "LIBRARY", str(tmp_path / "missing.so"))
+    monkeypatch.setattr(_native, "_backend", None)
+
+    assert _native.available() is False
+
+
+def test_a_file_that_is_no_library_falls_back_to_python(monkeypatch, tmp_path):
+    from octoprint.util import _gcode_blood
+
+    library = tmp_path / "gcode_blood.so"
+    library.write_bytes(b"not a library")
+    monkeypatch.setattr(_gcode_blood, "LIBRARY", str(library))
+    monkeypatch.setattr(_native, "_backend", None)
+
+    assert _native.available() is False
+
+
 def test_mode_reads_the_environment(monkeypatch):
     monkeypatch.setenv(_native.BACKEND_ENV, "python")
     assert _native.mode() == "python"

@@ -1,6 +1,6 @@
 """ctypes binding for the optional Blood G-code analyzer in ``blood/``.
 
-Only :mod:`octoprint.util._native` may use this module. Importing it loads the
+Only :mod:`octoprint.util._native` may use this module. :func:`load` opens the
 shared library, and fails with an ``ImportError`` or ``OSError`` when there is
 none for this machine.
 
@@ -35,17 +35,22 @@ _Abort = ctypes.CFUNCTYPE(ctypes.c_int32)
 _Result = ctypes.CFUNCTYPE(None, _Doubles, ctypes.c_size_t)
 
 
+_analyze = None
+
+
 class Aborted(Exception):
     """The abort callback asked the analyzer to stop."""
 
 
-def _open():
+def load():
+    """Open the library; :func:`analyze` needs this to have succeeded."""
+    global _analyze
     if not os.path.isfile(LIBRARY):
         raise ImportError(f"{LIBRARY} is not installed")
     library = ctypes.CDLL(LIBRARY)
     try:
         abi_version = library.gcode_blood_abi_version
-        analyze = library.gcode_blood_analyze
+        function = library.gcode_blood_analyze
     except AttributeError as exc:
         raise ImportError(f"{LIBRARY} is not the G-code analyzer") from exc
 
@@ -55,7 +60,7 @@ def _open():
     if version != ABI_VERSION:
         raise ImportError(f"{LIBRARY} speaks ABI {version}, expected {ABI_VERSION}")
 
-    analyze.argtypes = [
+    function.argtypes = [
         _Doubles,
         ctypes.c_size_t,
         ctypes.c_uint64,
@@ -68,11 +73,8 @@ def _open():
         _Abort,
         _Result,
     ]
-    analyze.restype = ctypes.c_uint64
-    return analyze
-
-
-_analyze = _open()
+    function.restype = ctypes.c_uint64
+    _analyze = function
 
 
 def analyze(
