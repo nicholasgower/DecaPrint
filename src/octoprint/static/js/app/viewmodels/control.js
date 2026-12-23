@@ -102,17 +102,19 @@ $(function () {
 
         self._webcamTab = function (target) {
             // The webcam lives in the control tab. A plugin may move it elsewhere,
-            // in which case the nearest main tab wins; a detached widget (e.g. one
-            // moved into a sidebar by a UI plugin) still belongs to control.
+            // in which case the nearest main tab wins. A webcam outside of the main
+            // tabs (e.g. in a widget added by a UI plugin) belongs to none of them.
             var pane = target.closest("#tabs_content > .tab-pane");
-            return pane !== null && pane.id ? `#${pane.id}` : "#control";
+            return pane !== null && pane.id ? `#${pane.id}` : undefined;
         };
 
         self._isWebcamVisible = function (target) {
             if (target !== self._visibleWebcam || !self._browserTabVisible) {
                 return false;
             }
-            return self._webcamTab(target) === self._currentTab;
+            // Outside of the main tabs the webcam stays on screen whichever tab is active
+            var tab = self._webcamTab(target);
+            return tab === undefined || tab === self._currentTab;
         };
 
         self._updateWebcamVisibility = function () {

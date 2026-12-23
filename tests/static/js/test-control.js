@@ -292,7 +292,7 @@ QUnit.test(
     }
 );
 
-QUnit.test("a relocated webcam still belongs to the control tab", function (assert) {
+QUnit.test("a webcam outside of the main tabs ignores the active tab", function (assert) {
     const vm = this.vm;
     const events = [];
     const target = {id: "relocated", closest: () => null};
@@ -307,15 +307,15 @@ QUnit.test("a relocated webcam still belongs to the control tab", function (asse
     vm._browserTabVisible = true;
 
     vm._updateWebcamVisibility();
-    assert.deepEqual(
-        events,
-        [["relocated", false]],
-        "a webcam moved into a sidebar is unloaded with the control tab"
-    );
+    assert.deepEqual(events, [["relocated", true]], "it streams on any tab");
 
     vm.onTabChange("#control");
-    assert.deepEqual(events[1], ["relocated", true]);
+    vm.onTabChange("#term");
+    assert.strictEqual(events.length, 1, "switching tabs does not restart the stream");
 
     vm.onBrowserTabVisibilityChange(false);
-    assert.deepEqual(events[2], ["relocated", false]);
+    assert.deepEqual(events[1], ["relocated", false], "a hidden browser tab unloads it");
+
+    vm.onBrowserTabVisibilityChange(true);
+    assert.deepEqual(events[2], ["relocated", true], "a visible browser tab reloads it");
 });

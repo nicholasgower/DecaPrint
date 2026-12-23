@@ -193,6 +193,7 @@ date of first contribution):
   * [Will Schlitzer](https://github.com/willschlitzer)
   * [John Brady](https://github.com/bradyjoh)
   * [Sanjay Govind](https://github.com/sanjay900)
+  * [MisterMakerNL](https://github.com/MisterMakerNL)
 
 OctoPrint started off as a fork of [Cura](https://github.com/daid/Cura) by
 [Daid Braam](https://github.com/daid). Parts of its communication layer and
