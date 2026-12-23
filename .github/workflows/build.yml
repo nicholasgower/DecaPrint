@@ -90,10 +90,10 @@ jobs:
           BASE_REF: ${{ github.event.pull_request.base.ref }}
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: |
-          # The extra wheels repeat the Rust build under QEMU and cross-compile
-          # it; a change to the Python application cannot alter whether they
-          # build, so a pull request that leaves the native build alone skips
-          # them. Every other event builds them.
+          # The extra wheel repeats the Blood build on ARM64; a change to the
+          # Python application cannot alter whether it builds, so a pull
+          # request that leaves the native build alone skips it. Every other
+          # event builds it.
           if [ "$EVENT_NAME" != "pull_request" ]; then
             echo "changed=true" >> "$GITHUB_OUTPUT"
             exit 0
@@ -121,7 +121,7 @@ jobs:
           files="${RUNNER_TEMP}/native-changed.txt"
           changed=false
           if [ -n "$base" ] && git diff --name-only "${base}...HEAD" > "$files"; then
-            if grep -Eq '^(rust/|src/octoprint_setuptools/|setup\.py$|pyproject\.toml$|MANIFEST\.in$|\.github/workflows/native-wheels\.yml$)' "$files"; then
+            if grep -Eq '^(blood/|tools/ci/install_blood\.sh$|src/octoprint_setuptools/|setup\.py$|pyproject\.toml$|MANIFEST\.in$|\.github/workflows/native-wheels\.yml$)' "$files"; then
               changed=true
             fi
           else
@@ -136,12 +136,11 @@ jobs:
     uses: ./.github/workflows/native-wheels.yml
     with:
       group: core
-    # The three wheels the installation tests wait for, one per OS and
-    # architecture; they are what a pull request builds. Mainline and release
-    # build the rest in native-wheels-extra, and the nightly builds all eight
-    # through its own call. macOS has no native wheel.
+    # The wheel the installation tests wait for; it is what a pull request
+    # builds. Mainline and release build the other one in native-wheels-extra,
+    # and the nightly builds both through its own call.
     #
-    # The reusable workflow still expands its full eight-entry matrix for this
+    # The reusable workflow still expands its full matrix for this
     # call; entries outside the requested group run no step and finish green as
     # no-op jobs (see native-wheels.yml).
 
@@ -150,12 +149,10 @@ jobs:
     with:
       group: extra
     needs: [native-changes]
-    # armv7l is built under QEMU and takes over seven minutes, and the other
-    # four are cross-compiled or musl. They run on every mainline, release and
-    # nightly build, on a compilation pull request (which gets the full matrix)
-    # and on an ordinary pull request only when the native build changed; when
-    # the gate says no, this whole job is skipped rather than started as a
-    # no-op.
+    # The ARM64 wheel runs on every mainline, release and nightly build, on a
+    # compilation pull request (which gets the full matrix) and on an ordinary
+    # pull request only when the native build changed; when the gate says no,
+    # this whole job is skipped rather than started as a no-op.
     if: needs.native-changes.outputs.changed == 'true' || startsWith(github.head_ref, 'compilation/') || startsWith(github.head_ref, 'compile/') || startsWith(github.head_ref, 'chore/merge-prs-') || contains(github.event.pull_request.labels.*.name, 'compilation')
 
   native-tests:
@@ -165,16 +162,25 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: 🧪 Test the Rust core
-        run: cargo test --manifest-path rust/Cargo.toml --locked
-      - name: 🧪 Compile-check the source-build targets
-        # armv6 and Termux have no wheel; the crates still have to build there.
+      - name: 🏗 Install the Blood compiler
+        run: tools/ci/install_blood.sh | tail -n1 >> "$GITHUB_PATH"
+      - name: 🧪 Check and test the Blood analyzer
+        working-directory: blood
         run: |
-          rustup target add arm-unknown-linux-gnueabihf aarch64-linux-android
-          cargo check --manifest-path rust/Cargo.toml --locked -p gcode-core \
-            --target arm-unknown-linux-gnueabihf
-          cargo check --manifest-path rust/Cargo.toml --locked -p gcode-core \
-            --target aarch64-linux-android
+          blood check
+          blood test
+      - name: 🏗 Set up Python ${{ env.DEFAULT_PYTHON }}
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ env.DEFAULT_PYTHON }}
+      - name: 🧪 Compare the native backend with the Python interpreter
+        # The unit test jobs have no Blood compiler and skip these tests.
+        env:
+          OCTOPRINT_BUILD_NATIVE: "1"
+        run: |
+          pip install -e ".[develop]"
+          python -c "from octoprint.util import _native; assert _native.available()"
+          pytest tests/util/test_gcode_native.py tests/util/test_gcode_interpreter.py
 
   pre-commit:
     name: 🧹 Pre-commit

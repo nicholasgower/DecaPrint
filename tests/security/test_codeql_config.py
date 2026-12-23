@@ -23,7 +23,7 @@ VENDORED_ROOTS = (
     "src/octoprint/vendor",
 )
 EXPECTED_IGNORED = {root + "/**" for root in VENDORED_ROOTS}
-EXPECTED_LANGUAGES = {"actions", "javascript-typescript", "python", "rust"}
+EXPECTED_LANGUAGES = {"actions", "javascript-typescript", "python"}
 FIRST_PARTY_FILES = (
     "src/octoprint/server/views.py",
     "src/octoprint/server/upload.py",
@@ -32,7 +32,6 @@ FIRST_PARTY_FILES = (
     "src/octoprint/static/js/app/main.js",
     "src/octoprint/static/js/login/login.js",
     "src/octoprint/static/js/login/mfa.js",
-    "rust/crates/gcode-core/src/lib.rs",
 )
 
 

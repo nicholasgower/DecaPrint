@@ -1,11 +1,11 @@
 """The native wheel jobs live in one reusable workflow.
 
-`build.yml` calls it twice on a pull request, once for the three core wheels the
-installation tests wait for and once for the slow extra group, which it skips
+`build.yml` calls it twice on a pull request, once for the core wheel the
+installation tests wait for and once for the extra group, which it skips
 when the native build did not change; `nightly-build.yml` calls it for the
 nightly release and asks for every wheel. Both callers are pinned here, so a
 change to the split cannot quietly add a platform the release does not build,
-drop one from the nightly, or put the QEMU wheel back in front of the
+drop one from the nightly, or put the extra wheels in front of the
 installation tests.
 """
 
@@ -18,16 +18,7 @@ WORKFLOW = ROOT / ".github" / "workflows" / "native-wheels.yml"
 BUILD = ROOT / ".github" / "workflows" / "build.yml"
 NIGHTLY = ROOT / ".github" / "workflows" / "nightly-build.yml"
 
-PLATFORMS = {
-    "linux-x86_64",
-    "linux-aarch64",
-    "linux-armv7l",
-    "linux-musl-x86_64",
-    "linux-musl-aarch64",
-    "windows-amd64",
-    "windows-x86",
-    "windows-arm64",
-}
+PLATFORMS = {"linux-x86_64", "linux-aarch64"}
 
 
 def _workflow(path=WORKFLOW):
@@ -53,11 +44,10 @@ def test_the_wheel_job_has_every_platform():
 
 def test_the_wheels_are_split_into_a_core_and_an_extra_group():
     # The installation tests wait for the core group, so it has to stay the one
-    # wheel per OS and architecture they can install. The slow QEMU build and the
-    # cross-compiled wheels are the extra group.
+    # wheel they can install.
     entries = _workflow()["jobs"]["wheels"]["strategy"]["matrix"]["include"]
     groups = {entry["name"]: entry["group"] for entry in entries}
-    core = {"linux-x86_64", "linux-aarch64", "windows-amd64"}
+    core = {"linux-x86_64"}
     assert {name for name, group in groups.items() if group == "core"} == core
     assert {name for name, group in groups.items() if group == "extra"} == (
         PLATFORMS - core
@@ -85,19 +75,17 @@ def test_there_is_no_macos_job():
     assert set(_workflow()["jobs"]) == {"wheels"}
 
 
-def test_linux_before_all_exports_rustup_and_installs_curl_only_when_missing():
-    # The rustup installer drops its binaries in ~/.cargo/bin without touching
-    # the shell that ran it, so the PATH export has to come first, and the
-    # download is checked through curl because an empty `curl | sh` exits 0.
+def test_the_compiler_is_pinned_and_verified():
+    # CI runs a third-party binary to build a published wheel.
+    script = (ROOT / "tools" / "ci" / "install_blood.sh").read_text(encoding="utf-8")
+    assert "sha256sum -c" in script
+    assert "releases/latest" not in script
     build = next(
         step
         for step in _workflow()["jobs"]["wheels"]["steps"]
         if step.get("uses", "").startswith("pypa/cibuildwheel")
     )
-    before_all = build["env"]["CIBW_BEFORE_ALL_LINUX"]
-    assert before_all.startswith('export PATH="$HOME/.cargo/bin:$PATH"')
-    assert "if ! command -v curl" in before_all
-    assert "for attempt in 1 2 3" in before_all
+    assert "tools/ci/install_blood.sh" in build["env"]["CIBW_BEFORE_ALL_LINUX"]
 
 
 def test_a_pull_request_builds_the_core_wheels():
@@ -144,7 +132,8 @@ def test_the_extra_wheels_run_only_on_a_native_change_for_a_pull_request():
     assert "no diff against the pull request base" in run
     assert "building the extra wheels" in run
     for path in (
-        "rust/",
+        "blood/",
+        r"tools/ci/install_blood\.sh",
         "src/octoprint_setuptools/",
         r"setup\.py",
         r"pyproject\.toml",
@@ -155,8 +144,6 @@ def test_the_extra_wheels_run_only_on_a_native_change_for_a_pull_request():
 
 
 def test_the_installation_tests_wait_only_for_the_core_wheels():
-    # This is the point of the split: the install jobs used to wait for the QEMU
-    # armv7l wheel, which takes longer than the whole rest of the run.
     jobs = _workflow(BUILD)["jobs"]
     installs = {name: job for name, job in jobs.items() if name.endswith("-install")}
     assert installs
@@ -175,7 +162,7 @@ def test_the_nightly_builds_the_same_wheels():
     job = _workflow(NIGHTLY)["jobs"]["native-wheels"]
     assert job["uses"] == "./.github/workflows/native-wheels.yml"
     # A manual nightly run still builds dev, like the distribution job, and an
-    # unset group builds all eight.
+    # unset group builds every wheel.
     assert job["with"] == {"ref": "dev"}
 
 

@@ -55,8 +55,8 @@ def macho(cpu: int) -> bytes:
     return struct.pack("<II", 0xFEEDFACF, cpu) + bytes(8)
 
 
-def wheel(tmp_path, tag, binary=None, member="octoprint/util/_gcode_core.abi3.so"):
-    path = tmp_path / f"octoprint-1.0-cp311-abi3-{tag}.whl"
+def wheel(tmp_path, tag, binary=None, member="octoprint/util/gcode_blood.so"):
+    path = tmp_path / f"octoprint-1.0-py3-none-{tag}.whl"
     with zipfile.ZipFile(path, "w") as archive:
         if binary is not None:
             archive.writestr(member, binary)
@@ -80,7 +80,7 @@ def wheel(tmp_path, tag, binary=None, member="octoprint/util/_gcode_core.abi3.so
 )
 def test_matching_binary_passes(checker, tmp_path, tag, binary, detail):
     path = wheel(tmp_path, tag, binary)
-    assert checker.check(path) == f"octoprint/util/_gcode_core.abi3.so is {detail}"
+    assert checker.check(path) == f"octoprint/util/gcode_blood.so is {detail}"
 
 
 @pytest.mark.parametrize(
@@ -105,7 +105,7 @@ def test_universal_wheel_has_no_extension(checker, tmp_path):
 
 
 def test_universal_wheel_with_extension_fails(checker, tmp_path):
-    path = wheel(tmp_path, "any", elf(62), member="octoprint/util/_gcode_core.py")
+    path = wheel(tmp_path, "any", elf(62), member="octoprint/util/gcode_blood.so")
     with pytest.raises(SystemExit) as exc:
         checker.check(path)
     assert "universal wheel contains" in str(exc.value)
@@ -130,8 +130,8 @@ def test_main_reports_every_wheel(checker, tmp_path, capsys):
 
     assert checker.main([str(tmp_path)]) == 1
     output = capsys.readouterr().out
-    assert "ok   octoprint-1.0-cp311-abi3-win_amd64.whl" in output
-    assert "FAIL octoprint-1.0-cp311-abi3-win_arm64.whl" in output
+    assert "ok   octoprint-1.0-py3-none-win_amd64.whl" in output
+    assert "FAIL octoprint-1.0-py3-none-win_arm64.whl" in output
     assert "1 of 2 wheels verified" in output
 
 

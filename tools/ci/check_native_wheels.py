@@ -4,8 +4,8 @@
 A wheel's platform tag comes from the Python interpreter it was built with, not
 from the binary the build backend produced, so a cross-compiled wheel can carry
 the right tag and the wrong machine code. This reads the executable header of
-the bundled ``_gcode_core`` extension and compares it with the tag, and checks
-that the universal wheel carries no extension at all.
+the bundled ``gcode_blood`` library and compares it with the tag, and checks
+that the universal wheel carries no library at all.
 
 Usage::
 
@@ -22,8 +22,8 @@ import sys
 import zipfile
 from pathlib import Path
 
-#: Path of the extension inside the wheel, without the platform suffix.
-EXTENSION = "octoprint/util/_gcode_core"
+#: Path of the library inside the wheel, without the platform suffix.
+LIBRARY = "octoprint/util/gcode_blood"
 
 ELF_MACHINES = {
     "x86_64": 62,
@@ -117,7 +117,7 @@ def check(wheel: Path) -> str:
         members = [
             name
             for name in archive.namelist()
-            if name.startswith(EXTENSION) and not name.endswith("/")
+            if name.startswith(LIBRARY) and not name.endswith("/")
         ]
         expected = expected_machine(wheel)
         if expected is None:
@@ -125,7 +125,7 @@ def check(wheel: Path) -> str:
                 raise SystemExit(f"universal wheel contains {', '.join(members)}")
             return "pure Python"
         if len(members) != 1:
-            raise SystemExit(f"expected one {EXTENSION} extension, found {len(members)}")
+            raise SystemExit(f"expected one {LIBRARY} library, found {len(members)}")
         data = archive.read(members[0])
 
     actual = read_machine(data)
