@@ -163,24 +163,14 @@ jobs:
         with:
           persist-credentials: false
       - name: 🏗 Install the Blood compiler
-        run: tools/ci/install_blood.sh | tail -n1 >> "$GITHUB_PATH"
+        run: |
+          set -o pipefail
+          tools/ci/install_blood.sh | tail -n1 >> "$GITHUB_PATH"
       - name: 🧪 Check and test the Blood analyzer
         working-directory: blood
         run: |
           blood check
           blood test
-      - name: 🏗 Set up Python ${{ env.DEFAULT_PYTHON }}
-        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with:
-          python-version: ${{ env.DEFAULT_PYTHON }}
-      - name: 🧪 Compare the native backend with the Python interpreter
-        # The unit test jobs have no Blood compiler and skip these tests.
-        env:
-          OCTOPRINT_BUILD_NATIVE: "1"
-        run: |
-          pip install -e ".[develop]"
-          python -c "from octoprint.util import _native; assert _native.available()"
-          pytest tests/util/test_gcode_native.py tests/util/test_gcode_interpreter.py
 
   pre-commit:
     name: 🧹 Pre-commit

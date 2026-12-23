@@ -42,6 +42,12 @@ jobs:
           echo "GIT_VERSION_BRANCH=${GITHUB_EVENT_PULL_REQUEST_BASE_REF}" >> $GITHUB_ENV
         env:
           GITHUB_EVENT_PULL_REQUEST_BASE_REF: ${{ github.event.pull_request.base.ref }}
+      - name: 🏗 Install the Blood compiler
+        # The install below then builds the native G-code backend, so its tests run.
+        run: |
+          set -o pipefail
+          tools/ci/install_blood.sh | tail -n1 >> "$GITHUB_PATH"
+          echo "OCTOPRINT_BUILD_NATIVE=1" >> "$GITHUB_ENV"
       - name: 🏗 Set up test dependencies
         run: |
           pip install -e .[develop]
