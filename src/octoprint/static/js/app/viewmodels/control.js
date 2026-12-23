@@ -55,6 +55,7 @@ $(function () {
         });
 
         self._visibleWebcam = undefined;
+        self._webcamInViewport = false;
         self._webcamTargets = [];
         self._webcamVisibility = new WeakMap();
 
@@ -112,9 +113,10 @@ $(function () {
             if (target !== self._visibleWebcam || !self._browserTabVisible) {
                 return false;
             }
-            // Outside of the main tabs the webcam stays on screen whichever tab is active
+            // Outside of the main tabs the active tab says nothing about the webcam, so
+            // go by whether it is on screen (not collapsed, hidden or scrolled away)
             var tab = self._webcamTab(target);
-            return tab === undefined || tab === self._currentTab;
+            return tab === undefined ? self._webcamInViewport : tab === self._currentTab;
         };
 
         self._updateWebcamVisibility = function () {
@@ -180,6 +182,24 @@ $(function () {
             self.intersectionObservers = [];
             self._webcamTargets = [];
             self._webcamVisibility = new WeakMap();
+
+            // The observers below only compare a webcam to its container. Observe the
+            // container against the viewport as well, for webcams outside of the main tabs.
+            // Created first so that its state is known when the others report.
+            var container = document.querySelector("#webcam_plugins_container");
+            if (container) {
+                var viewportObserver = new IntersectionObserver(
+                    function (entries) {
+                        var entry = entries[entries.length - 1];
+                        self._webcamInViewport =
+                            entry.isIntersecting && entry.intersectionRatio > 0;
+                        self._updateWebcamVisibility();
+                    },
+                    {threshold: 0.01}
+                );
+                viewportObserver.observe(container);
+                self.intersectionObservers.push(viewportObserver);
+            }
 
             document
                 .querySelectorAll("#webcam-group .tab-pane")

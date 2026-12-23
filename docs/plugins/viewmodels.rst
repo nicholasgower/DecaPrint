@@ -313,7 +313,9 @@ onWebcamVisibilityChange(visible)
    Called when the webcam stream visibility changes, with the new visibility state as parameter.
    The stream is reported as not visible while the main tab containing it (by default the control
    tab) or the browser tab is hidden, so implementations should release their stream on ``false``.
-   A webcam that a plugin moved outside of the main tabs does not depend on the active tab.
+   A webcam that a plugin moved outside of the main tabs does not depend on the active tab. It is
+   reported as visible while it is on screen, and as not visible while it is collapsed, hidden or
+   scrolled out of view.
 
 onWebcamRefresh()
    Called when the webcam refresh button in the UI is clicked. Implement this to allow refreshing the webcam stream on demand.

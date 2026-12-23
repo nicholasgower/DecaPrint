@@ -303,6 +303,7 @@ QUnit.test("a webcam outside of the main tabs ignores the active tab", function 
     vm._webcamTargets = [target];
     vm._webcamVisibility = new WeakMap();
     vm._visibleWebcam = target;
+    vm._webcamInViewport = true;
     vm._currentTab = "#temp";
     vm._browserTabVisible = true;
 
@@ -319,3 +320,59 @@ QUnit.test("a webcam outside of the main tabs ignores the active tab", function 
     vm.onBrowserTabVisibilityChange(true);
     assert.deepEqual(events[2], ["relocated", true], "a visible browser tab reloads it");
 });
+
+QUnit.test(
+    "a webcam outside of the main tabs only streams while on screen",
+    async function (assert) {
+        const vm = this.vm;
+        const events = [];
+
+        // the fixture itself is positioned off screen, so use a widget of our own (not fixed,
+        // Firefox does not report clipping by a collapsed fixed element)
+        const widget = $(`
+            <div style="position: absolute; top: 0; left: 0; width: 200px; overflow: hidden">
+                <div id="webcam_plugins_container" style="height: 100px; overflow: hidden">
+                    <div id="webcam-group">
+                        <div class="tab-pane" id="relocated" style="height: 100px"></div>
+                    </div>
+                </div>
+            </div>`).appendTo(document.body);
+
+        vm._dispatchWebcamVisibilityChange = (webcam, visible) => {
+            events.push(visible);
+        };
+        vm._currentTab = "#temp";
+        vm._browserTabVisible = true;
+
+        const becomes = async (visible, message) => {
+            const deadline = Date.now() + 2000;
+            while (events[events.length - 1] !== visible && Date.now() < deadline) {
+                await new Promise((resolve) => setTimeout(resolve, 10));
+            }
+            assert.strictEqual(events[events.length - 1], visible, message);
+        };
+
+        try {
+            vm.recreateIntersectionObservers();
+            await becomes(true, "it streams while the widget is on screen");
+
+            widget.css("height", 0);
+            await becomes(false, "collapsing the widget unloads it");
+
+            widget.css("height", "");
+            await becomes(true, "expanding the widget reloads it");
+
+            widget.css("top", "-500px");
+            await becomes(false, "scrolling the widget away unloads it");
+
+            widget.css("top", 0);
+            await becomes(true, "scrolling back reloads it");
+
+            widget.hide();
+            await becomes(false, "hiding the widget unloads it");
+        } finally {
+            vm.intersectionObservers.forEach((observer) => observer.disconnect());
+            widget.remove();
+        }
+    }
+);
