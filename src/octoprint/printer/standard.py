@@ -2818,7 +2818,7 @@ class Printer(PrinterMixin, ConnectedPrinterListenerMixin):
                 return JobValidation(state="unverifiable")
 
             found = find_end_of_file_markers(tail, markers) or find_slicer_footers(
-                comments
+                comments, tail
             )
             return JobValidation(
                 state="ok" if found else "incomplete",

@@ -488,31 +488,44 @@ def find_end_of_file_markers(data, markers):
     return [command for command in wanted if command in found]
 
 
-_SLICER_FOOTER = re.compile(rb";\s*(EXECUTABLE_BLOCK_END|\w+_config = begin)")
+# Comments that slicers only write once all G-code has been written
+_SLICER_FOOTER = re.compile(
+    rb""";\s*(
+        EXECUTABLE_BLOCK_END$         # OrcaSlicer, Bambu Studio and their forks
+        | \w+_config\ =\ begin$       # PrusaSlicer, SuperSlicer
+        | filament\ used(?=\ (\[mm\]\ )?=)  # Slic3r and older versions of its forks
+        | End\ of\ Gcode$             # Cura
+        | Build\ Summary$             # Simplify3D
+        | Print\ Time(?=:\ \d)        # ideaMaker
+        | Estimated\ Build\ Time(?=:) # KISSlicer
+        | ---\ filament\ used(?=:)    # Kiri:Moto
+    )""",
+    re.VERBOSE,
+)
 
 
-def find_slicer_footers(comments):
+def find_slicer_footers(comments, tail=b""):
     """
-    Returns the slicer footers found in ``comments``.
+    Returns the slicer footers found at the end of a file.
 
-    Some slicers write a fixed comment once all G-code has been written, which
-    proves that the file is complete whatever commands the end script uses:
-
-    * ``; EXECUTABLE_BLOCK_END``: OrcaSlicer
-    * ``; <slicer>_config = begin``: PrusaSlicer and SuperSlicer, the start of the
-      configuration that follows the end script
-
-    Only pass comments that no command follows, see :func:`read_trailing_comments`.
+    Many slicers write a fixed comment once all G-code has been written, which
+    proves that the file is complete whatever commands the end script uses.
 
     Arguments:
-        comments (bytes): the trailing comment lines of the file
+        comments (bytes): the trailing comment lines of the file, see
+            :func:`read_trailing_comments`
+        tail (bytes): the G-code before them. Only ``EXECUTABLE_BLOCK_END`` counts
+            here, as Bambu Studio may write a fan command after it.
 
     Returns:
         list of str: the footers that were found, without the leading ``;``
     """
     found = []
-    for line in comments.splitlines():
-        match = _SLICER_FOOTER.fullmatch(line.strip())
-        if match:
-            found.append(match.group(1).decode("ascii", "ignore"))
+    for data, wanted in ((tail, b"EXECUTABLE_BLOCK_END"), (comments, None)):
+        for line in data.splitlines():
+            match = _SLICER_FOOTER.match(line.strip())
+            if match and wanted in (None, match.group(1)):
+                footer = match.group(1).decode("ascii", "ignore")
+                if footer not in found:
+                    found.append(footer)
     return found

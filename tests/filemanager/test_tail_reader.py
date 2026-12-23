@@ -256,6 +256,14 @@ def test_the_tail_can_end_before_the_end_of_the_file():
         (b"; EXECUTABLE_BLOCK_END\n", ["EXECUTABLE_BLOCK_END"]),
         (b"; prusaslicer_config = begin\r\n", ["prusaslicer_config = begin"]),
         (b"; SuperSlicer_config = begin\n", ["SuperSlicer_config = begin"]),
+        (b"; filament used [mm] = 47.52\n", ["filament used"]),
+        (b"; filament used = 804.6mm (5.7cm3)\n", ["filament used"]),
+        (b";End of Gcode\n;SETTING_3 {}\n", ["End of Gcode"]),
+        (b"; Build Summary\n;   Build time: 1 hour\n", ["Build Summary"]),
+        (b";Print Time: 9882\n", ["Print Time"]),
+        (b"; Estimated Build Time:   5.56 minutes\n", ["Estimated Build Time"]),
+        (b"; --- filament used: 225.03 mm ---\n", ["--- filament used"]),
+        (b"; filament used [mm] = 1\n; filament used [mm] = 2\n", ["filament used"]),
         (b"; EXECUTABLE_BLOCK_START\n", []),
         (b"; CONFIG_BLOCK_END\n", []),
         (b"; notes = EXECUTABLE_BLOCK_END\n", []),
@@ -264,3 +272,9 @@ def test_the_tail_can_end_before_the_end_of_the_file():
 )
 def test_slicer_footers(line, expected):
     assert find_slicer_footers(line) == expected
+
+
+def test_only_the_executable_block_footer_counts_before_the_last_command():
+    tail = b"; filament used [mm] = 1\n; EXECUTABLE_BLOCK_END\nM106 P3 S180\n"
+
+    assert find_slicer_footers(b"", tail) == ["EXECUTABLE_BLOCK_END"]

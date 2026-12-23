@@ -470,6 +470,25 @@ def test_selecting_a_file_without_a_marker_is_incomplete(printer, file_manager):
             id="orcaslicer-truncated",
         ),
         pytest.param(
+            b"G1 X0\n; EXECUTABLE_BLOCK_END\n\n; filament used [mm] = 1\nM106 P3 S180\n",
+            "ok",
+            ["EXECUTABLE_BLOCK_END"],
+            id="bambustudio-fan-command-after-footer",
+        ),
+        pytest.param(
+            b"G1 X0\nM18\nM82 ;absolute extrusion mode\n;End of Gcode\n"
+            + b";SETTING_3 {}\n" * 1000,
+            "ok",
+            ["End of Gcode"],
+            id="cura-without-marker",
+        ),
+        pytest.param(
+            b"; filament used [mm] = 1\nG1 X0 E1\n",
+            "incomplete",
+            [],
+            id="footer-text-in-the-header",
+        ),
+        pytest.param(
             b"G1 X0\n" + b"; some_setting = value\n" * 1000,
             "incomplete",
             [],

@@ -19,9 +19,10 @@ class FilesConfig(BaseModel):
     first; at most 1 MiB is searched for the last command, and a file with more
     trailing comments than that is not checked.
 
-    A file is also complete if those trailing comments contain the footer that
-    PrusaSlicer, SuperSlicer (``; <slicer>_config = begin``) or OrcaSlicer
-    (``; EXECUTABLE_BLOCK_END``) writes after the end script.
+    A file is also complete if those trailing comments contain a footer that the
+    slicer writes after the end script. The footers of PrusaSlicer, SuperSlicer,
+    Slic3r, OrcaSlicer, Bambu Studio, Cura, Simplify3D, ideaMaker, KISSlicer and
+    Kiri:Moto are recognized.
     """
 
     endOfFileMarkers: list[str] = ["M2", "M30", "M84"]

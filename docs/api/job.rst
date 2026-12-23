@@ -39,7 +39,7 @@ Issue a job command
         **DecaPrint exclusive**. The completeness check is enabled by default
         (``files.completenessCheck: true`` with ``files.endOfFileMarkers: ["M2", "M30", "M84"]``).
         This is a behavior change for existing API clients and test fixtures that start
-        G-code files without one of those markers or a PrusaSlicer, SuperSlicer or OrcaSlicer footer: they now receive the :http:statuscode:`409`
+        G-code files without one of those markers or a known slicer footer: they now receive the :http:statuscode:`409`
         above instead of a :http:statuscode:`204`. To migrate, either emit one of the
         configured markers at the end of the file (for example ``M84`` in the slicer's end
         script), configure ``files.endOfFileMarkers`` to match the commands your slicer
