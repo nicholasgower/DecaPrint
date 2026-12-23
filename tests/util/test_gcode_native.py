@@ -284,7 +284,7 @@ def test_native_backend_is_what_runs(monkeypatch):
 
 @requires_native
 def test_layered_runs_use_the_native_backend(monkeypatch):
-    """Layered output carries time and file position from the Rust result."""
+    """Layered output carries time and file position from the native result."""
     calls = []
     original = _native.analyze
 
@@ -389,9 +389,9 @@ def test_api_versions_agree():
     if not _native.available():
         pytest.skip("native G-code backend is not installed")
 
-    from octoprint.util import _gcode_core  # ty: ignore[unresolved-import]
+    from octoprint.util import _gcode_blood
 
-    assert _gcode_core.API_VERSION == _native.API_VERSION
+    assert _gcode_blood.API_VERSION == _native.API_VERSION
 
 
 def test_a_stale_extension_version_falls_back_to_python(monkeypatch, caplog):
@@ -400,8 +400,8 @@ def test_a_stale_extension_version_falls_back_to_python(monkeypatch, caplog):
 
     import octoprint.util as util_package
 
-    monkeypatch.setitem(sys.modules, "octoprint.util._gcode_core", StaleExtension())
-    monkeypatch.delattr(util_package, "_gcode_core", raising=False)
+    monkeypatch.setitem(sys.modules, "octoprint.util._gcode_blood", StaleExtension())
+    monkeypatch.delattr(util_package, "_gcode_blood", raising=False)
     monkeypatch.setattr(_native, "_backend", None)
 
     with caplog.at_level(logging.WARNING, logger="octoprint.util._native"):
@@ -434,7 +434,8 @@ def test_only_the_boundary_module_mentions_the_extension():
     offenders = [
         path.relative_to(SOURCE).as_posix()
         for path in SOURCE.rglob("*.py")
-        if path.name != "_native.py" and "_gcode_core" in path.read_text(encoding="utf-8")
+        if path.name not in ("_native.py", "_gcode_blood.py")
+        and "_gcode_blood" in path.read_text(encoding="utf-8")
     ]
 
     assert offenders == [], (
@@ -447,7 +448,7 @@ def test_importing_the_interpreter_does_not_load_the_extension():
     code = (
         "import sys\n"
         "import octoprint.util.gcodeInterpreter\n"
-        "assert 'octoprint.util._gcode_core' not in sys.modules\n"
+        "assert 'octoprint.util._gcode_blood' not in sys.modules\n"
     )
 
     environment = dict(os.environ)

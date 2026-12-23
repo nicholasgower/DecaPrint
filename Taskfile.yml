@@ -141,28 +141,27 @@ tasks:
     cmds:
       - python tools/perf/audit.py
 
-  ### Native (Rust) G-code backend
+  ### Native (Blood) G-code backend
 
   native-build:
-    desc: Build the native G-code backend in release mode
+    desc: Build the native G-code backend into the source tree
+    env:
+      OCTOPRINT_BUILD_NATIVE: "1"
     cmds:
-      - cargo build --manifest-path rust/Cargo.toml --release --locked -p gcode-py
+      - python -c "import setup; setup.build_native_library('src/octoprint/util')"
 
   native-test:
-    desc: Test the Rust G-code core
+    desc: Test the Blood G-code analyzer
+    dir: blood
     cmds:
-      - cargo test --manifest-path rust/Cargo.toml --locked
+      - blood test
 
   native-lint:
-    desc: Format and lint the Rust sources
+    desc: Type-check and lint the Blood sources
+    dir: blood
     cmds:
-      - cargo fmt --manifest-path rust/Cargo.toml --all -- --check
-      - cargo clippy --manifest-path rust/Cargo.toml --locked --all-targets -- -D warnings
-
-  native-example:
-    desc: Analyze a file with the Rust core, e.g. task native-example -- tests/filemanager/_files/bp_case.gcode
-    cmds:
-      - cargo run --manifest-path rust/Cargo.toml --locked --release -p gcode-core --example analyze -- {{.CLI_ARGS}}
+      - blood check
+      - blood lint
 
   ### Build related
 

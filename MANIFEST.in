@@ -16,7 +16,6 @@ exclude CONTRIBUTING.md
 global-exclude *.py[cod]
 
 # native G-code backend
-recursive-include rust *.rs *.toml
-include rust/Cargo.lock
-include rust/README.md
-prune rust/target
+recursive-include blood *.blood
+include blood/README.md
+global-exclude gcode_blood.dll gcode_blood.so gcode_blood.dylib

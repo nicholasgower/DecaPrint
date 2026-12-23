@@ -14,6 +14,7 @@ pytestmark = [
 ]
 
 
+# Keeps the name it had with the Rust analyzer, so reports compare across the switch.
 def test_analyze_large_file_rust(monkeypatch, benchmark, generated_gcode):
     monkeypatch.setenv(_native.BACKEND_ENV, "native")
     path = str(generated_gcode)
@@ -37,5 +38,5 @@ def test_analyze_large_file_rust(monkeypatch, benchmark, generated_gcode):
         return interpreter.get_result()
 
     result = benchmark(analyze)
-    assert native_runs, "the benchmark ran the Python interpreter, not the Rust backend"
+    assert native_runs, "the benchmark ran the Python interpreter, not the native backend"
     assert result["total_time"] > 0
