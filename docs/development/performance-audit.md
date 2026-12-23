@@ -274,11 +274,12 @@ running dry. Each setup ran once or twice, so small CPU differences are noise.
 
 - One shared server needs about 0.5 MB per additional printer, against roughly 80 MB
   for another DecaPrint server.
-- A DecaPrint server uses about 5 MB (7%) more memory than OctoPrint 2.0.3. The cause
-  has not been investigated.
+- A DecaPrint server uses about 5 MB (7%) more memory than OctoPrint 2.0.3. This is an
+  accepted trade: responses that can be cached are kept in memory to serve requests as
+  fast as possible.
 - When CPU is scarce, the shared server stalls less often, but its longest stall is
-  about four times as long. The cause has not been investigated; measure it before
-  recommending #87 for heavily constrained hosts.
+  about four times as long. This was traced to work unrelated to streaming that all
+  printers of the process wait for; the fixes and measurements are part of #87.
 - With #87, one of four printers that stopped answering mid-print did not stall the
   other three.
 - Not covered: real printers, webcams, third-party plugins and a server crash, which
