@@ -252,6 +252,38 @@ deferral adds no duplicate traffic. The visible result (unread badge, priority
 notification, reader dialog) is unchanged; the change only moves when the work
 happens.
 
+## Several printers on one computer (issue 173)
+
+Results reported by a user in issue #173, not reproduced by us. They compare one
+server per printer with the single multi-printer server from pull request #87 (at
+`81440b4`, not merged at the time). Setup: Ryzen 7 6800H, Debian 13 container,
+DecaPrint nightly `2.1.0.dev1143+gd02f55e09`, simulated Marlin printers on ptys at
+115200 baud, 90 s prints at 75 lines/s, state polled every 5 s, no browser, analysis
+off. Memory is PSS, CPU is a share of one core, and a stall is the simulated planner
+running dry. Each setup ran once or twice, so small CPU differences are noise.
+
+| | OctoPrint 2.0.3, one per printer | DecaPrint, one per printer | #87, one server |
+| --- | ---: | ---: | ---: |
+| Memory, 4 printers | 310 MB | 330 MB | 92 MB |
+| Memory, 8 printers | 604 MB | 645 MB | 94 MB |
+| CPU, 4 printers | 13 to 16% | 16 to 17% | 18% |
+| CPU, 4 printers at 200 lines/s | 33% | 32% | 30% |
+| Stalls, all of the above | 0 | 0 | 0 |
+| Limited to 0.25 CPU: stalls per printer | 14 to 15 | 6 to 9 | 3 to 4 |
+| Limited to 0.25 CPU: longest stall | 74 ms | 57 ms | 224 ms |
+
+- One shared server needs about 0.5 MB per additional printer, against roughly 80 MB
+  for another DecaPrint server.
+- A DecaPrint server uses about 5 MB (7%) more memory than OctoPrint 2.0.3. The cause
+  has not been investigated.
+- When CPU is scarce, the shared server stalls less often, but its longest stall is
+  about four times as long. The cause has not been investigated; measure it before
+  recommending #87 for heavily constrained hosts.
+- With #87, one of four printers that stopped answering mid-print did not stall the
+  other three.
+- Not covered: real printers, webcams, third-party plugins and a server crash, which
+  would stop every printer on a shared server.
+
 ## Reproducing
 
 ```bash
