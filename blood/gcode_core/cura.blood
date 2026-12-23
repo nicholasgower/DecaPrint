@@ -1,0 +1,40 @@
+/// Cura profile comments, mirroring `_parseCuraProfileString`.
+namespace gcode_core
+
+/// Upper bound for a decompressed Cura profile. Real ones are a few kilobytes; anything larger is
+/// treated as hostile, where Python's `zlib.decompress` is unbounded.
+pub const MAX_PROFILE_BYTES: u64 = 1_048_576
+
+priv const CURA_KEY: [u8; 17] = b"filament_diameter"
+
+/// Base64-decodes and inflates a profile, or `None` when it is damaged or too large.
+priv fn inflate_profile(encoded: [u8]) -> Option<Vec<u8>> {
+    // Python's decoder skips characters outside the alphabet.
+    let text: Vec<u8> = Vec.with_capacity(encoded.len())
+    for b in encoded {
+        let letter = (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z')
+        if letter || is_digit(b) || b == '+' || b == '/' || b == '=' { text.push(b) }
+    }
+    let .Some(packed) = (try std.enc.base64_decode_vec(text, .Standard)).ok() else { return .None }
+    let limits = std.compress.deflate.Options { max_out: MAX_PROFILE_BYTES }
+    (try std.compress.deflate.inflate_zlib(packed, limits)).ok()
+}
+
+/// Reads `filament_diameter` out of an encoded profile. `None` when the profile cannot be read or
+/// has no such key; 0 when the value is not a number, as in Python.
+pub fn cura_filament_diameter(encoded: [u8]) -> Option<f64> {
+    let .Some(profile) = inflate_profile(encoded) else { return .None }
+    let found: Option<f64> = .None
+    let n = profile.len()
+    let at: u64 = 0
+    while at <= n {
+        let end = std.bytes.find_byte(profile, at, n, 8)
+        let entry = profile.view_of()[at..end]
+        let split = std.bytes.find_byte(entry, 0, entry.len(), '=')
+        if split < entry.len() && std.bytes.eq(entry[0..split], CURA_KEY) {
+            found = .Some(parse_float(entry[split + 1..entry.len()]) ?? 0.0)
+        }
+        at = end + 1
+    }
+    found
+}

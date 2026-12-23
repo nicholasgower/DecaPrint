@@ -1,0 +1,72 @@
+/// Streams a file through the interpreter, one line at a time, without holding it in memory.
+namespace gcode_core
+
+/// Everything the analyzer needs from the outside. The FFI package implements it with callbacks,
+/// the tests with memory.
+pub service Host {
+    /// Fills the front of `out`: the number of bytes, 0 at the end of the file, negative on error.
+    fn read(mut out: [u8]) -> i64
+    /// The fraction of the file read so far, every 1000 lines.
+    fn progress(fraction: f64)
+    /// After every line, with its 1-based number and the bytes read so far. False stops the run.
+    fn line_done(number: u64, read_bytes: u64) -> bool
+    /// Polled before the first line and then every `ABORT_POLL_INTERVAL` lines.
+    fn aborted() -> bool
+}
+
+pub const ABORT_POLL_INTERVAL: u64 = 500
+
+priv const CHUNK: u64 = 65536
+
+@derive(Copy, Eq, Show)
+pub enum Stop { Aborted, Callback, ReadFailed }
+
+/// The end of the line starting at `at`, terminator included, or `None` when the buffer ends
+/// before that is certain. Python's universal newlines end a line at `\n`, `\r` and `\r\n`.
+priv fn line_end(d: [u8], at: u64, eof: bool) -> Option<u64> {
+    let n = d.len()
+    let end = std.bytes.find_byte2(d, at, n, '\n', '\r')
+    if end == n { return if eof && at < n { .Some(n) } else { .None } }
+    if d[end] == '\n' { return .Some(end + 1) }
+    if end + 1 < n { return .Some(if d[end + 1] == '\n' { end + 2 } else { end + 1 }) }
+    if eof { .Some(n) } else { .None }
+}
+
+/// Analyzes what `Host.read` delivers. `size` is the file size for progress reports, 0 for none.
+pub fn run(options: Options, size: u64) -> Outcome needs { Host } fails { Stop } {
+    let state = State.new(options)
+    let buffer: Vec<u8> = []
+    buffer.resize_u8(CHUNK, 0)
+    let have: u64 = 0
+    let lines: u64 = 0
+    let read_bytes: u64 = 0
+    let eof = false
+
+    while !eof {
+        // Only a line longer than the buffer fills it completely.
+        if have == buffer.len() { buffer.resize_u8(have * 2, 0) }
+        let room = buffer.len() - have
+        let got = Host.read(mut buffer.items.slice_mut(have, have + room))
+        if got < 0 || got.to_u64() > room { fail .ReadFailed }
+        eof = got == 0
+        have += got.to_u64()
+
+        let at: u64 = 0
+        while line_end(buffer.view_of()[0..have], at, eof) is .Some(end) {
+            if lines % ABORT_POLL_INTERVAL == 0 && Host.aborted() { fail .Aborted }
+            lines += 1
+            let line = buffer.view_of()[at..end]
+            let ascii = std.bytes.find_non_ascii(line, 0, line.len()) == line.len()
+            // Python decodes with errors="replace" and counts the bytes of the decoded text.
+            let text = if ascii { "" } else { std.text.from_utf8_lossy(line) }
+            read_bytes += if ascii { line.len() } else { text.len() }
+            if size > 0 && lines % 1000 == 0 { Host.progress(read_bytes.to_f64() / size.to_f64()) }
+            if ascii { state.process(line, read_bytes) } else { state.process(text, read_bytes) }
+            if !Host.line_done(lines, read_bytes) { fail .Callback }
+            at = end
+        }
+        std.slice.copy_within(mut buffer.items.slice_mut(0, have), 0, at, have - at)
+        have -= at
+    }
+    state.finish()
+}

@@ -1,0 +1,9 @@
+/// The C ABI around `gcode_core`, loaded by `src/octoprint/util/_gcode_blood.py`. It imports no C
+/// symbol: it only calls the function pointers its caller passes in.
+Package {
+    name: "gcode_ffi"
+    version: "0.1.0"
+    caps: []
+    deps: [Dep { name: "gcode_core" }]
+    ffi: Ffi { symbols: ["gcode_blood_*", "@indirect"] }
+}

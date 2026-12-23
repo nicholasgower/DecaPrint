@@ -1,0 +1,7 @@
+/// The G-code analyzer. It has no FFI and no capabilities: everything it knows about the outside
+/// world comes through the `gcode_core.Host` service.
+Package {
+    name: "gcode_core"
+    version: "0.1.0"
+    caps: []
+}
