@@ -22,6 +22,9 @@ import logging
 import threading
 import time
 
+# octoprint.printer and octoprint.filemanager import each other, which only works when
+# the latter comes first. This plugin can be the first one to import either.
+import octoprint.filemanager  # noqa: F401
 from octoprint.printer import PrinterCallback
 
 MAX_PRINTERS = 100
