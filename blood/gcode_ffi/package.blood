@@ -5,5 +5,9 @@ Package {
     version: "0.1.0"
     caps: []
     deps: [Dep { name: "gcode_core" }]
-    ffi: Ffi { symbols: ["gcode_blood_*", "@indirect"] }
+    ffi: Ffi {
+        symbols: ["gcode_blood_*", "@indirect"]
+        // The Blood runtime needs both; before glibc 2.34 they are not part of libc.
+        linux: Link { libs: ["dl", "pthread"] }
+    }
 }
