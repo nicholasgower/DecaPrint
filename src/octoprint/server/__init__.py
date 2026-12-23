@@ -277,6 +277,22 @@ def unauthorized_user():
 # ~~ startup code
 
 
+THREAD_SWITCH_INTERVAL = 0.002
+"""
+Longest time in seconds a busy thread may keep the interpreter lock while others wait.
+
+Sending one line to a printer takes several handovers between threads. With Python's
+default of 5 ms, one busy background thread is enough to make every printer run out of
+moves. Values below 2 ms cost throughput when all printers share a single CPU core. See
+docs/development/performance-audit.md for the measurements.
+"""
+
+
+def _limit_thread_switch_interval():
+    if sys.getswitchinterval() > THREAD_SWITCH_INTERVAL:
+        sys.setswitchinterval(THREAD_SWITCH_INTERVAL)
+
+
 class Server:
     def __init__(
         self,
@@ -346,6 +362,8 @@ class Server:
             logging.getLogger("PLUGIN_TIMINGS").setLevel(logging.DEBUG)
 
     def run(self):
+        _limit_thread_switch_interval()
+
         incomplete_startup_flag = self._get_incomplete_startup_flag()
         if not self._settings.getBoolean(["server", "ignoreIncompleteStartup"]):
             try:

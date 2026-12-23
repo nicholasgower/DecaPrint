@@ -224,6 +224,37 @@ well inside the low-microsecond budget, so the sampling fallback
 (`PluginTimingsRecorder(sample_every=N)`) is not enabled. The full
 performance harness was not run for this change.
 
+## Print stalls with several printers in one process (issue 173)
+
+Each connected printer has its own reader, sender and state thread, but all threads of
+the process share one interpreter lock. Issue #173 reported that one server with four
+printers had rare but long stalls (up to 224 ms) when limited to 0.25 CPU. A stall is
+the time a printer's planner is empty in the middle of a print.
+
+Measured on 2026-12-23 in WSL 2 (Ubuntu 24.04, Python 3.12.3): four simulated Marlin
+printers on ptys with a 16 move planner and 115200 baud wire time, state polled every
+5 s. Two causes were found, neither of them in the streaming itself:
+
+1. The plugin manager downloaded and processed the whole plugin repository on every
+   `PRINT_STARTED` event, once per printer and at the same time. It now only does so when
+   connectivity returns, as intended, besides startup and requests for the list.
+2. Python lets a busy thread keep the lock for 5 ms while others wait. Sending one line
+   takes several handovers, so a single busy background thread used up the time between
+   lines. The server now lowers the interval to 2 ms (`THREAD_SWITCH_INTERVAL`).
+
+| Scenario | Before: stalls per printer, longest | After |
+| --- | ---: | ---: |
+| 4 printers, 25% CPU quota set before the prints start (2 runs) | 5 to 6, 90 ms; 1, 67 ms | 0 |
+| 4 printers, 75 lines/s, busy background thread | 155 to 163, 99 ms | 0 |
+| 1 printer, 75 lines/s, busy background thread | 181, 32 ms | 0 |
+| 1 and 4 printers on one CPU core, 75 and 200 lines/s (2 runs each) | not measured in the same session | 0 |
+
+Shorter intervals are not better: with all printers on one core at 200 lines/s, 2 ms gave
+4 stalls in three runs, 1 ms up to 85 and 0.5 ms up to 27 per printer in a single run.
+At 200 lines/s with a busy background thread the printers still stalled at 1 ms and
+0.5 ms; 2 ms was not measured there. A quota below what the printers need in total
+(about 15% of a core here for four at 75 lines/s) stalls them in any setup.
+
 ## Announcement channel fetch after startup (issue 40)
 
 The announcements view model used to fetch its channel data from every startup
