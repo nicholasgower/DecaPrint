@@ -55,6 +55,7 @@ $(function () {
         });
 
         self._visibleWebcam = undefined;
+        self._webcamInViewport = false;
         self._webcamTargets = [];
         self._webcamVisibility = new WeakMap();
 
@@ -102,17 +103,20 @@ $(function () {
 
         self._webcamTab = function (target) {
             // The webcam lives in the control tab. A plugin may move it elsewhere,
-            // in which case the nearest main tab wins; a detached widget (e.g. one
-            // moved into a sidebar by a UI plugin) still belongs to control.
+            // in which case the nearest main tab wins. A webcam outside of the main
+            // tabs (e.g. in a widget added by a UI plugin) belongs to none of them.
             var pane = target.closest("#tabs_content > .tab-pane");
-            return pane !== null && pane.id ? `#${pane.id}` : "#control";
+            return pane !== null && pane.id ? `#${pane.id}` : undefined;
         };
 
         self._isWebcamVisible = function (target) {
             if (target !== self._visibleWebcam || !self._browserTabVisible) {
                 return false;
             }
-            return self._webcamTab(target) === self._currentTab;
+            // Outside of the main tabs the active tab says nothing about the webcam, so
+            // go by whether it is on screen (not collapsed, hidden or scrolled away)
+            var tab = self._webcamTab(target);
+            return tab === undefined ? self._webcamInViewport : tab === self._currentTab;
         };
 
         self._updateWebcamVisibility = function () {
@@ -178,6 +182,24 @@ $(function () {
             self.intersectionObservers = [];
             self._webcamTargets = [];
             self._webcamVisibility = new WeakMap();
+
+            // The observers below only compare a webcam to its container. Observe the
+            // container against the viewport as well, for webcams outside of the main tabs.
+            // Created first so that its state is known when the others report.
+            var container = document.querySelector("#webcam_plugins_container");
+            if (container) {
+                var viewportObserver = new IntersectionObserver(
+                    function (entries) {
+                        var entry = entries[entries.length - 1];
+                        self._webcamInViewport =
+                            entry.isIntersecting && entry.intersectionRatio > 0;
+                        self._updateWebcamVisibility();
+                    },
+                    {threshold: 0.01}
+                );
+                viewportObserver.observe(container);
+                self.intersectionObservers.push(viewportObserver);
+            }
 
             document
                 .querySelectorAll("#webcam-group .tab-pane")
