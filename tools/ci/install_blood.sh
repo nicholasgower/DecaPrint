@@ -31,7 +31,7 @@ fi
 target="${BLOOD_ROOT:-$HOME/.blood-toolchain}/$version"
 archive="$(mktemp)"
 trap 'rm -f "$archive"' EXIT
-curl --proto '=https' --tlsv1.2 -fsSL --retry 5 --retry-all-errors -o "$archive" \
+curl --proto '=https' --tlsv1.2 -fsSL --retry 5 --retry-connrefused -o "$archive" \
   "https://github.com/anomalyco/blood/releases/download/v$version/blood-$version-$host.tar.gz"
 echo "$sha256  $archive" | sha256sum -c - >&2
 mkdir -p "$target"
