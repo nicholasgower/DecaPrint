@@ -47,8 +47,9 @@ jobs:
         run: |
           set -o pipefail
           tools/ci/install_blood.sh | tail -n1 >> "$GITHUB_PATH"
-          echo "OCTOPRINT_BUILD_NATIVE=1" >> "$GITHUB_ENV"
       - name: 🏗 Set up test dependencies
+        env:
+          OCTOPRINT_BUILD_NATIVE: "1"
         run: |
           pip install -e .[develop]
       - name: 🚀 Run test suite

@@ -47,6 +47,7 @@ def setup_module() -> ModuleType:
 def test_native_target_detection(
     setup_module, monkeypatch, sys_platform, platform_tag, expected
 ):
+    monkeypatch.delenv("OCTOPRINT_BUILD_NATIVE", raising=False)
     monkeypatch.setattr(sys, "platform", sys_platform)
     monkeypatch.setattr(sysconfig, "get_platform", lambda: platform_tag)
     assert setup_module.native_build_requested() is expected
