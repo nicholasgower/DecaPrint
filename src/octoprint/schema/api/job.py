@@ -24,11 +24,14 @@ class ApiJobValidation(BaseModel):
     state: Literal["ok", "incomplete", "unverifiable"]
     """
     Completeness verdict for the selected file: ``ok`` when an end-of-file marker
-    was found in the tail, ``incomplete`` when none was found, and
-    ``unverifiable`` when the tail could not be read.
+    or a slicer footer was found in the tail, ``incomplete`` when none was found,
+    and ``unverifiable`` when the tail could not be read.
     """
     markers: list[str] = []
-    """The configured end-of-file markers that were found in the tail."""
+    """
+    The configured end-of-file markers that were found in the tail, or the slicer
+    footers (such as ``EXECUTABLE_BLOCK_END``) if there were none.
+    """
 
 
 class ApiJobInfo(BaseModel):

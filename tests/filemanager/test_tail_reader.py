@@ -4,7 +4,12 @@ import io
 
 import pytest
 
-from octoprint.filemanager.util import find_end_of_file_markers, read_file_tail
+from octoprint.filemanager.util import (
+    find_end_of_file_markers,
+    find_slicer_footers,
+    read_file_tail,
+    read_trailing_comments,
+)
 
 
 def stream(content):
@@ -195,3 +200,81 @@ def test_marker_with_line_number_and_checksum_matches(line):
 )
 def test_line_number_and_checksum_do_not_create_false_matches(line):
     assert find_end_of_file_markers(line, ["M84"]) == []
+
+
+@pytest.mark.parametrize(
+    "comments",
+    [
+        pytest.param(b"", id="none"),
+        pytest.param(b"; a\n\n  ; b\n", id="short"),
+        pytest.param(b"; a\r\n\r\n; b\r\n", id="crlf"),
+        pytest.param(b"; some_setting = value\n" * 5000, id="many-reads"),
+        pytest.param(b"; start_gcode = " + b"x" * 50000 + b"\n", id="long-line"),
+        pytest.param(b"; cut off", id="no-final-newline"),
+    ],
+)
+@pytest.mark.parametrize("code", [b"", b"G1 X0\nM84 ; off\n"])
+def test_trailing_comments_are_split_from_the_code(code, comments):
+    assert read_trailing_comments(stream(code + comments)) == (len(code), comments)
+
+
+@pytest.mark.parametrize("length", range(4090, 4103))
+def test_trailing_comments_around_the_first_read_size(length):
+    code = b"G1 X0\nM84\n"
+    comments = b";" + b"x" * (length - 2) + b"\n"
+
+    assert read_trailing_comments(stream(code + comments)) == (len(code), comments)
+
+
+def test_trailing_comments_beyond_the_limit_are_unverifiable():
+    content = b"M84\n" + b"; value\n" * 5000
+
+    assert read_trailing_comments(stream(content), max_bytes=10000) is None
+
+
+def test_trailing_comments_of_an_unseekable_stream_are_unverifiable():
+    assert read_trailing_comments(Unseekable()) is None
+
+
+def test_trailing_comments_with_short_reads():
+    content = b"M84\n" + b"; value\n" * 10
+
+    assert read_trailing_comments(ShortRead(content)) == (4, b"; value\n" * 10)
+
+
+def test_the_tail_can_end_before_the_end_of_the_file():
+    code = b"G1 X0\n" * 10 + b"M84\n"
+
+    tail = read_file_tail(stream(code + b"; value\n" * 1000), 10, end=len(code))
+
+    assert tail == b"G1 X0\nM84\n"
+
+
+@pytest.mark.parametrize(
+    "line, expected",
+    [
+        (b"; EXECUTABLE_BLOCK_END\n", ["EXECUTABLE_BLOCK_END"]),
+        (b"; prusaslicer_config = begin\r\n", ["prusaslicer_config = begin"]),
+        (b"; SuperSlicer_config = begin\n", ["SuperSlicer_config = begin"]),
+        (b"; filament used [mm] = 47.52\n", ["filament used"]),
+        (b"; filament used = 804.6mm (5.7cm3)\n", ["filament used"]),
+        (b";End of Gcode\n;SETTING_3 {}\n", ["End of Gcode"]),
+        (b"; Build Summary\n;   Build time: 1 hour\n", ["Build Summary"]),
+        (b";Print Time: 9882\n", ["Print Time"]),
+        (b"; Estimated Build Time:   5.56 minutes\n", ["Estimated Build Time"]),
+        (b"; --- filament used: 225.03 mm ---\n", ["--- filament used"]),
+        (b"; filament used [mm] = 1\n; filament used [mm] = 2\n", ["filament used"]),
+        (b"; EXECUTABLE_BLOCK_START\n", []),
+        (b"; CONFIG_BLOCK_END\n", []),
+        (b"; notes = EXECUTABLE_BLOCK_END\n", []),
+        (b"", []),
+    ],
+)
+def test_slicer_footers(line, expected):
+    assert find_slicer_footers(line) == expected
+
+
+def test_only_the_executable_block_footer_counts_before_the_last_command():
+    tail = b"; filament used [mm] = 1\n; EXECUTABLE_BLOCK_END\nM106 P3 S180\n"
+
+    assert find_slicer_footers(b"", tail) == ["EXECUTABLE_BLOCK_END"]

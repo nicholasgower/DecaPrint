@@ -28,7 +28,12 @@ from octoprint.filemanager import (
 )
 from octoprint.filemanager.analysis import AnalysisQueue
 from octoprint.filemanager.storage.printer import PrinterFileStorage
-from octoprint.filemanager.util import find_end_of_file_markers, read_file_tail
+from octoprint.filemanager.util import (
+    find_end_of_file_markers,
+    find_slicer_footers,
+    read_file_tail,
+    read_trailing_comments,
+)
 from octoprint.plugin import ProgressPlugin, plugin_manager
 from octoprint.printer import (
     INCOMPLETE_GCODE_FILE_MESSAGE,
@@ -2771,11 +2776,12 @@ class Printer(PrinterMixin, ConnectedPrinterListenerMixin):
 
     def _validate_job(self, job: PrintJob) -> JobValidation | None:
         """
-        Checks the tail of ``job`` for a configured end-of-file marker.
+        Checks the tail of ``job`` for a configured end-of-file marker or a slicer
+        footer. Trailing comments do not count towards the tail window.
 
         Returns ``None`` when the check is disabled, ``unverifiable`` when the
         tail cannot be read (so the result never blocks a print), and otherwise
-        ``ok`` or ``incomplete``. Only the tail window is read, through the file
+        ``ok`` or ``incomplete``. Only the end of the file is read, through the file
         manager so the path stays canonical.
         """
         try:
@@ -2802,12 +2808,18 @@ class Printer(PrinterMixin, ConnectedPrinterListenerMixin):
                 return JobValidation(state="unverifiable")
 
             with self._file_manager.read_file(job.storage, job.path) as file_object:
-                tail = read_file_tail(file_object, window)
+                trailing = read_trailing_comments(file_object)
+                if trailing is None:
+                    return JobValidation(state="unverifiable")
+                code_end, comments = trailing
+                tail = read_file_tail(file_object, window, end=code_end)
 
             if tail is None:
                 return JobValidation(state="unverifiable")
 
-            found = find_end_of_file_markers(tail, markers)
+            found = find_end_of_file_markers(tail, markers) or find_slicer_footers(
+                comments, tail
+            )
             return JobValidation(
                 state="ok" if found else "incomplete",
                 markers=found,

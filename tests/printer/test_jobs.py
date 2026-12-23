@@ -438,6 +438,81 @@ def test_selecting_a_file_without_a_marker_is_incomplete(printer, file_manager):
     assert printer.get_current_data()["job"]["validation"]["state"] == "incomplete"
 
 
+@pytest.mark.parametrize(
+    "content, state, markers",
+    [
+        pytest.param(
+            b"G1 X0\nM84 ; disable motors\n" + b"; some_setting = value\n" * 1000,
+            "ok",
+            ["M84"],
+            id="marker-before-long-config",
+        ),
+        pytest.param(
+            b"G1 X0\nM104 S0\n\n; prusaslicer_config = begin\n"
+            + b"; some_setting = value\n" * 1000
+            + b"; prusaslicer_config = end\n",
+            "ok",
+            ["prusaslicer_config = begin"],
+            id="prusaslicer-without-marker",
+        ),
+        pytest.param(
+            b"; CONFIG_BLOCK_START\n; CONFIG_BLOCK_END\n; EXECUTABLE_BLOCK_START\n"
+            b"G1 X0\nM73 P100 R0\n; EXECUTABLE_BLOCK_END\n\n",
+            "ok",
+            ["EXECUTABLE_BLOCK_END"],
+            id="orcaslicer-bambu-without-marker",
+        ),
+        pytest.param(
+            b"; CONFIG_BLOCK_START\n; CONFIG_BLOCK_END\n; EXECUTABLE_BLOCK_START\n"
+            b"G1 X0\nG1 X1",
+            "incomplete",
+            [],
+            id="orcaslicer-truncated",
+        ),
+        pytest.param(
+            b"G1 X0\n; EXECUTABLE_BLOCK_END\n\n; filament used [mm] = 1\nM106 P3 S180\n",
+            "ok",
+            ["EXECUTABLE_BLOCK_END"],
+            id="bambustudio-fan-command-after-footer",
+        ),
+        pytest.param(
+            b"G1 X0\nM18\nM82 ;absolute extrusion mode\n;End of Gcode\n"
+            + b";SETTING_3 {}\n" * 1000,
+            "ok",
+            ["End of Gcode"],
+            id="cura-without-marker",
+        ),
+        pytest.param(
+            b"; filament used [mm] = 1\nG1 X0 E1\n",
+            "incomplete",
+            [],
+            id="footer-text-in-the-header",
+        ),
+        pytest.param(
+            b"G1 X0\n" + b"; some_setting = value\n" * 1000,
+            "incomplete",
+            [],
+            id="comments-without-marker-or-footer",
+        ),
+        pytest.param(
+            b"G1 X0\n" + b"; some_setting = value\n" * 50000,
+            "unverifiable",
+            [],
+            id="too-many-comments",
+        ),
+    ],
+)
+def test_validation_looks_past_trailing_comments(
+    printer, file_manager, content, state, markers
+):
+    file_manager.read_file.side_effect = lambda storage, path: io.BytesIO(content)
+
+    job = select_job(printer)
+
+    assert job.validation.state == state
+    assert job.validation.markers == markers
+
+
 def test_validation_reads_through_the_file_manager(printer, file_manager):
     select_job(printer, path="/folder/benchy.gcode")
 

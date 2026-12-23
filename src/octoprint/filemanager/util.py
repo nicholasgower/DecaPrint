@@ -5,6 +5,7 @@ __copyright__ = "Copyright (C) 2015 The OctoPrint Project - Released under terms
 import io
 import logging
 import os
+import re
 
 from octoprint import UMASK
 from octoprint.util import atomic_write
@@ -290,7 +291,63 @@ def _read_requested_bytes(file_object, length):
     return b"".join(chunks)
 
 
-def read_file_tail(file_object, max_bytes, max_prefix_bytes=4096):
+def read_trailing_comments(file_object, max_bytes=1048576):
+    """
+    Reads the block of comment and blank lines at the end of ``file_object``.
+
+    Slicers such as PrusaSlicer and OrcaSlicer append their whole configuration as
+    comments after the end script, which can be far longer than the window the
+    completeness check looks at. The file is read backwards in growing steps, so a
+    file that ends in a command only costs one small read.
+
+    Arguments:
+        file_object (io.IOBase): the stream to read, positioned anywhere
+        max_bytes (int): how far back to look for the last line with a command
+
+    Returns:
+        tuple of (int, bytes) or None: the offset at which the trailing block starts
+        (the end of the last line with a command) and its content, or ``None`` when
+        it cannot be determined (a non-seekable stream, a read error, or no command
+        within ``max_bytes``)
+    """
+    try:
+        if not file_object.seekable():
+            return None
+
+        file_object.seek(0, io.SEEK_END)
+        size = file_object.tell()
+
+        length = 4096
+        while True:
+            length = min(length, size, max_bytes)
+            start = size - length
+            file_object.seek(start)
+            data = _read_requested_bytes(file_object, length)
+            if data is None or len(data) != length:
+                return None
+
+            lines = data.splitlines(keepends=True)
+            if start > 0:
+                # probably cut off, so it is unknown whether this is a comment
+                lines = lines[1:]
+
+            block_length = 0
+            for line in reversed(lines):
+                stripped = line.strip()
+                if stripped and not stripped.startswith(b";"):
+                    return size - block_length, data[length - block_length :]
+                block_length += len(line)
+
+            if start == 0:
+                return 0, data
+            if length >= max_bytes:
+                return None
+            length *= 4
+    except (OSError, ValueError, TypeError, AttributeError, io.UnsupportedOperation):
+        return None
+
+
+def read_file_tail(file_object, max_bytes, max_prefix_bytes=4096, end=None):
     """
     Reads at most ``max_bytes`` from the end of ``file_object``.
 
@@ -306,6 +363,8 @@ def read_file_tail(file_object, max_bytes, max_prefix_bytes=4096):
         max_bytes (int): size of the tail window in bytes
         max_prefix_bytes (int): how far back to look for the start of the first
             line in the window
+        end (int or None): offset to treat as the end of the file, defaults to its
+            actual end
 
     Returns:
         bytes or None: the tail, ``b""`` for an empty file, or ``None`` when the
@@ -321,6 +380,8 @@ def read_file_tail(file_object, max_bytes, max_prefix_bytes=4096):
 
         file_object.seek(0, io.SEEK_END)
         size = file_object.tell()
+        if end is not None:
+            size = min(size, end)
         if size <= 0:
             return b""
 
@@ -425,3 +486,46 @@ def find_end_of_file_markers(data, markers):
             found.add(command)
 
     return [command for command in wanted if command in found]
+
+
+# Comments that slicers only write once all G-code has been written
+_SLICER_FOOTER = re.compile(
+    rb""";\s*(
+        EXECUTABLE_BLOCK_END$         # OrcaSlicer, Bambu Studio and their forks
+        | \w+_config\ =\ begin$       # PrusaSlicer, SuperSlicer
+        | filament\ used(?=\ (\[mm\]\ )?=)  # Slic3r and older versions of its forks
+        | End\ of\ Gcode$             # Cura
+        | Build\ Summary$             # Simplify3D
+        | Print\ Time(?=:\ \d)        # ideaMaker
+        | Estimated\ Build\ Time(?=:) # KISSlicer
+        | ---\ filament\ used(?=:)    # Kiri:Moto
+    )""",
+    re.VERBOSE,
+)
+
+
+def find_slicer_footers(comments, tail=b""):
+    """
+    Returns the slicer footers found at the end of a file.
+
+    Many slicers write a fixed comment once all G-code has been written, which
+    proves that the file is complete whatever commands the end script uses.
+
+    Arguments:
+        comments (bytes): the trailing comment lines of the file, see
+            :func:`read_trailing_comments`
+        tail (bytes): the G-code before them. Only ``EXECUTABLE_BLOCK_END`` counts
+            here, as Bambu Studio may write a fan command after it.
+
+    Returns:
+        list of str: the footers that were found, without the leading ``;``
+    """
+    found = []
+    for data, wanted in ((tail, b"EXECUTABLE_BLOCK_END"), (comments, None)):
+        for line in data.splitlines():
+            match = _SLICER_FOOTER.match(line.strip())
+            if match and wanted in (None, match.group(1)):
+                footer = match.group(1).decode("ascii", "ignore")
+                if footer not in found:
+                    found.append(footer)
+    return found
