@@ -52,7 +52,26 @@ def test_print_started_resets_cancel_flag_and_stops_timer(plugin, fetched, timer
 
     assert plugin._print_cancelled is False
     assert plugin._queued_installs_abort_timer is None
-    assert fetched == [True]
+
+
+@pytest.mark.parametrize(
+    "event",
+    [
+        Events.PRINT_STARTED,
+        Events.PRINT_DONE,
+        Events.PRINT_FAILED,
+        Events.MOVIE_DONE,
+        Events.USER_LOGGED_IN,
+    ],
+)
+def test_handled_events_do_not_fetch(plugin, fetched, timers, event):
+    # processing the whole repository while a print starts can stall the printers
+    plugin._settings.global_set(["webcam", "timelapse", "type"], "off")
+    plugin._queued_installs = [{"url": "https://example.com/p.zip"}]
+
+    plugin.on_event(event, {})
+
+    assert fetched == []
 
 
 def test_print_done_without_timelapse_starts_timer(plugin, fetched, timers):

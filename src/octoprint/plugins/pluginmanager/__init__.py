@@ -736,12 +736,9 @@ class PluginManagerPlugin(
                 },
             )
         elif (
-            event != Events.CONNECTIVITY_CHANGED
-            or not payload
-            or not payload.get("new", False)
+            event == Events.CONNECTIVITY_CHANGED and payload and payload.get("new", False)
         ):
-            return
-        self._fetch_all_data(do_async=True)
+            self._fetch_all_data(do_async=True)
 
     def _queued_installs_timer_start(self):
         if self._queued_installs_abort_timer is not None:
