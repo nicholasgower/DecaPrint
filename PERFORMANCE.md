@@ -38,7 +38,7 @@ None of them changes the plugin API, the file format or the REST API.
    `search_through_file` result is cached by path, term, modification time and
    size.
 3. **A native G-code analyzer** (`feat(native)`). The analysis loop is ported to
-   Rust behind the existing `GcodeInterpreter` API. When the extension is not
+   Rust, now Blood, behind the existing `GcodeInterpreter` API. When the extension is not
    built, or an analysis asks for throttling, the Python interpreter runs
    exactly as before.
 4. **A lighter UI boot** (`perf(requests)`). Conditional `304` answers for

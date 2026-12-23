@@ -1,18 +1,18 @@
 # Native G-code backend
 
 G-code analysis (`GcodeInterpreter.load`) is the most expensive single operation in the
-core. DecaPrint ships an optional native implementation in Rust that runs the same
-analysis 15–25 times faster and produces the same numbers. This page describes how it
+core. DecaPrint ships an optional native implementation in Blood that runs the same
+analysis about 50 times faster and produces the same numbers. This page describes how it
 is built, when it is used, and how to work on it.
 
 The design and the plan behind it are in
-[`native-gcode-roadmap.md`](native-gcode-roadmap.md); the crate-level notes are in
-[`rust/README.md`](../../rust/README.md).
+[`native-gcode-roadmap.md`](native-gcode-roadmap.md); the package notes are in
+[`blood/README.md`](../../blood/README.md).
 
 ## When it runs
 
 `GcodeInterpreter.load` asks the boundary module `octoprint.util._native` whether a
-usable extension is installed. If it is, the native analyzer produces the aggregates
+usable library is installed. If it is, the native analyzer produces the aggregates
 and the interpreter adopts them; if it is not, or the native run fails, the Python
 interpreter runs instead. The result shape, the progress callback, the throttle
 callback and the abort semantics are unchanged either way.
@@ -22,86 +22,81 @@ callback and the abort semantics are unchanged either way.
 | `OCTOPRINT_GCODE_BACKEND` | `auto` (default), `python` or `native`                   |
 | `OCTOPRINT_BUILD_NATIVE`  | `0` / `1` force the build off or on for a source install |
 
-The extension is imported lazily, on the first analysis, never at server startup.
+The library is loaded lazily, on the first analysis, never at server startup.
 
 ## Distribution
 
 The published artifacts are:
 
 - the universal `py3-none-any` wheel, which contains only the Python backend;
-- `cp311-abi3` wheels, which contain the extension and install on Python 3.11 through
-  3.15, for:
+- `py3-none-<platform>` wheels, which contain the library and install on every supported
+  Python, because `ctypes` loads it without depending on the CPython ABI:
 
-  | Platform            | Wheel tag                | Notes                              |
-  | ------------------- | ------------------------ | ---------------------------------- |
-  | Linux x86-64        | `manylinux_2_28_x86_64`  |                                    |
-  | Linux ARM64         | `manylinux_2_28_aarch64` |                                    |
-  | Linux ARMv7         | `manylinux_2_31_armv7l`  | Raspberry Pi OS Bullseye and newer |
-  | Linux musl x86-64   | `musllinux_1_2_x86_64`   | Alpine and other musl distros      |
-  | Linux musl ARM64    | `musllinux_1_2_aarch64`  |                                    |
-  | Windows x86-64      | `win_amd64`              |                                    |
-  | Windows x86         | `win32`                  |                                    |
-  | Windows ARM64       | `win_arm64`              |                                    |
+  | Platform     | Wheel tag                |
+  | ------------ | ------------------------ |
+  | Linux x86-64 | `manylinux_2_28_x86_64`  |
+  | Linux ARM64  | `manylinux_2_28_aarch64` |
 
-- the sdist, which builds the extension on a supported target when cargo is available
-  and otherwise builds the pure Python package.
+- the sdist, which builds the library on Linux x86-64, Linux ARM64 and Windows x86-64 when
+  `blood` is on the `PATH`, and otherwise builds the pure Python package.
 
-pip prefers the platform wheel when it matches the machine. Everything else — macOS,
-armv6 (Pi Zero/1), 32-bit ARM with a glibc older than 2.31, 32-bit x86 Linux, FreeBSD and
-unsupported architectures — installs the universal wheel or builds the sdist and keeps
-the Python backend.
+pip prefers the platform wheel when it matches the machine. Everything else installs the
+universal wheel or builds the sdist and keeps the Python backend.
 
-The nightly build publishes the universal wheel and the eight platform wheels.
+`OCTOPRINT_BUILD_NATIVE=1` turns a missing or failing compiler into an error; without it the
+build prints the reason and continues without the library. The build sets `BLOOD_CPU=generic`,
+because Blood otherwise targets CPUs with AVX2.
 
-On pull requests `build.yml` splits the wheels into `core` (Linux x86-64, Linux ARM64,
-Windows x86-64) — the one wheel per OS and architecture the installation tests wait for — and
-`extra` (the QEMU-built ARMv7 wheel, the two musl wheels and the two cross-compiled Windows
-wheels). `extra` runs on a pull request only when the diff touches `rust/`, the packaging
-(`setup.py`, `pyproject.toml`, `MANIFEST.in`, `src/octoprint_setuptools/`) or
-`.github/workflows/native-wheels.yml`; nothing else can change whether those wheels build.
-Mainline, release and nightly builds build both groups through the default `group: all`.
-Every call still expands the workflow's full eight-entry matrix; because `matrix` is unavailable
-in a job-level `if`, entries that are not selected run no step and finish green as no-op jobs.
+`build.yml` builds the x86-64 wheel (`core`) on every pull request, because the installation tests
+wait for it, and the ARM64 wheel (`extra`) only when the diff touches `blood/`,
+`tools/ci/install_blood.sh`, the packaging (`setup.py`, `pyproject.toml`, `MANIFEST.in`,
+`src/octoprint_setuptools/`) or `.github/workflows/native-wheels.yml`. Mainline, release and
+nightly builds build both. `tools/ci/check_native_wheels.py` compares the machine type of the
+bundled `gcode_blood` library with the wheel tag, and each wheel is installed into a clean venv
+where the backend has to load.
 
-Every wheel is checked before it is uploaded. `tools/ci/check_native_wheels.py` reads the
-executable header of the bundled `_gcode_core` extension and compares its machine type
-with the wheel tag, which catches a cross-compiled wheel that carries the right tag and
-the wrong code, and `cibuildwheel` runs `abi3audit` on each of them. The build and release
-jobs run the same check, and the distribution job builds its wheel with
-`OCTOPRINT_BUILD_NATIVE=0` so it stays `py3-none-any`. The five wheels
-whose dependencies resolve to wheels — both glibc and both musl Linux wheels and Windows
-x86-64 — also install the wheel into a clean venv and import the backend. The other three are not import-tested: the ARMv7 wheel is built under QEMU
-where installing the dependencies from source is too slow, 32-bit Windows has no wheels
-for several of them, and the Windows ARM64 wheel is cross-compiled on an x64 runner.
+## Before this can merge
 
-Termux has no wheel and builds from the sdist; see `rust/README.md`.
+The Rust version published eight native wheels. Blood 0.0.19 can replace two of them, so six
+platforms fall back to the slower Python backend:
+
+| Platform                       | Blocker in Blood 0.0.19                                            |
+| ------------------------------ | ------------------------------------------------------------------ |
+| Linux ARMv7 (Raspberry Pi OS 32-bit) | no such compile target                                       |
+| Windows x86                    | no such compile target                                             |
+| Linux musl x86-64 and ARM64    | musl targets only support static executables                       |
+| Windows x86-64                 | the compiler works, but there is no Windows release for CI to install |
+| Windows ARM64                  | the same, and cross-compiling it has not been verified             |
+
+Blood also has no formatter yet, CodeQL does not analyze it, and its language and standard
+library still change between releases, so `tools/ci/install_blood.sh` pins one version.
 
 ## Boundary rules
 
-- `rust/crates/gcode-core` is the analyzer and has no Python dependency and no `unsafe`.
-  `rust/crates/gcode-py` is the PyO3 binding and the only crate that knows about CPython.
-- `src/octoprint/util/_native.py` is the **only** Python module allowed to import the extension;
+- `blood/gcode_core` is the analyzer and has no FFI and no capabilities. `blood/gcode_ffi` is the
+  C ABI, and `src/octoprint/util/_gcode_blood.py` is its `ctypes` binding.
+- `src/octoprint/util/_native.py` is the **only** Python module allowed to import the binding;
   `tests/util/test_gcode_native.py` enforces that and compares both backends. Import it lazily,
   never at server startup.
 - `GcodeInterpreter` stays the public API and the reference implementation. Change the Python
   interpreter first, port the change, then extend both test suites. A native result that differs is
   a bug in the native backend.
-- Changing the returned dict shape means bumping `API_VERSION` on both sides. `setup.py` builds the
-  extension with `optional=True`, so a broken toolchain falls back to Python instead of failing the
-  install.
+- Changing the returned dict shape means bumping `API_VERSION` in `_gcode_blood.py` and `_native.py`;
+  changing an export or the result array means bumping `ABI_VERSION` in `_gcode_blood.py` and
+  `blood/gcode_ffi/abi.blood`.
 
 ## Working on it
 
 ```bash
-task native-test        # cargo test, including the port of the Python test suite
-task native-lint        # cargo fmt --check and cargo clippy -D warnings
-task native-build       # release build
+task native-test        # blood test, including the port of the Python test suite
+task native-lint        # blood check and blood lint
+task native-build       # builds the library into src/octoprint/util
 pytest tests/util/test_gcode_native.py
 ```
 
 `tests/util/test_gcode_native.py` compares both backends on the fixture corpus,
 the captured Cura output in `tests/_fixtures/gcode/slicers/`, and
-`tests/filemanager/_files/bp_case.gcode`; it skips when the extension is not
+`tests/filemanager/_files/bp_case.gcode`; it skips when the library is not
 installed, so a Python-only checkout still runs the suite. Set
 `OCTOPRINT_GCODE_CORPUS` to a directory of real G-code files to compare those
 too, which is how a local library is checked before trusting a new dialect.
@@ -120,4 +115,6 @@ last bit between systems.
   and an abort raised mid-run lands within a batch.
 - Logging. Out-of-range tool and offset warnings are only emitted by the Python
   backend.
+- Malformed input. A damaged Cura profile and an arc with overflowing coordinates raise in
+  Python and are tolerated by the native backend, and Python also accepts non-ASCII digits.
 - Memory. The native reader streams line by line and never holds the file.

@@ -44,8 +44,8 @@ jobs:
         if: matrix.installable == 'wheel'
         run: |
           # Several wheels can be present. Prefer the platform wheel with the
-          # native backend; it also proves the abi3 build works here.
-          wheel=$(ls dist/*.whl | grep -E -- '-cp[0-9]+-abi3-manylinux.*_x86_64\.whl$' | head -n1)
+          # native backend; it also proves the library loads here.
+          wheel=$(ls dist/*.whl | grep -E -- '-py3-none-manylinux.*_x86_64\.whl$' | head -n1)
           if [ -n "$wheel" ]; then
             echo "OCTOPRINT_NATIVE=1" >> "$GITHUB_ENV"
           else
@@ -69,8 +69,8 @@ jobs:
           echo "INSTALLABLE=$sdist" >> $GITHUB_ENV
 
           # An sdist builds the native backend when the target is supported and
-          # cargo is available, which it is on the Linux runners.
-          if command -v cargo > /dev/null 2>&1; then
+          # the Blood compiler is available, which the runners do not have.
+          if command -v blood > /dev/null 2>&1; then
             echo "OCTOPRINT_NATIVE=1" >> "$GITHUB_ENV"
           else
             echo "OCTOPRINT_NATIVE=0" >> "$GITHUB_ENV"

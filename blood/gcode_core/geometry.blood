@@ -1,0 +1,86 @@
+/// Boxes, arcs and speeds. `lower` and `higher` keep the first argument on a tie or a NaN, exactly
+/// like Python's `min` and `max`.
+namespace gcode_core
+
+priv fn lower(a: f64, b: f64) -> f64 { if b < a { b } else { a } }
+
+priv fn higher(a: f64, b: f64) -> f64 { if b > a { b } else { a } }
+
+@derive(Copy)
+pub struct V3 { pub x: f64 = 0.0, pub y: f64 = 0.0, pub z: f64 = 0.0 }
+
+/// The Python `MinMax3D`: an empty box is infinite on every axis.
+@derive(Copy)
+pub struct MinMax { pub min: V3, pub max: V3 }
+
+pub fn MinMax.empty() -> MinMax {
+    let inf = std.f64.INFINITY
+    MinMax { min: V3 { x: inf, y: inf, z: inf }, max: V3 { x: -inf, y: -inf, z: -inf } }
+}
+
+pub fn MinMax.record(mut b: MinMax, p: V3) {
+    b.min.x = lower(b.min.x, p.x)
+    b.min.y = lower(b.min.y, p.y)
+    b.min.z = lower(b.min.z, p.z)
+    b.max.x = higher(b.max.x, p.x)
+    b.max.y = higher(b.max.y, p.y)
+    b.max.z = higher(b.max.z, p.z)
+}
+
+/// A counter-clockwise arc, angles in radians.
+@derive(Copy)
+pub struct Arc { pub start: f64, pub end: f64, pub center: V3, pub radius: f64 }
+
+priv fn crosses(start: f64, end: f64, angle: f64) -> bool {
+    if end < start { angle >= start || angle <= end } else { start <= angle && angle <= end }
+}
+
+pub fn MinMax.record_arc(mut b: MinMax, arc: Arc) {
+    let degrees: f64 = 180.0 / std.f64.PI
+    let start = arc.start * degrees
+    let end = arc.end * degrees
+    if crosses(start, end, 0.0) { b.max.x = higher(b.max.x, arc.center.x + arc.radius) }
+    if crosses(start, end, 90.0) { b.max.y = higher(b.max.y, arc.center.y + arc.radius) }
+    if crosses(start, end, 180.0) { b.min.x = lower(b.min.x, arc.center.x - arc.radius) }
+    if crosses(start, end, 270.0) { b.min.y = lower(b.min.y, arc.center.y - arc.radius) }
+}
+
+/// Peak commanded speed per axis and for the extruder, in mm/min. A reference of 0 means "no
+/// limit".
+@derive(Copy)
+pub struct Peak {
+    pub x: f64 = 0.0
+    pub y: f64 = 0.0
+    pub z: f64 = 0.0
+    pub e: f64 = 0.0
+    pub reference: V3
+    pub moves_above_reference: u64 = 0
+}
+
+pub fn Peak.record(mut p: Peak, v: V3, e: f64) {
+    p.x = higher(p.x, v.x)
+    p.y = higher(p.y, v.y)
+    p.z = higher(p.z, v.z)
+    p.e = higher(p.e, e)
+    let limit = p.reference
+    if (limit.x > 0.0 && v.x > limit.x) || (limit.y > 0.0 && v.y > limit.y) || (limit.z > 0.0 && v.z > limit.z) {
+        p.moves_above_reference += 1
+    }
+}
+
+/// The largest `abs(sin(angle))` over `[start, start + sweep]`: 1 when an odd multiple of pi/2 lies
+/// inside, otherwise the larger endpoint.
+priv fn peak_abs_sin(start: f64, sweep: f64) -> f64 {
+    let pi = std.f64.PI
+    let first = std.f64.ceil((start - pi / 2.0) / pi) * pi + pi / 2.0
+    if first <= start + sweep { return 1.0 }
+    higher(std.f64.abs(std.f64.sin(start)), std.f64.abs(std.f64.sin(start + sweep)))
+}
+
+/// The counterpart of `peak_abs_sin` for `abs(cos(angle))`.
+priv fn peak_abs_cos(start: f64, sweep: f64) -> f64 {
+    let pi = std.f64.PI
+    let first = std.f64.ceil(start / pi) * pi
+    if first <= start + sweep { return 1.0 }
+    higher(std.f64.abs(std.f64.cos(start)), std.f64.abs(std.f64.cos(start + sweep)))
+}

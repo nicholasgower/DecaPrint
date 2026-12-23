@@ -169,19 +169,19 @@ identical.
 
 ## Native G-code backend
 
-`rust/` holds the optional Rust accelerator (`octoprint.util._gcode_core`), never a requirement.
-Build, wheel and platform details are in
-[docs/development/native-gcode.md](docs/development/native-gcode.md).
+`blood/` holds the optional accelerator (`octoprint.util._gcode_blood`), written in Blood and never
+a requirement. It replaces the Rust analyzer on this experimental branch. Build, wheel and platform
+details are in [docs/development/native-gcode.md](docs/development/native-gcode.md).
 
-- `rust/crates/gcode-core` is the analyzer (no Python dependency, no `unsafe`);
-  `rust/crates/gcode-py` is the PyO3 binding and only crate aware of CPython.
-- `src/octoprint/util/_native.py` is the **only** Python module allowed to import the extension,
+- `blood/gcode_core` is the analyzer (no FFI, no capabilities); `blood/gcode_ffi` is its C ABI, and
+  `src/octoprint/util/_gcode_blood.py` the `ctypes` binding.
+- `src/octoprint/util/_native.py` is the **only** Python module allowed to import the binding,
   and it imports lazily, never at server startup. `tests/util/test_gcode_native.py` enforces that
   and compares both backends.
 - `GcodeInterpreter` stays the public API and reference implementation: change the Python
   interpreter first, port the change, extend both suites. A native result that differs is a bug in
   the native backend.
-- Changing the returned dict shape requires bumping `API_VERSION` on both sides. A broken Rust
+- Changing the returned dict shape requires bumping `API_VERSION` on both sides. A missing Blood
   toolchain falls back to the Python backend instead of failing the install.
 - `OCTOPRINT_GCODE_BACKEND=python|native|auto` selects the backend for debugging; `task native-test`,
   `task native-lint` and `task native-build` are the local commands.

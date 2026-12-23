@@ -1,5 +1,9 @@
 # Native G-code backend: Rust roadmap
 
+> **Superseded on this branch.** The Rust analyzer described here was replaced by one
+> written in Blood; see [`native-gcode.md`](native-gcode.md). The measurements and the
+> reasoning are kept as the record of the Rust version.
+
 Status: implemented, 2026-12-09. Phases 0-4 landed together. The measurements and the
 resulting layout are recorded under [What landed](#what-landed). This document is the
 reference for follow-up work; it is a plan, not a schedule.

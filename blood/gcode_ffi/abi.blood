@@ -1,0 +1,125 @@
+/// Two exports: the ABI version and the analysis itself. Results cross as one flat `f64` array, so
+/// no memory is shared and there is nothing to free.
+namespace gcode_ffi
+
+/// Bump together with `ABI_VERSION` in `src/octoprint/util/_gcode_blood.py` whenever a signature,
+/// a status or the result layout changes.
+priv const ABI_VERSION: u64 = 1
+
+// 0 is reserved: an export that trapped returns it.
+priv const STATUS_OK: u64 = 1
+priv const STATUS_ABORTED: u64 = 2
+priv const STATUS_CALLBACK: u64 = 3
+priv const STATUS_READ_FAILED: u64 = 4
+
+/// The callers' C functions. Each op calls the address in its first argument.
+extern service Pointers {
+    @indirect fn read(f: u64, mut out: [u8]) -> i64;
+    @indirect fn progress(f: u64, fraction: f64);
+    @indirect fn line_done(f: u64, number: u64, read_bytes: u64) -> i32;
+    @indirect fn aborted(f: u64) -> i32;
+    @indirect fn result(f: u64, values: [f64]);
+}
+
+@derive(Copy)
+priv struct Hooks { read: u64, progress: u64, line_done: u64, aborted: u64 }
+
+/// `Host` over C callbacks. All but `read` may be null.
+priv layer CHost(move hooks: Hooks): gcode_core.Host needs { Pointers } {
+    fn read(mut out: [u8]) -> i64 { Pointers.read(hooks.read, mut out) }
+    fn progress(fraction: f64) {
+        if hooks.progress != 0 { Pointers.progress(hooks.progress, fraction) }
+    }
+    fn line_done(number: u64, read_bytes: u64) -> bool {
+        hooks.line_done == 0 || Pointers.line_done(hooks.line_done, number, read_bytes) != 0
+    }
+    fn aborted() -> bool { hooks.aborted != 0 && Pointers.aborted(hooks.aborted) != 0 }
+}
+
+@export("gcode_blood_abi_version")
+pub fn abi_version() -> u64 { ABI_VERSION }
+
+/// Analyzes the file behind `read` and hands the outcome to `result` once, on success only.
+///
+/// `numbers` is `[speed_x, speed_y, speed_z, bed_z]`, then an x and a y offset per tool.
+@export("gcode_blood_analyze")
+pub fn analyze(
+    numbers: [f64],
+    max_extruders: u64,
+    g90_extruder: bool,
+    incl_layers: bool,
+    size: u64,
+    read: u64,
+    progress: u64,
+    line_done: u64,
+    aborted: u64,
+    result: u64,
+) -> u64 {
+    let offsets: Vec<gcode_core.Offset> = []
+    let at: u64 = 4
+    while at + 1 < numbers.len() {
+        offsets.push(gcode_core.Offset { x: numbers[at], y: numbers[at + 1] })
+        at += 2
+    }
+    let options = gcode_core.Options {
+        speed: gcode_core.V3 { x: numbers[0], y: numbers[1], z: numbers[2] },
+        offsets: move offsets,
+        max_extruders,
+        g90_extruder,
+        bed_z: numbers[3],
+        incl_layers,
+    }
+    provide { std.Unsafe } {
+        provide { Pointers } {
+            provide { CHost(Hooks { read, progress, line_done, aborted }) } {
+                try {
+                    let outcome = gcode_core.run(options, size)?
+                    Pointers.result(result, flatten(outcome))
+                    STATUS_OK
+                } catch {
+                    gcode_core.Stop.Aborted => STATUS_ABORTED,
+                    gcode_core.Stop.Callback => STATUS_CALLBACK,
+                    gcode_core.Stop.ReadFailed => STATUS_READ_FAILED,
+                }
+            }
+        }
+    }
+}
+
+priv fn push_box(mut out: Vec<f64>, b: gcode_core.MinMax) {
+    out.push(b.min.x)
+    out.push(b.min.y)
+    out.push(b.min.z)
+    out.push(b.max.x)
+    out.push(b.max.y)
+    out.push(b.max.z)
+}
+
+/// The layout `_gcode_blood.py` unpacks: 22 fixed values, the tool count, a length and a volume
+/// per tool, then 10 values per layer. Counts are exact in an `f64` up to 2^53.
+priv fn flatten(o: gcode_core.Outcome) -> Vec<f64> {
+    let out: Vec<f64> = Vec.with_capacity(24 + 2 * o.extrusion_length.len() + 10 * o.layers.len())
+    out.push(o.total_time)
+    out.push(o.filament_diameter)
+    push_box(mut out, o.print)
+    push_box(mut out, o.travel)
+    out.push(o.peak.x)
+    out.push(o.peak.y)
+    out.push(o.peak.z)
+    out.push(o.peak.e)
+    out.push(o.peak.reference.x)
+    out.push(o.peak.reference.y)
+    out.push(o.peak.reference.z)
+    out.push(o.peak.moves_above_reference.to_f64())
+    out.push(o.extrusion_length.len().to_f64())
+    for v in o.extrusion_length { out.push(v) }
+    for v in o.extrusion_volume { out.push(v) }
+    for layer in o.layers {
+        out.push(layer.z)
+        out.push(layer.commands.to_f64())
+        push_box(mut out, layer.bounds)
+        out.push(layer.time)
+        out.push(layer.filepos.to_f64())
+    }
+    out
+}

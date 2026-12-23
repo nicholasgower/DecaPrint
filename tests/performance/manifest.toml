@@ -18,7 +18,7 @@ benchmark = "test_perf_gcode_analysis.py::test_analyze_large_file"
 smoke = true
 
 [gcode_analysis_rust]
-entry_point = "octoprint.util.gcodeInterpreter.GcodeInterpreter.load, Rust backend"
+entry_point = "octoprint.util.gcodeInterpreter.GcodeInterpreter.load, native backend"
 benchmark = "test_perf_gcode_rust.py::test_analyze_large_file_rust"
 smoke = true
 

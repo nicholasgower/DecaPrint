@@ -1,0 +1,316 @@
+/// The expectations of `tests/util/test_gcode_interpreter.py`, so a divergence from the reference
+/// fails on one side. The fixture files are compared by `tests/util/test_gcode_native.py`.
+namespace gcode_core
+
+/// What a run told its host.
+priv struct Seen {
+    at: std.cell.Cell<u64>
+    lines: std.cell.Cell<u64>
+    last_read: std.cell.Cell<u64>
+    reports: std.cell.Cell<u64>
+    last_report: std.cell.Cell<f64>
+    polls: std.cell.Cell<u64>
+}
+
+priv fn Seen.new() -> Seen {
+    Seen {
+        at: std.cell.Cell.new(0),
+        lines: std.cell.Cell.new(0),
+        last_read: std.cell.Cell.new(0),
+        reports: std.cell.Cell.new(0),
+        last_report: std.cell.Cell.new(0.0),
+        polls: std.cell.Cell.new(0),
+    }
+}
+
+/// How the host behaves: `chunk` bytes per read, and where it stops the run (0: never).
+@derive(Copy)
+priv struct Plan { chunk: u64 = 65536, stop_line: u64 = 0, abort_poll: u64 = 0, fail_read: bool = false }
+
+priv layer Memory(text: [u8], seen: Seen, plan: Plan): Host {
+    fn read(mut out: [u8]) -> i64 {
+        if plan.fail_read { return -1 }
+        let from = seen.at.get()
+        let left = text.len() - from
+        let room = if out.len() < plan.chunk { out.len() } else { plan.chunk }
+        let n = if left < room { left } else { room }
+        for i in 0..n { out[i] = text[from + i] }
+        seen.at.set(from + n)
+        n.to_i64()
+    }
+    fn progress(fraction: f64) {
+        seen.reports.set(seen.reports.get() + 1)
+        seen.last_report.set(fraction)
+    }
+    fn line_done(number: u64, read_bytes: u64) -> bool {
+        seen.lines.set(number)
+        seen.last_read.set(read_bytes)
+        number != plan.stop_line
+    }
+    fn aborted() -> bool {
+        seen.polls.set(seen.polls.get() + 1)
+        seen.polls.get() == plan.abort_poll
+    }
+}
+
+priv fn run_with(text: [u8], options: Options, seen: Seen, plan: Plan) -> Outcome fails { Stop } {
+    provide { Memory(text, seen, plan) } { run(options, text.len())? }
+}
+
+priv fn go(text: str, options: Options = Options {}) -> Outcome fails { Stop } {
+    let seen = Seen.new()
+    run_with(text, options, seen, Plan {})?
+}
+
+priv fn close(a: f64, b: f64) -> bool { std.f64.abs(a - b) < 1e-9 }
+
+test "commands compare as text, as in Python" {
+    assert parse_command(b"G1 X1") == .Some(.G(1))
+    assert parse_command(b" \tM82") == .Some(.M(82))
+    assert parse_command(b"G01") == .Some(.G(1))
+    assert parse_command(b"G001") == .Some(.Other)
+    assert parse_command(b"G04 S1") == .Some(.Other)
+    assert parse_command(b"M082") == .Some(.Other)
+    assert parse_command(b"T07") == .Some(.Tool(7))
+    assert parse_command(b"g1").is_none()
+    assert parse_command(b"G").is_none()
+    assert parse_command(b"").is_none()
+}
+
+test "floats follow float()" {
+    assert parse_float(b" 1.5\r\n") == .Some(1.5)
+    assert parse_float(b"1_000.5") == .Some(1000.5)
+    assert parse_float(b".5") == .Some(0.5)
+    assert parse_float(b"5.") == .Some(5.0)
+    assert parse_float(b"-1e3") == .Some(-1000.0)
+    assert parse_float(b"1__0").is_none()
+    assert parse_float(b"_1").is_none()
+    assert parse_float(b"1_").is_none()
+    assert parse_float(b".").is_none()
+    assert parse_float(b"1e").is_none()
+    assert parse_float(b"inf").is_none()
+    assert parse_float(b"nan").is_none()
+    assert parse_float(b"1e999").is_none()
+    assert parse_float(b"").is_none()
+}
+
+test "integers and axis flags" {
+    assert get_int(b"M605 S2", 'S') == .Some(2)
+    assert get_int(b"M605 S-2", 'S') == .Some(-2)
+    assert get_int(b"M605 S2.0", 'S').is_none()
+    assert get_int(b"M605", 'S').is_none()
+    assert (get_int(b"T99999999999999999999999", 'T') ?? 0) >= INT_LIMIT
+    assert has_axis_flag(b"G28 X", 'X')
+    assert has_axis_flag(b"G28 x Y", 'X')
+    assert !has_axis_flag(b"G28 X0", 'X')
+    assert !has_axis_flag(b"G28", 'X')
+}
+
+test "every line reports its number and byte offset" {
+    let seen = Seen.new()
+    run_with(b"G1 X1\nG1 Y1\n", Options {}, seen, Plan {})?
+    assert seen.lines.get() == 2
+    assert seen.last_read.get() == 12
+}
+
+test "line ends do not depend on where a read ends" {
+    let text = b"G90\r\nM83\rG1 X10 Y5 E1 F600\n\nG1 X20 E2\r"
+    let chunk: u64 = 1
+    while chunk < 12 {
+        let seen = Seen.new()
+        let o = run_with(text, Options {}, seen, Plan { chunk })?
+        assert seen.lines.get() == 5
+        assert seen.last_read.get() == text.len()
+        assert o.extrusion_length[0] == 3.0
+        assert o.travel.max.x == 20.0
+        chunk += 1
+    }
+}
+
+test "a line longer than the buffer" {
+    let text: Vec<u8> = []
+    text.push_bytes(b"M83\nG1 X3 E2 ;")
+    text.resize_u8(200_000, 'x')
+    text.push_bytes(b"\nG1 X4 E1\n")
+    let seen = Seen.new()
+    let o = run_with(text, Options {}, seen, Plan {})?
+    assert seen.lines.get() == 3
+    assert o.extrusion_length[0] == 3.0
+}
+
+test "invalid UTF-8 counts as its replacement" {
+    let seen = Seen.new()
+    run_with(b"; \xff\n", Options {}, seen, Plan {})?
+    assert seen.last_read.get() == 6
+}
+
+test "the host can stop a run" {
+    let text = b"G1 X1\nG1 Y1\n"
+    let seen = Seen.new()
+    assert (try run_with(text, Options {}, seen, Plan { stop_line: 1 })).err() == .Some(.Callback)
+    assert seen.lines.get() == 1
+    let early = Seen.new()
+    assert (try run_with(text, Options {}, early, Plan { abort_poll: 1 })).err() == .Some(.Aborted)
+    assert early.lines.get() == 0
+    let broken = Seen.new()
+    assert (try run_with(text, Options {}, broken, Plan { fail_read: true })).err() == .Some(.ReadFailed)
+}
+
+test "progress every 1000 lines, abort polled every 500" {
+    let text: Vec<u8> = []
+    for i in 0..2500 { text.push_bytes(b"G1 X1 F3000\n") }
+    let seen = Seen.new()
+    run_with(text, Options {}, seen, Plan {})?
+    assert seen.reports.get() == 2
+    assert close(seen.last_report.get(), 0.8)
+    assert seen.polls.get() == 5
+    let stopped = Seen.new()
+    assert (try run_with(text, Options {}, stopped, Plan { abort_poll: 2 })).err() == .Some(.Aborted)
+    assert stopped.lines.get() == 500
+}
+
+test "layers record their time and file position" {
+    let o = go("M83\nG1 Z0.2 E1 F600\nG1 X1 E1\nG1 Z0.4 E1\n", Options { incl_layers: true })?
+    assert o.layers.len() == 2
+    assert o.layers[0].filepos == 20
+    assert o.layers[1].filepos == 40
+    assert close(o.layers[0].time, 2.0 / 600.0)
+    assert close(o.layers[1].time, 1.0 / 600.0)
+    assert close(o.layers[0].time + o.layers[1].time, o.total_time)
+}
+
+test "a layer of one move has finite bounds" {
+    let text = "G1 Z1 F3000\nM83\nG1 X5 Y5 E1\n"
+    let o = go(text, Options { incl_layers: true })?
+    assert o.layers.len() == 1
+    assert o.layers[0].bounds.min.x == 5.0
+    assert o.layers[0].bounds.max.y == 5.0
+    assert go(text)?.layers.len() == 0
+}
+
+test "peak speeds" {
+    assert go("G90\nG0 X10 F6000\n")?.peak.x == 6000.0
+    let diagonal = go("G90\nG1 X10 Y10 F6000\n")?
+    assert close(diagonal.peak.x, 6000.0 / std.f64.sqrt(2.0))
+    assert close(diagonal.peak.y, 6000.0 / std.f64.sqrt(2.0))
+    assert go("G90\nG1 X10 F6000\nG91\nG1 X10 F3000\nG90\nG1 X30 F1200\n")?.peak.x == 6000.0
+    assert go("G90\nG1 X10 F6000\nG92 X0\nG1 X1 F600\n")?.peak.x == 6000.0
+    let arc = go("G90\nG1 X10 Y0 F1200\nG3 X0 Y10 I-10 J0 E1 F6000\n")?
+    assert close(arc.peak.x, 6000.0)
+    assert close(arc.peak.y, 6000.0)
+    let retract = go("G90\nG1 E-5 F1800\n")?
+    assert retract.peak.e == 1800.0
+    assert retract.peak.x == 0.0
+}
+
+test "moves above the reference speed" {
+    let text = "G90\nG1 X10 Y0 F6000\nG1 X10 Y10 F6001\nG1 X20 Y10 F12000\nG1 Z1 F600\n"
+    let o = go(text, Options { speed: V3 { x: 6000.0, y: 6000.0, z: 600.0 } })?
+    assert o.peak.x == 12000.0
+    assert o.peak.y == 6001.0
+    assert o.peak.z == 600.0
+    assert o.peak.moves_above_reference == 2
+    // 0 means "no limit".
+    assert go("G90\nG1 X10 F60000\n", Options { speed: V3 {} })?.peak.moves_above_reference == 0
+}
+
+test "malformed lines change nothing" {
+    let clean = "G90\nM82\nG1 X5 Y5 Z0.3 F6000\nG1 X15 Y5 E1.5\n"
+    let a = go(clean)?
+    let b = go("G90\nM82\nG1 X5 Y5 Z0.3 F6000\nG1 X15 Y5 E1.5\nG1 X\nG1 Y Z\nnot gcode\nM117 Done\nM73 P50 R6\n")?
+    assert a.extrusion_length[0] == b.extrusion_length[0]
+    assert a.print.max.x == b.print.max.x
+    assert a.print.min.y == b.print.min.y
+    assert a.total_time == b.total_time
+}
+
+test "absolute and relative moves" {
+    let absolute = go("G90\nG92 X50 Y50\nG1 X60 Y70 F6000\nG1 X0\n")?.travel
+    assert absolute.min.x == 0.0 && absolute.max.x == 60.0
+    assert absolute.min.y == 50.0 && absolute.max.y == 70.0
+    let relative = go("G91\nG92 X100 Y100\nG1 X10 Y-10 F6000\n")?.travel
+    assert relative.min.x == 100.0 && relative.max.x == 110.0
+    assert relative.min.y == 90.0 && relative.max.y == 100.0
+    let both = go("G91\nG92 X100 Y100\nG1 X10 Y10\nG90\nG1 X5 Y5\nG91\nG1 Z2\n")?.travel
+    assert both.min.x == 5.0 && both.max.x == 110.0 && both.max.z == 2.0
+    let z_only = go("G90\nG1 X10 Y10 Z5 F6000\nG91\nG1 Z1\n")?.travel
+    assert z_only.max.z == 6.0 && z_only.max.x == 10.0
+}
+
+test "G92, G28 and G20" {
+    let some = go("G90\nG92 X50 Y50\nG1 X60 Y70 F6000\nG92 X0\nG1 X5\n")?.travel
+    assert some.min.x == 0.0 && some.min.y == 50.0 && some.max.y == 70.0
+    let none = go("G90\nM82\nG1 X10 Y10 E5 F6000\nG92\nG1 X1 Y1 E1\n")?
+    assert none.travel.min.x == 0.0 && none.extrusion_length[0] == 6.0
+    let start = "G90\nG92 X50 Y50 Z50\nG1 X60 Y60 Z60 F6000\n"
+    let all = go("${start}G28\nG1 X70 Y70\n")?.travel
+    assert all.min.x == 0.0 && all.min.y == 0.0 && all.min.z == 0.0
+    let valued = go("${start}G28 Z0\nG1 X55 Y55\n")?.travel
+    assert valued.min.x == 50.0 && valued.min.y == 50.0 && valued.min.z == 0.0
+    let flagged = go("${start}G28 Z\nG1 X55 Y55\n")?.travel
+    assert flagged.min.x == 50.0 && flagged.min.z == 0.0
+    let inches = go("G20\nG1 X1 Y1 F60\nG21\nG1 X50\n")?.travel
+    assert inches.max.x == 50.0 && close(inches.max.y, 25.4)
+}
+
+test "extrusion per tool" {
+    assert go("M82\nG1 X10 E5\nG1 X20 E8\nG1 X30 E6\n")?.extrusion_length[0] == 8.0
+    assert go("M83\nG1 X10 E5\nG1 X20 E-2\nG1 X30 E3\n")?.extrusion_length[0] == 6.0
+    let two = go("G90\nM82\nT0\nG1 X1 E2\nT1\nG1 X2 E3\nT0\nG1 X3 E4\n")?
+    assert two.extrusion_length[0] == 4.0 && two.extrusion_length[1] == 3.0
+    let copies = go("T1\nT0\nM605 S2\nM83\nG1 X1 E2\n")?
+    assert copies.extrusion_length[0] == 2.0 && copies.extrusion_length[1] == 2.0
+    let shifted = go("G90\nM218 T1 X10 Y0\nT1\nG1 X0 Y0 F6000\n")?.travel
+    assert shifted.max.x == 10.0 && shifted.min.x == 0.0
+    // Tools and offsets out of range are ignored.
+    assert go("T99999999999999999999\nM218 T-1 X5\nM218 T77 X5\nM83\nG1 E1\n")?.extrusion_length.len() == 1
+}
+
+test "filament diameter comments" {
+    let tail = "\nM83\nG1 X1 E10\n"
+    assert close(go("; filament_diameter = 2.85${tail}")?.extrusion_volume[0], 10.0 * cross_section(2.85) / 1000.0)
+    assert close(go("; filament_diameter: 1.75,1.75${tail}")?.extrusion_volume[0], 10.0 * cross_section(1.75) / 1000.0)
+    assert close(go("; filamentDiameter,3.0${tail}")?.extrusion_volume[0], 10.0 * cross_section(3.0) / 1000.0)
+    assert go("; filament_diameter = nope${tail}")?.extrusion_volume[0] == 0.0
+    // A damaged profile leaves the diameter alone.
+    assert go(";CURA_PROFILE_STRING:!!!notbase64${tail}")?.filament_diameter == 0.0
+    assert go(";CURA_PROFILE_STRING${tail}")?.filament_diameter == 0.0
+}
+
+test "volumetric extrusion" {
+    let head = "G90\nM82\n"
+    let a = cross_section(1.75)
+    let one = go("${head}M200 D1.75\nG1 X10 E2.0 F1800\n")?
+    assert close(one.extrusion_length[0], 2.0 / a)
+    assert close(one.extrusion_volume[0], 0.002)
+    let back = go("${head}M200 D1.75\nG1 X10 E2.0\nM200 D0\nG1 X20 E4.0\n")?
+    assert close(back.extrusion_length[0], 2.0 / a + 2.0)
+    let kept = go("${head}M200 D2.85\nM200\nG1 X10 E3.0\n")?
+    assert close(kept.extrusion_length[0], 3.0 / cross_section(2.85))
+    let tools = go("${head}M200 D1.75\nT1\nG1 E2.0\nT0\nG1 E2.0\n")?
+    assert close(tools.extrusion_length[0], 2.0 / a)
+    assert close(tools.extrusion_length[1], 2.0 / a)
+    assert go("${head}M200 D0.0000001\nG1 X10 E5.0\n")?.extrusion_length[0] == 5.0
+    assert go("${head}M200 D1000\nG1 X10 E5.0\n")?.extrusion_length[0] == 5.0
+    assert go("${head}M200 D-1.75\nG1 X10 E5.0\n")?.extrusion_length[0] == 5.0
+}
+
+test "absurd E deltas are clamped without drift" {
+    let linear = go("; filament_diameter = 1.75\nG90\nM82\nG1 E2000000\nG1 E2000000\nG1 E2000005\n")?
+    assert close(linear.extrusion_length[0], MAX_EXTRUSION_DELTA + 5.0)
+    let volume = go("G90\nM82\nM200 D1.75\nG1 E2000000\nG1 E2000000\nG1 E2000005\n")?
+    assert close(volume.extrusion_volume[0], (MAX_EXTRUSION_DELTA + 5.0) / 1000.0)
+    let huge = go("G90\nM82\nM200 D0.1\nG1 X10 E1e300\nG1 X20 E2e300\n")?
+    assert close(huge.extrusion_volume[0], 2.0 * MAX_EXTRUSION_DELTA / 1000.0)
+}
+
+test "arcs, dwell and firmware retraction" {
+    let upper = go("G90\nM83\nG1 X10 Y0 F3000\nG3 X-10 Y0 I-10 J0 E2 F1200\n")?
+    assert close(upper.travel.max.y, 10.0) && close(upper.travel.min.x, -10.0)
+    assert upper.extrusion_length[0] == 2.0
+    assert close(go("G90\nG1 X10 Y0 F3000\nG2 X-10 Y0 I-10 J0 E1 F1200\n")?.travel.min.y, -10.0)
+    assert close(go("G4 S60\nG4 P60000\n")?.total_time, 2.0)
+    assert close(go("M207 S5 F1500\nM208 S1 F1000\nG10\nG11\n")?.total_time, 5.0 / 1500.0 + 6.0 / 1000.0)
+    assert go("G90\nG1 X10 F0\n")?.total_time > 0.0
+    assert go("G90\nG1 X10 F-1\n")?.total_time > 0.0
+}

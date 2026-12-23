@@ -41,7 +41,14 @@ jobs:
         with:
           path: "~/.cache/pip"
           key: "performance-${{ runner.os }}-python-${{ env.DEFAULT_PYTHON }}-${{ hashFiles('pyproject.toml') }}"
+      - name: 🏗 Install the Blood compiler
+        # The install below then builds the native G-code backend, so its benchmark runs.
+        run: |
+          set -o pipefail
+          tools/ci/install_blood.sh | tail -n1 >> "$GITHUB_PATH"
       - name: 🏗 Set up test dependencies
+        env:
+          OCTOPRINT_BUILD_NATIVE: "1"
         run: |
           pip install -e .[develop,performance]
       - name: 📈 Run benchmarks

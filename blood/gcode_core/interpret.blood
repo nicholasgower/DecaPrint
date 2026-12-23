@@ -1,0 +1,479 @@
+/// The state machine, a port of `GcodeInterpreter._load` in
+/// `src/octoprint/util/gcodeInterpreter.py`. Python is the reference: change it there first.
+namespace gcode_core
+
+/// The range `M200 D` may select, in mm. A value outside it is ignored.
+priv const MIN_VOLUMETRIC_DIAMETER: f64 = 0.1
+priv const MAX_VOLUMETRIC_DIAMETER: f64 = 25.4
+
+/// Largest absolute `E` delta that contributes to the extrusion totals.
+pub const MAX_EXTRUSION_DELTA: f64 = 1_000_000.0
+
+@derive(Copy)
+pub struct Offset { pub x: f64 = 0.0, pub y: f64 = 0.0 }
+
+pub struct Options {
+    pub speed: V3 = V3 { x: 6000.0, y: 6000.0, z: 200.0 }
+    pub offsets: Vec<Offset> = []
+    pub max_extruders: u64 = 10
+    pub g90_extruder: bool = false
+    pub bed_z: f64 = 0.0
+    pub incl_layers: bool = false
+}
+
+@derive(Copy)
+pub struct Layer {
+    pub z: f64
+    pub commands: u64 = 1
+    pub bounds: MinMax
+    /// Print time attributed to this layer, in minutes.
+    pub time: f64 = 0.0
+    /// Bytes of the file read when the layer was created.
+    pub filepos: u64
+}
+
+/// What one tool extruded: the tracked `E` coordinate, then running and highest totals.
+@derive(Copy)
+priv struct Extruder {
+    e: f64 = 0.0
+    length: f64 = 0.0
+    max_length: f64 = 0.0
+    volume: f64 = 0.0
+    max_volume: f64 = 0.0
+}
+
+pub struct Outcome {
+    pub total_time: f64
+    pub filament_diameter: f64
+    pub extrusion_length: Vec<f64>
+    pub extrusion_volume: Vec<f64>
+    pub print: MinMax
+    pub travel: MinMax
+    pub peak: Peak
+    pub layers: Vec<Layer>
+}
+
+pub struct State {
+    priv pos: V3
+    priv file_pos: u64
+    priv extruders: Vec<Extruder>
+    priv tool: u64
+    priv offsets: Vec<Offset>
+    priv max_extruders: u64
+    priv g90_extruder: bool
+    priv incl_layers: bool
+    priv relative: bool
+    priv relative_e: bool
+    priv duplicate: bool
+    priv scale: f64
+    priv feedrate: f64
+    priv retract_time: f64
+    priv retract_distance: f64
+    priv recover_time: f64
+    priv filament_diameter: f64
+    priv volumetric_diameter: f64
+    priv volumetric_seen: bool
+    priv total_time: f64
+    priv print: MinMax
+    priv travel: MinMax
+    priv peak: Peak
+    priv layers: Vec<Layer>
+}
+
+pub fn State.new(options: Options) -> State {
+    let offsets = options.offsets.clone()
+    while offsets.len() < options.max_extruders { offsets.push(Offset {}) }
+    let speed = options.speed
+    let slowest = lower(speed.x, speed.y)
+    let area = MinMax.empty()
+    area.min.z = options.bed_z
+    let extruders: Vec<Extruder> = []
+    extruders.push(Extruder {})
+    State {
+        pos: V3 {},
+        file_pos: 0,
+        extruders,
+        tool: 0,
+        offsets,
+        max_extruders: options.max_extruders,
+        g90_extruder: options.g90_extruder,
+        incl_layers: options.incl_layers,
+        relative: false,
+        relative_e: false,
+        duplicate: false,
+        scale: 1.0,
+        feedrate: if slowest == 0.0 { 2000.0 } else { slowest },
+        retract_time: 0.0,
+        retract_distance: 0.0,
+        recover_time: 0.0,
+        filament_diameter: 0.0,
+        volumetric_diameter: 0.0,
+        volumetric_seen: false,
+        total_time: 0.0,
+        print: area,
+        travel: area,
+        peak: Peak {
+            reference: V3 { x: std.f64.abs(speed.x), y: std.f64.abs(speed.y), z: std.f64.abs(speed.z) },
+        },
+        layers: [],
+    }
+}
+
+/// The filament cross-section in mm2 for a diameter in mm.
+pub fn cross_section(diameter: f64) -> f64 {
+    let radius = diameter / 2.0
+    std.f64.PI * radius * radius
+}
+
+pub fn State.finish(move s: State) -> Outcome {
+    let lengths: Vec<f64> = []
+    let volumes: Vec<f64> = []
+    for tool in s.extruders {
+        lengths.push(tool.max_length)
+        // With M200 every delta was converted at the diameter in effect. A purely linear file
+        // keeps the historical result: the longest extrusion at the file's filament diameter.
+        let volume = if s.volumetric_seen { tool.max_volume } else {
+            tool.max_length * cross_section(s.filament_diameter)
+        }
+        volumes.push(volume / 1000.0)
+    }
+    Outcome {
+        total_time: s.total_time,
+        filament_diameter: s.filament_diameter,
+        extrusion_length: lengths,
+        extrusion_volume: volumes,
+        print: s.print,
+        travel: s.travel,
+        peak: s.peak,
+        layers: move s.layers,
+    }
+}
+
+/// Interprets one line. `file_pos` is the number of bytes read up to and including it.
+pub fn State.process(mut s: State, line: [u8], file_pos: u64) {
+    s.file_pos = file_pos
+    let n = line.len()
+    let end = std.bytes.find_byte(line, 0, n, ';')
+    if end < n { comment(mut s, trim(line[end + 1..n])) }
+    let code = line[0..end]
+    let .Some(command) = parse_command(code) else { return }
+
+    match command {
+        .G(g) => g_code(mut s, g, code),
+        .M(m) => m_code(mut s, m, code),
+        .Tool(tool) => select_tool(mut s, tool),
+        .Other => {}
+    }
+    if s.layers.len() > 0 { s.layers[s.layers.len() - 1].commands += 1 }
+}
+
+/// A diameter setting; slicers list one per tool, and the first one counts.
+priv fn first_diameter(text: [u8]) -> f64 {
+    if parse_float(text) is .Some(v) { return v }
+    let end = std.bytes.find_byte(text, 0, text.len(), ',')
+    parse_float(text[0..end]) ?? 0.0
+}
+
+priv fn comment(mut s: State, text: [u8]) {
+    let setting = std.bytes.starts_with(text, b"filament_diameter")
+    if setting && has(text, '=') {
+        s.filament_diameter = first_diameter(after(text, '='))
+    } else if setting && has(text, ':') {
+        s.filament_diameter = first_diameter(after(text, ':'))
+    } else if std.bytes.starts_with(text, b"CURA_PROFILE_STRING") {
+        cura_comment(mut s, text, 20)
+    } else if std.bytes.starts_with(text, b"CURA_OCTO_PROFILE_STRING") {
+        cura_comment(mut s, text, 25)
+    } else if std.bytes.starts_with(text, b"filamentDiameter,") {
+        s.filament_diameter = parse_float(after(text, ',')) ?? 0.0
+    }
+}
+
+/// `prefix` is the length of the marker including its colon.
+priv fn cura_comment(mut s: State, text: [u8], prefix: u64) {
+    if text.len() < prefix { return }
+    if cura_filament_diameter(text[prefix..text.len()]) is .Some(v) { s.filament_diameter = v }
+}
+
+priv fn g_code(mut s: State, g: u64, line: [u8]) {
+    match g {
+        0 | 1 => linear_move(mut s, line),
+        2 => arc_move(mut s, line, true),
+        3 => arc_move(mut s, line, false),
+        4 => {
+            if get_float(line, 'S') is .Some(v) { track_time(mut s, v / 60.0) }
+            if get_float(line, 'P') is .Some(v) { track_time(mut s, v / 60.0 / 1000.0) }
+        }
+        10 => track_time(mut s, s.retract_time),
+        11 => track_time(mut s, s.recover_time),
+        20 => s.scale = 25.4,
+        21 => s.scale = 1.0,
+        28 => home(mut s, line),
+        90 => {
+            s.relative = false
+            if s.g90_extruder { s.relative_e = false }
+        }
+        91 => {
+            s.relative = true
+            if s.g90_extruder { s.relative_e = true }
+        }
+        92 => set_position(mut s, line),
+        _ => {}
+    }
+}
+
+priv fn m_code(mut s: State, m: u64, line: [u8]) {
+    match m {
+        82 => s.relative_e = false,
+        83 => s.relative_e = true,
+        200 => {
+            // D0 returns to linear extrusion. Without D, or out of range, nothing changes.
+            if get_float(line, 'D') is .Some(d) {
+                if d == 0.0 || (d >= MIN_VOLUMETRIC_DIAMETER && d <= MAX_VOLUMETRIC_DIAMETER) {
+                    s.volumetric_diameter = d
+                }
+            }
+        }
+        207 => {
+            if firmware_retract(line) is .Some(r) {
+                s.retract_time = if r.rate > 0.0 { r.distance / r.rate } else { 0.0 }
+                s.retract_distance = r.distance
+            }
+        }
+        208 => {
+            if firmware_retract(line) is .Some(r) {
+                s.recover_time = if r.rate > 0.0 { (s.retract_distance + r.distance) / r.rate } else { 0.0 }
+            }
+        }
+        218 => set_tool_offset(mut s, line),
+        605 => {
+            let mode = get_int(line, 'S') ?? 0
+            s.duplicate = mode == 2 || mode == 4 || mode == 5 || mode == 6
+        }
+        _ => {}
+    }
+}
+
+@derive(Copy)
+priv struct Retract { distance: f64, rate: f64 }
+
+priv fn firmware_retract(line: [u8]) -> Option<Retract> {
+    let .Some(distance) = get_float(line, 'S') else { return .None }
+    let .Some(rate) = get_float(line, 'F') else { return .None }
+    .Some(Retract { distance, rate })
+}
+
+priv fn home(mut s: State, line: [u8]) {
+    let x = get_float(line, 'X').is_some() || has_axis_flag(line, 'X')
+    let y = get_float(line, 'Y').is_some() || has_axis_flag(line, 'Y')
+    let z = get_float(line, 'Z').is_some() || has_axis_flag(line, 'Z')
+    let all = !x && !y && !z
+    if all || x { s.pos.x = 0.0 }
+    if all || y { s.pos.y = 0.0 }
+    if all || z { s.pos.z = 0.0 }
+}
+
+priv fn set_position(mut s: State, line: [u8]) {
+    let x = get_float(line, 'X')
+    let y = get_float(line, 'Y')
+    let z = get_float(line, 'Z')
+    let e = get_float(line, 'E')
+    if x.is_none() && y.is_none() && z.is_none() && e.is_none() {
+        s.extruders[s.tool].e = 0.0
+        s.pos = V3 {}
+        return
+    }
+    if e is .Some(v) { s.extruders[s.tool].e = v }
+    if x is .Some(v) { s.pos.x = v }
+    if y is .Some(v) { s.pos.y = v }
+    if z is .Some(v) { s.pos.z = v }
+}
+
+priv fn set_tool_offset(mut s: State, line: [u8]) {
+    let requested = get_int(line, 'T') ?? s.tool.to_i64()
+    if requested < 0 || requested.to_u64() >= s.offsets.len() { return }
+    let tool = requested.to_u64()
+    if tool != s.tool && tool >= s.max_extruders { return }
+    let old = s.offsets[tool]
+    let new = Offset { x: get_float(line, 'X') ?? old.x, y: get_float(line, 'Y') ?? old.y }
+    s.offsets[tool] = new
+    if tool == s.tool { shift(mut s, old, new) }
+}
+
+priv fn select_tool(mut s: State, tool: u64) {
+    if tool >= s.max_extruders || tool == s.tool { return }
+    let old = s.offsets.get_cloned(s.tool) ?? Offset {}
+    shift(mut s, old, s.offsets.get_cloned(tool) ?? Offset {})
+    s.tool = tool
+    while s.extruders.len() <= tool { s.extruders.push(Extruder {}) }
+}
+
+priv fn shift(mut s: State, old: Offset, new: Offset) {
+    s.pos.x -= old.x
+    s.pos.y -= old.y
+    s.pos.x += new.x
+    s.pos.y += new.y
+}
+
+priv fn target(s: State, value: Option<f64>, current: f64) -> f64 {
+    let moved = if value is .Some(v) { v * s.scale } else if s.relative { 0.0 } else { current }
+    if s.relative { current + moved } else { moved }
+}
+
+/// Moves to the coordinates in `line`, applies `F`, and returns whether an axis was named.
+priv fn move_to(mut s: State, line: [u8]) -> bool {
+    let x = get_float(line, 'X')
+    let y = get_float(line, 'Y')
+    let z = get_float(line, 'Z')
+    s.pos = V3 { x: target(s, x, s.pos.x), y: target(s, y, s.pos.y), z: target(s, z, s.pos.z) }
+    if get_float(line, 'F') is .Some(f) {
+        if f != 0.0 { s.feedrate = f }
+    }
+    x.is_some() || y.is_some() || z.is_some()
+}
+
+/// Accounts the `E` of a move and returns it as a filament length.
+///
+/// The coordinate follows the unbounded delta so that absolute extrusion does not drift; only the
+/// contribution to the totals is clamped.
+priv fn extrude(mut s: State, line: [u8]) -> f64 {
+    let .Some(value) = get_float(line, 'E') else { return 0.0 }
+    let delta = if s.relative || s.relative_e { value } else { value - s.extruders[s.tool].e }
+    let bounded = higher(-MAX_EXTRUSION_DELTA, lower(MAX_EXTRUSION_DELTA, delta))
+    let length = bounded
+    let volume = bounded
+    if s.volumetric_diameter > 0.0 {
+        s.volumetric_seen = true
+        length = bounded / cross_section(s.volumetric_diameter)
+    } else {
+        volume = bounded * cross_section(s.filament_diameter)
+    }
+
+    // Firmware duplication copies the first extruder's moves to all the others.
+    let all = s.tool == 0 && s.duplicate
+    let from: u64 = if all { 0 } else { s.tool }
+    let to = if all { s.extruders.len() } else { s.tool + 1 }
+    for i in from..to {
+        let t = s.extruders[i]
+        t.e += delta
+        t.length += length
+        t.max_length = higher(t.max_length, t.length)
+        t.volume += volume
+        t.max_volume = higher(t.max_volume, t.volume)
+        s.extruders[i] = t
+    }
+    length
+}
+
+priv fn linear_move(mut s: State, line: [u8]) {
+    let old = s.pos
+    let moved = move_to(mut s, line)
+    let e = extrude(mut s, line)
+    let pos = s.pos
+    if moved {
+        s.travel.record(old)
+        s.travel.record(pos)
+        if e > 0.0 {
+            s.print.record(old)
+            s.print.record(pos)
+        }
+    }
+
+    let dx = old.x - pos.x
+    let dy = old.y - pos.y
+    let dz = old.z - pos.z
+    let length = std.f64.sqrt(dx * dx + dy * dy + dz * dz)
+    if moved || e != 0.0 {
+        let speed = std.f64.abs(s.feedrate)
+        if length > 0.0 {
+            let v = V3 {
+                x: std.f64.abs(dx) / length * speed,
+                y: std.f64.abs(dy) / length * speed,
+                z: std.f64.abs(dz) / length * speed,
+            }
+            s.peak.record(v, std.f64.abs(e) / length * speed)
+        } else {
+            s.peak.record(V3 {}, if e != 0.0 { speed } else { 0.0 })
+        }
+    }
+    // The layer comes before the time, so the move into a new layer is attributed to it.
+    if e != 0.0 { track_layer(mut s, .None) }
+    track_time(mut s, higher(std.f64.abs(length / s.feedrate), std.f64.abs(e / s.feedrate)))
+}
+
+priv fn arc_move(mut s: State, line: [u8], clockwise: bool) {
+    let i = get_float(line, 'I')
+    let j = get_float(line, 'J')
+    let r = get_float(line, 'R')
+    let old = s.pos
+    let named = move_to(mut s, line)
+    let moved = named || i.is_some() || j.is_some() || r.is_some()
+    let e = extrude(mut s, line)
+    let pos = s.pos
+
+    let di = i ?? 0.0
+    let dj = j ?? 0.0
+    let radius = r ?? std.f64.sqrt(di * di + dj * dj)
+    let center = V3 { x: old.x + di, y: old.y + dj, z: old.z }
+    let from = std.f64.atan2(old.y - center.y, old.x - center.x)
+    let to = std.f64.atan2(pos.y - center.y, pos.x - center.x)
+    let sweep = to - from
+    // From here on only counter-clockwise arcs exist.
+    let arc = Arc { start: from, end: to, center, radius }
+    if clockwise {
+        arc.start = to
+        arc.end = from
+        sweep = -sweep
+    }
+    if arc.start < 0.0 { arc.start += std.f64.TAU }
+    if arc.end < 0.0 { arc.end += std.f64.TAU }
+    if sweep < 0.0 { sweep += std.f64.TAU }
+
+    if moved {
+        s.travel.record(old)
+        s.travel.record(pos)
+        s.travel.record_arc(arc)
+        if e > 0.0 {
+            s.print.record(old)
+            s.print.record(pos)
+            s.print.record_arc(arc)
+        }
+    }
+
+    let dz = old.z - pos.z
+    let flat = sweep * radius
+    let length = std.f64.sqrt(dz * dz + flat * flat)
+    if moved || e != 0.0 {
+        let speed = std.f64.abs(s.feedrate)
+        if length > 0.0 {
+            let level = flat / length * speed
+            let v = V3 {
+                x: level * peak_abs_sin(arc.start, sweep),
+                y: level * peak_abs_cos(arc.start, sweep),
+                z: std.f64.abs(dz) / length * speed,
+            }
+            s.peak.record(v, std.f64.abs(e) / length * speed)
+        } else {
+            s.peak.record(V3 {}, if e != 0.0 { speed } else { 0.0 })
+        }
+    }
+    if e != 0.0 { track_layer(mut s, .Some(arc)) }
+    track_time(mut s, higher(std.f64.abs(length / s.feedrate), std.f64.abs(e / s.feedrate)))
+}
+
+priv fn track_layer(mut s: State, arc: Option<Arc>) {
+    if !s.incl_layers { return }
+    let pos = s.pos
+    let count = s.layers.len()
+    if count == 0 || s.layers[count - 1].z != pos.z {
+        s.layers.push(Layer { z: pos.z, bounds: MinMax.empty(), filepos: s.file_pos })
+    }
+    let last = s.layers.len() - 1
+    s.layers[last].bounds.record(pos)
+    if arc is .Some(a) { s.layers[last].bounds.record_arc(a) }
+}
+
+priv fn track_time(mut s: State, minutes: f64) {
+    s.total_time += minutes
+    if s.layers.len() > 0 { s.layers[s.layers.len() - 1].time += minutes }
+}
